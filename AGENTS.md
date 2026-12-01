@@ -169,7 +169,7 @@ Tre cose restano al progetto: l'host del player in `frame-src` (`security-header
 #### Scelta fra poche voci, validatori e messaggi d'errore
 Una domanda con 2-6 risposte visibili non è un `<select>` né tre bottoni scritti a mano: `app-segmented-control`, campo di form o `[(value)]`. Il messaggio sotto un campo non è un `@if` per validatore: `app-field-error`.
 ```html
-<p id="casa-l" class="form-label">C'è una casa?</p>   <!-- nome del gruppo: un <label> va solo su un campo, e ESLint lo rifiuta -->
+<p id="casa-l" class="form-label">C'è una casa?</p>   <!-- nome del gruppo: un <p> o uno <span class="form-label d-block">, mai un <label> (va su un campo solo, e ESLint lo rifiuta) -->
 <app-segmented-control labelledBy="casa-l" [options]="sino" formControlName="haCasa" />   <!-- sino = YES_NO_UNKNOWN_OPTIONS -->
 <input id="tel" class="form-control" formControlName="tel" appFieldError="tel-error" />
 <app-field-error id="tel-error" [control]="form.controls.tel" [messages]="{ telefono: 'formTelefono' }" />   <!-- required/email/min/max… di serie -->
@@ -547,12 +547,11 @@ protected override async Task<SiteIdentity?> ComposeIdentityAsync(
 Stessa filosofia per gli altri "codici": `Currency` ISO 4217, `SedeLegale.Nazione` ISO 3166, lingue in `Localization`. Dichiari il codice, il framework (`CultureInfo`/`Intl`) dà nome e formato. Per una proprietà schema.org che il modello non tipizza, valorizza `identity.Extra`: fuso per ultimo nel nodo entità brand, sovrascrive i default (anche il `@type`, es. → `LocalBusiness` con `geo`/`openingHoursSpecification`); l'Engine tiene per sé `@context` e `@id`.
 
 #### Sito di un'attività fisica (LocalBusiness)
-Dichiara `businessType` (sottotipo schema.org) in `data/identity.json`: l'entità brand diventa quel `@type` con indirizzo e `openingHoursSpecification` portati sul nodo. Gli `openingHours` (già tipizzati) non cambiano; l'indirizzo è la `sedeOperativa` (fallback `sedeLegale`); la geo (opzionale per Google, basta l'indirizzo) va in `extra`. `businessType` è una stringa libera (qualsiasi sottotipo `LocalBusiness` valido), non un enum: la metti diretta, non serve `extra`, che resta per le proprietà in più (geo, priceRange…). Non è un enum perché i sottotipi sono 150+ ed evolvono, e comunque `extra` cambia anche `@type`: validità schema.org a carico tuo.
+Dichiara `businessType` (sottotipo schema.org) in `data/identity.json`: l'entità brand diventa quel `@type` con indirizzo e `openingHoursSpecification` portati sul nodo. Gli orari restano quelli di `ComposeIdentityAsync` (ricetta sopra), mai nel file: lo schema di `identity.json` non li ammette; l'indirizzo è la `sedeOperativa` (fallback `sedeLegale`); la geo (opzionale per Google, basta l'indirizzo) va in `extra`. `businessType` è una stringa libera (qualsiasi sottotipo `LocalBusiness` valido), non un enum: la metti diretta, non serve `extra`, che resta per le proprietà in più (geo, priceRange…). Non è un enum perché i sottotipi sono 150+ ed evolvono, e comunque `extra` cambia anche `@type`: validità schema.org a carico tuo.
 ```json
 {
   "businessType": "Restaurant",
   "sedeOperativa": { "via": "Via Roma", "civico": "1", "cap": "00100", "citta": "Roma", "nazione": "IT" },
-  "openingHours": [ { "day": "Monday", "opens": "12:00", "closes": "23:00" } ],
   "extra": { "servesCuisine": "Italian", "priceRange": "€€" }
 }
 ```
@@ -843,7 +842,7 @@ await _mailer.SendAsync(to: new[] { "destinatario@dominio.it" }, subject: "Ogget
 ```
 ```csharp
 // accodata — IEmailQueue iniettato nel costruttore, non blocca la chiamata HTTP
-_emailQueue.TryEnqueue(new EmailMessage(to: [...], subject: "...", body: "...", isHtml: false));
+_emailQueue.TryEnqueue(new EmailMessage { To = ["destinatario@dominio.it"], Subject = "...", Body = "...", IsHtml = false });   // record con proprietà required
 ```
 Serve `Features.Mail: true` in `global-settings.json` più `Mail.Host`/`FromAddress` nel `.local`; senza il flag `IsEnabled` è `false` e l'invio diretto lancia `MailNotConfiguredException` (503); flag acceso senza config = il backend non parte. Gate prima con `_mailer.IsEnabled`. Dettagli (SMTP, anti-spam, allegati) in [backend/README.md](backend/README.md) §5.
 
