@@ -169,7 +169,7 @@ Tre cose restano al progetto: l'host del player in `frame-src` (`security-header
 #### Scelta fra poche voci, validatori e messaggi d'errore
 Una domanda con 2-6 risposte visibili non è un `<select>` né tre bottoni scritti a mano: `app-segmented-control`, campo di form o `[(value)]`. Il messaggio sotto un campo non è un `@if` per validatore: `app-field-error`.
 ```html
-<label id="casa-l" class="form-label">C'è una casa?</label>
+<p id="casa-l" class="form-label">C'è una casa?</p>   <!-- nome del gruppo: un <label> va solo su un campo, e ESLint lo rifiuta -->
 <app-segmented-control labelledBy="casa-l" [options]="sino" formControlName="haCasa" />   <!-- sino = YES_NO_UNKNOWN_OPTIONS -->
 <input id="tel" class="form-control" formControlName="tel" appFieldError="tel-error" />
 <app-field-error id="tel-error" [control]="form.controls.tel" [messages]="{ telefono: 'formTelefono' }" />   <!-- required/email/min/max… di serie -->

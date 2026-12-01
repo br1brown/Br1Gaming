@@ -2715,11 +2715,11 @@ Perché esiste: ogni editor con modifiche in sospeso doveva scrivere il proprio 
 
 Una domanda con 2-6 risposte tutte visibili (sì/no/non indicato, una variante, una modalità): campo di form o `[(value)]`. Ogni segmento è un bottone da 44 px con `aria-pressed`; il selezionato è pieno e porta una spunta (lo stato non è solo colore). Per più di sei voci o una scelta che si apre e si chiude, `<select>` o menu.
 ```html
-<label id="casa-l" class="form-label">C'è una casa?</label>
+<p id="casa-l" class="form-label">C'è una casa?</p>
 <app-segmented-control labelledBy="casa-l" [options]="sino" formControlName="haCasa" />          <!-- YES_NO_UNKNOWN_OPTIONS -->
 <app-segmented-control variant="pill" label="Tipo di locale" [options]="tipi" [(value)]="tipo" />  <!-- cursore che scorre -->
 ```
-`options` è `{ value, label, icon? }[]` (`label` chiave i18n o testo, e anche chiave del segmento: diverse fra loro). `YES_NO_OPTIONS` e `YES_NO_UNKNOWN_OPTIONS` (`null` = non indicato) sono pronte. `variant="pill"` si ferma con `prefers-reduced-motion`.
+Il nome del gruppo è un elemento con `id` (un `<p>`, uno `<span>`) passato a `labelledBy`, non un `<label>`: quello nomina un campo solo, e `label-has-associated-control` di ESLint lo rifiuta. `options` è `{ value, label, icon? }[]` (`label` chiave i18n o testo, e anche chiave del segmento: diverse fra loro). `YES_NO_OPTIONS` e `YES_NO_UNKNOWN_OPTIONS` (`null` = non indicato) sono pronte. `variant="pill"` si ferma con `prefers-reduced-motion`.
 
 ### Errore sotto il campo: `app-field-error`
 
