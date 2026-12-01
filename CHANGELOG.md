@@ -8,6 +8,12 @@ Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspetta
 
 **Al merge**: obbligatorio. Il build si ferma finché `site.colorTema` resta in `global-settings.json`, e il messaggio dice cosa scrivere. Togli la riga dal JSON e nel design system del sito (quello passato a `shell.designSystem` in `site.ts`) aggiungi `colori: { brand: '<lo stesso hex>' }`; con un campionario metti il colore fra i campioni e scrivi `brand: c.<nome>`.
 
+### `colori.palette.primary` per tono: `{ chiaro, scuro }`
+
+`colori.palette.primary` accetta, oltre a un hex solo (esatto e uguale nei due toni, come prima), la forma `{ chiaro: '#…', scuro: '#…' }`: un hex esatto per tono, ognuno con il suo avviso di contrasto. Serve a un brand che nei due toni vuole due colori, come un giallo chiaro: sul pannello bianco un giallo scuro, sul fondo nero il giallo pieno; con un hex solo uno dei due toni resta spento o illeggibile. La forma vale solo per `primary` (gli altri colori di palette restano un hex solo, e la validazione lo dice); con un campionario devono esserne parte entrambi.
+
+**Al merge**: nessuno. Un `primary` scritto come stringa resta com'è.
+
 ### Primary nel tono scuro e fondi tenui: il brand resta riconoscibile su ogni fondo
 
 Due correzioni al tema, viste sui figli reali (un brand celeste su blu notte, un giallo su blu, un bordeaux a tutta pagina).

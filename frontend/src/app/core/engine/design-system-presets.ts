@@ -230,8 +230,18 @@ export function campionario<const C extends Readonly<Record<string, Hex>>>(campi
 export const COLORI_SOSTITUIBILI = ['primary', 'secondary', 'info', 'success', 'warning', 'danger'] as const;
 export type ColoreSostituibile = typeof COLORI_SOSTITUIBILI[number];
 
-/** I colori di un design system oltre al brand; `primary`/`secondary`/`info`/`success`/`warning`/`danger` rimpiazzano quelli di Bootstrap. */
-export type Palette = Partial<Record<ColoreSostituibile, string>> & Record<string, string>;
+/** Un colore diverso per tono: `chiaro` vale nel tono chiaro, `scuro` nel tono scuro, entrambi esatti. Solo per `primary`. */
+export interface ColorePerTono {
+    chiaro: string;
+    scuro: string;
+}
+
+/** I colori di un design system oltre al brand; `primary`/`secondary`/`info`/`success`/`warning`/`danger` rimpiazzano quelli di Bootstrap.
+ *  `primary` accetta anche `{ chiaro, scuro }`, per un brand che nei due toni vuole due colori (un giallo chiaro: scuro
+ *  sul pannello bianco, pieno sul fondo nero); ogni altro colore è un hex solo (la validazione rifiuta la forma per tono). */
+export type Palette = { primary?: string | ColorePerTono }
+    & Partial<Record<Exclude<ColoreSostituibile, 'primary'>, string>>
+    & Record<string, string | ColorePerTono>;
 
 /** Quanto le superfici prendono il colore del brand, e se c'è il pannello contenuti: con 'distinte', 'tenue' e
  *  'fusione' il pannello non c'è su nessuna pagina, qualunque ruolo. Default (assente) `'foglio'`. */
@@ -468,6 +478,26 @@ function checkPalette(name: string, palette: unknown): void {
     const token = new Map<string, string>();
     for (const [label, value] of Object.entries(palette)) {
         if (value === undefined) continue;
+        // `primary` per tono: due hex, `chiaro` e `scuro`, nient'altro.
+        if (label === 'primary' && value !== null && typeof value === 'object' && !Array.isArray(value)) {
+            checkCampiNoti(name, 'colori.palette.primary.', value as Record<string, unknown>, ['chiaro', 'scuro']);
+            for (const tono of ['chiaro', 'scuro'] as const) {
+                const hex = (value as Record<string, unknown>)[tono];
+                if (typeof hex !== 'string' || !HEX_COLOR_PATTERN.test(hex)) {
+                    throw new Error(
+                        `[DesignSystem] "${name}".colori.palette.primary.${tono}=${JSON.stringify(hex)} non è un colore hex valido ` +
+                        `(atteso #RGB o #RRGGBB): la forma per tono vuole entrambi, { chiaro: "#…", scuro: "#…" }.`
+                    );
+                }
+            }
+            continue;
+        }
+        if (value !== null && typeof value === 'object') {
+            throw new Error(label === 'primary'
+                ? `[DesignSystem] "${name}".colori.palette.primary=${JSON.stringify(value)}: atteso un hex ("#7b7127") o { chiaro: "#…", scuro: "#…" }.`
+                : `[DesignSystem] "${name}".colori.palette["${label}"]: la forma { chiaro, scuro } vale solo per primary; ` +
+                  `gli altri colori di palette sono un hex solo, uguale nei due toni.`);
+        }
         if (typeof value !== 'string' || !HEX_COLOR_PATTERN.test(value)) {
             throw new Error(
                 `[DesignSystem] "${name}".colori.palette["${label}"]=${JSON.stringify(value)} non è un colore hex ` +
@@ -548,7 +578,10 @@ function checkColoriDalCampionario(name: string, preset: DesignSystemPreset): vo
         ['colori.brand', preset.colori?.brand],
         ['colori.sfondo', preset.colori?.sfondo],
         ['colori.testo', preset.colori?.testo],
-        ...Object.entries(preset.colori?.palette ?? {}).map(([label, hex]): [string, string | undefined] => [`colori.palette.${label}`, hex]),
+        ...Object.entries(preset.colori?.palette ?? {}).flatMap(([label, colore]): [string, string | undefined][] =>
+            typeof colore === 'object' && colore !== null
+                ? [[`colori.palette.${label}.chiaro`, colore.chiaro], [`colori.palette.${label}.scuro`, colore.scuro]]
+                : [[`colori.palette.${label}`, colore]]),
         ['smoke.color', preset.smoke?.color],
     ];
     for (const [campo, hex] of usati) {
