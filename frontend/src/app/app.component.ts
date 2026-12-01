@@ -6,7 +6,7 @@ import { filter, skip } from 'rxjs';
 
 import { ContestoSito } from './site';
 import { RouteChrome, CHROME_DATA_KEY } from './core/engine/siteBuilder';
-import { CONTENT_WIDTH_CLASSES } from './core/engine/design-system-presets';
+import { CONTENT_WIDTH_CLASSES, CONTENT_WIDTH_OFFSET_LG, CONTENT_WIDTH_SHELL_MAX } from './core/engine/design-system-presets';
 import { onNavigationEnd } from './core/engine/routing';
 import { AppearanceService } from './core/engine/services/appearance.service';
 import { FooterComponent } from './core/engine/components/footer/footer.component';
@@ -35,7 +35,10 @@ const aspetto = ContestoSito.config.aspetto;
     templateUrl: './app.component.html',
     // L'altezza minima a tutto schermo è gestita nativamente su `app-root` in base.scss con
     // `min-height: 100dvh` (altezza dinamica reale su mobile, evita i problemi del 100vh fisso).
-    host: { class: 'd-flex flex-column' }
+    host: {
+        class: 'd-flex flex-column',
+        '[attr.style]': 'shellStyle()',
+    }
 })
 export class AppComponent {
     private readonly platformId = inject(PLATFORM_ID);
@@ -45,9 +48,9 @@ export class AppComponent {
 
     readonly smoke = aspetto.smoke;
 
-    /** Classi Bootstrap della colonna del breadcrumb e del pannello, da `DesignSystemPreset.larghezza`
-     *  (default `'ampio'`). Senza pannello la pagina usa tutta la riga (`col-12`). */
-    readonly contentWidthClass = CONTENT_WIDTH_CLASSES[aspetto.larghezza];
+    /** Classi Bootstrap della colonna del breadcrumb e del pannello: `larghezza` del ruolo della rotta, o
+     *  quella del design system (default `'ampio'`). Senza pannello la pagina usa tutta la riga (`col-12`). */
+    readonly contentWidthClass = computed(() => CONTENT_WIDTH_CLASSES[this.routeChrome().larghezza ?? aspetto.larghezza]);
 
     /** Chrome risolta della rotta attiva. `initialValue` = chrome serializzata dall'SSR: il primo render client usa gli stessi flag dell'HTML SSR, niente sfarfallio prima del primo NavigationEnd. */
     private readonly routeChrome = onNavigationEnd(
@@ -69,9 +72,28 @@ export class AppComponent {
 
     readonly showFooter = computed(() => aspetto.footer.show && (this.routeChrome().showFooter ?? true));
 
-    // Passato a NavbarComponent — QUALE icona resta ShellNavService.brandIcon (dato, non chrome),
+    // Passato a NavbarComponent — `marchio.icona` è il default, il ruolo lo cambia in entrambe le direzioni; QUALE icona resta ShellNavService.brandIcon (dato, non chrome),
     // risolto da NavbarComponent stessa.
-    readonly showBrandIcon = computed(() => aspetto.navbar.icona && (this.routeChrome().showBrandIcon ?? true));
+    readonly showBrandIcon = computed(() => this.routeChrome().showBrandIcon ?? aspetto.marchio.icona);
+
+    // Default del design system che il ruolo cambia liberamente (non interruttori): `??` sul valore del
+    // design system. Passati alla navbar come input.
+    readonly navbarFissa = computed(() => this.routeChrome().navbarFissa ?? aspetto.navbar.fissa);
+    readonly marchioNome = computed(() => this.routeChrome().marchioNome ?? aspetto.marchio.nome);
+
+    // Geometria della shell per ruolo: variabili CSS sull'host `app-root`, che navbar, contenuto e footer
+    // ereditano insieme (leggono tutti le stesse `--larghezzaShell`/`--larghezzaColonne`). `null` = il ruolo
+    // non sceglie: resta il valore di `:root` generato dal design system.
+    protected readonly shellLarghezza = computed(() => this.routeChrome().larghezza ?? null);
+    /** Attributo `style` dell'host come stringa, non `[style.--x]`: il DOM del server abbassa in minuscolo i nomi
+     *  delle custom property, che invece distinguono le maiuscole (`--larghezzashell` non è `--larghezzaShell`),
+     *  e l'HTML del server ignorerebbe l'override fino all'idratazione. `null` = nessun override. */
+    protected readonly shellStyle = computed(() => {
+        const l = this.shellLarghezza();
+        const vars: string[] = [];
+        if (l) vars.push(`--larghezzaShell: ${CONTENT_WIDTH_SHELL_MAX[l]}`, `--larghezzaColonne: ${aspetto.pannello ? CONTENT_WIDTH_OFFSET_LG[l] : 0}`);
+        return vars.length ? vars.join('; ') : null;
+    });
 
     readonly showBreadcrumb = computed(() => aspetto.breadcrumb.show && (this.routeChrome().showBreadcrumb ?? true));
 

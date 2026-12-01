@@ -69,16 +69,40 @@ export class NavbarComponent {
     /** Menu reso: filtra le voci `authOnly` sul login corrente. In SSR l'utente è sempre sloggato,
      *  quindi anche i bot vedono solo le voci pubbliche. */
     readonly menuItems = computed(() => filterNavByAuth(this.rawMenuItems(), this.tokenService.isLoggedIn()));
-    readonly fixTop = ContestoSito.config.aspetto.navbar.fissa;
+    /** Navbar agganciata in cima (`RouteChrome.navbarFissa ?? navbar.fissa`, calcolato da `AppComponent`). */
+    readonly fissa = input<boolean>(ContestoSito.config.aspetto.navbar.fissa);
+    /** Nome del sito accanto all'icona (`RouteChrome.marchioNome ?? marchio.nome`). */
+    readonly nome = input<boolean>(ContestoSito.config.aspetto.marchio.nome);
     /** Pulsante del menu mobile: etichetta «Menu» e bordo, entrambi spenti di serie (`navbar.etichettaMenu` / `navbar.bordoMenu` del design system). */
     readonly menuLabel = ContestoSito.config.aspetto.navbar.etichettaMenu;
     readonly menuBorder = ContestoSito.config.aspetto.navbar.bordoMenu;
-    /** Se comparire — calcolato da `AppComponent` (`aspetto.navbar.icona && (RouteChrome.showBrandIcon ?? true)`):
-     *  il ruolo della rotta può solo spegnerla. QUALE icona resta un'altra fonte (sotto). */
+    /** Se comparire — calcolato da `AppComponent` (`RouteChrome.showBrandIcon ?? aspetto.marchio.icona`):
+     *  il ruolo della rotta può accenderla o spegnerla. QUALE icona resta un'altra fonte (sotto). */
     readonly showBrandIcon = input<boolean>(true);
     /** Valore per `[appAsset]`, o `null` se `showBrandIcon()` è spento: chiave mapping.json o GUID
      *  blob (`ShellNavResolver.brandIcon`, assente → `favIcon`). */
     readonly brandIconAsset = computed<string | null>(() => this.showBrandIcon() ? this.shellNav.brandIcon() : null);
+
+    /** Asset dell'icona di brand che non si è caricato (404): legato all'id, così un'icona nuova riprova. */
+    private readonly brandIconFailed = signal<string | null>(null);
+    /** Classe di altezza dell'icona (`marchio.dimensioneIcona`, solo del design system: nessun ruolo la cambia). */
+    readonly brandIconClass = ContestoSito.config.aspetto.marchio.dimensioneIcona === 'grande'
+        ? 'navbar-brand-icon navbar-brand-icon--grande' : 'navbar-brand-icon';
+    /** Nome del sito visibile accanto all'icona. `nome: false` lo nasconde, ma solo finché l'icona c'è
+     *  davvero: assente o rotta, il nome torna visibile (fallback). Nascosto resta nel DOM, `visually-hidden`,
+     *  così il link di casa mantiene il nome accessibile. */
+    readonly brandNameVisible = computed(() => this.nome() || !this.brandIconShown());
+    /** Icona da disegnare: quella risolta, tolta dal DOM se non si è caricata (niente segnaposto rotto né spazio vuoto). */
+    readonly brandIconShown = computed<string | null>(() => {
+        const icon = this.brandIconAsset();
+        return icon && this.brandIconFailed() !== icon ? icon : null;
+    });
+    /** Il brand esiste solo con icona o nome accesi: spenti entrambi (design system o ruolo) sparisce l'oggetto intero. */
+    readonly brandVisible = computed(() => this.showBrandIcon() || this.nome());
+    onBrandIconError(): void {
+        const icon = this.brandIconAsset();
+        if (icon) this.brandIconFailed.set(icon);
+    }
     /** Mostra il campanellino delle notifiche realtime (shell.showNotifications, default false). */
     readonly showNotifications = ContestoSito.config.showNotifications;
     // Set di lingue dalla config (coerente coi cataloghi i18n presenti → setLanguage funziona
@@ -101,15 +125,17 @@ export class NavbarComponent {
     /** Altezza visibile della finestra in px CSS: lo zoom del browser la riduce. Infinita in SSR e
      *  prima della misura, così il primo render di una navbar `fissa` è già agganciato. */
     private readonly viewportHeight = signal(Number.POSITIVE_INFINITY);
-    /** Navbar agganciata in cima (sticky): `navbar.fissa` del design system, finché la barra resta
+    /** Navbar agganciata in cima (sticky): `navbar.fissa` del design system o `navbarFissa` del ruolo, finché la barra resta
      *  entro MAX_STICKY_VIEWPORT_SHARE dell'altezza visibile. Sticky e non fixed: la barra resta nel
      *  flusso, quindi nessuna pagina (ruolo, fitViewport, zoom) deve compensarne l'altezza. */
-    readonly stuck = computed(() => this.fixTop && this.navHeight() <= this.viewportHeight() * MAX_STICKY_VIEWPORT_SHARE);
+    readonly stuck = computed(() => this.fissa() && this.navHeight() <= this.viewportHeight() * MAX_STICKY_VIEWPORT_SHARE);
 
     // ── Overflow "Altro" (desktop) ── Bootstrap forza flex-wrap:nowrap su .navbar-expand-md: le voci
     // in eccesso uscirebbero dalla viewport senza scroll, da qui il calcolo in TS di quante entrano.
     private readonly containerFluidEl = viewChild<ElementRef<HTMLElement>>('containerFluidEl');
     private readonly brandEl = viewChild<ElementRef<HTMLElement>>('brandEl');
+    /** ResizeObserver dell'overflow «Altro», creato dopo il primo render (solo browser); cosa osserva lo decide un effect. */
+    private readonly overflowObserver = signal<ResizeObserver | null>(null);
     private readonly navListEl = viewChild<ElementRef<HTMLElement>>('navListEl');
     private readonly navItemEls = viewChildren<ElementRef<HTMLElement>>('navItemEl');
     private readonly userNavWrapperEl = viewChild<ElementRef<HTMLElement>>('userNavWrapperEl');
@@ -185,7 +211,8 @@ export class NavbarComponent {
         // Navbar agganciata: la sua altezza reale diventa lo scroll-padding della pagina (--navOffset,
         // _base.scss), così focus da tastiera e ancore non finiscono coperti dalla barra. Sganciata
         // (zoom, finestra bassa) non copre niente, e lo scroll-padding torna a zero.
-        if (this.fixTop && this.isBrowser) {
+        // Sempre attiva in browser: `fissa` cambia con il ruolo della rotta, e `stuck()` spegne l'offset da solo.
+        if (this.isBrowser) {
             const rootStyle = document.documentElement.style;
             effect(() => this.stuck()
                 ? rootStyle.setProperty('--navOffset', `${this.navHeight()}px`)
@@ -207,14 +234,18 @@ export class NavbarComponent {
             this.destroyRef.onDestroy(() => desktop.removeEventListener('change', onChange));
         });
 
-        // Sempre osservata (non solo se fixTop): serve anche a dove parte il pannello mobile
+        // Sempre osservata (non solo se `fissa`): serve anche a dove parte il pannello mobile
         // aperto, indipendente dal fatto che la navbar sia agganciata o in flusso normale.
         afterNextRender(() => this.observeNavHeight());
 
         // Overflow "Altro" SEMPRE attivo, indipendente dal numero di voci: il conteggio non
         // garantisce nulla sulla larghezza reale (un'etichetta lunga può non entrare anche con
         // poche voci). MAX_RECOMMENDED_TOP_LEVEL_ITEMS resta solo un avviso, non una condizione di layout.
-        afterNextRender(() => this.setupOverflowObserver());
+        afterNextRender(() => {
+            const observer = new ResizeObserver(() => this.recomputeOverflow());
+            this.overflowObserver.set(observer);
+            this.destroyRef.onDestroy(() => observer.disconnect());
+        });
         // Un font custom può ancora scaricarsi alla prima misura (larghezze del font di fallback):
         // document.fonts.ready corregge il calcolo dopo il download.
         if (this.isBrowser && typeof document !== 'undefined' && document.fonts) {
@@ -229,6 +260,20 @@ export class NavbarComponent {
             this.menuItems();
             queueMicrotask(() => this.recomputeOverflow());
         });
+        // Gli elementi della riga possono nascere, sparire o cambiare dopo il primo render: la lista delle
+        // voci arriva con un menu risolto in ritardo, il marchio cambia con il ruolo della rotta (`<span>` sulla
+        // home, `<a>` altrove), l'area login appare col login. L'osservatore segue gli elementi attuali, e a
+        // ogni cambio si rimisura subito.
+        effect(onCleanup => {
+            const observer = this.overflowObserver();
+            if (!observer) return;
+            const els = [this.containerFluidEl(), this.navListEl(), this.brandEl(), this.userNavWrapperEl(), this.langWrapEl()]
+                .map(ref => ref?.nativeElement)
+                .filter((el): el is HTMLElement => !!el);
+            for (const el of els) observer.observe(el);
+            queueMicrotask(() => this.recomputeOverflow());
+            onCleanup(() => els.forEach(el => observer.unobserve(el)));
+        });
     }
 
     private observeNavHeight(): void {
@@ -240,23 +285,6 @@ export class NavbarComponent {
         // una riga che andava a capo rientra) e il pannello deve partire dal suo bordo reale.
         const observer = new ResizeObserver(([entry]) => this.navHeight.set(entry.target.clientHeight));
         observer.observe(el);
-        this.destroyRef.onDestroy(() => observer.disconnect());
-    }
-
-    private setupOverflowObserver(): void {
-        this.recomputeOverflow();
-        const container = this.containerFluidEl()?.nativeElement;
-        const list = this.navListEl()?.nativeElement;
-        if (!container || !list) return;
-        const observer = new ResizeObserver(() => this.recomputeOverflow());
-        observer.observe(container);
-        observer.observe(list);
-        // Anche brand/userNav/selettore lingua: la loro larghezza entra nel budget `available` sotto,
-        // ma un loro cambio (es. l'area login che appare/scompare) non tocca necessariamente le
-        // dimensioni di container/navListEl sopra — senza osservarli a parte resterebbero sbagliati.
-        for (const el of [this.brandEl()?.nativeElement, this.userNavWrapperEl()?.nativeElement, this.langWrapEl()?.nativeElement]) {
-            if (el) observer.observe(el);
-        }
         this.destroyRef.onDestroy(() => observer.disconnect());
     }
 

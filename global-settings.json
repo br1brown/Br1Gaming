@@ -14,8 +14,7 @@
     "description": {
       "it": "Template di base che serve per fare vedere le funzionalità base",
       "en": "Base template showcasing the core building blocks"
-    },
-    "colorTema": "#131e55"
+    }
   },
   "Features": { "Login": false, "PublicLogin": true, "Mail": false, "ErrorReporting": false, "Forms": false },
   "Custom": {

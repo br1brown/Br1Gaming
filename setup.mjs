@@ -224,6 +224,7 @@ export type PageType = (typeof PageType)[keyof typeof PageType];
 // Aspetto di navbar/footer/pannello: design system attivo. \`emptyDesignSystem\` è il più neutro,
 // estendilo con \`extendDesignSystem\`.
 const designSystem = extendDesignSystem(emptyDesignSystem, {
+    colori: { brand: '#131e55' }, // il colore del brand: da qui nasce la palette del sito
     navbar: { fissa: true }, // default: false — qui la navbar resta fissa in alto allo scroll
     // Ruolo custom \`senzaNavbar\`: si registra scrivendo la sua chiave qui, nessuna dichiarazione
     // a parte — usalo su una pagina con \`layout: { role: 'senzaNavbar' }\`.

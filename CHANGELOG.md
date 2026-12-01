@@ -2,6 +2,35 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Il colore del brand passa nel design system: `colori.brand` (breaking)
+
+`site.colorTema` esce da `global-settings.json` e diventa `colori.brand` del design system. Tutto l'aspetto sta ora in un posto solo: il brand può stare nel campionario come gli altri colori (`brand: c.bordeaux`) ed è validato con loro (hex valido, parte del campionario se dichiarato). Senza `colori.brand` il brand è `#0d6efd`, il blu di serie di Bootstrap, non più un grigio. Dentro il codice non cambia niente: `ContestoSito.config.colorTema`, `--colorTema` e `AppearanceService.colorTema()` restano, letti dal design system. `environment.ts` non porta più il colore; lo schema di `global-settings.json` non ha più `site.colorTema`.
+
+**Al merge**: obbligatorio. Il build si ferma finché `site.colorTema` resta in `global-settings.json`, e il messaggio dice cosa scrivere. Togli la riga dal JSON e nel design system del sito (quello passato a `shell.designSystem` in `site.ts`) aggiungi `colori: { brand: '<lo stesso hex>' }`; con un campionario metti il colore fra i campioni e scrivi `brand: c.<nome>`.
+
+### Primary nel tono scuro e fondi tenui: il brand resta riconoscibile su ogni fondo
+
+Due correzioni al tema, viste sui figli reali (un brand celeste su blu notte, un giallo su blu, un bordeaux a tutta pagina).
+
+- **Primary nel tono scuro.** Il riempimento del primary nel tono scuro partiva dal primary già scurito per il tono chiaro: un brand luminoso (un celeste `#38bdf8`, un giallo) arrivava nei bottoni spento o verde oliva, anche se sul fondo scuro si staccava benissimo da sé. Ora parte dal brand: resta com'è se si stacca dal fondo (3.2:1, con testo leggibile sopra) e viene schiarito solo quanto basta se no (un blu notte, un nero). Il tono chiaro non cambia.
+- **Fondi e bordi tenui** (`--bs-<colore>-bg-subtle` e `-border-subtle`: `.bg-primary-subtle`, alert, voci di lista colorate). Bootstrap li ottiene mescolando il colore col bianco o col nero, giusto solo su una pagina bianca o nera: su un fondo blu il giallo diventava oliva, su un bordeaux l'ocra diventava marrone. Ora il colore si mescola con lo sfondo della pagina del tono, con le stesse proporzioni; su una pagina quasi bianca o quasi nera il risultato è quasi identico a prima. Il testo `-text-emphasis` resta tarato a 4.5:1 sul nuovo fondo.
+
+**Al merge**: nessuno. Cambia l'aspetto: nel tono scuro i bottoni primary di un brand luminoso diventano il brand pieno (un `.btn-primary` ritoccato a mano negli stili di progetto per ottenerlo si può togliere), e i fondi tenui dei siti a pagina colorata prendono la tinta della pagina.
+
+### `colori.palette.primary`: il colore delle azioni separato dal brand
+
+Il colore d'identità (`colori.brand`: og:image, QR, superficie `'brand'` di navbar e footer, tinta delle superfici) e il colore delle azioni (bottoni, spunte, switch, barre) non sono per forza lo stesso: un brand arancione con i bottoni verdi, o uno sfondo blu notte con il primary giallo chiaro. `colori.palette.primary` ora è ammesso, come `secondary`/`info`/`success`/`warning`/`danger`, ed è un colore "duro": il fill è quell'hex, esatto e uguale nei due toni; come testo (link, outline) il primary usa una variante resa leggibile. Se il fill non si stacca dalle superfici `generate:statics` avvisa, senza correggerlo. Senza `primary` in palette il fill resta il brand corretto per tono (voce sopra).
+
+**Al merge**: nessuno.
+
+### Marchio della navbar: gruppo `marchio`, e alcuni campi del ruolo diventano default (breaking)
+
+`navbar.icona` passa nel nuovo gruppo `marchio` del design system, con due campi nuovi: `marchio.icona` (default `true`), `marchio.nome` (default `true`: `false` lascia solo l'icona, il nome resta per gli screen reader e torna visibile se l'icona manca o non si carica) e `marchio.dimensioneIcona` (`'media'` di serie, `'grande'` per un logo da solo). Con icona e nome spenti il marchio sparisce, link alla home compreso.
+
+In `ruoloPagina` alcuni campi non sono più interruttori che possono solo spegnere ma default che il ruolo cambia nei due versi: `showBrandIcon` (default `marchio.icona`), e i nuovi `marchioNome` (default `marchio.nome`), `navbarFissa` (default `navbar.fissa`) e `larghezza` (default `larghezza`; sposta insieme contenuto, navbar e footer della rotta). Navbar, footer, pannello, breadcrumb, smoke e fade restano interruttori: un ruolo li spegne e basta.
+
+**Al merge**: un design system con `navbar: { icona: … }` non compila (`tsc`) e la validazione lo ferma con la riga da scrivere: `marchio: { icona: … }`. Il codice che legge `ContestoSito.config.aspetto.navbar.icona` passa a `aspetto.marchio.icona`. Un ruolo con `showBrandIcon: true` ora mostra l'icona anche se il design system la spegne (prima non aveva effetto).
+
 ### Riepilogo degli errori: punteggiatura dei messaggi e pallino sulla prima riga
 
 `app-error-summary` toglieva asterischi e due punti anche dal messaggio del campo, non solo dal nome: «Inserisci il numero: da 13 a 19 cifre» diventava «Inserisci il numero da 13 a 19 cifre». Ora la pulizia vale solo per il nome («Numero *:» → «Numero»), il messaggio resta com'è scritto. Una voce che va a capo ha il pallino sulla prima riga, non sull'ultima.

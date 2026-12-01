@@ -454,8 +454,7 @@ export class ImgBuilderService {
     }
 
     /** Risolve il `colorRole` nel colore del tema. Default (nessun `colorRole`) = brand puro
-     *  (`colorTema`), allineato alle og:image — non `colorPrimary`, che l'Engine scurisce in OKLCH
-     *  per l'accessibilità UI e altererebbe in modo inatteso i brand chiari a tutto schermo. */
+     *  (`colorTema`), allineato alle og:image; `primary` è il colore delle azioni, che può differire dal brand. */
     private roleColors(colorRole?: 'primary' | 'secondary'): [string, string] {
         if (colorRole === 'secondary') return [this.theme.colorSecondary(), this.theme.colorSecondaryText()];
         if (colorRole === 'primary') return [this.theme.colorPrimary(), this.theme.colorPrimaryText()];

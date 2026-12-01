@@ -263,7 +263,7 @@ export interface GlobalSettings {
     ReconnectDelaySeconds?: number;
   };
   /**
-   * Identità ed estetica MINIMA del sito (committabile, del progetto). Iniettata nel frontend al build via environment.ts. Qui c'è un solo colore, `colorTema` (il brand). Tutto il resto dell'aspetto (tono, superfici e pannello, palette, navbar, footer, breadcrumb, movimento, font, og:image, effetto smoke, comportamento per ruolo di pagina) non è un campo di questo file: lo decide il design system attivo (`DesignSystemPreset`), scelto o esteso in site.ts e passato a `shell.designSystem`. `shell` ha solo `designSystem` e `showNotifications`; `isWebApp` è un campo proprio di site.ts; il link di login in navbar lo decide Features.PublicLogin. Il menu di header/footer e l'icona di brand sono dato risolto a runtime in nav.ts.
+   * Identità ed estetica MINIMA del sito (committabile, del progetto). Iniettata nel frontend al build via environment.ts. Qui non c'è nessun colore: il brand (`colori.brand`) e tutto il resto dell'aspetto (tono, superfici e pannello, palette, navbar, footer, breadcrumb, movimento, font, og:image, effetto smoke, comportamento per ruolo di pagina) non è un campo di questo file: lo decide il design system attivo (`DesignSystemPreset`), scelto o esteso in site.ts e passato a `shell.designSystem`. `shell` ha solo `designSystem` e `showNotifications`; `isWebApp` è un campo proprio di site.ts; il link di login in navbar lo decide Features.PublicLogin. Il menu di header/footer e l'icona di brand sono dato risolto a runtime in nav.ts.
    */
   site?: {
     /**
@@ -272,10 +272,6 @@ export interface GlobalSettings {
     description?: {
       [k: string]: string;
     };
-    /**
-     * Colore tema principale (hex #RGB o #RRGGBB). Genera la palette OKLCH e il tono testo chiaro/scuro.
-     */
-    colorTema?: string;
   };
   /**
    * Valori aggiuntivi liberi, leggibili da entrambi i progetti senza modificare script o codice infrastrutturale.

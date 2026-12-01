@@ -3,11 +3,17 @@ import { type FontChoice, type CustomFontDef, CUSTOM_FONT_KEY_PATTERN, isSystemF
 /** Design system: bundle di campi (tono, superfici, chrome per ruolo, palette, font), sempre una funzione (`DesignSystemFactory`), mai un letterale statico. Grammatica: `extendDesignSystem` sotto. */
 
 /** Ruolo dichiarato da una pagina (`layout.role`): CHE COSA è, non COME appare (lo decide `ruoloPagina`). 4 di serie + ruoli custom `(string & {})`, validati a runtime da `assertRuoloConosciuto`. */
+/** Altezza dell'icona di brand in navbar. */
+export type DimensioneIcona = 'media' | 'grande';
+
 export type PageRole = 'default' | 'legal' | 'error' | 'naked' | (string & {});
 
-/** Comportamento di un ruolo, campo per campo. Un ruolo può solo spegnere: ciò che il design system
- *  risolto (default compresi, cioè `Aspetto`) lascia spento resta spento anche se il ruolo lo accende.
- *  Un campo assente nel ruolo segue il design system. */
+/** Comportamento di un ruolo, campo per campo. Un campo assente nel ruolo segue il design system.
+ *  Due famiglie: gli INTERRUTTORI del sito (`showNav`, `showFooter`, `showPanel`, `showSmoke`,
+ *  `showBreadcrumb`, `pageFade`), dove un ruolo può solo spegnere (ciò che il design system risolto,
+ *  default compresi, cioè `Aspetto`, lascia spento resta spento anche se il ruolo lo accende), e i
+ *  DEFAULT (`showBrandIcon`, `larghezza`, `navbarFissa`, `marchioNome`), dove il design system dà il valore di partenza e il ruolo lo cambia
+ *  liberamente. `fitViewport` non ha un campo del design system dietro: lo decide il ruolo. */
 export interface SpecRuoloPagina {
     /** Navbar su questo ruolo; con `navbar.show: false` resta spenta comunque. */
     showNav?: boolean;
@@ -23,8 +29,14 @@ export interface SpecRuoloPagina {
     showBreadcrumb?: boolean;
     /** Fade-in d'ingresso pagina su questo ruolo; con `movimento: 'fermo'` resta spento comunque. */
     pageFade?: boolean;
-    /** Icona di brand in navbar su questo ruolo (QUALE icona: `ShellNavResolver.brandIcon`); con `navbar.icona: false` resta spenta comunque. */
+    /** Icona di brand in navbar su questo ruolo (QUALE icona: `ShellNavResolver.brandIcon`). Non è un interruttore del sito: assente segue `marchio.icona`, e il ruolo può accenderla o spegnerla. */
     showBrandIcon?: boolean;
+    /** Larghezza del contenuto su questo ruolo (colonna del pannello, shell di navbar e footer). Assente segue `larghezza`. */
+    larghezza?: ContentWidth;
+    /** Navbar agganciata in cima su questo ruolo. Assente segue `navbar.fissa`. */
+    navbarFissa?: boolean;
+    /** Nome del sito accanto all'icona su questo ruolo. Assente segue `marchio.nome`. */
+    marchioNome?: boolean;
 }
 
 /** Chrome del ruolo `'naked'`: pagina nuda, senza navbar, footer, pannello, breadcrumb né smoke (il
@@ -215,10 +227,10 @@ export function campionario<const C extends Readonly<Record<string, Hex>>>(campi
 }
 
 /** I colori di Bootstrap che una voce di `colori.palette` rimpiazza invece di aggiungerne uno. */
-export const COLORI_SOSTITUIBILI = ['secondary', 'info', 'success', 'warning', 'danger'] as const;
+export const COLORI_SOSTITUIBILI = ['primary', 'secondary', 'info', 'success', 'warning', 'danger'] as const;
 export type ColoreSostituibile = typeof COLORI_SOSTITUIBILI[number];
 
-/** I colori di un design system oltre al brand; `secondary`/`info`/`success`/`warning`/`danger` rimpiazzano quelli di Bootstrap. */
+/** I colori di un design system oltre al brand; `primary`/`secondary`/`info`/`success`/`warning`/`danger` rimpiazzano quelli di Bootstrap. */
 export type Palette = Partial<Record<ColoreSostituibile, string>> & Record<string, string>;
 
 /** Quanto le superfici prendono il colore del brand, e se c'è il pannello contenuti: con 'distinte', 'tenue' e
@@ -227,7 +239,8 @@ export type Superfici = 'foglio' | 'distinte' | 'tenue' | 'tenue-flottante' | 'f
 
 /** Il design system, raggruppato per area: ogni gruppo è facoltativo e si fonde campo per campo
  *  con quello del design system esteso. Ciò che il design system risolto (default compresi) lascia
- *  spento resta spento su tutto il sito: un ruolo di pagina può solo spegnere. */
+ *  spento resta spento su tutto il sito: sugli interruttori un ruolo di pagina può solo spegnere; i campi
+ *  che sono default (`SpecRuoloPagina`: icona e nome del marchio, navbar fissa, larghezza) li cambia nei due versi. */
 export interface DesignSystemPreset {
     tono?: {
         /** Fissa tutto il sito su un tono, ignorando la preferenza OS. Assente: segue l'OS. */
@@ -236,6 +249,10 @@ export interface DesignSystemPreset {
         pannello?: 'light' | 'dark' | 'auto';
     };
     colori?: {
+        /** Il colore del brand (hex): da qui nascono superfici, link, testo attenuato e, salvo `palette.primary`,
+         *  il primary; tale e quale è il colore d'identità di og:image, QR, icone dell'app e manifest. Default
+         *  `'#0d6efd'`, il blu di serie di Bootstrap. Con un campionario dev'esserne parte (`brand: c.bordeaux`). */
+        brand?: string;
         /** Quanto le superfici prendono il colore del brand, e se c'è il pannello. Default `'foglio'`. */
         superfici?: Superfici;
         /** Il campionario dei colori del brand (da `campionario()`): nomi camelCase, valori hex. Da solo non
@@ -248,8 +265,8 @@ export interface DesignSystemPreset {
          *  quasi bianco). Nessuna correzione: `generate:statics` avvisa se sta sotto 4.5:1 su una superficie.
          *  Vale anche per navbar e footer con `navbar.superficie: 'body'`. Assente: calcolato. */
         testo?: string;
-        /** I colori del sito oltre al brand: `secondary`, `info`, `success`, `warning` e `danger` sostituiscono
-         *  quelli di Bootstrap, ogni altro nome ne aggiunge uno (`.btn-<nome>`, `.text-<nome>`, `--color<Nome>`). Fill esatto, testo
+        /** I colori del sito oltre al brand: `primary`, `secondary`, `info`, `success`, `warning` e `danger` sostituiscono
+         *  quelli di Bootstrap (`primary` è il riempimento di bottoni, spunte e barre, esatto nei due toni: assente è il brand, corretto per tono), ogni altro nome ne aggiunge uno (`.btn-<nome>`, `.text-<nome>`, `--color<Nome>`). Fill esatto, testo
          *  leggibile. Nome in camelCase ASCII (`oro`, `oroChiaro`), fuori dai nomi che Bootstrap usa già. */
         palette?: Palette;
     };
@@ -271,12 +288,19 @@ export interface DesignSystemPreset {
         fissa?: boolean;
         /** `'brand'` (default): superficie immersiva dal brand; `'body'`: come lo sfondo pagina. Vale anche per il footer. */
         superficie?: 'brand' | 'body';
-        /** Icona di brand nella navbar; `false` la toglie ovunque, qualunque ruolo. Default `true`. */
-        icona?: boolean;
         /** Etichetta «Menu» accanto alle tre barre del pulsante mobile (da chiuso). Default `false`: solo le tre barre (il nome accessibile resta). */
         etichettaMenu?: boolean;
         /** Bordo attorno al pulsante mobile del menu. Default `false`: solo le tre barre. */
         bordoMenu?: boolean;
+    };
+    /** Marchio nella navbar: icona e nome del sito. Le combinazioni: icona e nome (default), solo icona (`nome: false`), solo nome (`icona: false`); con entrambi `false` il marchio sparisce del tutto, link alla home compreso. QUALE icona: `ShellNavResolver.brandIcon`. */
+    marchio?: {
+        /** Icona di brand; `false` la toglie. Default `true`; un ruolo può cambiarla (`showBrandIcon`). */
+        icona?: boolean;
+        /** Nome del sito accanto all'icona. `false`: resta solo l'icona (il nome rimane per gli screen reader). Torna visibile da solo se l'icona non c'è davvero (ruolo, nessun asset) o non si carica (404). Default `true`. */
+        nome?: boolean;
+        /** Altezza dell'icona: `'media'` (default, quanto il testo) o `'grande'` (più alta, per il logo da solo). */
+        dimensioneIcona?: DimensioneIcona;
     };
     footer?: {
         /** `false`: niente footer su nessuna pagina, qualunque ruolo. Default `true`. */
@@ -502,6 +526,9 @@ function checkCampioni(name: string, campioni: unknown): void {
     }
 }
 
+/** Brand di un design system che non lo dichiara (`colori.brand`): il primary di serie di Bootstrap (`$blue`). */
+export const BRAND_DEFAULT = '#0d6efd';
+
 /** `#RGB`/`#RRGGBB` (e `#RRGGBBAA` per lo smoke, senza alpha) nella forma lunga minuscola: due hex sono lo
  *  stesso colore se coincidono qui. */
 export function hexNormalizzato(hex: string): string {
@@ -510,7 +537,7 @@ export function hexNormalizzato(hex: string): string {
     return h.slice(0, 7);
 }
 
-/** Con un campionario, ogni colore del design system (`sfondo`, `testo`, `palette`, `smoke.color` senza
+/** Con un campionario, ogni colore del design system (`brand`, `sfondo`, `testo`, `palette`, `smoke.color` senza
  *  alpha) deve esserne parte. Il controllo è sul valore: `c.sabbia` è un hex come un altro, e un colore
  *  scritto a mano passa solo se è già un campione. */
 function checkColoriDalCampionario(name: string, preset: DesignSystemPreset): void {
@@ -518,6 +545,7 @@ function checkColoriDalCampionario(name: string, preset: DesignSystemPreset): vo
     if (Object.keys(campioni).length === 0) return;
     const valori = new Set(Object.values(campioni).map(hexNormalizzato));
     const usati: [string, string | undefined][] = [
+        ['colori.brand', preset.colori?.brand],
         ['colori.sfondo', preset.colori?.sfondo],
         ['colori.testo', preset.colori?.testo],
         ...Object.entries(preset.colori?.palette ?? {}).map(([label, hex]): [string, string | undefined] => [`colori.palette.${label}`, hex]),
@@ -542,7 +570,7 @@ function valoriDi<T extends string>(valori: Record<T, unknown>): readonly string
 type RegolaCampo = readonly string[] | 'boolean' | 'function' | 'a parte';
 
 /** I gruppi del design system: si fondono campo per campo, non si sostituiscono interi. */
-const GRUPPI = ['tono', 'colori', 'elevazione', 'navbar', 'footer', 'breadcrumb', 'fab', 'font', 'og', 'smoke'] as const;
+const GRUPPI = ['tono', 'colori', 'elevazione', 'navbar', 'marchio', 'footer', 'breadcrumb', 'fab', 'font', 'og', 'smoke'] as const;
 type Gruppo = typeof GRUPPI[number];
 
 /** Campi di ogni gruppo e loro regola: i tipi obbligano a elencarli tutti, e solo quelli. */
@@ -553,13 +581,15 @@ const REGOLE_GRUPPI: { [G in Gruppo]: Record<keyof NonNullable<DesignSystemPrese
     },
     colori: {
         superfici: valoriDi<Superfici>({ foglio: 1, distinte: 1, tenue: 1, 'tenue-flottante': 1, fusione: 1 }),
+        brand: 'a parte',
         campioni: 'a parte',
         sfondo: 'a parte',
         testo: 'a parte',
         palette: 'a parte',
     },
     elevazione: { ombra: valoriDi(OMBRA_TIERS), angoli: valoriDi(ANGOLI_TIERS) },
-    navbar: { show: 'boolean', fissa: 'boolean', superficie: valoriDi<'brand' | 'body'>({ brand: 1, body: 1 }), icona: 'boolean', etichettaMenu: 'boolean', bordoMenu: 'boolean' },
+    navbar: { show: 'boolean', fissa: 'boolean', superficie: valoriDi<'brand' | 'body'>({ brand: 1, body: 1 }), etichettaMenu: 'boolean', bordoMenu: 'boolean' },
+    marchio: { icona: 'boolean', nome: 'boolean', dimensioneIcona: valoriDi<DimensioneIcona>({ media: 1, grande: 1 }) },
     footer: { show: 'boolean' },
     breadcrumb: { show: 'boolean', stile: valoriDi(BREADCRUMB_SEPARATORE), maxVoci: 'a parte' },
     fab: { tornaSuSoglia: valoriDi(BACK_TO_TOP_SOGLIA_PX), cookie: valoriDi<CookieReopenStile>({ discreto: 1, standard: 1 }) },
@@ -579,10 +609,12 @@ const REGOLE_RADICE: Record<Exclude<keyof DesignSystemPreset, Gruppo>, RegolaCam
     ruoloPagina: 'a parte',
 };
 
-/** Campi di `SpecRuoloPagina`, tutti booleani. */
-const CAMPI_RUOLO: Record<keyof SpecRuoloPagina, true> = {
-    showNav: true, showFooter: true, showPanel: true, fitViewport: true,
-    showSmoke: true, showBreadcrumb: true, pageFade: true, showBrandIcon: true,
+/** Campi di `SpecRuoloPagina` e loro regola: i tipi obbligano a elencarli tutti, e solo quelli. */
+const REGOLE_RUOLO: Record<keyof SpecRuoloPagina, RegolaCampo> = {
+    showNav: 'boolean', showFooter: 'boolean', showPanel: 'boolean', fitViewport: 'boolean',
+    showSmoke: 'boolean', showBreadcrumb: 'boolean', pageFade: 'boolean', showBrandIcon: 'boolean',
+    larghezza: valoriDi(CONTENT_WIDTH_CLASSES),
+    navbarFissa: 'boolean', marchioNome: 'boolean',
 };
 
 function isOggetto(value: unknown): value is Record<string, unknown> {
@@ -623,7 +655,7 @@ function checkCampiNoti(name: string, path: string, obj: Record<string, unknown>
     }
 }
 
-/** Valida `ruoloPagina`: oggetto di ruoli, ogni ruolo con soli campi booleani di `SpecRuoloPagina`, niente `'naked'`. */
+/** Valida `ruoloPagina`: oggetto di ruoli, ogni ruolo con soli campi noti di `SpecRuoloPagina` e valori ammessi, niente `'naked'`. */
 function checkRuoloPagina(name: string, ruoli: unknown): void {
     if (ruoli === undefined) return;
     if (!isOggetto(ruoli)) {
@@ -641,8 +673,8 @@ function checkRuoloPagina(name: string, ruoli: unknown): void {
         if (!isOggetto(spec)) {
             throw new Error(`[DesignSystem] "${name}".ruoloPagina.${role} deve essere un oggetto (es. { showNav: false }).`);
         }
-        checkCampiNoti(name, `ruoloPagina.${role}.`, spec, Object.keys(CAMPI_RUOLO));
-        for (const [field, value] of Object.entries(spec)) checkCampo(name, `ruoloPagina.${role}.${field}`, value, 'boolean');
+        checkCampiNoti(name, `ruoloPagina.${role}.`, spec, Object.keys(REGOLE_RUOLO));
+        for (const [field, regola] of Object.entries(REGOLE_RUOLO)) checkCampo(name, `ruoloPagina.${role}.${field}`, spec[field], regola);
     }
 }
 
@@ -665,6 +697,13 @@ export function validateDesignSystemPreset(name: string, preset: DesignSystemPre
         if (!isOggetto(valore)) {
             throw new Error(`[DesignSystem] "${name}".${gruppo} deve essere un oggetto.`);
         }
+        // `navbar.icona` è passato nel gruppo `marchio`, con il nome e la dimensione dell'icona.
+        if (gruppo === 'navbar' && 'icona' in valore) {
+            throw new Error(
+                `[DesignSystem] "${name}".navbar.icona: l'icona di brand ora sta nel gruppo marchio. ` +
+                `Scrivi marchio: { icona: ${JSON.stringify(valore['icona'])} } (accanto: marchio.nome e marchio.dimensioneIcona).`
+            );
+        }
         const regole: Record<string, RegolaCampo> = REGOLE_GRUPPI[gruppo];
         checkCampiNoti(name, `${gruppo}.`, valore, Object.keys(regole));
         for (const [field, regola] of Object.entries(regole)) checkCampo(name, `${gruppo}.${field}`, valore[field], regola);
@@ -672,6 +711,12 @@ export function validateDesignSystemPreset(name: string, preset: DesignSystemPre
     checkRuoloPagina(name, preset.ruoloPagina);
 
     const colori = preset.colori ?? {};
+    if (colori.brand != null && (typeof colori.brand !== 'string' || !HEX_COLOR_PATTERN.test(colori.brand))) {
+        throw new Error(
+            `[DesignSystem] "${name}".colori.brand=${JSON.stringify(colori.brand)} non è un colore hex valido ` +
+            `(atteso #RGB o #RRGGBB, es. "#131e55" — niente canale alpha).`
+        );
+    }
     if (colori.sfondo != null && (typeof colori.sfondo !== 'string' || !HEX_COLOR_PATTERN.test(colori.sfondo))) {
         throw new Error(
             `[DesignSystem] "${name}".colori.sfondo=${JSON.stringify(colori.sfondo)} non è un colore hex valido ` +
@@ -817,6 +862,7 @@ export interface Aspetto {
     tono: { forza?: 'light' | 'dark'; pannello: 'light' | 'dark' | 'auto' };
     colori: {
         superfici: Superfici;
+        brand: string;
         campioni: Readonly<Record<string, Hex>>;
         sfondo?: string;
         testo?: string;
@@ -833,7 +879,8 @@ export interface Aspetto {
     pulsazione: PulsazioneAttiva;
     elevazione: { ombra: Ombra; angoli: Angoli };
     densita: Densita;
-    navbar: { show: boolean; fissa: boolean; superficie: 'brand' | 'body'; icona: boolean; etichettaMenu: boolean; bordoMenu: boolean };
+    navbar: { show: boolean; fissa: boolean; superficie: 'brand' | 'body'; etichettaMenu: boolean; bordoMenu: boolean };
+    marchio: { icona: boolean; nome: boolean; dimensioneIcona: DimensioneIcona };
     footer: { show: boolean };
     breadcrumb: { show: boolean; stile: BreadcrumbStile; maxVoci: number | 'none' };
     fab: { tornaSuSoglia: BackToTopSoglia; cookie: CookieReopenStile };
@@ -868,7 +915,7 @@ export function risolviAspetto(preset: DesignSystemPreset | undefined): Aspetto 
     return {
         // Con un tono forzato il pannello segue il sito, invece di una card chiara che nessuno ha chiesto.
         tono: { forza: p.tono?.forza, pannello: p.tono?.pannello ?? (p.tono?.forza ? 'auto' : 'light') },
-        colori: { superfici, campioni: { ...p.colori?.campioni }, sfondo: p.colori?.sfondo, testo: p.colori?.testo, palette: { ...p.colori?.palette }, vividezza: vividezzaDi(superfici) },
+        colori: { brand: p.colori?.brand ?? BRAND_DEFAULT, superfici, campioni: { ...p.colori?.campioni }, sfondo: p.colori?.sfondo, testo: p.colori?.testo, palette: { ...p.colori?.palette }, vividezza: vividezzaDi(superfici) },
         pannello: superficiConPannello(superfici),
         movimento,
         transizioni: movimento !== 'fermo',
@@ -879,9 +926,13 @@ export function risolviAspetto(preset: DesignSystemPreset | undefined): Aspetto 
             show: p.navbar?.show ?? true,
             fissa: p.navbar?.fissa ?? false,
             superficie: p.navbar?.superficie ?? 'brand',
-            icona: p.navbar?.icona ?? true,
             etichettaMenu: p.navbar?.etichettaMenu ?? false,
             bordoMenu: p.navbar?.bordoMenu ?? false,
+        },
+        marchio: {
+            icona: p.marchio?.icona ?? true,
+            nome: p.marchio?.nome ?? true,
+            dimensioneIcona: p.marchio?.dimensioneIcona ?? 'media',
         },
         footer: { show: p.footer?.show ?? true },
         breadcrumb: { show: p.breadcrumb?.show ?? false, stile: p.breadcrumb?.stile ?? 'traccia', maxVoci: p.breadcrumb?.maxVoci ?? 4 },

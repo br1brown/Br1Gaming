@@ -25,8 +25,8 @@ interface MapNode {
                 <li [class]="depth === 0 ? 'col' : ''">
                     @if (node.page) {
                         <div class="mb-3">
-                            <a class="fw-semibold" [appPage]="node.page.pageType">{{ node.title | translate }}</a>
-                            @if (node.page.description) { <div class="text-body-secondary small">{{ node.page.description | translate }}</div> }
+                            <a class="fw-semibold text-break" [appPage]="node.page.pageType">{{ node.title | translate }}</a>
+                            @if (node.page.description) { <div class="text-body-secondary small text-break">{{ node.page.description | translate }}</div> }
                         </div>
                     } @else {
                         <div class="mb-3">

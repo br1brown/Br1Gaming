@@ -9,7 +9,7 @@ import { join } from 'path';
 import { ContestoSito } from '../../../../site';
 import { AppearanceService, siteOverrides, type PaletteTokens } from '../../services/appearance.service';
 import { buildThemeScss, paletteDegenerata } from './theme-scss';
-import { hexNormalizzato } from '../../design-system-presets';
+import { BRAND_DEFAULT, hexNormalizzato } from '../../design-system-presets';
 import { fingerprintIdentitySections } from '../config/config-fingerprint';
 import { readFeaturesStrict } from '../config/features';
 import { ensureLocalSettings } from '../config/local-settings';
@@ -92,30 +92,33 @@ const FEATURES = readFeaturesStrict(_settings as Record<string, unknown>);
 if (FEATURES.login && !ContestoSito.hasLoginPageSlot) {
     throw new Error('[statics] Features.Login/PublicLogin è acceso ma site.ts non valorizza loginPage.');
 }
-// Solo identità MINIMA finisce in environment.ts: aspetto e comportamento stanno in site.ts
-// (struttura o design system); ogni altra chiave di `site` nel JSON resta fuori.
+// Solo la descrizione del sito finisce in environment.ts: aspetto, colori compresi, e comportamento stanno
+// in site.ts (struttura o design system).
 const SITE_CONFIG = _settings.site ?? {};
-const SITE_AESTHETIC_KEYS = ['description', 'colorTema'];
+// `site.colorTema` è passato nel design system (`colori.brand`): rimasto qui, si dice dove spostarlo.
+const _colorTemaVecchio = (SITE_CONFIG as Record<string, unknown>)['colorTema'];
+if (_colorTemaVecchio !== undefined) {
+    throw new Error(
+        `[statics] site.colorTema in global-settings.json non esiste più: il brand ora è \`colori.brand\` del design ` +
+        `system. Togli la riga da global-settings.json e scrivi nel design system del sito (site.ts → shell.designSystem) ` +
+        `colori: { brand: ${JSON.stringify(_colorTemaVecchio)} } (con un campionario: aggiungilo ai campioni e usalo per riferimento).`
+    );
+}
 
 // Identità dell'app — fonte unica: project.name / project.version.
 const APP_NAME = _fileProject.name || 'App';
 const APP_VERSION = _fileProject.version || '1.0.0';
-const COLOR_TEMA = SITE_CONFIG.colorTema ?? '#888888';
-// Validato qui, non solo in siteBuilder (che legge l'environment.ts del giro precedente): un valore non esadecimale
-// arriverebbe a computePalette e uscirebbe come `#NaNNaNNaN` in _theme.scss, con un errore Sass senza spiegazione.
-if (!/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(COLOR_TEMA)) {
-    throw new Error(`[statics] site.colorTema "${COLOR_TEMA}" non è un colore esadecimale (#rgb o #rrggbb) in global-settings.json.`);
-}
-// Gli override colore sono una proposta del design system attivo (site.ts), letti da
-// ContestoSito.config senza rischio di staleness (site.ts non passa da environment.ts, a
-// differenza di COLOR_TEMA/SITE_CONFIG sopra).
+// Il brand: `colori.brand` del design system attivo, già validato da siteBuilder.ts.
+const COLOR_TEMA = ContestoSito.config.aspetto.colori.brand;
+// Gli override colore, come il brand, vengono dal design system attivo (site.ts), letti da
+// ContestoSito.config senza rischio di staleness (site.ts non passa da environment.ts).
 const COLOR_OVERRIDES = siteOverrides();
-// Con un campionario, anche il brand dovrebbe esserci: sta in global-settings.json (lo leggono backend e
-// manifest) e il design system non lo scrive, quindi è un avviso, non un errore di validazione.
-const CAMPIONI = Object.values(ContestoSito.config.aspetto.colori.campioni);
-if (CAMPIONI.length > 0 && !CAMPIONI.some(hex => hexNormalizzato(hex) === hexNormalizzato(COLOR_TEMA))) {
-    console.warn(`[statics] site.colorTema ${COLOR_TEMA} non è fra i colori.campioni del design system: aggiungilo ` +
-        '(es. brand) perché il colore del brand stia nel campionario come gli altri.');
+// Un campionario senza `colori.brand`: il sito nasce dal blu di Bootstrap, quasi sempre una dimenticanza.
+// Un brand dichiarato è già validato contro il campionario (design-system-presets.ts): fuori resta solo il ripiego.
+const CAMPIONI = Object.values(ContestoSito.config.aspetto.colori.campioni).map(hexNormalizzato);
+if (CAMPIONI.length > 0 && !CAMPIONI.includes(hexNormalizzato(COLOR_TEMA))) {
+    console.warn(`[statics] Il design system ha un campionario ma non dichiara colori.brand: il brand resta il blu ` +
+        `di serie di Bootstrap (${BRAND_DEFAULT}). Scrivi colori: { brand: c.<nome> } con il colore del brand.`);
 }
 // Tono forzato dal design system attivo (`tono.forza`), già risolto da siteBuilder.ts.
 const FORCE_THEME_TONE: 'light' | 'dark' | undefined = ContestoSito.config.aspetto.tono.forza;
@@ -146,7 +149,9 @@ function buildPalette(): PaletteTokens {
     // sito mostra davvero.
     const toni = FORCE_THEME_TONE ? [FORCE_THEME_TONE] : undefined;
     for (const message of AppearanceService.auditPaletteContrast(_palette, toni)) {
-        warn(`[statics] Palette: ${message} Lo decide \`colori.palette\` del design system.`);
+        // Senza `colori.palette.primary` il fill del primary è il brand corretto per tono: se non si stacca è il brand che non ci arriva.
+        const origine = message.startsWith('colorPrimary') && !COLOR_OVERRIDES.primary ? '`colori.brand` (il brand, già corretto senza riuscirci)' : '`colori.palette` del design system';
+        warn(`[statics] Palette: ${message} Lo decide ${origine}.`);
     }
     const avvisiTesto = COLOR_OVERRIDES.testo ? AppearanceService.auditTextContrast(_palette, toni) : [];
     for (const message of avvisiTesto) {
@@ -210,12 +215,7 @@ const DESCRIPTION = DESCRIPTION_MAP[DEFAULT_LANG] ?? Object.values(DESCRIPTION_M
 // Solo identità/estetica finisce in environment.ts (description normalizzata a mappa).
 // L'identità legale/social del brand e il tipo entità sono dato runtime, serviti
 // dall'Engine (GET /identity), e alimentano da lì footer, pagine legali e JSON-LD.
-const SITE_CONFIG_OUT = {
-    ...Object.fromEntries(
-        Object.entries(SITE_CONFIG).filter(([k]) => SITE_AESTHETIC_KEYS.includes(k) && k !== 'description')
-    ),
-    description: DESCRIPTION_MAP,
-};
+const SITE_CONFIG_OUT = { description: DESCRIPTION_MAP };
 
 const INDEX = join(ROOT, 'src', 'index.html');
 const MANIFEST = join(ROOT, 'public', 'manifest.webmanifest');
@@ -333,7 +333,6 @@ function updateIndexHtml(): void {
 
 export interface AppSiteConfig {
     description?: Record<string, string>;
-    colorTema?: string;
 }
 
 /** Funzioni opzionali accese in global-settings.json (§ Features). */
@@ -461,7 +460,8 @@ function updateManifest(): void {
         description: DESCRIPTION,
         lang: DEFAULT_LANG,
         dir: DIR,
-        theme_color: palette.colorPrimary,
+        // Barra dell'app installata: il colore d'identità (`colori.brand`), non quello delle azioni.
+        theme_color: palette.colorTema,
         background_color: (FORCE_THEME_TONE ?? palette.naturalTone) === 'light' ? palette.colorBaseLt : palette.colorBaseDk,
         display: "standalone",
         scope: "./",

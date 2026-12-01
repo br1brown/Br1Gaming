@@ -10,11 +10,11 @@ export type ColoreSemantico = 'success' | 'warning' | 'danger';
 /** Input della palette per Bootstrap (compilati in `generated/_theme.scss`) più i token che lui non ha; Lt/Dk = per tono. */
 export interface PaletteTokens {
     // ── Brand ─────────────────────────────────────────────────────────────────
-    /** Colore brand esatto (`site.colorTema` in global-settings.json). */
+    /** Colore brand esatto (`colori.brand` del design system). */
     colorTema: string;
-    /** Brand scurito in OKLCH (hue e chroma preservate) finché il contrasto WCAG 4.5:1 sullo sfondo pagina chiaro (`colorBaseLt`) è garantito. `$primary` di Bootstrap. */
+    /** Fill del primary in tono chiaro (`$primary` di Bootstrap: bottoni, spunte, switch, barre). Senza `colori.palette.primary`: brand scurito in OKLCH (hue e chroma preservate) fino a 4.5:1 sulla pagina chiara. Con l'override: quell'hex, esatto. Il primary come testo è `colorPrimaryFgLt`/`colorPrimaryFgDk`. */
     colorPrimary: string;
-    /** Primary come FILL in dark: `colorPrimary` schiarito quanto basta per un boundary ≥3.2:1 sul fondo scuro (brand già luminosi: invariato). `--bs-primary` in tono scuro. */
+    /** Fill del primary in tono scuro (`--bs-primary`). Senza override: il brand, schiarito solo quanto basta per un boundary ≥3.2:1 sul fondo scuro (brand già luminosi: invariati). Con `colori.palette.primary`: lo stesso hex del tono chiaro. */
     colorPrimaryFillDk: string;
     /** Primary come FOREGROUND light (testo/bordo, `.text-primary`, testo dei bottoni outline): ≥4.8:1 su ogni superficie light. */
     colorPrimaryFgLt: string;
@@ -110,6 +110,8 @@ export interface PaletteTokens {
 
 /** Override opzionali con hue indipendente dal brand: secondario, sfondo, info. `background` resta una famiglia derivata con garanzia WCAG; `secondary`/`info`/`coloriNuovi` sono override "duri": il fill è esatto anche se non si stacca dal fondo (scelta visibile di chi lo imposta), mentre come testo usano la variante leggibile di `PaletteTokens.accentText`. Dettagli per campo sotto. */
 export interface PaletteOverrides {
+    /** Override "duro" del fill del primary (`colori.palette.primary`): esatto e uguale nei due toni. Assente: il brand, corretto per tono. */
+    primary?: string;
     /** Override "duro" di `colorSecondary*`: se presente, fill esatto in entrambi i toni (nessuna ricerca di contrasto). Assente: muted del brand. */
     secondary?: string;
     /** Hue/chroma indipendenti per la famiglia base/surface/mutedBg/subtleBg — sempre derivata con garanzia WCAG (non un override "duro": nessun hex singolo copre tutti quei ruoli). */
@@ -130,10 +132,11 @@ export interface PaletteOverrides {
 /** Gli override di un design system risolto (default: quello attivo in site.ts), unica fonte per
  *  client, SSR e script di build. */
 export function siteOverrides(cfg: SiteConfig = ContestoSito.config): PaletteOverrides {
-    // secondary/info/success/warning/danger rimpiazzano quelli di serie, ogni altro nome è un colore in più.
-    const { secondary, info, success, warning, danger, ...coloriNuovi } = cfg.aspetto.colori.palette;
+    // primary/secondary/info/success/warning/danger rimpiazzano quelli di serie, ogni altro nome è un colore in più.
+    const { primary, secondary, info, success, warning, danger, ...coloriNuovi } = cfg.aspetto.colori.palette;
     const semantici = Object.fromEntries(Object.entries({ success, warning, danger }).filter(([, hex]) => hex !== undefined));
     return {
+        primary,
         secondary,
         background: cfg.aspetto.colori.sfondo,
         info,
@@ -170,11 +173,11 @@ export class AppearanceService {
         this.consent.set('smokePaused', paused);
     }
 
-    /** Colore brand (`site.colorTema`). */
+    /** Colore brand (`colori.brand` del design system). */
     readonly colorTema: Signal<string> = signal(this._palette.colorTema).asReadonly();
     /** Testo leggibile su `colorTema`: lo stesso di `--colorTemaText`. */
     readonly colorTemaText: Signal<'#000000' | '#ffffff'> = signal(AppearanceService.getFillTextColor(this._palette.colorTema)).asReadonly();
-    /** Primary (fill light, 4.5:1 sullo sfondo chiaro). */
+    /** Primary come fill nel tono chiaro: il brand scurito fino a 4.5:1 sulla pagina chiara, o `colori.palette.primary` esatto (lì nessuna garanzia, solo l'avviso del build). */
     readonly colorPrimary: Signal<string> = signal(this._palette.colorPrimary).asReadonly();
     /** Testo leggibile su `colorPrimary`: lo stesso di `--colorPrimaryText` nel tono chiaro. */
     readonly colorPrimaryText: Signal<'#000000' | '#ffffff'> = signal(AppearanceService.getFillTextColor(this._palette.colorPrimary)).asReadonly();
@@ -329,11 +332,12 @@ export class AppearanceService {
         const [baseLtHex, colorSurfaceLt, colorSurfaceHoverLt, colorMutedBgLt, colorSubtleBgLt] = readableSurfaces('light');
         const [baseDkHex, colorSurfaceDkHex, colorSurfaceHoverDk, colorMutedBgDk, colorSubtleBgDk] = readableSurfaces('dark');
 
-        // Primary tarato sulle superfici reali appena calcolate, non su quelle del solo brand.
-        const primaryBase = AppearanceService.computeColorPrimary(colorTema, baseLtHex);
-        const primaryFgDkBase = AppearanceService.computeColorPrimaryFgDk(colorTema, colorMutedBgDk);
-        const primaryFgLtBase = AppearanceService.computeColorPrimaryFgLt(colorTema, colorMutedBgLt);
-        const primaryFillDkBase = AppearanceService.computeColorPrimaryFillDk(primaryBase, baseDkHex);
+        // Primary: `colori.palette.primary` è un override "duro" (fill esatto nei due toni); assente, il fill
+        // è il brand tarato sulle superfici reali appena calcolate, uno per tono. Il testo parte dallo stesso colore.
+        const primaryHard = overrides?.primary;
+        const primarySource = primaryHard ?? colorTema;
+        const primaryFgDkBase = AppearanceService.computeColorPrimaryFgDk(primarySource, colorMutedBgDk);
+        const primaryFgLtBase = AppearanceService.computeColorPrimaryFgLt(primarySource, colorMutedBgLt);
 
         const TARGET_TEXT = AppearanceService.TARGET_TEXT_CONTRAST;
 
@@ -444,9 +448,17 @@ export class AppearanceService {
         const colorPrimaryFgLt = AppearanceService.keepOnSurfaces(primaryFgLtBase, surfacesLt, TARGET_TEXT, -0.01);
         const colorPrimaryFgDk = AppearanceService.keepOnSurfaces(primaryFgDkBase, surfacesDk, TARGET_TEXT, +0.01);
         // Il fill primary (bottoni, checkbox spuntata) deve staccarsi dalle superfici su cui sta davvero:
-        // pagina e card/pannello.
-        const colorPrimary = AppearanceService.keepOnSurfaces(primaryBase, [baseLtHex, colorSurfaceLt], AppearanceService.MIN_UI_CONTRAST, -0.01);
-        const colorPrimaryFillDk = AppearanceService.keepOnSurfaces(primaryFillDkBase, [baseDkHex, colorSurfaceDkHex], AppearanceService.MIN_UI_CONTRAST, +0.01);
+        // pagina e card/pannello. Con l'override nessuna correzione: il contrasto lo segnala `auditPaletteContrast`.
+        let colorPrimary: string;
+        let colorPrimaryFillDk: string;
+        if (primaryHard) {
+            colorPrimary = colorPrimaryFillDk = primaryHard;
+        } else {
+            const primaryBase = AppearanceService.computeColorPrimary(colorTema, baseLtHex);
+            colorPrimary = AppearanceService.keepOnSurfaces(primaryBase, [baseLtHex, colorSurfaceLt], AppearanceService.MIN_UI_CONTRAST, -0.01);
+            colorPrimaryFillDk = AppearanceService.keepOnSurfaces(
+                AppearanceService.computeColorPrimaryFillDk(colorTema, baseDkHex), [baseDkHex, colorSurfaceDkHex], AppearanceService.MIN_UI_CONTRAST, +0.01);
+        }
         if (secondaryDerived) {
             secLt = AppearanceService.keepOnSurfaces(secLt, surfacesLt, TARGET_TEXT, -0.01);
             secDk = AppearanceService.keepOnSurfaces(secDk, surfacesDk, TARGET_TEXT, +0.01);
@@ -545,6 +557,7 @@ export class AppearanceService {
             }
         };
 
+        checkFill('colorPrimary', tokens.colorPrimary, tokens.colorPrimaryFillDk);
         checkFill('colorSecondary', tokens.colorSecondaryLt, tokens.colorSecondaryDk);
         if (tokens.colorInfo !== undefined) {
             checkFill('colorInfo', tokens.colorInfo, tokens.colorInfo);
@@ -630,7 +643,7 @@ export class AppearanceService {
         return fallback;
     }
 
-    /** Sfondo pagina chiaro reale (L=0.970, chroma minima): riferimento di contrasto per i token testuali (colorPrimary, colorLink, mutedText). Fonte unica, usata sia da `computePalette` sia da `computeColorPrimary` così tarano sullo stesso fondo. */
+    /** Sfondo pagina chiaro reale (L=0.970, chroma minima): riferimento di contrasto per i token testuali (colorPrimaryFgLt, colorLink, mutedText). Fonte unica, usata sia da `computePalette` sia dai `computeColorPrimaryFg*` così tarano sullo stesso fondo. */
     private static computeBaseLt(C: number, H: number, boost = 1, liftedL = 0.970): string {
         return AppearanceService.oklchToHex(liftedL, Math.min(C * 0.03, 0.004) * boost, H);
     }
@@ -814,7 +827,7 @@ export class AppearanceService {
         const opposite = AppearanceService.searchOpposite(C, H, L0, +0.01, hex =>
             AppearanceService.calcContrastRatio(hex, bg) >= AppearanceService.TARGET_TEXT_CONTRAST);
         if (opposite) return opposite;
-        // Vedi commento gemello in `computeColorPrimary`: stesso ripiego garantito di `findCompliantColor`.
+        // Stesso ripiego garantito di `findCompliantColor`.
         const fallback = AppearanceService.getReadableTextColor(bg);
         if (isDevMode()) {
             console.warn(`[AppearanceService] computeColorPrimaryFgLt non converge a ${AppearanceService.TARGET_TEXT_CONTRAST}:1 (bg=${bg}) → ripiego su ${fallback}.`);
@@ -822,9 +835,11 @@ export class AppearanceService {
         return fallback;
     }
 
-    /** Primary come fill in dark: schiarito finché si stacca dal fondo (3.2:1) con testo leggibile sopra. */
-    private static computeColorPrimaryFillDk(colorPrimaryLt: string, baseDkHex?: string): string {
-        const [L0, C, H] = AppearanceService.hexToOklch(colorPrimaryLt);
+    /** Primary come fill in dark: il brand stesso se si stacca dal fondo (3.2:1) con testo leggibile sopra,
+     *  altrimenti schiarito quanto basta. Parte dal brand, non dal primary del tono chiaro: un brand già
+     *  luminoso (un celeste, un giallo) resta com'è invece di arrivare scurito. */
+    private static computeColorPrimaryFillDk(colorTema: string, baseDkHex?: string): string {
+        const [L0, C, H] = AppearanceService.hexToOklch(colorTema);
         const bg = baseDkHex ?? AppearanceService.computeBaseDk(C, H);
         for (let L = L0; L <= 0.98; L += 0.01) {
             const candidate = AppearanceService.oklchToHex(L, C, H);
@@ -835,7 +850,7 @@ export class AppearanceService {
             );
             if (boundary >= AppearanceService.TARGET_FILL_BOUNDARY && text >= 4.5) return candidate;
         }
-        return colorPrimaryLt;
+        return colorTema;
     }
 
     /** Primary come testo in dark: brand schiarito fino a 4.8:1 su `mutedBgDkHex`. */
@@ -849,7 +864,7 @@ export class AppearanceService {
         const opposite = AppearanceService.searchOpposite(C, H, L0, -0.01, hex =>
             AppearanceService.calcContrastRatio(hex, bg) >= AppearanceService.TARGET_TEXT_CONTRAST);
         if (opposite) return opposite;
-        // Vedi commento gemello in `computeColorPrimary`: stesso ripiego garantito di `findCompliantColor`.
+        // Stesso ripiego garantito di `findCompliantColor`.
         const fallback = AppearanceService.getReadableTextColor(bg);
         if (isDevMode()) {
             console.warn(`[AppearanceService] computeColorPrimaryFgDk non converge a ${AppearanceService.TARGET_TEXT_CONTRAST}:1 (bg=${bg}) → ripiego su ${fallback}.`);

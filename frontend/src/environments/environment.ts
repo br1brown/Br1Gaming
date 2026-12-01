@@ -3,7 +3,6 @@
 
 export interface AppSiteConfig {
     description?: Record<string, string>;
-    colorTema?: string;
 }
 
 /** Funzioni opzionali accese in global-settings.json (§ Features). */
@@ -36,13 +35,12 @@ export const environment: AppEnvironment = {
     defaultLang: 'it',
     availableLanguages: ["it","en"],
     config: {
-            "colorTema": "#131e55",
             "description": {
                     "it": "Template di base che serve per fare vedere le funzionalità base",
                     "en": "Base template showcasing the core building blocks"
             }
     },
     features: {"login":true,"publicLogin":true,"mail":false,"errorReporting":false,"forms":false},
-    configFingerprint: "e0a079a8bf9a",
+    configFingerprint: "7eabaeff1b92",
     legalFiles: {"privacy":["analytics","cookiePolicy","cookiePolicy/off","errorReporting","form","form/off","intro","login","mail","outro","profiling"],"cookie":["intro","tracking"],"TOS":["form","intro","login","outro"],"legal":["intro","outro"],"accessibility":["intro","outro"]}
 };

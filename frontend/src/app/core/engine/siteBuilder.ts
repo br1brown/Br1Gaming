@@ -10,6 +10,7 @@ import type { NavLink } from './shell-nav';
 import {
     ERROR_CHROME_DEFAULT, LEGAL_CHROME_DEFAULT, NAKED_CHROME,
     validateDesignSystemPreset, risolviAspetto,
+    type ContentWidth,
     type DesignSystemFactory, type DesignSystemPreset, type PageRole, type SpecRuoloPagina, type Aspetto,
 } from './design-system-presets';
 import { resolveFonts, type ResolvedFonts, type CustomFontDef } from './font-system';
@@ -45,6 +46,12 @@ export interface RouteChrome {
     showBreadcrumb?: boolean;
     /** Mostra l'icona di brand nella navbar su questa rotta. */
     showBrandIcon?: boolean;
+    /** Larghezza del contenuto su questa rotta (assente: quella del design system). */
+    larghezza?: ContentWidth;
+    /** Navbar agganciata in cima su questa rotta (assente: quella del design system). */
+    navbarFissa?: boolean;
+    /** Nome del sito accanto all'icona su questa rotta (assente: quello del design system). */
+    marchioNome?: boolean;
 }
 
 /** Chiave in `route.data` riservata a `RouteChrome`. */
@@ -76,9 +83,8 @@ export interface SiteConfig {
     version: string;
     /** Descrizione generale del sito per-lingua (chiavi = tag lingua). */
     description: Record<string, string>;
-    /** Colore tema principale usato dalla UI — l'unico colore di identità che vive in
-     *  `global-settings.json`. Tutto il resto della palette è una proposta del design system
-     *  attivo (vedi sotto). */
+    /** Il colore del brand: `colori.brand` del design system attivo (default `'#0d6efd'`, il blu di Bootstrap), come
+     *  `aspetto.colori.brand`. Tenuto qui perché è il colore d'identità che leggono og:image, icone e palette. */
     colorTema: string;
     /** Link di login in navbar: `Features.PublicLogin` (global-settings.json). */
     showLoginInHeader: boolean;
@@ -405,6 +411,9 @@ const normalizeSitePage = (
                 showSmoke: ruoloPagina.showSmoke,
                 showBreadcrumb: ruoloPagina.showBreadcrumb,
                 showBrandIcon: ruoloPagina.showBrandIcon,
+                larghezza: ruoloPagina.larghezza,
+                navbarFissa: ruoloPagina.navbarFissa,
+                marchioNome: ruoloPagina.marchioNome,
             } satisfies RouteChrome,
             pageFade: ruoloPagina.pageFade,
             ogImage: otherSEO?.ogImage,
@@ -619,7 +628,6 @@ function normalizeLoginPage(input: SiteDefinition['loginPage']): { page: PageTyp
     return { page: input, showInHeader: environment.features.publicLogin };
 }
 
-const HEX_COLOR_PATTERN = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
 /** Risolve `shell.designSystem` eseguendo la sua factory — `undefined` se non impostato. Un design
  *  system è codice (`DesignSystemFactory`), non un dato: qui è dove viene chiamato. */
@@ -634,17 +642,19 @@ interface RuoliDelSito {
 }
 
 /** Per ogni campo di ruolo vincolato, se il design system risolto (default compresi) lo tiene acceso. */
-const ACCESO_NEL_SITO: Record<Exclude<keyof SpecRuoloPagina, 'fitViewport'>, (a: Aspetto) => boolean> = {
+const ACCESO_NEL_SITO: Record<Exclude<keyof SpecRuoloPagina, CampoDefault>, (a: Aspetto) => boolean> = {
     showNav: a => a.navbar.show,
     showFooter: a => a.footer.show,
     showPanel: a => a.pannello,
     showSmoke: a => a.smoke.enable,
     showBreadcrumb: a => a.breadcrumb.show,
     pageFade: a => a.transizioni,
-    showBrandIcon: a => a.navbar.icona,
 };
 
-/** Un ruolo può solo spegnere: un campo che il design system risolto tiene spento resta spento anche se il ruolo lo accende. */
+/** Campi di ruolo che NON sono interruttori del sito: `fitViewport` lo decide il ruolo; gli altri sono default del design system, che il ruolo cambia liberamente. */
+type CampoDefault = 'fitViewport' | 'showBrandIcon' | 'larghezza' | 'navbarFissa' | 'marchioNome';
+
+/** Un ruolo può solo spegnere gli interruttori del sito (navbar, footer, pannello, breadcrumb, smoke, fade; vedi `CampoDefault` per gli altri): un campo che il design system risolto tiene spento resta spento anche se il ruolo lo accende. */
 function spentoSeSpentoNelSito(chrome: SpecRuoloPagina, aspetto: Aspetto): SpecRuoloPagina {
     let result = chrome;
     for (const field of Object.keys(ACCESO_NEL_SITO) as (keyof typeof ACCESO_NEL_SITO)[]) {
@@ -727,12 +737,6 @@ function risolviConfigSEO(definition: SiteDefinition): ConfigSEORisolta {
  *  senza rieseguire `shell.designSystem`. */
 function buildFinalConfig(definition: SiteDefinition): { config: SiteConfig; ruoli: RuoliDelSito } {
     const cfg = environment.config;
-    if (cfg.colorTema != null && !HEX_COLOR_PATTERN.test(cfg.colorTema)) {
-        throw new Error(
-            `[SiteBuilder] site.colorTema="${cfg.colorTema}" non è un colore hex valido (atteso ` +
-            `#RGB o #RRGGBB, es. "#131e55" — niente canale alpha) in global-settings.json.`
-        );
-    }
     const shell = definition.shell ?? {};
     const preset = resolveDesignSystemPreset(shell.designSystem);
     // Validato di nuovo: un DesignSystemFactory scritto a mano (non via extendDesignSystem) non è
@@ -750,7 +754,7 @@ function buildFinalConfig(definition: SiteDefinition): { config: SiteConfig; ruo
         onVersionUpdateAvailable: definition.onVersionUpdateAvailable,
         version: normalizeVersion(environment.version) || '1.0.0',
         description: cfg.description ?? {},
-        colorTema: cfg.colorTema ?? '#888888',
+        colorTema: aspetto.colori.brand,
         aspetto,
         showLoginInHeader: login.showInHeader,
         showNotifications: shell.showNotifications ?? false,
