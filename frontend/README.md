@@ -149,7 +149,7 @@ Cosa va nel file `.scss` del componente (ciò che Bootstrap non esprime):
 | `--space-1` … `--space-5` | da `$spacers` (0.25 / 0.5 / 1 / 1.5 / 3rem) | Padding, gap, margini interni negli SCSS. Derivati in `bootstrap.scss` dalla mappa di Bootstrap, non ricopiati: `var(--space-3)` ≡ `.p-3` per costruzione. Nei template si usano le utility Bootstrap (`.p-N`, `.gap-N`, `.mb-5` fra sezioni) |
 | `--densitaRespiro`, `--densitaRespiroLargo` | da `densita` (1rem / 1.5rem con `normale`) | Respiro interno del pannello e distacco fra chrome e contenuto, sotto e da md. Generati dal design system, come `--movimento*` |
 | `--larghezzaShell` | da `larghezza` (80 / 90 / 100rem) | Larghezza massima dello shell: oltre, contenuto, navbar e footer si centrano. Senza pannello (superfici `distinte`/`tenue`/`fusione`, o spento dal ruolo) `<main>` aggiunge anche il respiro interno del pannello, sopra e ai lati: testo e breadcrumb partono alla stessa distanza da barra e bordo in entrambi i casi. Lo decide l'Engine (`_layout.scss`), non una classe nella shell |
-| `.shell-line` | classe | La linea del contenuto per il chrome: il contenitore di navbar e footer. Logo, voci, colonne del footer partono e finiscono dove il contenuto, a ogni larghezza: il testo del foglio o della pagina su mobile, il bordo della card (o il testo senza pannello) da md, più il rientro di `larghezza` da lg, fino a `--larghezzaShell`. Legge il design system del sito (`--superficiPannello`, `--larghezzaColonne`), non la pagina: la navbar non si sposta se un ruolo spegne il pannello |
+| `.shell-line` | classe | La linea del contenuto per il chrome: il contenitore di navbar e footer. Logo, voci, colonne del footer partono e finiscono dove il contenuto, a ogni larghezza: il testo del foglio o della pagina su mobile, il bordo della card (o il testo senza pannello) da md, più il rientro di `larghezza` da lg, fino a `--larghezzaShell`. Legge il design system del sito (`--superficiPannello`, `--larghezzaColonne`) e la `larghezza` del ruolo della rotta, se la dichiara; non il pannello della pagina: la navbar non si sposta se un ruolo spegne il pannello |
 | `--fs-xs`, `--fs-sm` | 0.75rem; da `$font-size-sm` (0.875rem) | Sotto il corpo due soli gradini: `--fs-sm` derivato da Bootstrap (`.small`, `.btn-sm`), `--fs-xs` il minimo (fine-print, contatori), mai sotto. Il corpo è `--bs-body-font-size` |
 | `--lh-tight`, `--lh-relaxed` | da `$line-height-sm` (1.25); 1.65 | Interlinee oltre il corpo (`--bs-body-line-height`): stretta per titoli e controlli, larga per i testi lunghi |
 | `--ls-wide` | 0.04em | Maiuscoletto di etichette e intestazioni |
@@ -214,7 +214,7 @@ Per passare qualcosa a una pagina ci sono quattro canali, tutti letti come input
 
 ### Aspetto & i18n
 
-Il colore del brand è `colorTema` (`site.colorTema` in `global-settings.json`); il resto dell'aspetto lo decide il design system attivo (`shell.designSystem`), compilato nel CSS in build. Per validare un contrasto c'è `AppearanceService.calcContrastRatio()` (modello WCAG 2.1). Le stringhe del progetto e le sovrascritture vanno in `addon.{lang}.json`, che ha la precedenza su `basic` (Engine, mai toccato); la lingua si cambia a runtime con `TranslateService.setLanguage()`. Vedi «Design system e tema», «Usare il tema nel codice», «Internazionalizzazione (i18n)», «Lingua a Runtime».
+Il colore del brand (`colori.brand`, letto nel codice come `ContestoSito.config.colorTema`) e il resto dell'aspetto li decide il design system attivo (`shell.designSystem`), compilato nel CSS in build. Per validare un contrasto c'è `AppearanceService.calcContrastRatio()` (modello WCAG 2.1). Le stringhe del progetto e le sovrascritture vanno in `addon.{lang}.json`, che ha la precedenza su `basic` (Engine, mai toccato); la lingua si cambia a runtime con `TranslateService.setLanguage()`. Vedi «Design system e tema», «Usare il tema nel codice», «Internazionalizzazione (i18n)», «Lingua a Runtime».
 
 ### Servizi & componenti
 
@@ -528,20 +528,17 @@ Con GA4 o Ads:
 
 ## 🎨 Design system e tema
 
-Perché esiste: in un progetto Angular+Bootstrap i colori, le ombre, la presenza di navbar e footer e il font finiscono sparsi fra variabili Sass, CSS di componente e flag di pagina, e ogni ritocco rischia un contrasto illeggibile o una pagina incoerente con le altre. Qui l'aspetto del sito sta in due punti: un colore di brand in `global-settings.json` e un **design system** in `site.ts`, una funzione TypeScript che raccoglie ogni decisione estetica. L'Engine ne ricava il CSS in build, con il contrasto WCAG garantito, e nessun colore si scrive a mano nei componenti.
+Perché esiste: in un progetto Angular+Bootstrap i colori, le ombre, la presenza di navbar e footer e il font finiscono sparsi fra variabili Sass, CSS di componente e flag di pagina, e ogni ritocco rischia un contrasto illeggibile o una pagina incoerente con le altre. Qui l'aspetto del sito sta in un punto solo: un **design system** in `site.ts`, una funzione TypeScript che raccoglie ogni decisione estetica, colore del brand compreso. L'Engine ne ricava il CSS in build, con il contrasto WCAG garantito, e nessun colore si scrive a mano nei componenti.
 
-### Modello: un colore, un design system, CSS compilato
+### Modello: un design system, CSS compilato
 
-```json
-// global-settings.json — l'unico colore d'identità
-"site": { "colorTema": "#1f40ff" }
-```
 ```typescript
-// site.ts — il resto dell'aspetto
-buildSite({ shell: { designSystem: demoDesignSystem } });
+// site.ts — tutto l'aspetto, a partire dal brand
+const designSystem = extendDesignSystem(cartaDesignSystem, { colori: { brand: '#1f40ff' } });
+buildSite({ shell: { designSystem } });
 ```
 
-`npm run generate:statics` calcola la palette da `colorTema` e dal design system attivo (`AppearanceService.computePalette`, con gli override di `siteOverrides()`) e la scrive in `src/styles/engine/generated/_theme.scss`, soltanto dati Sass e gitignored. `src/styles/engine/bootstrap.scss` compila Bootstrap 5.3 da sorgente con quei valori, e `angular.json` carica quel file. Bootstrap è fissato a `~5.3.x` perché la compilazione da sorgente dipende dai nomi interni di Bootstrap.
+Senza `colori.brand` il brand è `#0d6efd`, il blu di serie di Bootstrap. `npm run generate:statics` calcola la palette dal design system attivo (`AppearanceService.computePalette`, con gli override di `siteOverrides()`) e la scrive in `src/styles/engine/generated/_theme.scss`, soltanto dati Sass e gitignored. `src/styles/engine/bootstrap.scss` compila Bootstrap 5.3 da sorgente con quei valori, e `angular.json` carica quel file. Bootstrap è fissato a `~5.3.x` perché la compilazione da sorgente dipende dai nomi interni di Bootstrap.
 
 La divisione dei compiti:
 - **L'Engine calcola gli input** che Bootstrap si aspetta già validi, per tono chiaro e scuro: primary (fill e testo), secondario, link, testo, titoli, testo secondario, superfici (pagina, card, hover, muted, tertiary), bordo, navbar. Ognuno è tarato WCAG sulle superfici reali del tono.
@@ -549,7 +546,7 @@ La divisione dei compiti:
 
 A runtime non si scrive CSS di colore: il tono lo porta l'attributo `data-bs-theme` (§«Tono»). warning, success e danger restano quelli di Bootstrap, con le sue varianti chiare e scure: il loro significato è universale e nessun design system li cambia.
 
-> Il tema si compila all'avvio. Con `ng serve` acceso, cambiare il design system o `colorTema` non aggiorna i colori: riavvia `npm run dev` (o rilancia `npm run generate:statics`). `AppearanceService`, che serve QR e og:image, vede subito la palette nuova, il CSS no.
+> Il tema si compila all'avvio. Con `ng serve` acceso, cambiare il design system (colori compresi) non aggiorna i colori: riavvia `npm run dev` (o rilancia `npm run generate:statics`). `AppearanceService`, che serve QR e og:image, vede subito la palette nuova, il CSS no.
 
 ### Preset di Design System: scegliere ed estendere
 
@@ -606,10 +603,11 @@ Ogni campo è facoltativo; il default è quello che vale senza design system. Og
 | `tono.forza` | `'light'` / `'dark'` | assente: segue l'OS | Fissa l'intero sito su un tono (§«Tono») |
 | `tono.pannello` | `'light'` / `'dark'` / `'auto'` | `'light'`; `'auto'` con `tono.forza` | Tono del pannello contenuti; `'auto'` = quello del sito |
 | `colori.superfici` | `'foglio'` / `'distinte'` / `'tenue'` / `'tenue-flottante'` / `'fusione'` | `'foglio'` | Quanto le superfici prendono il colore del brand, e se c'è il pannello (§«Colori») |
+| `colori.brand` | hex | `'#0d6efd'` (il blu di Bootstrap) | Il colore del brand: da qui nascono superfici, link, testo attenuato e il primary (salvo `colori.palette.primary`); tale e quale è il colore d'identità di og:image, QR, icone dell'app e `theme_color` del manifest |
 | `colori.sfondo` | hex | assente: dal brand | Tinta di sfondi e testo al posto del brand, contrasto garantito |
 | `colori.testo` | hex | assente: calcolato | Colore esatto di testo e titoli, senza correzione: il build avvisa sotto 4.5:1 |
 | `colori.campioni` | `Record<nome, hex>` (da `campionario()`) | `{}` | I colori del brand, usati per riferimento dagli altri campi; generano solo `--campione<Nome>` (§«Campionario») |
-| `colori.palette` | `Record<nome, hex>` | `{}` | `secondary`/`info`/`success`/`warning`/`danger` sostituiscono quelli di Bootstrap, ogni altro nome aggiunge un colore |
+| `colori.palette` | `Record<nome, hex>` | `{}` | `primary`/`secondary`/`info`/`success`/`warning`/`danger` sostituiscono quelli di Bootstrap, ogni altro nome aggiunge un colore. `primary` accetta anche `{ chiaro, scuro }`: un hex per tono |
 | `movimento` | `'fermo'` / `'scatto'` / `'svelto'` / `'morbido'` | `'svelto'` | Transizione fra pagine, fade d'ingresso, animazioni di comparsa, alone dei toggle attivi |
 | `elevazione.ombra` | `'piatta'` / `'sospesa'` / `'flottante'` | `'sospesa'` | Ombra di pannello, dropdown, menu contestuale, cookie banner, FAB e delle barre (navbar, footer, fasce in fondo) |
 | `elevazione.angoli` | `'vivi'` / `'morbidi'` / `'tondi'` | `'morbidi'` | Raggio d'angolo di pannello, dropdown e menu, e la scala `$border-radius-*` di Bootstrap per bottoni, campi, card e badge |
@@ -619,7 +617,9 @@ Ogni campo è facoltativo; il default è quello che vale senza design system. Og
 | `navbar.superficie` | `'brand'` / `'body'` | `'brand'` | Sfondo di navbar e footer: immersivo di brand o uguale alla pagina |
 | `navbar.etichettaMenu` | `boolean` | `false` | Etichetta «Menu» accanto alle tre barre del pulsante mobile (da chiuso). Spenta: solo le tre barre; il nome accessibile («Menu: Apri/chiudi navigazione») resta |
 | `navbar.bordoMenu` | `boolean` | `false` | Bordo attorno al pulsante mobile del menu. Spento: solo le tre barre (area di tocco comunque da 44 px) |
-| `navbar.icona` | `boolean` | `true` | Icona di brand in navbar |
+| `marchio.icona` | `boolean` | `true` | Icona di brand in navbar. Combinazioni con `marchio.nome`: icona+nome (default), solo icona (`nome: false`), solo nome (`icona: false`); con entrambi `false` il marchio sparisce del tutto, link alla home compreso (se la home non ha una voce di menu, nessuna pagina la raggiunge più dalla navbar) |
+| `marchio.nome` | `boolean` | `true` | Nome del sito accanto all'icona. `false`: resta solo l'icona (il nome resta per gli screen reader). Torna visibile da solo se l'icona non c'è davvero (ruolo, nessun asset) o non si carica (404): è un fallback, non una garanzia di layout |
+| `marchio.dimensioneIcona` | `'media' \| 'grande'` | `'media'` | Altezza dell'icona: `'media'` quanto il testo (1.5em), `'grande'` 2.5rem, per il logo da solo |
 | `footer.show` | `boolean` | `true` | `false`: nessun footer, su nessuna pagina |
 | `breadcrumb.show` | `boolean` | `false` | Breadcrumb sulle pagine (mai sulla home) |
 | `breadcrumb.stile` | `'traccia'` / `'freccia'` / `'punto'` | `'traccia'` | Separatore `/`, `›`, `·` |
@@ -637,7 +637,7 @@ Ogni campo è facoltativo; il default è quello che vale senza design system. Og
 | `og.testo` | `(input) => { title, subtitle, font? }` | assente | Testo e font riservati all'og:image |
 | `ruoloPagina` | `Record<ruolo, SpecRuoloPagina>` | `{}` | Comportamento per ruolo di pagina (§«Ruoli di Pagina (`layout.role`)») |
 
-Ciò che il design system risolto (default compresi) lascia spento resta spento su ogni pagina: un ruolo di pagina spegne, non riaccende.
+Gli interruttori del sito (navbar, footer, pannello, breadcrumb, smoke, fade) lasciati spenti dal design system risolto (default compresi) restano spenti su ogni pagina: un ruolo di pagina spegne, non riaccende. Fanno eccezione i campi che sono default (icona e nome del marchio, navbar fissa, `larghezza`): il ruolo li cambia in entrambe le direzioni. La dimensione dell'icona resta solo del design system.
 
 ### Tono
 
@@ -675,7 +675,7 @@ Con `'tenue'`, `'tenue-flottante'` e `'fusione'` card, hover, muted e tertiary s
 
 `colori.campioni`: i colori del brand si dichiarano una volta, con `campionario()`, e gli altri campi colore li usano per riferimento: cambiare il colore del testo è cambiare un riferimento, senza togliere niente da nessuna parte. `campionario()` restituisce l'oggetto così com'è, ma tipizzato: un nome scritto male è un errore di `tsc` (con il suggerimento del nome giusto) e un valore senza `#` è rifiutato dal tipo. I campioni da soli non generano classi (a differenza di `colori.palette`, che ne genera una famiglia per voce): diventano solo le variabili `--campione<Nome>` (`sabbia` → `--campioneSabbia`) per lo SCSS di progetto. Nomi camelCase, valori hex, controllati da `validateDesignSystemPreset`; estendendo un design system i campioni si fondono con quelli della base.
 
-Dichiarato un campionario, è lui la sola fonte dei colori: ogni colore che il design system scrive (`colori.sfondo`, `colori.testo`, le voci di `colori.palette`, `smoke.color`, di cui conta il colore e non l'alpha) deve essere uno dei campioni, o la validazione si ferma col nome del campo e l'hex da aggiungere. Il controllo è sul valore (un riferimento `c.sabbia` è un hex come un altro, quindi passa anche lo stesso hex scritto a mano), e insieme ai nomi controllati da `tsc` copre entrambi i modi di sbagliare: nome inesistente e colore fuori dal campionario. Una variante di lavoro (un colore ufficiale schiarito per il fondo) si registra come campione a sé, col suo nome. Anche `site.colorTema`, che sta in `global-settings.json`, dovrebbe esserci: se manca, `generate:statics` lo segnala (avviso, non errore: il design system non lo scrive). Senza campionario nessuno di questi controlli.
+Dichiarato un campionario, è lui la sola fonte dei colori: ogni colore che il design system scrive (`colori.brand`, `colori.sfondo`, `colori.testo`, le voci di `colori.palette`, `smoke.color`, di cui conta il colore e non l'alpha) deve essere uno dei campioni, o la validazione si ferma col nome del campo e l'hex da aggiungere. Il controllo è sul valore (un riferimento `c.sabbia` è un hex come un altro, quindi passa anche lo stesso hex scritto a mano), e insieme ai nomi controllati da `tsc` copre entrambi i modi di sbagliare: nome inesistente e colore fuori dal campionario. Una variante di lavoro (un colore ufficiale schiarito per il fondo) si registra come campione a sé, col suo nome. Un campionario senza `colori.brand` lascia il brand sul blu di Bootstrap, e `generate:statics` lo segnala (avviso, non errore). Senza campionario nessuno di questi controlli.
 
 ```typescript
 import { campionario, extendDesignSystem } from '../../../core/engine/design-system-presets';
@@ -694,7 +694,7 @@ export const cliente = extendDesignSystem(muroDesignSystem, {
 
 **`colori.testo`** (hex) è il colore di testo e titoli, esatto e uguale nei due toni, al posto di quello calcolato (quasi nero o quasi bianco appena tinto): per un testo nella tinta del brand, come una sabbia su un bordeaux. È un override "duro", come un fill di palette: nessuna ricerca di contrasto. `generate:statics` scrive un avviso per ogni ruolo (testo, titoli) che scende sotto 4.5:1 su una delle cinque superfici di un tono mostrato (con `tono.forza`, solo quello); il build non si ferma, la scelta resta del design system. Lo segue anche il testo di navbar e footer con `navbar.superficie: 'body'`, che stanno sulla pagina; con `'brand'` il loro testo resta tarato sul loro sfondo. `--bs-emphasis-color` (`.text-body-emphasis`, la pastiglia delle icone) resta quello calcolato: il testo di massimo contrasto, che col testo di serie coincide coi titoli. Il testo attenuato (`--bs-secondary-color`) prende la tinta di `colori.testo`, un quarto più vicino alla base, e resta tarato su tutte le superfici come quello di serie: lui la garanzia ce l'ha. Un colore leggibile in un tono solo va con `tono.forza`.
 
-**`colori.palette`** aggiunge colori con nome. `secondary`, `info`, `success`, `warning` e `danger` sostituiscono quelli di Bootstrap; ogni altro nome aggiunge un colore. Senza `secondary` il secondario è il muted del brand (calcolato con garanzia WCAG); senza gli altri restano quelli di Bootstrap. Un semantico sostituito vale ovunque Bootstrap lo usa: bottoni, alert, `.text-*`, e i messaggi e i bordi della validazione dei moduli (nel tono scuro Bootstrap fissa i bordi a `$green-300`/`$red-300`: con `success`/`danger` in palette prendono la loro variante leggibile). Un rosso `danger` che sul brand si confonde col brand (un bordeaux) è il caso tipico. Il fill di un colore di palette è l'hex esatto in entrambi i toni; come testo si usa una variante resa leggibile.
+**`colori.palette`** aggiunge colori con nome. `primary`, `secondary`, `info`, `success`, `warning` e `danger` sostituiscono quelli di Bootstrap; ogni altro nome aggiunge un colore. Il `primary` è il colore delle azioni (bottoni, spunte, switch, barre), che non coincide per forza col brand: senza `colori.palette.primary` è il brand (`colori.brand`) corretto per tono (scurito fino a 4.5:1 sulla pagina chiara; nel tono scuro il brand stesso, schiarito solo se non si stacca dal fondo); con `colori.palette.primary` il riempimento è quell'hex, esatto e uguale nei due toni, e se si stacca poco dalle superfici `generate:statics` avvisa, senza correggerlo. Se nei due toni serve un colore diverso (un brand giallo chiaro: scuro sul pannello bianco, pieno sul fondo nero), `primary: { chiaro: '#7b7127', scuro: '#fff6ab' }` dà un hex esatto per tono, ciascuno con il suo avviso; la forma vale solo per `primary`, gli altri colori di palette sono un hex solo. Con un sito a un tono solo (`tono.forza`) basta la stringa. In entrambi i casi come testo (link, outline) il primary usa una variante resa leggibile, e `colori.brand` resta il colore d'identità (og:image, QR, icone e manifest, superficie `'brand'` di navbar e footer). Senza `secondary` il secondario è il muted del brand (calcolato con garanzia WCAG); senza gli altri restano quelli di Bootstrap. Un semantico sostituito vale ovunque Bootstrap lo usa: bottoni, alert, `.text-*`, e i messaggi e i bordi della validazione dei moduli (nel tono scuro Bootstrap fissa i bordi a `$green-300`/`$red-300`: con `success`/`danger` in palette prendono la loro variante leggibile). Un rosso `danger` che sul brand si confonde col brand (un bordeaux) è il caso tipico. Il fill di un colore di palette è l'hex esatto in entrambi i toni; come testo si usa una variante resa leggibile.
 
 ```typescript
 export const clienteY = extendDesignSystem(cartaDesignSystem, {
@@ -712,7 +712,7 @@ Ogni nome produce i token `--color<Nome>` / `--color<Nome>Text` (il nome in Pasc
 ```
 
 Nomi ammessi: camelCase ASCII, `^[a-z][a-zA-Z0-9]*$` (`oro`, `oroChiaro`, `blu2`). La validazione rifiuta anche:
-- i colori di tema di Bootstrap tranne `secondary`, `info`, `success`, `warning` e `danger` (`primary`, `light`, `dark`), e i nomi della mappa `$colors` (`blue`, `grayDark`…);
+- i colori di tema di Bootstrap tranne `primary`, `secondary`, `info`, `success`, `warning` e `danger` (`light`, `dark`), e i nomi della mappa `$colors` (`blue`, `grayDark`…);
 - un nome il cui primo segmento kebab è già usato da Bootstrap dopo `.btn-`, `.text-`, `.bg-`, `.border-`, `.link-`, `.alert-` e simili (`sm`, `lg`, `center`, `top`, `bgPrimary`, `outlinePrimary`…);
 - i suffissi `-rgb`, `-subtle`, `-emphasis` (`oroSubtle`);
 - un nome che genererebbe una variabile `--bs-*` esistente (`borderWidth`, `focusRingColor`, `fontSansSerif`…);
@@ -724,7 +724,8 @@ Nomi ammessi: camelCase ASCII, `^[a-z][a-zA-Z0-9]*$` (`oro`, `oroChiaro`, `blu2`
 - Se le superfici sono così vivide che nessun colore reggerebbe su tutte, lo scarto fra di loro si riduce da sé fino a farle coincidere: la leggibilità vince sulla separazione.
 - La variante emphasis di ogni colore di tema (`.text-*-emphasis`, testo degli alert) regge 4.5:1 sul proprio subtle e sulle cinque superfici; se le funzioni di Bootstrap non bastano si passa a nero o bianco, e se neanche quello basta la build emette un `@warn` con colore e tono.
 - Ogni tono ha una polarità reale: con superfici vivide il tono scuro di un brand chiaro ha un fondo chiaro, e si usano le derivazioni per fondo chiaro, compresi il bordo traslucido (cornice del pannello, dropdown, modali) e l'hover dei link.
-- Il primary come fill (`$primary`, bottoni, `.bg-primary`) regge 4.5:1 sulla pagina chiara; nel tono scuro si schiarisce quanto basta per staccarsi dal fondo. Come testo vale `--colorPrimaryFg`.
+- Il primary come fill (`$primary`, bottoni, `.bg-primary`) regge 4.5:1 sulla pagina chiara; nel tono scuro è il brand stesso se si stacca dal fondo (3.2:1, con testo leggibile sopra), altrimenti il brand schiarito quanto basta.
+- I fondi e i bordi tenui dei colori di tema (`--bs-<colore>-bg-subtle`, `--bs-<colore>-border-subtle`: `.bg-primary-subtle`, `.alert-*`, `.list-group-item-*`) sono il colore mescolato con lo sfondo della pagina del tono, con le proporzioni di Bootstrap (fondo 20% del colore; bordo 40% su fondo chiaro, 60% su fondo scuro), non col bianco o col nero: su una pagina colorata restano della sua famiglia. Il testo `--bs-<colore>-text-emphasis` regge 4.5:1 su quel fondo e sulle superfici del tono. Con `colori.palette.primary` no: è l'hex scritto, e il build avvisa se non si stacca. Come testo vale `--colorPrimaryFg`.
 - Testo sopra un fill (bottoni, badge, `--color<Nome>Text`): nero o bianco, scelto da Bootstrap con `color-contrast` (soglia 4.5:1).
 - success/info/warning/danger di serie come testo usano la variante emphasis (il ciano di serie di `.text-info` sul bianco farebbe 1.6:1).
 - Stampa: testo, titoli, pannello e card escono neri su bianco qualunque sia il tono a schermo, link compresi; colori d'accento e bordi restano quelli del tono.
@@ -737,7 +738,7 @@ Limiti:
 
 ### Chrome del sito: navbar, footer, breadcrumb, movimento
 
-**Navbar e footer.** `navbar.show: false` e `footer.show: false` li tolgono da ogni pagina. `navbar.fissa` aggancia la navbar in cima allo scroll: è `position: sticky` sull'host `app-navbar`, quindi resta nel flusso e nessuna pagina deve riservarle spazio (niente margini da indovinare, vale per ogni ruolo e per `fitViewport`). Quando supererebbe un quinto dell'altezza visibile (zoom del browser, testo ingrandito, telefono in orizzontale, voci che vanno a capo) si sgancia e scorre con la pagina, per non togliere lettura (WCAG 1.4.10). Agganciata, focus da tastiera e ancore si fermano sotto di lei (`scroll-padding-top`, WCAG 2.4.11). Funziona perché `app-navbar` è figlio diretto di `app-root` nella shell: non avvolgerlo in un contenitore. `navbar.superficie` decide lo sfondo di entrambi: `'brand'` è una superficie immersiva ricavata da `colorTema` (il brand pieno se è scuro, un pastello se è chiaro; nel tono scuro un quasi-nero tinto), riconoscibile a colpo d'occhio; `'body'` usa gli stessi valori dello sfondo pagina, senza cesura fra chrome e contenuto (serve ai design system a superficie unica come `muro`). `navbar.icona: false` toglie l'icona di brand; QUALE icona mostrare lo decide `brandIcon` in `nav.ts` (vedi «Navigazione Multilivello»).
+**Navbar e footer.** `navbar.show: false` e `footer.show: false` li tolgono da ogni pagina. `navbar.fissa` aggancia la navbar in cima allo scroll: è `position: sticky` sull'host `app-navbar`, quindi resta nel flusso e nessuna pagina deve riservarle spazio (niente margini da indovinare, vale per ogni ruolo e per `fitViewport`). Quando supererebbe un quinto dell'altezza visibile (zoom del browser, testo ingrandito, telefono in orizzontale, voci che vanno a capo) si sgancia e scorre con la pagina, per non togliere lettura (WCAG 1.4.10). Agganciata, focus da tastiera e ancore si fermano sotto di lei (`scroll-padding-top`, WCAG 2.4.11). Funziona perché `app-navbar` è figlio diretto di `app-root` nella shell: non avvolgerlo in un contenitore. `navbar.superficie` decide lo sfondo di entrambi: `'brand'` è una superficie immersiva ricavata dal brand (`colori.brand`) (il brand pieno se è scuro, un pastello se è chiaro; nel tono scuro un quasi-nero tinto), riconoscibile a colpo d'occhio; `'body'` usa gli stessi valori dello sfondo pagina, senza cesura fra chrome e contenuto (serve ai design system a superficie unica come `muro`). `marchio.icona: false` toglie l'icona di brand (`marchio.nome` e `marchio.dimensioneIcona` ne regolano nome e altezza); QUALE icona mostrare lo decide `brandIcon` in `nav.ts` (vedi «Navigazione Multilivello»).
 
 **Breadcrumb.** Spento di default. Con `breadcrumb.show: true` compare su ogni pagina tranne la home, e un ruolo lo toglie dove non serve. `breadcrumb.stile` sceglie il separatore, `breadcrumb.maxVoci` la soglia oltre cui il percorso si accorcia. Il percorso e il suo override (`resolveBreadcrumb`) sono in «`app-breadcrumb`».
 
@@ -765,20 +766,30 @@ export const istituzionale = extendDesignSystem(cartaDesignSystem, {
 
 ### Ruoli di Pagina (`layout.role`)
 
-Una pagina dichiara CHE COSA è (`layout: { role }`), mai COME appare: navbar, footer, pannello, breadcrumb, smoke, fade, icona di brand e vista a tutto schermo li decide il design system attivo, per ruolo, in `ruoloPagina` (`SpecRuoloPagina`: `showNav`, `showFooter`, `showPanel`, `showBreadcrumb`, `showBrandIcon`, `showSmoke`, `pageFade`, `fitViewport`). Nessuno di questi campi esiste sulla singola pagina: per un layout diverso si cambia ruolo o si registra un ruolo nuovo.
+Una pagina dichiara CHE COSA è (`layout: { role }`), mai COME appare: navbar, footer, pannello, breadcrumb, smoke, fade, icona di brand e vista a tutto schermo li decide il design system attivo, per ruolo, in `ruoloPagina` (`SpecRuoloPagina`: `showNav`, `showFooter`, `showPanel`, `showBreadcrumb`, `showSmoke`, `pageFade`, `fitViewport`, più i default `showBrandIcon`, `larghezza`, `navbarFissa`, `marchioNome`). Nessuno di questi campi esiste sulla singola pagina: per un layout diverso si cambia ruolo o si registra un ruolo nuovo.
 
-**Regola.** Un ruolo spegne, non accende. Conta il design system risolto, default compresi: se il design system non accende una cosa, nessuna pagina la mostra. Un campo che il ruolo non nomina segue il design system.
+**Regola.** Per gli interruttori del sito (tabella sotto) un ruolo spegne, non accende. Conta il design system risolto, default compresi: se il design system non accende una cosa, nessuna pagina la mostra. Un campo che il ruolo non nomina segue il design system.
 
 | Campo del ruolo | Acceso soltanto se il design system risolto ha… |
 | :--- | :--- |
 | `showNav` | `navbar.show` (default `true`) |
 | `showFooter` | `footer.show` (default `true`) |
 | `showBreadcrumb` | `breadcrumb.show: true` (default `false`) |
-| `showBrandIcon` | `navbar.icona` (default `true`) |
 | `pageFade` | `movimento` diverso da `'fermo'` |
 | `showPanel` | `colori.superfici` con pannello (`'foglio'`, `'tenue-flottante'`) |
 | `showSmoke` | `smoke.enable: true` |
 | `fitViewport` | nessun vincolo: lo decide il ruolo |
+
+**Default, non interruttori.** Questi campi del ruolo non sono nella tabella perché il design system dà il valore di partenza e il ruolo lo cambia liberamente, in entrambe le direzioni (anche accendere ciò che il design system tiene spento). Un ruolo che non li nomina segue il design system.
+
+| Campo del ruolo | Default (design system) | Valori |
+| :--- | :--- | :--- |
+| `showBrandIcon` | `marchio.icona` | `boolean` |
+| `marchioNome` | `marchio.nome` | `boolean` |
+| `navbarFissa` | `navbar.fissa` | `boolean` |
+| `larghezza` | `larghezza` | `'colonna'`, `'ampio'`, `'pieno'` |
+
+`larghezza` cambia la geometria di tutta la shell sulla rotta: contenuto, navbar e footer si spostano insieme (la navbar non resta sulla larghezza della pagina di prima). `densita` e `marchio.dimensioneIcona` restano solo del design system, per scelta: variare il respiro da pagina a pagina frammenterebbe l'aspetto senza una ragione di contenuto. Un esempio, una pagina legale stretta con logo da solo: `ruoloPagina: { legal: { larghezza: 'colonna', marchioNome: false } }`.
 
 **Ruoli di serie.**
 
@@ -920,6 +931,8 @@ export const editoriale = extendDesignSystem(cartaDesignSystem, {
 
 **Nomi negli stili**, in quest'ordine:
 1. **Classi di Bootstrap**: `.btn-primary`, `.text-secondary`, `.bg-body-tertiary`, `.alert-info`, `.border-primary`, `.link-<nome>`… Portano già i colori del design system nel tono in cui stanno.
+
+   **Mai `light` e `dark` nei nomi** (`.btn-light`, `.bg-dark`, `.text-bg-dark`, `.text-light`, `.navbar-dark`, `.table-dark`, `data-bs-theme="dark"` su un blocco): sono colori fissi, non seguono il tono né il design system, e se il tema cambia (un sito che passa da chiaro a scuro, un altro design system) vanno cambiati uno a uno. Le coppie che si adattano da sole sono quelle per ruolo: `bg-body`, `bg-body-secondary`, `bg-body-tertiary`, `text-body`, `text-body-secondary`, `text-body-emphasis`, `border`, `btn-secondary` e i `*-subtle` / `*-emphasis` dei colori di tema. Un blocco che deve restare scuro in ogni tono (un banner, un pannello a contrasto) è la scelta di un design system (`tono.pannello`), non una classe `dark` nella pagina.
 2. **Variabili di Bootstrap `--bs-*`**, per un componente tuo: `--bs-body-bg`, `--bs-body-color`, `--bs-emphasis-color`, `--bs-secondary-color`, `--bs-secondary-bg`, `--bs-tertiary-bg`, `--bs-border-color`, `--bs-border-color-translucent`, `--bs-link-color`, `--bs-primary` / `--bs-primary-rgb`, `--bs-primary-bg-subtle`, `--bs-primary-text-emphasis` e le stesse per ogni colore di tema, `--bs-focus-ring-color`.
 3. **Token dell'Engine `--color*`**, per i ruoli che Bootstrap non ha, un valore per tono:
 
@@ -964,7 +977,7 @@ this.theme.themeTone();          // 'light' | 'dark', reattivo a prefers-color-s
 this.theme.panelTone;            // tono.pannello, o null con 'auto'
 ```
 
-`QrCodeService` e `ImgBuilderService` leggono `colorPrimary()`/`colorPrimaryText()` per colorare QR e immagini quando non ricevono colori espliciti.
+`QrCodeService` e `ImgBuilderService` leggono `colorTema()`/`colorTemaText()` (il brand, come og:image e icone) per colorare QR e immagini quando non ricevono colori espliciti; `ImgBuilderService` passa a `colorPrimary()` o `colorSecondary()` con `colorRole`.
 
 Un riquadro che deve restare sul tono del pannello, a prescindere dalla pagina, lega `panelTone` all'attributo di Bootstrap:
 ```html
@@ -993,7 +1006,7 @@ import { SITE_CONFIG } from './core/engine/siteBuilder';
 const site = inject(SITE_CONFIG);
 site.aspetto.navbar.fissa;          // boolean
 site.aspetto.tono.pannello;         // 'light' | 'dark' | 'auto'
-site.aspetto.colori.palette;        // secondary/info/success/warning/danger e i colori in più
+site.aspetto.colori.palette;        // primary/secondary/info/success/warning/danger e i colori in più
 site.aspetto.colori.campioni;       // il campionario (vuoto se non dichiarato)
 site.aspetto.elevazione.angoli;     // 'vivi' | 'morbidi' | 'tondi'
 // valori derivati
@@ -1002,7 +1015,8 @@ site.aspetto.transizioni;           // tutto tranne movimento 'fermo'
 site.aspetto.pulsazione;            // 'assente' | 'lieve' | 'marcata' (da movimento)
 site.aspetto.colori.vividezza;      // 0 | 0.5 | 1 (da colori.superfici)
 // fuori da aspetto
-site.appName; site.version; site.colorTema;
+site.appName; site.version;
+site.colorTema;                     // il brand, = site.aspetto.colori.brand
 site.fonts;                         // font risolto: stack web/server, @font-face, --fontFamily-<key>
 site.legalPages;                    // le pagine legali che l'Engine genera
 site.cookiePolicy;                  // PageType della Cookie Policy, o null
@@ -1602,7 +1616,7 @@ Ritorna `{ success: true, blob: Blob }` oppure `{ success: false, error: QrError
 
 Caching: cache LRU (max 32 QR), QR identici con gli stessi colori escono dalla memoria senza ricalcolo.
 
-Varianti utili: `toSVG(config)` restituisce il QR come stringa SVG (vettoriale, scalabile) invece del Blob PNG; `createWithColors(config, fg, bg)` genera il QR con colori espliciti invece di leggerli dal tema (`create` è la scorciatoia che passa `colorPrimaryText` / `colorPrimary`).
+Varianti utili: `toSVG(config)` restituisce il QR come stringa SVG (vettoriale, scalabile) invece del Blob PNG; `createWithColors(config, fg, bg)` genera il QR con colori espliciti invece di leggerli dal tema (`create` è la scorciatoia che passa `colorTemaText` / `colorTema`, il brand).
 
 ---
 
@@ -1857,7 +1871,7 @@ versionCheckIntervalMs: 10 * 60 * 1000,
 onVersionUpdateAvailable: (apply) => { /* … */ },           // vedi «Controllo Versione e Aggiornamenti»
 ```
 
-> `description` (mappa per-lingua `{ it, en, … }`) e `colorTema` vivono in `global-settings.json → site`: l'identità minima del progetto. Ogni altra scelta estetica, smoke compreso, è del design system attivo.
+> `description` (mappa per-lingua `{ it, en, … }`) vive in `global-settings.json → site`. Ogni scelta estetica, brand e smoke compresi, è del design system attivo.
 
 I profili social del brand e la natura dell'entità sono dati d'identità: vivono in `backend/data/identity.json` (campi `social` e `personal`), serviti dall'Engine su `GET /identity` e letti dalla risorsa condivisa `IdentityService`. `social` è una lista di profili (`{ url, name? }`, o l'URL nudo): l'Engine li emette come `sameAs` dell'entità brand nel JSON-LD, il segnale che Google usa per il Knowledge Panel, e l'icona nel footer è dedotta dall'URL (più profili dello stesso social convivono). Lista vuota o identità assente → nessun `sameAs`. Un URL Twitter/X fra i profili alimenta anche il meta `twitter:site`. (Esempio in [AGENTS.md](../AGENTS.md).)
 
@@ -1985,7 +1999,7 @@ Senza `footer` in `nav.ts` vale il footer di serie dell'Engine (`defaultFooterRe
 
 `ctx` nel resolver del footer include `identity: Identity | null` (oltre a lingua e login), risolto una volta insieme al resto: serve a filtrare `identity.social` come nell'esempio sopra, senza una seconda chiamata API.
 
-Icona di brand nella navbar (`brandIcon`): campo opzionale di `ShellNavResolver`, sincrono o `async` come `header`/`footer`, risolto una volta insieme a loro. Restituisce una stringa: assente → `favIcon`, altrimenti lo stesso valore che passeresti ad `[appAsset]` (chiave di `mapping.json` o slug di un blob), per un'icona diversa dal favicon nell'header. È un dato risolto a runtime e dipende anche da un'API. Questo campo decide QUALE icona; SE comparire lo decidono `navbar.icona` del design system e `showBrandIcon` del ruolo (vedi «Ruoli di Pagina (`layout.role`)»).
+Icona di brand nella navbar (`brandIcon`): campo opzionale di `ShellNavResolver`, sincrono o `async` come `header`/`footer`, risolto una volta insieme a loro. Restituisce una stringa: assente → `favIcon`, altrimenti lo stesso valore che passeresti ad `[appAsset]` (chiave di `mapping.json` o slug di un blob), per un'icona diversa dal favicon nell'header. È un dato risolto a runtime e dipende anche da un'API. Questo campo decide QUALE icona; SE comparire lo decide `showBrandIcon` del ruolo, o `marchio.icona` del design system se il ruolo non lo nomina (vedi «Ruoli di Pagina (`layout.role`)»).
 
 ```typescript
 // nav.ts
@@ -2701,11 +2715,11 @@ Perché esiste: ogni editor con modifiche in sospeso doveva scrivere il proprio 
 
 Una domanda con 2-6 risposte tutte visibili (sì/no/non indicato, una variante, una modalità): campo di form o `[(value)]`. Ogni segmento è un bottone da 44 px con `aria-pressed`; il selezionato è pieno e porta una spunta (lo stato non è solo colore). Per più di sei voci o una scelta che si apre e si chiude, `<select>` o menu.
 ```html
-<label id="casa-l" class="form-label">C'è una casa?</label>
+<p id="casa-l" class="form-label">C'è una casa?</p>
 <app-segmented-control labelledBy="casa-l" [options]="sino" formControlName="haCasa" />          <!-- YES_NO_UNKNOWN_OPTIONS -->
 <app-segmented-control variant="pill" label="Tipo di locale" [options]="tipi" [(value)]="tipo" />  <!-- cursore che scorre -->
 ```
-`options` è `{ value, label, icon? }[]` (`label` chiave i18n o testo, e anche chiave del segmento: diverse fra loro). `YES_NO_OPTIONS` e `YES_NO_UNKNOWN_OPTIONS` (`null` = non indicato) sono pronte. `variant="pill"` si ferma con `prefers-reduced-motion`.
+Il nome del gruppo è un elemento con `id` (un `<p>`, uno `<span>`) passato a `labelledBy`, non un `<label>`: quello nomina un campo solo, e `label-has-associated-control` di ESLint lo rifiuta. `options` è `{ value, label, icon? }[]` (`label` chiave i18n o testo, e anche chiave del segmento: diverse fra loro). `YES_NO_OPTIONS` e `YES_NO_UNKNOWN_OPTIONS` (`null` = non indicato) sono pronte. `variant="pill"` si ferma con `prefers-reduced-motion`.
 
 ### Errore sotto il campo: `app-field-error`
 
@@ -2796,12 +2810,12 @@ protected async invia(): Promise<void> {
 
 ## 🏗️ Script di Build: `generate-statics.ts`
 
-Lo script sincronizza i file statici e inietta nel frontend (via `src/environments/environment.ts`) l'identità minima del progetto: `project.name`/`project.version`, i codici lingua (`Localization`), `site.description` e `site.colorTema`, e `Features` da `global-settings.json`. I codici lingua sono il seed di build (shell, fallback `pickLocaleText`, routing per lingua); la cultura runtime (nomi nativi, giorni, formattazione) la deriva il frontend via `Intl`. Struttura e comportamento (pagine, `shell`, design system, `isWebApp`, `loginPage`, `legal`) restano in `site.ts`; il menu vive in `nav.ts`. Va eseguito a ogni modifica di `global-settings.json`, di `site.ts`, del design system o dei testi legali: è il pre-hook di `start`, `start:docker`, `dev`, `build` e `watch`; in Docker la config arriva con l'ARG `BR1_PROJECT_JSON`.
+Lo script sincronizza i file statici e inietta nel frontend (via `src/environments/environment.ts`) l'identità minima del progetto: `project.name`/`project.version`, i codici lingua (`Localization`), `site.description` e `Features` da `global-settings.json`. I codici lingua sono il seed di build (shell, fallback `pickLocaleText`, routing per lingua); la cultura runtime (nomi nativi, giorni, formattazione) la deriva il frontend via `Intl`. Struttura e comportamento (pagine, `shell`, design system, `isWebApp`, `loginPage`, `legal`) restano in `site.ts`; il menu vive in `nav.ts`. Va eseguito a ogni modifica di `global-settings.json`, di `site.ts`, del design system o dei testi legali: è il pre-hook di `start`, `start:docker`, `dev`, `build` e `watch`; in Docker la config arriva con l'ARG `BR1_PROJECT_JSON`.
 
 Il build si ferma su:
 - `Features` scritto male (chiave sconosciuta, maiuscole diverse, valore non booleano) o presente in `global-settings.local.json`;
 - login acceso senza `loginPage` in `site.ts`;
-- `site.colorTema` non esadecimale, o un design system non valido (`validateDesignSystemPreset`);
+- un design system non valido (`validateDesignSystemPreset`, `colori.brand` compreso), o `site.colorTema` ancora in `global-settings.json` (il messaggio dice dove spostarlo);
 - testi legali non conformi (vedi «Pagine legali (`legal`)»).
 
 ```bash

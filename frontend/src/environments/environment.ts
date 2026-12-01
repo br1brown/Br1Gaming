@@ -3,7 +3,6 @@
 
 export interface AppSiteConfig {
     description?: Record<string, string>;
-    colorTema?: string;
 }
 
 /** Funzioni opzionali accese in global-settings.json (§ Features). */
@@ -36,12 +35,11 @@ export const environment: AppEnvironment = {
     defaultLang: 'it',
     availableLanguages: ["it"],
     config: {
-            "colorTema": "#38bdf8",
             "description": {
                     "it": "Generatori demenziali, avventure interattive, universo Br1."
             }
     },
     features: {"login":false,"publicLogin":false,"mail":false,"errorReporting":false,"forms":false},
-    configFingerprint: "c4167022b526",
+    configFingerprint: "d0ae207e912a",
     legalFiles: {"privacy":["analytics","cookiePolicy","cookiePolicy/off","errorReporting","form","form/off","intro","login","mail","outro","profiling"],"cookie":["intro","tracking"]}
 };

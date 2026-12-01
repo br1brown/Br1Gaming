@@ -180,6 +180,42 @@ $_maps-dk: ($theme-colors-text-dark, $theme-colors-bg-subtle-dark, $theme-colors
     $theme-colors-border-subtle-dark: list.nth($_maps-lt, 3);
 }
 
+// ── Fondi e bordi tenui (`*-bg-subtle`, `*-border-subtle`): il colore mescolato con lo sfondo del tono ──
+// Bootstrap li mescola col bianco (tono chiaro) o col nero (tono scuro), giusto solo su un fondo bianco o
+// nero: su una pagina blu o bordeaux il nero porta un giallo all'oliva e un ocra al marrone. Stesse
+// proporzioni di Bootstrap (fondo 20% del colore; bordo 40% su fondo chiaro, 60% su fondo scuro), con lo
+// sfondo vero del tono al posto di bianco e nero, e il riempimento del tono (il primary ha il suo per tono).
+// `light` e `dark` restano quelli di Bootstrap: sono colori fissi, non tinte da mescolare.
+@function _tone-fill($name, $tone, $tone-name) {
+    @if $name == 'primary' {
+        @return lib.required($tone, 'primary');
+    }
+    @if map.has-key($theme-accents, $name) {
+        @return list.nth(map.get($theme-accents, $name, $tone-name), 1);
+    }
+    @return map.get($theme-colors, $name);
+}
+
+@function _tenui($bg-map, $border-map, $tone, $tone-name, $polarity) {
+    $page: lib.required($tone, 'body-bg');
+    $border-weight: if($polarity == light, 40%, 60%);
+    @each $name, $_ in $bg-map {
+        @if $name != 'light' and $name != 'dark' {
+            $fill: _tone-fill($name, $tone, $tone-name);
+            $bg-map: map.merge($bg-map, ($name: mix($fill, $page, 20%)));
+            $border-map: map.merge($border-map, ($name: mix($fill, $page, $border-weight)));
+        }
+    }
+    @return ($bg-map, $border-map);
+}
+
+$_tenui-lt: _tenui($theme-colors-bg-subtle, $theme-colors-border-subtle, $_lt, 'light', $_polarity-lt);
+$theme-colors-bg-subtle:     list.nth($_tenui-lt, 1);
+$theme-colors-border-subtle: list.nth($_tenui-lt, 2);
+$_tenui-dk: _tenui($theme-colors-bg-subtle-dark, $theme-colors-border-subtle-dark, $_dk, 'dark', $_polarity-dk);
+$theme-colors-bg-subtle-dark:     list.nth($_tenui-dk, 1);
+$theme-colors-border-subtle-dark: list.nth($_tenui-dk, 2);
+
 // ── Pavimento di contrasto: le derivazioni a percentuale fissa di Bootstrap non lo verificano ──
 // (brand nero: emphasis su subtle in scuro = 3.66:1). Il testo emphasis si sposta finché regge 4.5:1
 // sul suo subtle e su tutte le superfici del tono; se nemmeno nero o bianco bastano, la build lo segnala.

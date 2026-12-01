@@ -7,21 +7,21 @@
      [attr.aria-label]="'principaleNav' | translate">
     <!-- .shell-line (_layout.scss): logo e voci partono sulla linea del contenuto, a ogni larghezza. -->
     <div class="shell-line" #containerFluidEl>
-        <!-- Brand solo se c'è una home (slot homePage): senza home niente brand, non un testo morto. -->
-        @if (homePath() !== null) {
+        <!-- Brand solo se c'è una home (slot homePage) e se icona o nome sono accesi: senza home niente brand, non un testo morto; con icona e nome spenti (design system o ruolo) sparisce il marchio intero, link alla home compreso. -->
+        @if (brandVisible() && homePath() !== null) {
         @if (isRouteActive(homePath())) {
         <span #brandEl class="navbar-brand nav-current-link d-flex align-items-center gap-2" aria-current="page">
-            @if (brandIconAsset(); as icon) {
-            <img aria-hidden="true" alt="" class="navbar-brand-icon" [appAsset]="icon" [appAssetWidth]="125" [appAssetPriority]="true" />
+            @if (brandIconShown(); as icon) {
+            <img aria-hidden="true" alt="" [class]="brandIconClass" [appAsset]="icon" [appAssetWidth]="125" [appAssetPriority]="true" (error)="onBrandIconError()" />
             }
-            {{ appName }}
+            <span [class.visually-hidden]="!brandNameVisible()">{{ appName }}</span>
         </span>
         } @else {
         <a #brandEl class="navbar-brand d-flex align-items-center gap-2" [routerLink]="homePath()">
-            @if (brandIconAsset(); as icon) {
-            <img aria-hidden="true" alt="" class="navbar-brand-icon" [appAsset]="icon" [appAssetWidth]="125" [appAssetPriority]="true" />
+            @if (brandIconShown(); as icon) {
+            <img aria-hidden="true" alt="" [class]="brandIconClass" [appAsset]="icon" [appAssetWidth]="125" [appAssetPriority]="true" (error)="onBrandIconError()" />
             }
-            {{ appName }}
+            <span [class.visually-hidden]="!brandNameVisible()">{{ appName }}</span>
         </a>
         }
         }

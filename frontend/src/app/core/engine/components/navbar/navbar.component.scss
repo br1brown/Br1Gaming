@@ -112,6 +112,11 @@
     width: auto;
 }
 
+/* `marchio.dimensioneIcona: 'grande'`: il logo da solo, più alto del testo. */
+.navbar-brand-icon--grande {
+    height: 2.5rem;
+}
+
 /* ── Selettore lingua ─────────────────────────────────────────────── */
 
 /* min-width: posto riservato, così la barra non si ridispone quando il nome della lingua cambia
@@ -181,7 +186,9 @@
 }
 
 @media (max-width: #{lib.$bp-md - 0.02px}) {
-    .user-nav-wrapper {
+    /* Il filo e lo spazio sopra ci sono solo se il wrapper ha davvero una voce (login o logout):
+       senza login `app-user-nav` è vuoto e resterebbe un filo senza motivo sotto l'ultima voce. */
+    .user-nav-wrapper:has(.navbar-nav) {
         padding-top: var(--space-3);
         border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
     }

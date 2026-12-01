@@ -924,17 +924,13 @@ Esempio `data/identity.json`:
         "https://facebook.com/acme",
         { "url": "https://www.linkedin.com/company/acme", "name": "LinkedIn — Acme HQ" }
     ],
-    "openingHours": [
-        { "day": "Monday", "opens": "09:00", "closes": "17:00" },
-        { "day": "Wednesday", "opens": "09:00", "closes": "13:00" },
-        { "day": "Wednesday", "opens": "14:00", "closes": "17:00" },
-        { "day": "Friday", "opens": "09:00", "closes": "17:00" }
-    ],
     "currency": "EUR",
     "responsabileProtezioneDati": { "nome": "Dott.ssa Rossi", "email": "dpo@acme.it" },
     "extra": { "foundingDate": "2010-05-01", "slogan": "Il claim del brand" }
 }
 ```
+
+> Gli orari (`openingHours`) non stanno nel file: lo schema non li ammette, e si valorizzano da codice in `ComposeIdentityAsync` (vedi AGENTS.md «Comporre l'identità da una fonte diversa dal file»), perché cambiano per stagione e festività più spesso di un deploy.
 
 > `titolareDelTrattamento` qui è omesso di proposito: come `responsabileProtezioneDati`, nessun fallback automatico. Nella maggior parte dei siti (Acme è un'unica persona) il titolare coincide con l'azienda stessa, già esposta da `ragioneSociale`/`contatti.email` — dichiararlo di nuovo qui sarebbe rumore. Valorizzalo quando il titolare va distinto (es. `{ "titolareDelTrattamento": { "nome": "Socio B", "email": "privacy@acme.it" } }` in una realtà con più soci, dove il titolare non è l'amministratore che compare in `rappresentanteLegale`).
 

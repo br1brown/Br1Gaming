@@ -45,7 +45,7 @@ Documenti: nel figlio sparisce un file e uno soltanto, questo README, perché è
 ## Build, run, test
 
 - **Frontend:** `cd frontend && npm install && npm run start` — **Backend:** `cd backend && dotnet run` (`/health` anonimo; senza `Security.ApiConfig.Keys` nel `.local`, ogni chiamata risponde `401`). Il template ha `Features.PublicLogin` acceso per la demo, che vuole la `SecretKey` nel `.local`: se il file manca, lo crea con chiavi generate il primo che parte fra `generate:statics` e il backend (solo Development), come `node setup.mjs`.
-- **Tema e file generati:** `start`, `dev`, `build` e `watch` eseguono prima `npm run generate:statics`, che compila il tema (`src/styles/engine/generated/_theme.scss`) e l'elenco dei testi legali. `ng serve` lanciato a mano vuole prima `npm run generate:statics`. Il tema si compila all'avvio: dopo aver cambiato design system, `site.colorTema` o i file in `src/assets/legal/` con il dev server acceso, riavvialo.
+- **Tema e file generati:** `start`, `dev`, `build` e `watch` eseguono prima `npm run generate:statics`, che compila il tema (`src/styles/engine/generated/_theme.scss`) e l'elenco dei testi legali. `ng serve` lanciato a mano vuole prima `npm run generate:statics`. Il tema si compila all'avvio: dopo aver cambiato design system (colori compresi) o i file in `src/assets/legal/` con il dev server acceso, riavvialo.
 - **Nuovo progetto figlio:** `node setup.mjs "Nome Progetto"`.
 - **Qualità (gate = CI, GitHub Actions):** lint, i18n, tsc, dipendenze circolari, endpoint system-font (`system-font-check.sh`), invarianti SiteBuilder, audit live Pa11y+Lighthouse, **accessibilità live** (`a11y-check.sh`: `axe` in tema chiaro e scuro, contrasto del focus da tastiera ≥ 3:1 e dialoghi con nome, X e Escape), `npm audit`, vulnerabilità NuGet, gitleaks, CodeQL. In locale on-demand: `./scripts/test/run-all.sh`. Niente hook pre-push: non re-introdurlo. I test unitari sono privati di ogni progetto.
 
@@ -169,7 +169,7 @@ Tre cose restano al progetto: l'host del player in `frame-src` (`security-header
 #### Scelta fra poche voci, validatori e messaggi d'errore
 Una domanda con 2-6 risposte visibili non è un `<select>` né tre bottoni scritti a mano: `app-segmented-control`, campo di form o `[(value)]`. Il messaggio sotto un campo non è un `@if` per validatore: `app-field-error`.
 ```html
-<label id="casa-l" class="form-label">C'è una casa?</label>
+<p id="casa-l" class="form-label">C'è una casa?</p>   <!-- nome del gruppo: un <p> o uno <span class="form-label d-block">, mai un <label> (va su un campo solo, e ESLint lo rifiuta) -->
 <app-segmented-control labelledBy="casa-l" [options]="sino" formControlName="haCasa" />   <!-- sino = YES_NO_UNKNOWN_OPTIONS -->
 <input id="tel" class="form-control" formControlName="tel" appFieldError="tel-error" />
 <app-field-error id="tel-error" [control]="form.controls.tel" [messages]="{ telefono: 'formTelefono' }" />   <!-- required/email/min/max… di serie -->
@@ -252,6 +252,15 @@ Non c'è un componente Engine per un form generico (troppo variabile da progetto
 }
 ```
 Due cose, non di più: un link diretto alla Privacy Policy vicino al modulo (chiave `formPrivacyNota` in `addon.<lang>.json`, es. "Inviando il modulo accetti il trattamento dei dati descritto nella"), e i campi obbligatori marcati (asterisco o etichetta esplicita) — coerenti con `privacy/form/it.md`, che dichiara già "necessario per rispondere alla tua richiesta: senza, non possiamo darle seguito". Se il modulo raccoglie dati oltre quelli strettamente necessari a rispondere (es. una preferenza di marketing), quello è un consenso a parte, non la base giuridica "esecuzione della richiesta" del testo di serie: serve una checkbox propria, non pre-spuntata (stesso principio della newsletter, sotto).
+
+#### Colori nelle pagine: per ruolo, mai `light`/`dark`
+Una classe che nomina il tono (`.btn-light`, `.btn-dark`, `.bg-light`, `.bg-dark`, `.text-bg-dark`, `.text-light`, `.text-dark`, `.navbar-dark`, `.table-dark`, `data-bs-theme="dark"` su un blocco) è un colore fisso: non segue il tono del sito né il design system, e cambiando tema va riscritta ovunque. Si scrive per ruolo, che Bootstrap e l'Engine già adattano al tono:
+```html
+<div class="bg-body-secondary text-body p-3">…</div>        <!-- non bg-light text-dark -->
+<button class="btn btn-secondary">…</button>              <!-- non btn-light / btn-dark -->
+<span class="badge text-bg-secondary">…</span>             <!-- non text-bg-dark -->
+```
+Per un colore di marca: `primary` o un nome di `colori.palette`. Un blocco che deve restare scuro in ogni tono è una scelta del design system (`tono.pannello`), non una classe nella pagina. Eccezione: la pagina dei campioni (`style-guide`) mostra `light`/`dark` perché sono proprio il suo oggetto.
 
 #### Misure, spazi e stati: token e primitive, mai numeri a occhio
 Un componente (Engine o di progetto) non sceglie padding, taglie di testo, altezze o durate "che stanno bene lì": prende il gradino dai token di `styles/engine/base/_tokens.scss` e, per gli stati, le primitive dell'Engine. Tabella completa in [frontend/README.md](frontend/README.md) §«CSS: Bootstrap First».
@@ -418,7 +427,7 @@ export const mioDesignSystem = extendDesignSystem(muroDesignSystem, {
 `validateDesignSystemPreset` rifiuta un `CustomFontDef` non valido: `faces[].file` è un nome di file nudo (niente cartelle, `..` o percorsi assoluti) con estensione `.ttf`, `.otf`, `.woff` o `.woff2`; `weight` 400 o 700; `style` `normal` o `italic`; `family` non vuota e senza `" \ ; { } < >` né a capo. Un secondo font raggiungibile da SCSS (`--fontFamily-<key>`) ma non attivo, es. per i titoli, va in `font.aggiuntivi`, mai in un campo a parte; testo e font dell'immagine OG, distinti da quelli del sito, si personalizzano con `og.testo` (es. un font titolazione tutto maiuscolo). Il font si legge all'avvio del server: un file sostituito in `fonts/` vuole un riavvio. Dettagli in [frontend/README.md](frontend/README.md), capitolo «Design system e tema» (Font, og:image), e in [DOCKER_README.md](DOCKER_README.md) §"Font custom".
 
 #### Scegliere o personalizzare un design system (tema, colori, chrome)
-Per scrivere un design system basta sapere QUALI valori impostare, non COME lavora il motore colore (OKLCH, contrasto WCAG). `global-settings.json` porta un colore di identità, `site.colorTema` (il brand); tutto il resto (tono chiaro/scuro, contenuto incorniciato in un pannello o a filo sfondo, sfondo di navbar e footer, quali pagine mostrano navbar/footer/breadcrumb, colori aggiuntivi) lo decide un **design system**, che scegli o scrivi in codice, mai nel JSON. Senza design system valgono i default dell'Engine, cioè `aria`: tono dall'OS, pannello chiaro, font di sistema.
+Per scrivere un design system basta sapere QUALI valori impostare, non COME lavora il motore colore (OKLCH, contrasto WCAG). Tutto l'aspetto (il colore del brand, `colori.brand`, che senza vale il blu di Bootstrap; tono chiaro/scuro, contenuto incorniciato in un pannello o a filo sfondo, sfondo di navbar e footer, quali pagine mostrano navbar/footer/breadcrumb, colori aggiuntivi) lo decide un **design system**, che scegli o scrivi in codice, mai nel JSON. Senza design system valgono i default dell'Engine, cioè `aria`: tono dall'OS, pannello chiaro, font di sistema.
 
 **Il modo più rapido**: un preset pronto del template, importato da `components/shared/design-systems/engine/` (cartella Engine: la estendi o la copi, non la modifichi). Otto preset: `aria` (i default), `carta` (aria + NotoSerif), `giorno`, `notte`, `lanterna`, `ombra`, `lavagna`, `muro` (sito a superficie unica, tinta del brand); la tabella completa è in [frontend/README.md](frontend/README.md), capitolo «Design system e tema».
 ```typescript
@@ -445,8 +454,8 @@ buildSite({ shell: { designSystem: clienteX } });
 Esempio reale, stesso pattern: `components/shared/design-systems/example.design-system.ts`.
 
 Due regole da tenere a mente:
-- **Nomi in `colori.palette`**: camelCase ASCII (`^[a-z][a-zA-Z0-9]*$`, es. `oroChiaro`); le classi escono in kebab-case (`.btn-oro-chiaro`). Nomi che collidono con classi, variabili o token di Bootstrap e dell'Engine (`sm`, `center`, `borderWidth`, `primary`…) sono rifiutati; `secondary`, `info`, `success`, `warning` e `danger` sostituiscono quelli di serie (anche nei colori della validazione dei moduli).
-- **Ruoli di pagina**: un ruolo (`ruoloPagina.<ruolo>`) spegne e basta. Ciò che il design system risolto non accende (breadcrumb assente, smoke spento, `movimento: 'fermo'`, superfici senza pannello) nessuna pagina lo riaccende; `fitViewport` lo decide il ruolo.
+- **Nomi in `colori.palette`**: camelCase ASCII (`^[a-z][a-zA-Z0-9]*$`, es. `oroChiaro`); le classi escono in kebab-case (`.btn-oro-chiaro`). Nomi che collidono con classi, variabili o token di Bootstrap e dell'Engine (`sm`, `center`, `borderWidth`…) sono rifiutati; `primary`, `secondary`, `info`, `success`, `warning` e `danger` sostituiscono quelli di serie (anche nei colori della validazione dei moduli). `primary` è un hex solo, uguale nei due toni, o `{ chiaro: '#…', scuro: '#…' }` quando il brand vuole un colore diverso per tono (un giallo chiaro: scuro sul pannello bianco, pieno sul fondo nero).
+- **Ruoli di pagina**: sugli interruttori del sito (navbar, footer, pannello, breadcrumb, smoke, fade) un ruolo (`ruoloPagina.<ruolo>`) spegne e basta. Ciò che il design system risolto non accende (breadcrumb assente, smoke spento, `movimento: 'fermo'`, superfici senza pannello) nessuna pagina lo riaccende; `fitViewport` lo decide il ruolo. Icona e nome del marchio, navbar fissa e `larghezza` invece sono default: il ruolo li cambia nei due versi.
 
 Nessuno spec da scrivere: `validateDesignSystemPreset` gira a ogni resolve del design system attivo (in `buildSite` e in `generate:statics`) e rifiuta, con un messaggio in italiano, valori fuori elenco, campi sconosciuti, nomi di palette e font non validi. Il contrasto WCAG di una palette specifica non si testa qui: è contenuto che cambi a piacere, incluso quello degli 8 preset pronti. Il tema si compila in build: dopo un cambio al design system, riavvia il dev server.
 
@@ -538,12 +547,11 @@ protected override async Task<SiteIdentity?> ComposeIdentityAsync(
 Stessa filosofia per gli altri "codici": `Currency` ISO 4217, `SedeLegale.Nazione` ISO 3166, lingue in `Localization`. Dichiari il codice, il framework (`CultureInfo`/`Intl`) dà nome e formato. Per una proprietà schema.org che il modello non tipizza, valorizza `identity.Extra`: fuso per ultimo nel nodo entità brand, sovrascrive i default (anche il `@type`, es. → `LocalBusiness` con `geo`/`openingHoursSpecification`); l'Engine tiene per sé `@context` e `@id`.
 
 #### Sito di un'attività fisica (LocalBusiness)
-Dichiara `businessType` (sottotipo schema.org) in `data/identity.json`: l'entità brand diventa quel `@type` con indirizzo e `openingHoursSpecification` portati sul nodo. Gli `openingHours` (già tipizzati) non cambiano; l'indirizzo è la `sedeOperativa` (fallback `sedeLegale`); la geo (opzionale per Google, basta l'indirizzo) va in `extra`. `businessType` è una stringa libera (qualsiasi sottotipo `LocalBusiness` valido), non un enum: la metti diretta, non serve `extra`, che resta per le proprietà in più (geo, priceRange…). Non è un enum perché i sottotipi sono 150+ ed evolvono, e comunque `extra` cambia anche `@type`: validità schema.org a carico tuo.
+Dichiara `businessType` (sottotipo schema.org) in `data/identity.json`: l'entità brand diventa quel `@type` con indirizzo e `openingHoursSpecification` portati sul nodo. Gli orari restano quelli di `ComposeIdentityAsync` (ricetta sopra), mai nel file: lo schema di `identity.json` non li ammette; l'indirizzo è la `sedeOperativa` (fallback `sedeLegale`); la geo (opzionale per Google, basta l'indirizzo) va in `extra`. `businessType` è una stringa libera (qualsiasi sottotipo `LocalBusiness` valido), non un enum: la metti diretta, non serve `extra`, che resta per le proprietà in più (geo, priceRange…). Non è un enum perché i sottotipi sono 150+ ed evolvono, e comunque `extra` cambia anche `@type`: validità schema.org a carico tuo.
 ```json
 {
   "businessType": "Restaurant",
   "sedeOperativa": { "via": "Via Roma", "civico": "1", "cap": "00100", "citta": "Roma", "nazione": "IT" },
-  "openingHours": [ { "day": "Monday", "opens": "12:00", "closes": "23:00" } ],
   "extra": { "servesCuisine": "Italian", "priceRange": "€€" }
 }
 ```
@@ -834,7 +842,7 @@ await _mailer.SendAsync(to: new[] { "destinatario@dominio.it" }, subject: "Ogget
 ```
 ```csharp
 // accodata — IEmailQueue iniettato nel costruttore, non blocca la chiamata HTTP
-_emailQueue.TryEnqueue(new EmailMessage(to: [...], subject: "...", body: "...", isHtml: false));
+_emailQueue.TryEnqueue(new EmailMessage { To = ["destinatario@dominio.it"], Subject = "...", Body = "...", IsHtml = false });   // record con proprietà required
 ```
 Serve `Features.Mail: true` in `global-settings.json` più `Mail.Host`/`FromAddress` nel `.local`; senza il flag `IsEnabled` è `false` e l'invio diretto lancia `MailNotConfiguredException` (503); flag acceso senza config = il backend non parte. Gate prima con `_mailer.IsEnabled`. Dettagli (SMTP, anti-spam, allegati) in [backend/README.md](backend/README.md) §5.
 

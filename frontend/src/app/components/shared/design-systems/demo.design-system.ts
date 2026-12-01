@@ -4,6 +4,7 @@ import { cartaDesignSystem } from './engine/carta.design-system';
 /** Il design system di QUESTA demo: estende `cartaDesignSystem` con le scelte che la
  *  distinguono — navbar fissa, breadcrumb sempre visibile, smoke decorativo. */
 export const demoDesignSystem: DesignSystemFactory = extendDesignSystem(cartaDesignSystem, {
+    colori: { brand: '#131e55' },
     navbar: { fissa: true },
     breadcrumb: { show: true },
     smoke: {

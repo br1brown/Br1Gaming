@@ -12,10 +12,11 @@ import { muroDesignSystem } from './engine/muro.design-system';
  * buildSite({ shell: { designSystem: exampleDesignSystem } });
  * ```
  * Colori sotto = segnaposto. Ogni nome di `colori.palette` (camelCase ASCII) aggiunge `--color<Nome>`/`--color<Nome>Text`
- * e le classi Bootstrap del colore (`.btn-bordeaux`, `.alert-oro`...); `secondary`/`info`/`success`/`warning`/`danger` rimpiazzerebbero quelli di serie.
+ * e le classi Bootstrap del colore (`.btn-bordeaux`, `.alert-oro`...); `primary`/`secondary`/`info`/`success`/`warning`/`danger` rimpiazzerebbero quelli di serie.
  */
 export const exampleDesignSystem: DesignSystemFactory = extendDesignSystem(muroDesignSystem, {
     colori: {
+        brand: '#5c1a2b',
         palette: {
             // Con `muro` (superfici 'fusione') il brand è lo sfondo: un accento deve restare chiaro abbastanza da staccarsene.
             bordeaux: '#d17a94',

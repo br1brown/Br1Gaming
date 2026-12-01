@@ -13,8 +13,7 @@
   "site": {
     "description": {
       "it": "Generatori demenziali, avventure interattive, universo Br1."
-    },
-    "colorTema": "#38bdf8"
+    }
   },
   "Security": {
     "BehindProxy": true

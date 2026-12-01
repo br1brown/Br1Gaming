@@ -87,9 +87,9 @@ export class QrCodeService {
         text: (c: string) => c,
     };
 
-    /** Genera un QR (PNG) usando i colori del tema globale. */
+    /** Genera un QR (PNG) sul colore del brand (`colori.brand`, come og:image e icone), moduli nel testo leggibile sopra. */
     async create(config: QrConfig): Promise<QrResponse> {
-        return this.createWithColors(config, this.theme.colorPrimaryText(), this.theme.colorPrimary());
+        return this.createWithColors(config, this.theme.colorTemaText(), this.theme.colorTema());
     }
 
     /** 
@@ -105,9 +105,9 @@ export class QrCodeService {
         return this.generate(payload, fg, bg);
     }
 
-    /** Genera la stringa SVG del QR Code con i colori del tema. */
+    /** Genera la stringa SVG del QR Code sul colore del brand, come `create`. */
     async toSVG(config: QrConfig): Promise<string | null> {
-        return this.toSVGWithColors(config, this.theme.colorPrimaryText(), this.theme.colorPrimary());
+        return this.toSVGWithColors(config, this.theme.colorTemaText(), this.theme.colorTema());
     }
 
     /** Genera la stringa SVG del QR Code. Solo per uso nel browser. */

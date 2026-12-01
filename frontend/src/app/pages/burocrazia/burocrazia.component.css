@@ -5,10 +5,10 @@
 :host {
     /* accenti semantici del tema, riusati dagli elementi sopra la mappa */
     --buro-warning: var(--bs-warning);
-    --buro-info: var(--bs-primary);   /* accento "corrente/obiettivo": ancorato al BRAND del tema, non al ciano di Bootstrap */
+    --buro-info: var(--bs-primary);   /* accento "corrente/obiettivo": il primary del tema, non il ciano di Bootstrap */
     --buro-danger: var(--bs-danger);
     --buro-on-accent: var(--bs-dark);   /* testo scuro sopra accenti chiari (warning/ambra) — palette Bootstrap */
-    --buro-on-info: var(--bs-light);    /* testo chiaro sopra l'accento info (verde brand) — palette Bootstrap */
+    --buro-on-info: var(--colorPrimaryText);   /* testo sopra l'accento: nero o bianco secondo il primary del tono */
 }
 
 /* Il layout fitViewport (flag in site.ts + .fit-viewport in base.css) dà l'altezza al root

@@ -22,7 +22,7 @@ export function paletteDegenerata(p: PaletteTokens, colorTema: string): string |
     for (const tone of ['light', 'dark'] as const) {
         const set = new Set(surfacesOf(p, tone));
         if (set.size > 1) continue;
-        return `Tono ${tone === 'light' ? 'chiaro' : 'scuro'}: le cinque superfici coincidono (${[...set][0]}). Con colorTema ${colorTema} ` +
+        return `Tono ${tone === 'light' ? 'chiaro' : 'scuro'}: le cinque superfici coincidono (${[...set][0]}). Con il brand (colori.brand) ${colorTema} ` +
             'e queste superfici del design system nessun testo resta leggibile e la palette degenera in un colore solo: ' +
             'scegli un brand più chiaro o più scuro, un altro `colori.sfondo`, o superfici diverse da `fusione`.';
     }

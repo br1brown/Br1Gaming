@@ -14,7 +14,7 @@
      e dentro un contenitore si aggancerebbe solo per l'altezza di quel contenitore. Il landmark
      <header> lo porta il componente. -->
 @if (showNavbar()) {
-    <app-navbar [showBrandIcon]="showBrandIcon()" />
+    <app-navbar [showBrandIcon]="showBrandIcon()" [fissa]="navbarFissa()" [nome]="marchioNome()" />
 }
 <!-- Avanzamento delle navigazioni (Engine): filo sotto la navbar mentre il resolver carica la pagina nuova. -->
 <app-nav-progress />
@@ -30,11 +30,11 @@
             <!-- Lo spazio sotto il breadcrumb lo dà il breadcrumb stesso: nascosto (home, ruolo,
                  design system) non lascia un vuoto sopra il pannello. Stessa colonna del contenuto
                  sotto: quella del pannello (`larghezza`), o tutta la riga senza pannello. -->
-            <div [class]="showPanel() ? contentWidthClass : 'col-12'">
+            <div [class]="showPanel() ? contentWidthClass() : 'col-12'">
                 <app-breadcrumb [show]="showBreadcrumb()" />
             </div>
             @if (showPanel()) {
-                <div [class]="contentWidthClass" class="content-panel"
+                <div [class]="contentWidthClass()" class="content-panel"
                      [class.panel-light]="theme.panelTone === 'light'"
                      [class.panel-dark]="theme.panelTone === 'dark'"
                      [attr.data-bs-theme]="theme.panelTone">

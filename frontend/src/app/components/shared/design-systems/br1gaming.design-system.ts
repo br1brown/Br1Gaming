@@ -2,8 +2,8 @@ import { campionario, extendDesignSystem, NAKED_CHROME, type DesignSystemFactory
 import { SystemFont } from '../../../core/engine/font-system';
 import { notteDesignSystem } from './engine/notte.design-system';
 
-/** I colori di Br1Gaming, dichiarati una volta e usati per riferimento. `ghiaccio` è il brand e
- *  coincide con `site.colorTema` in global-settings.json (se cambia uno, cambia anche l'altro). */
+/** I colori di Br1Gaming, dichiarati una volta e usati per riferimento. `ghiaccio` è il brand
+ *  (`colori.brand`). */
 const c = campionario({
     ghiaccio:   '#38bdf8',   // il brand: accento (link, pulsanti, smoke), non sfondo
     inchiostro: '#0b1320',   // blu notte: da qui nasce la famiglia di superfici
@@ -17,10 +17,12 @@ const c = campionario({
  *  disposizione dello SCSS (`--fontFamily-LiberationMono`) per i tocchi da terminale. */
 export const br1gamingDesignSystem: DesignSystemFactory = extendDesignSystem(notteDesignSystem, {
     colori: {
+        brand: c.ghiaccio,
         campioni: c,
         superfici: 'distinte',
         sfondo: c.inchiostro,
         palette: {
+            primary: c.ghiaccio,  // azioni nel ghiaccio del brand
             secondary: c.ocra,
             fosforo: c.fosforo,   // → .btn-fosforo, .text-fosforo…
         },
