@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { SmokeSettings } from '../../../../site';
 import { AppearanceService } from '../../services/appearance.service';
-import { injectPrefersReducedMotion } from '../../breakpoints';
+import { injectPrefersReducedMotion } from '../../utils/breakpoints';
 
 /** Effetto decorativo a particelle di fumo su `<canvas>`, parametri dal design system attivo.
  *  Anima via `requestAnimationFrame`. Fermo (canvas vuoto) con `prefers-reduced-motion`, anche cambiata a pagina aperta, o in

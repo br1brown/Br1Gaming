@@ -1,8 +1,8 @@
 import { Component, Signal, computed, input } from '@angular/core';
 import { BaseContactComponent } from '../base/base-contact.component';
 import { LinkBadgeComponent } from '../link-badge/link-badge.component';
-import { brandColors } from '../social-link/social-link.component';
-import { ContactUrl } from '../utils/contact-url';
+import { brandColors } from '../social-link/social-networks';
+import { ContactUrl } from '../../utils/contact-url';
 
 export interface WhatsappContactConfig {
     phone: string;
@@ -11,7 +11,6 @@ export interface WhatsappContactConfig {
 
 @Component({
     selector: 'app-whatsapp-contact',
-    standalone: true,
     imports: [LinkBadgeComponent],
     templateUrl: './whatsapp-contact.component.html',
 })

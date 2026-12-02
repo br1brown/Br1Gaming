@@ -6,7 +6,7 @@
 
 /// Breakpoint Bootstrap (stessi valori di `$grid-breakpoints`: bootstrap.scss lo verifica a compile-time).
 /// Fonte unica per le media query dell'Engine; esportati anche come `--bp-*` su `html` (_base.scss)
-/// e letti da JS in `breakpoints.ts`. `md` è il confine mobile/desktop di navbar, dropdown e menu.
+/// e letti da JS in `core/engine/utils/breakpoints.ts`. `md` è il confine mobile/desktop di navbar, dropdown e menu.
 $bp-sm: 576px;
 $bp-md: 768px;
 $bp-lg: 992px;

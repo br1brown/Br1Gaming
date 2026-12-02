@@ -1,8 +1,8 @@
-import { Validation } from '../../services/validation';
+import { Validation } from './validation';
 
 /**
- * Funzioni pure che costruiscono gli URL dei canali di contatto/navigazione. Rispecchiano i formati
- * di `QrCodeService.builders` (stesso link nel QR e nei bottoni) e normalizzano il numero via
+ * Funzioni pure che costruiscono gli URL dei canali di contatto/navigazione: unica fonte per i bottoni,
+ * i QR (`QrCodeService`) e `security.txt`, così lo stesso contatto ha lo stesso link ovunque. Normalizzano il numero via
  * `Validation.phone`, stessa regola del backend.
  */
 
@@ -14,11 +14,11 @@ function digitsOnly(phone: string): string {
 export const ContactUrl = {
     /** mailto: con subject/body opzionali. */
     mail: (to: string, subject = '', body = ''): string => {
-        const params = new URLSearchParams();
-        if (subject) params.set('subject', subject);
-        if (body) params.set('body', body);
-        const query = params.toString();
-        return `mailto:${to.trim()}${query ? '?' + query : ''}`;
+        // encodeURIComponent e non URLSearchParams: questo scrive lo spazio come '+', che in un mailto i client di posta non decodificano.
+        const params: string[] = [];
+        if (subject) params.push(`subject=${encodeURIComponent(subject)}`);
+        if (body) params.push(`body=${encodeURIComponent(body)}`);
+        return `mailto:${to.trim()}${params.length ? '?' + params.join('&') : ''}`;
     },
 
     /** tel: nella forma dialabile condivisa (cifre + eventuale `+`), separatori rimossi. */

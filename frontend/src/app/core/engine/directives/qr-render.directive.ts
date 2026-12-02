@@ -1,8 +1,8 @@
-import { Directive, effect, inject, input, output, PLATFORM_ID, signal } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { Directive, effect, inject, input, output, signal } from '@angular/core';
 import { SafeUrl } from '@angular/platform-browser';
 import { QrCodeService, QrConfig } from '../services/qr-code.service';
 import { AssetService } from '../services/asset.service';
+import { injectIsBrowser } from '../utils/platform';
 
 /** Trasforma un `<img>` nel render di un QR code, aggiornandone il `src` in automatico:
  *  `<img [appQrContent]="config" (blobChange)="..." (errorChange)="...">`. Su server o errore
@@ -10,13 +10,12 @@ import { AssetService } from '../services/asset.service';
  *  obsoleti da nuovi input (`renderToken`). */
 @Directive({
     selector: 'img[appQrContent]',
-    standalone: true,
     host: { '[src]': 'src()' },
 })
 export class QrRenderDirective {
     private readonly qrCode = inject(QrCodeService);
     private readonly asset = inject(AssetService);
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
 
     readonly appQrContent = input<QrConfig | null>(null);
 

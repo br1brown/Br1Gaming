@@ -1,4 +1,5 @@
 import type { SitemapEntry } from '../siteBuilder';
+import { escapeXml } from '../utils/html-escape';
 
 /**
  * Costruisce sitemap.xml a partire da un elenco di `SitemapEntry` — pura, nessun I/O. Chiamata
@@ -40,13 +41,6 @@ export interface SitemapBuildConfig {
  * `lastmod` possono arrivare da `dynamicParams` (dato di dominio dal backend): senza escaping,
  * uno slug con `&`/`<`/`>`/`"` renderebbe l'intera sitemap malformata.
  */
-function escapeXml(value: string): string {
-    return value
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;');
-}
 
 /** Il testo di una sitemap come è servita: raggruppa le varianti-lingua di una stessa pagina, rende ogni `<url>` e li chiude in un `<urlset>`. */
 function renderer(entries: readonly SitemapEntry[], cfg: SitemapBuildConfig) {

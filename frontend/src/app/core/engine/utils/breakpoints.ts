@@ -1,5 +1,5 @@
-import { DestroyRef, PLATFORM_ID, Signal, inject, signal } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { DestroyRef, Signal, inject, signal } from '@angular/core';
+import { injectIsBrowser } from './platform';
 
 /** Breakpoint Bootstrap letti a runtime dalle custom property `--bp-*` (impostate su `html` da
  *  `lib.$bp-*`): fonte unica condivisa con le media query SCSS, invece di duplicare "768"/"992" a
@@ -43,12 +43,20 @@ export function supportsHover(): boolean {
     return window.matchMedia('(hover: hover)').matches;
 }
 
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+
+/** Preferenza "meno movimento" letta adesso, una volta (`false` dove non c'è `matchMedia`, cioè sul server): per chi decide un comportamento
+ *  al momento di un'azione, come uno scorrimento. Per un'animazione che deve reagire a un cambio di preferenza c'è {@link injectPrefersReducedMotion}. */
+export function prefersReducedMotion(): boolean {
+    return typeof matchMedia === 'function' && matchMedia(REDUCED_MOTION_QUERY).matches;
+}
+
 /** Preferenza "meno movimento" come signal reattivo (`false` in SSR), per chi anima in JS: per il CSS
  *  basta la media query. Da chiamare in un injection context; il listener si toglie alla distruzione. */
 export function injectPrefersReducedMotion(): Signal<boolean> {
     const reduce = signal(false);
-    if (isPlatformBrowser(inject(PLATFORM_ID))) {
-        const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (injectIsBrowser()) {
+        const query = window.matchMedia(REDUCED_MOTION_QUERY);
         reduce.set(query.matches);
         const onChange = (e: MediaQueryListEvent): void => reduce.set(e.matches);
         query.addEventListener('change', onChange);

@@ -9,7 +9,6 @@ import { BROKEN_IMAGE_PLACEHOLDER } from './img-fallback.directive';
  *  rotta del browser, o nulla se l'immagine è decorativa (`alt=""`). */
 @Directive({
     selector: 'img[appAsset], video[appAsset], audio[appAsset], source[appAsset], iframe[appAsset], embed[appAsset]',
-    standalone: true,
     host: {
         '[src]': 'src()',
         '[attr.srcset]': 'srcset()',
@@ -88,7 +87,6 @@ export class AssetDirective extends LightboxActivatable {
  *  supportano href. */
 @Directive({
     selector: 'a[appAssetHref], link[appAssetHref]',
-    standalone: true,
     host: { '[href]': 'href()' },
 })
 export class AssetHrefDirective {

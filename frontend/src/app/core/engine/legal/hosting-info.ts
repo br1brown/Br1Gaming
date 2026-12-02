@@ -1,4 +1,6 @@
 import { InjectionToken, makeStateKey } from '@angular/core';
+import { tryParseUrl } from '../utils/url-parse';
+import { joinList } from '../utils/list-format';
 
 /** Dati salvati nei log per ogni richiesta. */
 export type CampoLog = 'ip' | 'dataOra' | 'url' | 'metodo' | 'stato' | 'dimensione' | 'referrer' | 'userAgent';
@@ -249,7 +251,7 @@ export function renderInstallationDetails(facts: LegalFacts | null, t: Translate
 export function renderThirdParties(facts: LegalFacts | null, t: Translate, lang: string): string | null {
     const terzi = facts?.terzi;
     if (!terzi) return null;
-    const lista = (v: string[]) => new Intl.ListFormat(lang, { type: 'conjunction' }).format(v);
+    const lista = (v: string[]) => joinList(lang, v);
     // Uno schema nudo (`https:`) non è un host: la direttiva ammette qualunque sito, e la frase lo dice nella lingua della pagina.
     const nomeHost = (host: string) => SOLO_SCHEMA.test(host) ? t('terziQualsiasiSito', host) : host;
     const servizi = terzi.servizi.map(s => `${nomeHost(s.host)} (${lista(s.usi.map(u => t(`terziUso_${u}`)))})`);
@@ -303,7 +305,7 @@ export function renderRecipients(facts: LegalFacts | null, t: Translate, lang: s
         ...(opzioni.segnalazioni ? [t('destSegnalazioni')] : []),
         ...(opzioni.strumentiCookie ? [t('destStrumentiCookie')] : []),
     ];
-    const testo = t('destTesto', new Intl.ListFormat(lang, { type: 'conjunction' }).format(chi));
+    const testo = t('destTesto', joinList(lang, chi));
     return `## ${t('destTitolo')}\n\n${soloSee(facts, opzioni) ? `${testo}\n\n${t('destSee')}` : testo}`;
 }
 
@@ -333,7 +335,7 @@ export function renderNavigationSummary(facts: LegalFacts | null, t: Translate, 
  *  Senza fatti d'installazione: elenco dei dati tipico e conservazione per criterio. */
 export function renderNavigationData(facts: LegalFacts | null, t: Translate, lang: string): string {
     const info = facts?.installazione ?? null;
-    const list = (items: string[]) => new Intl.ListFormat(lang, { type: 'conjunction' }).format(items);
+    const list = (items: string[]) => joinList(lang, items);
     const secondi = (s: number) => s % 3600 === 0 ? unitaFmt(lang, s / 3600, 'hour') : s % 60 === 0 ? unitaFmt(lang, s / 60, 'minute') : unitaFmt(lang, s, 'second');
     const giorni = (g: number) => giorniFmt(lang, g);
     const luogo = (f: FornitoreInfrastruttura) => luogoFornitore(f, t, lang);
@@ -390,7 +392,7 @@ export function renderNavigationData(facts: LegalFacts | null, t: Translate, lan
 
     const backend = info?.backend;
     // Un URL del sito malformato (senza schema) toglie solo la frase sull'ambito, non la pagina.
-    const host = (() => { try { return facts?.sito ? new URL(facts.sito).host : null; } catch { return null; } })();
+    const host = tryParseUrl(facts?.sito)?.host ?? null;
 
     const parti = [
         ...(host ? [t('navAmbito', `[${host}](${facts!.sito})`)] : []),

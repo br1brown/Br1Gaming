@@ -2,6 +2,43 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Componenti dell'Engine con le API attuali di Angular
+
+`standalone: true` tolto ovunque (è il default da Angular 19), `PagedListComponent` legge i template con `contentChild()` invece di `@ContentChild`, e le direttive del lightbox dichiarano attributi ed eventi nel campo `host` invece che con `@HostBinding`/`@HostListener`. Nel backend lo storico delle notifiche usa il tipo `Lock` di .NET 9. Comportamento invariato, provato nel browser (lightbox con tastiera e focus di ritorno, cambio pagina della lista). **Al merge**: nessuno.
+
+### Gli helper trasversali in `core/engine/utils/` (breaking)
+
+Le funzioni che non appartengono a una funzione del sito (escape, lingue, URL, testo, numeri, scorrimento, viewport, contatti) stavano sparse nella radice di `core/engine/`, in `components/utils/` (un file solo) e in `services/` (dove `validation.ts` non era un servizio). Ora stanno tutte in `core/engine/utils/`, un file per tema, come funzioni esportate: nessuna classe `Utils` e nessun file indice, così il bundle porta solo ciò che una pagina usa. Nomi ed export non cambiano, cambia solo il percorso. Restano accanto alla loro funzione i moduli che ne fanno parte (`identity-format.ts`, `login-return.ts`, `services/sitemap-xml.ts`). Le regole della cartella (cosa ci entra, cosa no, come si aggiunge un helper) sono in ENGINE.md «Helper condivisi».
+
+| Prima (`core/engine/…`) | Ora (`core/engine/utils/…`) |
+| :--- | :--- |
+| `breakpoints`, `dismiss`, `input-parsers`, `scroll`, `text-fold` | stesso nome |
+| `components/utils/contact-url` | `contact-url` |
+| `services/validation` | `validation` |
+| `pipes/markdown-url-safety` | `url-safety` |
+
+**Al merge**: un import del progetto verso uno di questi file non compila più. Si corregge il percorso, nient'altro: `core/engine/text-fold` diventa `core/engine/utils/text-fold`, e così gli altri della tabella. Per trovarli: `grep -rnE "core/engine/(breakpoints|dismiss|input-parsers|scroll|text-fold|components/utils/contact-url|services/validation|pipes/markdown-url-safety)'" frontend/src`.
+
+### `isSafeLinkUrl`/`isSafeImageUrl` leggono l'indirizzo come il browser (sicurezza)
+
+I due controlli guardavano la stringa grezza, mentre il browser, prima di cercare lo schema, decodifica i riferimenti a carattere di un attributo, toglie spazi e caratteri di controllo ai bordi e tabulazioni e a capo ovunque. Così `\x01javascript:…`, `java\tscript:…` e, dentro un Markdown, `[x](&#106;avascript:…)` o `[x](javascript&colon;…)` sembravano senza schema e passavano. Nelle pagine del template non diventavano eseguibili, perché le pipe Markdown finiscono in `[innerHTML]` e il sanitizer di Angular li ferma; un progetto che usava i due controlli per scrivere un link fuori da quel percorso era esposto. Ora l'indirizzo è normalizzato come fa il browser, anche `\` vale `/` (quindi `\\altro-host` è rifiutato come `//altro-host`), e un valore che non è una stringa è rifiutato. Provato con 1.870 indirizzi generati confrontati con `new URL` e con i casi che passano da `marked`. Nessuna azione al merge, salvo il percorso nuovo (voce sopra).
+
+### Helper condivisi al posto delle copie (`platform`, `url-parse`, `lang-tag`, `html-escape`, `list-format`)
+
+Comportamenti che stavano riscritti in più file ora hanno un modulo solo in `core/engine/utils/`: `injectIsBrowser()` (43 usi di `isPlatformBrowser(inject(PLATFORM_ID))`), `tryParseUrl` (i `try { new URL() }`), `normalizeLangTag` (4 copie: le due `app.config`, lo script di build e `TranslateService`), `toOpenGraphLocale`/`languageRegion` (2 copie e una a metà), `escapeHtml`/`escapeXml` (6 copie), `joinList` (`Intl.ListFormat`) e `prefersReducedMotion()`. Nelle pagine legali, il tipo del segmento di rotta è `LocalizedPath` (era scritto due volte) e i campi di uno slot sono dichiarati una volta. Un solo effetto visibile: `escapeHtml` ora esce sempre anche gli apici, quindi un titolo o un nome app con `'` esce come `&#39;` in `index.html` (stesso aspetto), e la sitemap esce `'` come `&apos;`. `ImgBuilderService.escapeXml` non c'è più: era una seconda copia, la funzione è `escapeXml` di `core/engine/utils/html-escape.ts`. **Al merge**: chi chiamava `ImgBuilderService.escapeXml(x)` importa `escapeXml` da lì e lo chiama uguale. `TranslateService.normalizeBcp47`, `brandColors` e gli altri simboli pubblici restano dove erano.
+
+### Un solo costruttore degli URL di contatto (`ContactUrl`)
+
+I QR di WhatsApp e mail e `security.txt` costruivano gli URL a mano, con copie che divergevano da quelle dei bottoni. Ora passano tutti da `ContactUrl`. Corretto un difetto: `ContactUrl.mail` scriveva lo spazio di oggetto e corpo come `+`, che i client di posta non decodificano (arrivava «Ciao+mondo»); ora `%20`. I QR non portano più `?text=`, `subject=` e `body=` vuoti. Nessuna azione al merge.
+
+### `app-embed`: il consenso si dichiara per embed, e qualunque iframe (breaking)
+
+`EmbedSource` ha ora `consent`, **obbligatorio**: le chiavi di `COOKIE_MAP` che il frame scrive o legge (`CookieKey[]`), oppure `null` (nessun cookie né storage: iframe diretto, subito, senza facade). La categoria non si scrive più: si ricava da ogni voce, quindi se una voce cambia categoria la seguono tutti gli embed che la citano; con più voci il frame parte da solo quando tutte le loro categorie sono accettate. `EmbedProvider.category` resta come valore tipico e ripiego a runtime: un `consent` assente, vuoto o con una voce che `COOKIE_MAP` non ha (un contenuto da un file o dal backend) non diventa mai `null` né `Technical`, ricade sulla categoria del provider o su `Profiling`. Si aggiunge la forma `{ frame: 'https://…', title, consent }` per un indirizzo qualunque, senza provider, con `label` e `privacyUrl` facoltativi.
+
+Corretti quattro difetti: un clic su «Carica» valeva per l'istanza (cambiando `source` il nuovo contenuto partiva da solo, anche di un'altra categoria), ora vale per quel contenuto; un `source` nuovo ma identico ricaricava il frame; a frame caricato non c'era più «Apri su…»; altezza e indirizzo non avevano un tetto (1600 px, 2048 caratteri). Un frame della stessa origine del sito si rifiuta. `sandbox` e `allow` sono input del componente (un `frame` ha di serie `allow-scripts allow-same-origin` e `allow=""`), e un provider può dichiarare `sandbox`, `allow` e `sizeMessage` (l'altezza che il frame comunica con un `postMessage`, con origine esatta, finestra del proprio iframe, limiti e freno anti-ciclo). In sviluppo la console avvisa se la categoria dichiarata non ha voci in `COOKIE_MAP` (il banner non mostrerebbe l'interruttore e il frame non partirebbe mai da solo) e se `null` contraddice un provider che di solito imposta cookie.
+
+**Al merge**: obbligatorio per chi usa `app-embed`. Un `source` senza `consent` non compila: censisci in `COOKIE_MAP` le voci del servizio (per un provider di serie, es. il cookie o lo storage che scrive il player, con `provider` e `providerUrl`) e aggiungi `consent: ['laTuaVoce']` a ogni oggetto; una voce `Profiling` dà lo stesso comportamento di prima. `consent: null` solo dopo aver valutato che il frame non scrive né legge nulla e che il contatto col terzo (IP, intestazioni) ha la sua base giuridica e la sua informativa: le linee guida 2/2023 dell'EDPB dicono che anche questi possono ricadere nell'art. 5(3) ePrivacy. Togliere l'iframe alla revoca non cancella i cookie che il terzo ha già scritto.
+
 ### Il colore del brand passa nel design system: `colori.brand` (breaking)
 
 `site.colorTema` esce da `global-settings.json` e diventa `colori.brand` del design system. Tutto l'aspetto sta ora in un posto solo: il brand può stare nel campionario come gli altri colori (`brand: c.bordeaux`) ed è validato con loro (hex valido, parte del campionario se dichiarato). Senza `colori.brand` il brand è `#0d6efd`, il blu di serie di Bootstrap, non più un grigio. Dentro il codice non cambia niente: `ContestoSito.config.colorTema`, `--colorTema` e `AppearanceService.colorTema()` restano, letti dal design system. `environment.ts` non porta più il colore; lo schema di `global-settings.json` non ha più `site.colorTema`.

@@ -1,10 +1,10 @@
-import { isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { Injectable, PLATFORM_ID, inject, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { NotificationService } from './notification.service';
 import { TranslateService } from './translate.service';
 import { SSR_API_PREFIX } from './base-api.service';
 import { NotificationConnection } from './notification-connection';
+import { injectIsBrowser } from '../utils/platform';
 
 /** Notifica realtime via SSE. Volutamente generica: `type` guida il dispatch, `payload` è libero (link, immagini, dati, avanzamento...). Il toast di default copre il caso semplice, per il resto un handler per tipo via {@link NotificationStreamService.on}. */
 export interface StreamNotification<T = unknown> {
@@ -39,7 +39,7 @@ export class NotificationStreamService {
     /** Tetto della lista lato client: in una scheda longeva le notifiche non crescono all'infinito. */
     private static readonly MAX_ITEMS = 50;
 
-    private readonly platformId = inject(PLATFORM_ID);
+    private readonly isBrowser = injectIsBrowser();
     private readonly apiPrefix = inject(SSR_API_PREFIX);
     private readonly notify = inject(NotificationService);
     private readonly translate = inject(TranslateService);
@@ -70,12 +70,12 @@ export class NotificationStreamService {
 
     constructor() {
         // Connessione lazy: parte solo se iniettato lato browser. In SSR resta inerte.
-        if (isPlatformBrowser(this.platformId)) this.connect();
+        if (this.isBrowser) this.connect();
     }
 
     /** Apre lo stream SSE (idempotente). No-op in SSR o se già connesso. */
     connect(): void {
-        if (!isPlatformBrowser(this.platformId) || this.source) return;
+        if (!this.isBrowser || this.source) return;
 
         const source = new EventSource(`${this.apiPrefix}/notifications/stream`);
         this.source = source;
@@ -120,7 +120,7 @@ export class NotificationStreamService {
      * NON conta come "non letto" (sono notifiche già passate).
      */
     loadHistory(): void {
-        if (!isPlatformBrowser(this.platformId)) return;
+        if (!this.isBrowser) return;
         this.http.get<StreamNotification[]>(`${this.apiPrefix}/notifications/history`).subscribe({
             next: history => {
                 if (!history?.length) return;

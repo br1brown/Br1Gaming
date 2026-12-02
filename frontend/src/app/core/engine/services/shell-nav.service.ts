@@ -1,5 +1,4 @@
-import { effect, EnvironmentInjector, inject, Injectable, InjectionToken, PLATFORM_ID, runInInjectionContext, signal, TransferState, makeStateKey } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { effect, EnvironmentInjector, inject, Injectable, InjectionToken, runInInjectionContext, signal, TransferState, makeStateKey } from '@angular/core';
 import type { PageType } from '../../../site';
 import { ContestoSito } from '../../../site';
 import {
@@ -23,6 +22,7 @@ import { TokenService } from './token.service';
 import { IdentityService } from './identity.service';
 import { LocalizationService } from './localization.service';
 import type { Identity } from '../dto/identity.dto';
+import { injectIsBrowser } from '../utils/platform';
 
 /** Sorgente delle voci di header/footer per questo sito, sovrascrivibile via DI per collegarle a un'API invece che a una dichiarazione statica. Default: nessuna voce, innocuo per chi non fornisce nulla. */
 export const SHELL_NAV_RESOLVER = new InjectionToken<ShellNavResolver>('SHELL_NAV_RESOLVER', {
@@ -46,7 +46,7 @@ export class ShellNavService {
     private readonly transferState = inject(TransferState);
     // Solo per decidere se SCRIVERE su TransferState (solo server, vedi resolve()): leggerla non
     // ha questo problema, è già "usa una volta e rimuovi" per costruzione.
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
     // Stessa risorsa condivisa di FooterComponent (un solo fetch per tutta l'app): qui serve a
     // passare `ctx.identity` al resolver del footer e a formattare i `FooterField` (`localization`).
     private readonly identityService = inject(IdentityService);

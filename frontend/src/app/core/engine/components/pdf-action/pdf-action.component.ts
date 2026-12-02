@@ -12,7 +12,6 @@ export interface PdfActionConfig {
  *  (`<a download>` non basta, i browser lo ignorano cross-origin). */
 @Component({
     selector: 'app-pdf-action',
-    standalone: true,
     imports: [BusyIconComponent],
     templateUrl: './pdf-action.component.html',
 })

@@ -1199,7 +1199,7 @@ Cosa garantisce la base: `IsRevoked` (sincrono, a ogni richiesta) legge lo stato
 
 ### Testo per confronti e indirizzi: `TextFold`
 
-`TextFold.Fold("Forlì")` → `forli` (minuscolo, senza segni diacritici) e `TextFold.Slugify("Pozzolo di Bore (Città)!")` → `pozzolo-di-bore-citta` (`maxLength` 60, `fallback` se non resta niente), in `Backend.Engine`. È la gemella di `foldText`/`slugify` del frontend (`core/engine/text-fold.ts`): una ricerca lato server e un filtro lato client danno lo stesso risultato sullo stesso testo.
+`TextFold.Fold("Forlì")` → `forli` (minuscolo, senza segni diacritici) e `TextFold.Slugify("Pozzolo di Bore (Città)!")` → `pozzolo-di-bore-citta` (`maxLength` 60, `fallback` se non resta niente), in `Backend.Engine`. È la gemella di `foldText`/`slugify` del frontend (`core/engine/utils/text-fold.ts`): una ricerca lato server e un filtro lato client danno lo stesso risultato sullo stesso testo.
 
 ## 📦 Strumenti HTTP di Fabbrica
 

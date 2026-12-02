@@ -37,7 +37,6 @@ function coerce<T extends string>(allowed: readonly T[], fallback: T, value: str
 
 @Component({
     selector: 'app-icon',
-    standalone: true,
     imports: [],
     changeDetection: ChangeDetectionStrategy.OnPush,
     templateUrl: './icon.component.html',

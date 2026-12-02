@@ -11,7 +11,6 @@ export type LightboxSource = { assetId: string } | { blob: Blob };
  *  (dialog ARIA, focus trap, Escape e backdrop a carico suo). */
 @Component({
     selector: 'app-image-lightbox-overlay',
-    standalone: true,
     imports: [TranslatePipe],
     templateUrl: './image-lightbox-overlay.component.html',
     styleUrl: './image-lightbox-overlay.component.scss',

@@ -8,7 +8,6 @@ import { NavLink, navLinkKey } from '../../shell-nav';
  *  `links` arriva già risolto: nessuna logica qui, solo layout. */
 @Component({
     selector: 'app-footer-link-row',
-    standalone: true,
     imports: [NavLinkComponent],
     templateUrl: './footer-link-row.component.html',
 })

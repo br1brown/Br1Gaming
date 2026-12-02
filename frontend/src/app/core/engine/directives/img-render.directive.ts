@@ -1,6 +1,6 @@
-import { Directive, effect, inject, input, output, PLATFORM_ID, signal } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { Directive, effect, inject, input, output, signal } from '@angular/core';
 import { ImgBuilderService, ImgBuildOptions } from '../services/img-builder.service';
+import { injectIsBrowser } from '../utils/platform';
 
 /**
  * Configurazione per renderizzare un'immagine via ImgBuilderService:
@@ -16,12 +16,11 @@ export interface ImgRenderConfig extends ImgBuildOptions {
  *  (ripiega su `alt`); ignora i risultati di build asincrone resi obsoleti da nuovi input. */
 @Directive({
     selector: 'img[appImgRender]',
-    standalone: true,
     host: { '[src]': 'src()' },
 })
 export class ImgRenderDirective {
     private readonly imgBuilder = inject(ImgBuilderService);
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
 
     readonly appImgRender = input<ImgRenderConfig | null>(null);
 

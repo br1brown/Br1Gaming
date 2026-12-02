@@ -1,9 +1,10 @@
 import { DOCUMENT } from '@angular/core';
-import { Injectable, PLATFORM_ID, inject } from '@angular/core';
-import { isPlatformBrowser, LocationStrategy } from '@angular/common';
+import { Injectable, inject } from '@angular/core';
+import { LocationStrategy } from '@angular/common';
 import { Router } from '@angular/router';
 import { SITE_CONFIG } from '../siteBuilder';
 import { buildPrefetchIndex, intentAllowed, internalPathOf, matchPrefetchTarget, type PrefetchTarget } from './page-prefetch';
+import { injectIsBrowser } from '../utils/platform';
 
 /** Quanto resta fermo il puntatore su un link prima di scaricare la pagina: un passaggio in volo (verso un altro link) non scarica niente. */
 const HOVER_DELAY_MS = 100;
@@ -28,7 +29,7 @@ export class PagePrefetchService {
     private timer: ReturnType<typeof setTimeout> | null = null;
 
     constructor() {
-        if (!this.enabled || !isPlatformBrowser(inject(PLATFORM_ID))) return;
+        if (!this.enabled || !injectIsBrowser()) return;
         const doc = this.document;
         // `pointerType === 'touch'` lo gestisce `touchstart`: un tocco emette anche pointerover, e due strade per lo stesso gesto non servono.
         doc.addEventListener('pointerover', e => { if ((e as PointerEvent).pointerType !== 'touch') this.hover(e.target); }, { passive: true });

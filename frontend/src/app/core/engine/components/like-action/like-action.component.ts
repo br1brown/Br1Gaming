@@ -15,7 +15,6 @@ import { ToggleIconComponent, type ToggleIconTone } from '../toggle-icon/toggle-
  */
 @Component({
     selector: 'app-like-action',
-    standalone: true,
     imports: [ToggleIconComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
     templateUrl: './like-action.component.html',

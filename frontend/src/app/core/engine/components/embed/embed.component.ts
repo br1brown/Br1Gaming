@@ -1,110 +1,258 @@
-import { ChangeDetectionStrategy, Component, DOCUMENT, ElementRef, Injector, PLATFORM_ID, afterNextRender, computed, effect, inject, input, isDevMode, signal, viewChild } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
-import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
+import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, Directive, ElementRef, Injector, Renderer2, REQUEST, afterNextRender, computed, effect, inject, input, isDevMode, signal, viewChild } from '@angular/core';
 import { AssetDirective } from '../../directives/asset.directive';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { CookieConsentService } from '../../services/cookie-consent.service';
+import { COOKIE_MAP } from '../../../services/cookie-registry';
+import { ConsentCategory, type CookieConfig } from '../../services/cookie/cookie-type';
+import { SSR_FRONTEND_ORIGIN } from '../../services/page-meta.service';
 import { IconComponent } from '../icon/icon.component';
-import { brandColors } from '../social-link/social-link.component';
-import { EMBED_PROVIDERS, resolveEmbed, type EmbedProvider, type EmbedSource } from './embed';
+import { brandColors } from '../social-link/social-networks';
+import { EMBED_MAX_HEIGHT, EMBED_MIN_HEIGHT, EMBED_PROVIDERS, resolveEmbed, type EmbedProvider, type EmbedSizeMessage, type EmbedSource } from './embed';
+import { injectIsBrowser } from '../../utils/platform';
+import { tryParseUrl } from '../../utils/url-parse';
 
 // Un solo ascolto per pagina, non uno per istanza: gli host bloccati dalla CSP si segnalano una volta ciascuno.
 const warnedHosts = new Set<string>();
 let cspListening = false;
 
-/** Un video, podcast o player di terzi descritto da un `EmbedSource`: prima una facade senza richieste a terzi, il player al clic su «Carica»
- *  o da solo, dopo l'idratazione, con la categoria di consenso del provider accettata. Un oggetto non valido non disegna niente.
- *  L'host del player va in `frame-src`; in sviluppo un host bloccato dalla CSP si segnala in console. */
+/** Dopo quante modifiche d'altezza in quanti millisecondi si smette di ascoltare un frame: uno che reagisce all'altezza ricevuta crescerebbe fino al tetto. */
+const SIZE_BRAKE_CHANGES = 30;
+const SIZE_BRAKE_WINDOW_MS = 10_000;
+/** Variazioni sotto questa soglia (px) si ignorano. */
+const SIZE_MIN_DELTA = 2;
+
+/** I permessi e l'indirizzo dell'iframe, scritti nell'ordine giusto: Angular non ammette un binding su `sandbox` o `allow` di un `<iframe>`, e `sandbox` deve esserci prima di `src`.
+ *  L'indirizzo arriva già verificato da `resolveEmbed`: è una stringa `https:`, non passa dal sanitizer. */
+@Directive({ selector: 'iframe[appEmbedFrame]' })
+export class EmbedFrameDirective {
+    private readonly iframe = inject<ElementRef<HTMLIFrameElement>>(ElementRef).nativeElement;
+    private readonly renderer = inject(Renderer2);
+
+    readonly appEmbedFrame = input.required<string>();
+    readonly frameSandbox = input.required<string>();
+    readonly frameAllow = input.required<string>();
+
+    constructor() {
+        effect(() => {
+            // Riscrivere lo stesso `src` fa ricaricare il frame: si scrive solo ciò che è cambiato.
+            const set = (name: string, value: string): void => { if (this.iframe.getAttribute(name) !== value) this.renderer.setAttribute(this.iframe, name, value); };
+            set('sandbox', this.frameSandbox());
+            set('allow', this.frameAllow());
+            set('referrerpolicy', 'strict-origin-when-cross-origin');
+            set('src', this.appEmbedFrame());
+        });
+    }
+}
+
+/** Un contenuto di terzi descritto da un `EmbedSource`. Con una categoria di consenso (`consent`): prima una facade senza richieste a terzi, poi il frame al clic su «Carica»
+ *  o da solo, dopo l'idratazione, con la categoria accettata; il clic vale per quel contenuto, non per l'istanza. Con `consent: null` il frame si carica subito.
+ *  Un oggetto non valido non disegna niente. L'host del frame va in `frame-src`; in sviluppo un host bloccato dalla CSP, o una categoria che nessuna voce di `COOKIE_MAP` copre, si segnala in console. */
 @Component({
     selector: 'app-embed',
-    imports: [AssetDirective, IconComponent, TranslatePipe],
+    imports: [AssetDirective, EmbedFrameDirective, IconComponent, TranslatePipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     host: { class: 'd-block' },
     template: `
         @if (resolved(); as r) {
-            <div class="embed rounded-4 overflow-hidden" [style.aspect-ratio]="r.ratio" [style.height.px]="r.height" [attr.data-embed-provider]="r.provider.key">
+            <div class="embed rounded-4 overflow-hidden" [class.embed--measured]="measured() !== null" [style.aspect-ratio]="ratio()" [style.height.px]="height()" [attr.data-embed-provider]="r.key || null">
                 @if (loaded()) {
-                    <iframe #frame class="w-100 h-100 border-0" [src]="safeSrc()" [title]="source().title" loading="lazy" allowfullscreen
-                            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-                            referrerpolicy="strict-origin-when-cross-origin"
-                            sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"></iframe>
+                    <iframe #frame class="w-100 h-100 border-0" [appEmbedFrame]="r.embedUrl" [frameSandbox]="sandboxText()" [frameAllow]="allowText()" [title]="source().title" loading="lazy"></iframe>
                 } @else {
                     <div class="embed__facade card h-100 border">
                         <div class="card-body d-flex flex-column flex-sm-row align-items-sm-center gap-3">
                             @if (source().cover) {
                                 <img [appAsset]="source().cover!" [appAssetWidth]="125" alt="" aria-hidden="true" class="embed__cover rounded-3 flex-shrink-0">
                             } @else {
-                                <app-icon [glyph]="r.provider.glyph" [color]="brand().color" [glyphColor]="brand().fg" shape="rounded" animation="none" />
+                                <app-icon [glyph]="r.glyph" [color]="brand().color" [glyphColor]="brand().fg" shape="rounded" animation="none" />
                             }
                             <div class="flex-grow-1 min-w-0">
                                 <p class="fw-semibold mb-0 text-break">{{ source().title }}</p>
                                 @if (source().subtitle) { <p class="small text-body-secondary mb-1 text-break">{{ source().subtitle }}</p> }
-                                <p class="small text-body-secondary mb-2">{{ 'embedAvviso' | translate: r.provider.label }}
-                                    <a [href]="r.provider.privacyUrl" target="_blank" rel="noopener noreferrer">{{ 'embedPrivacy' | translate: r.provider.label }}</a></p>
+                                <p class="small text-body-secondary mb-2">{{ 'embedAvviso' | translate: r.label }}
+                                    @if (r.privacyUrl) { <a [href]="r.privacyUrl" target="_blank" rel="noopener noreferrer">{{ 'embedPrivacy' | translate: r.label }}</a> }</p>
                                 <div class="d-flex flex-wrap align-items-center gap-2">
                                     <button type="button" class="btn btn-primary btn-touch" (click)="load()">
                                         <i class="fa-solid fa-circle-play me-1" aria-hidden="true"></i>{{ 'embedCarica' | translate }}
                                     </button>
-                                    <a class="btn btn-link btn-touch" [href]="r.openUrl" target="_blank" rel="noopener noreferrer">{{ 'embedApriSu' | translate: r.provider.label }}</a>
+                                    <a class="btn btn-link btn-touch" [href]="r.openUrl" target="_blank" rel="noopener noreferrer">{{ 'embedApriSu' | translate: r.label }}</a>
                                 </div>
                             </div>
                         </div>
                     </div>
                 }
             </div>
+            @if (loaded()) {
+                <!-- Un frame che mostra un errore (profilo privato, X-Frame-Options) non lo dice al componente: la via d'uscita resta sempre raggiungibile. -->
+                <p class="small mb-0 mt-1 text-end"><a [href]="r.openUrl" target="_blank" rel="noopener noreferrer">{{ 'embedApriSu' | translate: r.label }}</a></p>
+            }
         }
     `,
     styles: `
         .embed { min-height: 12rem; background: var(--bs-tertiary-bg); }
+        .embed--measured { min-height: 0; }
         .embed__cover { width: 125px; height: auto; max-width: 40%; }
         .embed__facade { border-radius: inherit; }
     `,
 })
 export class EmbedComponent {
     private readonly consent = inject(CookieConsentService);
-    private readonly sanitizer = inject(DomSanitizer);
     private readonly document = inject(DOCUMENT);
     private readonly injector = inject(Injector);
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
+    private readonly ssrOrigin = inject(SSR_FRONTEND_ORIGIN, { optional: true });
 
     /** Cosa incorporare e come presentarlo: vedi {@link EmbedSource}. */
     readonly source = input.required<EmbedSource>();
     /** I provider fra cui cercare un `provider` dato per chiave: di serie i quattro dell'Engine; per un provider proprio nominato da una chiave (arriva da un contenuto) si passa `{ ...EMBED_PROVIDERS, mio }`. */
     readonly providers = input<Readonly<Record<string, EmbedProvider>>>(EMBED_PROVIDERS);
+    /** I permessi (`sandbox`) del frame al posto di quelli di serie. Sono del codice che scrive il template, mai di un contenuto: chi li allarga ne risponde.
+     *  Con `allow-scripts` e `allow-same-origin` insieme un frame della stessa origine toglierebbe da sé la sandbox: per questo un frame del sito si rifiuta. */
+    readonly sandbox = input<string | null>(null);
+    /** L'attributo `allow` del frame al posto di quello di serie. Non può superare la Permissions-Policy della pagina (`security-headers.override.json`). */
+    readonly allow = input<string | null>(null);
+    /** Come il frame comunica la propria altezza, per un `frame` senza provider (un provider lo porta già). */
+    readonly sizeMessage = input<EmbedSizeMessage | null>(null);
+    /** Limiti dell'altezza misurata (px). */
+    readonly minHeight = input(EMBED_MIN_HEIGHT);
+    readonly maxHeight = input(EMBED_MAX_HEIGHT);
 
-    protected readonly resolved = computed(() => resolveEmbed(this.source(), this.providers()));
-    protected readonly brand = computed(() => brandColors(this.resolved()?.provider.key ?? ''));
-    protected readonly safeSrc = computed<SafeResourceUrl | null>(() => {
-        const r = this.resolved();
-        // L'indirizzo è già stato verificato da `resolveEmbed` (https, host del provider, id valido): è l'unico punto in cui si salta il sanitizer.
-        return r ? this.sanitizer.bypassSecurityTrustResourceUrl(r.embedUrl) : null;
+    private readonly request = inject(REQUEST, { optional: true });
+
+    // Nel browser l'origine del sito è quella della pagina; sul server quella configurata, o in sua assenza quella della richiesta
+    // (così server e browser decidono allo stesso modo anche in sviluppo). Senza nessuna delle due un `frame` non si disegna.
+    private readonly siteOrigin = computed(() => {
+        if (this.isBrowser) return this.document.location?.origin ?? null;
+        return tryParseUrl(this.ssrOrigin)?.origin ?? tryParseUrl(this.request?.url)?.origin ?? null;
     });
+
+    protected readonly resolved = computed(() => resolveEmbed(this.source(), this.providers(), { siteOrigin: this.siteOrigin(), maxHeight: this.maxHeight() }));
+    protected readonly brand = computed(() => brandColors(this.resolved()?.key ?? ''));
+    protected readonly sandboxText = computed(() => this.sandbox() ?? this.resolved()?.sandbox ?? '');
+    protected readonly allowText = computed(() => this.allow() ?? this.resolved()?.allow ?? '');
+    private readonly sizeConfig = computed(() => this.sizeMessage() ?? this.resolved()?.sizeMessage ?? null);
+    /** L'indirizzo dell'iframe: una stringa, quindi un `source` nuovo ma identico non fa ricaricare il frame. */
+    private readonly frameUrl = computed(() => this.resolved()?.embedUrl ?? null);
 
     private readonly frame = viewChild<ElementRef<HTMLIFrameElement>>('frame');
-    private readonly clicked = signal(false);
+    /** L'indirizzo per cui chi legge ha premuto «Carica»: il clic vale per quel contenuto, non per l'istanza. */
+    private readonly clickedFor = signal<string | null>(null);
     // Il server non conosce il consenso: la prima disegnata (server e idratazione) è sempre la facade, poi si guarda il consenso.
     private readonly hydrated = signal(false);
-    private readonly autoloaded = computed(() => {
+    /** Le categorie da cui dipende il frame, ricavate dalle sue voci di `COOKIE_MAP`: una voce che cambia categoria la cambia per ogni embed che la cita.
+     *  `null` = iframe diretto. Un elenco con una voce sconosciuta, o un dato assente o non valido, vale la categoria di ripiego (mai `null`). */
+    private readonly gate = computed<{ categories: readonly ConsentCategory[]; unknownKeys: readonly string[]; fallback: boolean } | null>(() => {
         const r = this.resolved();
-        return this.hydrated() && !!r && this.consent.isCategoryAccepted(r.provider.category);
+        if (!r || r.consent === null && !r.consentFallback) return null;
+        const registry = COOKIE_MAP as Readonly<Record<string, CookieConfig>>;
+        const unknownKeys = (r.consent ?? []).filter(key => !Object.hasOwn(registry, key));
+        if (r.consent === null || unknownKeys.length > 0) return { categories: [r.fallbackCategory], unknownKeys, fallback: true };
+        return { categories: [...new Set(r.consent.map(key => registry[key].category))], unknownKeys, fallback: false };
     });
-    protected readonly loaded = computed(() => !!this.resolved() && (this.clicked() || this.autoloaded()));
+    private readonly autoloaded = computed(() => {
+        const gate = this.gate();
+        return this.hydrated() && !!gate && gate.categories.every(category => this.consent.isCategoryAccepted(category));
+    });
+    /** `consent: null` (nessun cookie né storage): niente da autorizzare, il frame c'è subito. */
+    protected readonly loaded = computed(() => {
+        const r = this.resolved();
+        return !!r && (this.gate() === null || this.clickedFor() === r.embedUrl || this.autoloaded());
+    });
+
+    /** L'altezza comunicata dal frame, per l'indirizzo che l'ha mandata. */
+    protected readonly measured = computed(() => {
+        const m = this.measuredFor();
+        return m && m.url === this.frameUrl() ? m.height : null;
+    });
+    private readonly measuredFor = signal<{ url: string; height: number } | null>(null);
+    protected readonly height = computed(() => this.measured() ?? this.resolved()?.height ?? null);
+    protected readonly ratio = computed(() => (this.measured() !== null ? null : this.resolved()?.ratio ?? null));
+
+    private sizeChanges: number[] = [];
+    private sizeBraked = false;
+    private pendingHeight = 0;
+    private rafId = 0;
 
     constructor() {
         // Solo nel browser: sul server resta `false` (esplicito, senza dipendere da come Angular tratta gli hook di rendering).
         afterNextRender(() => { if (this.isBrowser) this.hydrated.set(true); });
-        effect(() => {
-            if (isDevMode() && !this.resolved()) {
-                console.warn('[app-embed] contenuto non valido: provider sconosciuto, id non valido o host fuori dalla lista del provider. Non si disegna niente.', this.source());
-            }
-        });
+        if (this.isBrowser) {
+            const view = this.document.defaultView;
+            const onMessage = (event: MessageEvent): void => this.onSizeMessage(event);
+            view?.addEventListener('message', onMessage);
+            inject(DestroyRef).onDestroy(() => { view?.removeEventListener('message', onMessage); if (this.rafId) cancelAnimationFrame(this.rafId); });
+            // Un altro contenuto riparte da zero: altezza, freno e conteggio.
+            effect(() => { this.frameUrl(); this.sizeBraked = false; this.sizeChanges = []; });
+        }
+        effect(() => { if (isDevMode()) this.devChecks(); });
         if (this.isBrowser && isDevMode()) this.listenForCspBlocks();
     }
 
-    /** Il clic su «Carica il player»: da qui il player è caricato per questa visita; il focus passa all'iframe appena c'è. */
+    /** Il clic su «Carica»: da qui il frame è caricato, per questo contenuto; il focus passa all'iframe appena c'è. */
     protected load(): void {
-        this.clicked.set(true);
+        this.clickedFor.set(this.frameUrl());
         afterNextRender(() => this.frame()?.nativeElement.focus(), { injector: this.injector });
+    }
+
+    /** Un messaggio d'altezza: solo dall'origine dichiarata, solo dal proprio iframe, solo un numero finito, limitato e non troppo spesso. */
+    private onSizeMessage(event: MessageEvent): void {
+        const config = this.sizeConfig();
+        const frameWindow = this.frame()?.nativeElement.contentWindow;
+        if (!config || !frameWindow || this.sizeBraked) return;
+        if (event.origin !== config.origin || event.source !== frameWindow) return;
+        let value: number | null;
+        try { value = config.read(event.data); } catch { return; }
+        if (typeof value !== 'number' || !Number.isFinite(value)) return;
+        const next = Math.round(Math.min(Math.max(value, this.minHeight()), this.maxHeight()));
+        const current = this.height();
+        if (current !== null && Math.abs(next - current) < SIZE_MIN_DELTA) return;
+
+        const now = Date.now();
+        this.sizeChanges = this.sizeChanges.filter(t => now - t < SIZE_BRAKE_WINDOW_MS);
+        this.sizeChanges.push(now);
+        if (this.sizeChanges.length > SIZE_BRAKE_CHANGES) {
+            this.sizeBraked = true;
+            if (isDevMode()) console.warn('[app-embed] il frame cambia altezza di continuo: si smette di ascoltarlo (forse reagisce all\'altezza che riceve).', this.source());
+            return;
+        }
+        // Una sola applicazione per disegno, con l'ultimo valore arrivato.
+        this.pendingHeight = next;
+        if (this.rafId) return;
+        this.rafId = requestAnimationFrame(() => {
+            this.rafId = 0;
+            const url = this.frameUrl();
+            if (url) this.measuredFor.set({ url, height: this.pendingHeight });
+        });
+    }
+
+    /** Solo sviluppo: ciò che il compilatore non vede, dichiarato male o in contrasto con la configurazione del sito. */
+    private devChecks(): void {
+        const r = this.resolved();
+        if (!r) {
+            console.warn('[app-embed] contenuto non valido: provider sconosciuto, id non valido, indirizzo non https, di troppo lunghezza o della stessa origine del sito, host fuori dalla lista del provider. Non si disegna niente.', this.source());
+            return;
+        }
+        const gate = this.gate();
+        if (gate?.unknownKeys.length) {
+            console.warn(`[app-embed] "${r.label}": voci di consent che COOKIE_MAP non ha (${gate.unknownKeys.join(', ')}): si usa ${ConsentCategory[r.fallbackCategory]}. Registrale in cookie-registry.ts.`, this.source());
+        } else if (r.consentFallback) {
+            console.warn(`[app-embed] "${r.label}": consent assente o non valido (serve null o un elenco non vuoto di chiavi di COOKIE_MAP): si usa ${ConsentCategory[r.fallbackCategory]}.`, this.source());
+        }
+        if (r.consent === null && !r.consentFallback && r.provider && r.provider.category !== ConsentCategory.Technical) {
+            console.warn(`[app-embed] "${r.label}": consent null, ma il provider di solito imposta cookie (${ConsentCategory[r.provider.category]}). L'iframe si carica subito: verifica che per questo contenuto sia vero.`);
+        }
+        // Con le voci dichiarate la categoria esiste per costruzione; solo il ripiego può puntare a una categoria che nessuna voce copre.
+        if (gate?.fallback) {
+            const covered = r.fallbackCategory === ConsentCategory.Analytics ? this.consent.isAnalyticsNeeded()
+                : r.fallbackCategory === ConsentCategory.Profiling ? this.consent.isProfilingNeeded()
+                : r.fallbackCategory === ConsentCategory.TechnicalOptional ? this.consent.isTechnicalOptionalNeeded()
+                : true;
+            if (!covered) {
+                console.warn(`[app-embed] "${r.label}" dipende dalla categoria di ripiego ${ConsentCategory[r.fallbackCategory]}, ma nessuna voce di COOKIE_MAP la copre: il banner non mostra l'interruttore, la categoria non diventa mai accettata e il frame non parte da solo, nemmeno dopo «Accetta tutto». Dichiara le voci del frame in "consent".`);
+            }
+        }
+        if (this.sizeConfig() && !this.sandboxText().split(/\s+/).includes('allow-same-origin')) {
+            console.warn(`[app-embed] "${r.label}": con un sandbox senza allow-same-origin l'origine dei messaggi è "null" e l'altezza dal frame non funziona.`);
+        }
     }
 
     /** In sviluppo: se la CSP blocca l'host del player, dice quale riga aggiungere a `frame-src` invece di lasciare un riquadro vuoto. */
@@ -113,8 +261,8 @@ export class EmbedComponent {
         cspListening = true;
         this.document.addEventListener('securitypolicyviolation', event => {
             if (!event.violatedDirective.startsWith('frame-src') && !event.violatedDirective.startsWith('child-src')) return;
-            let host: string;
-            try { host = new URL(event.blockedURI).origin; } catch { return; }
+            const host = tryParseUrl(event.blockedURI)?.origin;
+            if (!host) return;
             if (warnedHosts.has(host)) return;
             warnedHosts.add(host);
             console.warn(`[app-embed] la CSP ha bloccato ${host}: aggiungilo a "csp.frame-src" in security-headers.override.json.`);

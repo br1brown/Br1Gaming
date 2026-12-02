@@ -1,12 +1,12 @@
-import { Injectable, OnDestroy, PLATFORM_ID, inject, DOCUMENT, DestroyRef } from '@angular/core';
+import { Injectable, OnDestroy, inject, DOCUMENT, DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { isPlatformBrowser } from '@angular/common';
 import { SwUpdate } from '@angular/service-worker';
 import { Subscription, filter, interval } from 'rxjs';
 import { ContestoSito } from '../../../site';
 import { NotificationService } from './notification.service';
 import { TranslateService } from './translate.service';
 import { CookieConsentService, isTechnicalOptionalConsentGiven } from './cookie-consent.service';
+import { injectIsBrowser } from '../utils/platform';
 
 /** Intervallo di controllo di default: 10 minuti — override via `SiteConfig.versionCheckIntervalMs`. */
 const DEFAULT_CHECK_INTERVAL_MS = 10 * 60 * 1000;
@@ -20,7 +20,7 @@ export class VersionCheckService implements OnDestroy {
     private readonly swUpdate = inject(SwUpdate);
     private readonly consent = inject(CookieConsentService);
     private readonly destroyRef = inject(DestroyRef);
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
 
     private currentVersion: string | null = null;
     private swSub: Subscription | null = null;

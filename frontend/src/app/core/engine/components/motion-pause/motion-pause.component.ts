@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, afterNextRender, computed, inject, 
 import { AppearanceService } from '../../services/appearance.service';
 import { CookieConsentService } from '../../services/cookie-consent.service';
 import { TranslatePipe } from '../../pipes/translate.pipe';
-import { injectPrefersReducedMotion } from '../../breakpoints';
+import { injectPrefersReducedMotion } from '../../utils/breakpoints';
 import { ContestoSito } from '../../../../site';
 
 /** Pulsante che ferma o riprende lo smoke (WCAG 2.2.2). Host `sticky-bottom` fra `<main>` e footer, alto quanto la sua corsia:

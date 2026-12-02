@@ -1,6 +1,6 @@
 import type { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
-import { parseLooseCoordinate, parseLooseDecimal, parseLooseInteger } from '../../input-parsers';
-import { Validation } from '../../services/validation';
+import { parseLooseCoordinate, parseLooseDecimal, parseLooseInteger } from '../../utils/input-parsers';
+import { Validation } from '../../utils/validation';
 
 /** Validatori per i reactive forms, con codici d'errore che `app-field-error` spiega da sé. Un campo vuoto è valido per tutti
  *  tranne `requiredTrimmed`; i numeri si leggono come li scrive la gente (`input-parsers.ts`), `min`/`max` come `Validators.min`/`max`. */

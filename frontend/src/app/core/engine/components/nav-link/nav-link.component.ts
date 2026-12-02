@@ -11,7 +11,6 @@ import { NavLink } from '../../shell-nav';
  *  (opzionale) si appende a `cssClass` solo quando la rotta corrisponde. */
 @Component({
     selector: 'app-nav-link',
-    standalone: true,
     imports: [RouterLink, TranslatePipe],
     templateUrl: './nav-link.component.html',
 })

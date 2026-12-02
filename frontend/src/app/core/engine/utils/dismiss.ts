@@ -1,5 +1,5 @@
-import { DestroyRef, DOCUMENT, ElementRef, PLATFORM_ID, Signal, effect, inject } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { DestroyRef, DOCUMENT, ElementRef, Signal, effect, inject } from '@angular/core';
+import { injectIsBrowser } from './platform';
 
 /** Opzioni di `injectDismiss`. */
 export interface DismissOptions {
@@ -25,7 +25,7 @@ const stacks = new WeakMap<Document, Layer[]>();
  *  lo contiene) e ridà il focus al trigger; clic fuori chiude. Non riguarda CDK Overlay, che ha un
  *  dispatcher proprio. Da chiamare in un injection context. */
 export function injectDismiss(options: DismissOptions): void {
-    if (!isPlatformBrowser(inject(PLATFORM_ID))) return;
+    if (!injectIsBrowser()) return;
     const doc = inject(DOCUMENT);
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     const destroyRef = inject(DestroyRef);

@@ -42,7 +42,7 @@ import { LikeActionComponent } from '../../core/engine/components/like-action/li
 import { FavoriteActionComponent } from '../../core/engine/components/favorite-action/favorite-action.component';
 import { ActionMenuComponent } from '../../core/engine/components/action-menu/action-menu.component';
 import { PagedItemsDirective, PagedListComponent, type PageRequest, type PageResult } from '../../core/engine/components/paged-list/paged-list.component';
-import { parseLooseCoordinate, parseLooseDecimal, parseLooseInteger } from '../../core/engine/input-parsers';
+import { parseLooseCoordinate, parseLooseDecimal, parseLooseInteger } from '../../core/engine/utils/input-parsers';
 
 /**
  * "Che faccio" (`/che-faccio`, `/en/what-i-do`): la vetrina completa delle funzionalità

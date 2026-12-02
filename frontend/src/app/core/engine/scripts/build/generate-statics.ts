@@ -10,6 +10,8 @@ import { ContestoSito } from '../../../../site';
 import { AppearanceService, siteOverrides, type PaletteTokens } from '../../services/appearance.service';
 import { buildThemeScss, paletteDegenerata } from './theme-scss';
 import { BRAND_DEFAULT, hexNormalizzato } from '../../design-system-presets';
+import { normalizeLangTag, toOpenGraphLocale } from '../../utils/lang-tag';
+import { escapeHtml } from '../../utils/html-escape';
 import { fingerprintIdentitySections } from '../config/config-fingerprint';
 import { readFeaturesStrict } from '../config/features';
 import { ensureLocalSettings } from '../config/local-settings';
@@ -165,19 +167,14 @@ function buildPalette(): PaletteTokens {
 // qui solo il lato generazione statici.
 const IS_WEBAPP = ContestoSito.config.isWebApp;
 
-const _normLang = (tag: unknown): string | null => {
-    if (typeof tag !== 'string' || !tag.trim()) return null;
-    try { return new Intl.Locale(tag.trim()).language ?? null; } catch { return null; }
-};
-
 // Lingue di build (Localization): servono a chi le legge al caricamento del modulo (routing, fallback).
 const _defaultRaw   = _fileLoc.DefaultLanguage;
 const _supportedRaw = _fileLoc.SupportedLanguages;
 
-const DEFAULT_LANG = _normLang(_defaultRaw) ?? 'it';
+const DEFAULT_LANG = normalizeLangTag(_defaultRaw) ?? 'it';
 // Anche un `SupportedLanguages: []` o tutto malformato ricade sulla lingua di default: zero lingue = zero rotte.
 const _normalizedSupported = (_supportedRaw && _supportedRaw.length > 0 ? _supportedRaw : [DEFAULT_LANG])
-    .map(_normLang)
+    .map(normalizeLangTag)
     .filter((l): l is string => l !== null)
     .filter((v, i, a) => a.indexOf(v) === i); // deduplication
 const AVAILABLE_LANGS = _normalizedSupported.length > 0 ? _normalizedSupported : [DEFAULT_LANG];
@@ -230,14 +227,6 @@ const BASE_URL = (process.env['FRONTEND_BASE_URL'] || 'https://example.com').rep
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-function escapeHtml(value: string): string {
-    return value
-        .replaceAll('&', '&amp;')
-        .replaceAll('"', '&quot;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;');
-}
-
 function escapeRegex(value: string): string {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -248,16 +237,6 @@ function escapeRegex(value: string): string {
 const RTL_LANGUAGES = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'sd', 'yi', 'dv', 'ckb']);
 // Unica fonte per <html dir> e manifest.webmanifest["dir"]: stessa lingua, stesso verso.
 const DIR = RTL_LANGUAGES.has(DEFAULT_LANG) ? 'rtl' : 'ltr';
-
-function toOpenGraphLocale(lang: string): string {
-    try {
-        const locale = new Intl.Locale(lang).maximize();
-        return locale.region ? `${locale.language}_${locale.region}` : locale.language;
-    } catch {
-        const [base] = lang.split('-');
-        return `${base}_${base.toUpperCase()}`;
-    }
-}
 
 function replaceMeta(
     html: string,

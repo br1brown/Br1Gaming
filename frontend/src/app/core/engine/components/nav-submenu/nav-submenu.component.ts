@@ -1,12 +1,12 @@
-import { Component, ElementRef, PLATFORM_ID, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { Component, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { injectCurrentUrl } from '../../routing';
-import { isDesktopViewport, supportsHover } from '../../breakpoints';
+import { isDesktopViewport, supportsHover } from '../../utils/breakpoints';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { NavLinkComponent } from '../nav-link/nav-link.component';
 import { NavLink, isNavGroup, navLinkKey } from '../../shell-nav';
 import { NavMenuState } from '../../nav-menu-state';
+import { injectIsBrowser } from '../../utils/platform';
 
 /** Margine dal bordo inferiore del viewport quando si calcola il tetto d'altezza del flyout. */
 const SUBMENU_VIEWPORT_MARGIN = 16;
@@ -21,7 +21,6 @@ let nextSubmenuId = 0;
  *  ribaltato se sforerebbe il viewport). Mobile: accordion indentato al tap. */
 @Component({
     selector: 'app-nav-submenu',
-    standalone: true,
     imports: [TranslatePipe, NavLinkComponent, NavSubmenuComponent],
     templateUrl: './nav-submenu.component.html',
 })
@@ -29,7 +28,7 @@ export class NavSubmenuComponent {
     private readonly router = inject(Router);
     private readonly currentUrl = injectCurrentUrl();
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
 
     readonly item = input.required<NavLink & { children: NavLink[] }>();
 

@@ -1,6 +1,6 @@
-import { Component, DestroyRef, ElementRef, PLATFORM_ID, afterNextRender, effect, inject, signal, untracked, viewChild } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { Component, DestroyRef, ElementRef, afterNextRender, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { TranslatePipe } from '../../pipes/translate.pipe';
+import { injectIsBrowser } from '../../utils/platform';
 
 /** Per quanto resta visibile "Connessione ripristinata" prima di sparire da solo. */
 const RIPRISTINO_VISIBILE_MS = 4000;
@@ -15,7 +15,7 @@ const RIPRISTINO_VISIBILE_MS = 4000;
     styleUrl: './offline-banner.component.scss',
 })
 export class OfflineBannerComponent {
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
     private readonly destroyRef = inject(DestroyRef);
     private ripristinoTimer: ReturnType<typeof setTimeout> | null = null;
 

@@ -1,16 +1,15 @@
-import { Component, PLATFORM_ID, inject } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { Component } from '@angular/core';
 import { BaseActionComponent } from '../base/base-action.component';
 import { BusyIconComponent } from '../busy-icon/busy-icon.component';
+import { injectIsBrowser } from '../../utils/platform';
 
 @Component({
     selector: 'app-print-action',
-    standalone: true,
     imports: [BusyIconComponent],
     templateUrl: './print-action.component.html',
 })
 export class PrintActionComponent extends BaseActionComponent {
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
 
     protected readonly defaultLabelKey = 'stampaAzione';
 

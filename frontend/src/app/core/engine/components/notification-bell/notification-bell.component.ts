@@ -1,7 +1,7 @@
 import { Component, ElementRef, computed, inject, signal } from '@angular/core';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { EmptyStateComponent } from '../empty-state/empty-state.component';
-import { injectDismiss } from '../../dismiss';
+import { injectDismiss } from '../../utils/dismiss';
 import { TranslateService } from '../../services/translate.service';
 import { NotificationStreamService, type StreamNotification } from '../../services/notification-stream.service';
 import { ContestoSito } from '../../../../site';

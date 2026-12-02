@@ -6,6 +6,8 @@ import { ContestoSito, PageType } from '../../../site';
 import { onNavigationEnd, mergeRouteParams } from '../routing';
 import { applyPathParams, pickLocaleText, type OgImageRef } from '../siteBuilder';
 import { CdnCgi } from './asset.service';
+import { tryParseUrl } from '../utils/url-parse';
+import { toOpenGraphLocale } from '../utils/lang-tag';
 import { TranslateService } from './translate.service';
 import { IdentityService } from './identity.service';
 import { type Identity, type Address, type DayName } from '../dto/identity.dto';
@@ -224,8 +226,8 @@ export class PageMetaService {
         if (!Array.isArray(social)) return null;
         for (const entry of social) {
             if (typeof entry?.url !== 'string') continue;
-            let parsed: URL;
-            try { parsed = new URL(entry.url); } catch { continue; }
+            const parsed = tryParseUrl(entry.url);
+            if (!parsed) continue;
             const host = parsed.hostname.replace(/^www\./, '');
             if (host !== 'twitter.com' && host !== 'x.com') continue;
             const handle = parsed.pathname.split('/').filter(Boolean)[0]?.replace(/^@/, '');
@@ -299,17 +301,7 @@ export class PageMetaService {
         const currentLang = this.translate.currentLang();
         const allLangs = this.translate.availableLangs();
 
-        const localeFormat = (lang: string): string => {
-            try {
-                const locale = new Intl.Locale(lang).maximize();
-                return locale.region ? `${locale.language}_${locale.region}` : locale.language;
-            } catch {
-                const [base] = lang.split('-');
-                return `${base}_${base.toUpperCase()}`;
-            }
-        };
-
-        this.meta.updateTag({ property: 'og:locale', content: localeFormat(currentLang) });
+        this.meta.updateTag({ property: 'og:locale', content: toOpenGraphLocale(currentLang) });
 
         // Alternate locales per le altre lingue disponibili
         this.document
@@ -318,7 +310,7 @@ export class PageMetaService {
         allLangs
             .filter(l => l !== currentLang)
             .forEach(lang => {
-                this.meta.addTag({ property: 'og:locale:alternate', content: localeFormat(lang) });
+                this.meta.addTag({ property: 'og:locale:alternate', content: toOpenGraphLocale(lang) });
             });
     }
 
@@ -481,7 +473,7 @@ export class PageMetaService {
     );
 
     private getCanonicalOrigin(canonicalUrl: string): string {
-        try { return new URL(canonicalUrl).origin; } catch { return ''; }
+        return tryParseUrl(canonicalUrl)?.origin ?? '';
     }
 
     private getSiteUrl(canonicalUrl: string): string {

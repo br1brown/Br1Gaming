@@ -1,9 +1,10 @@
-import { DOCUMENT, isPlatformBrowser } from '@angular/common';
-import { ApplicationRef, DestroyRef, EffectRef, EnvironmentInjector, Injectable, PLATFORM_ID, TemplateRef, Type, createComponent, effect, inject } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { ApplicationRef, DestroyRef, EffectRef, EnvironmentInjector, Injectable, TemplateRef, Type, createComponent, effect, inject } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { AppearanceService } from './appearance.service';
 import { TranslateService } from './translate.service';
 import type { ProblemDetails } from './base-api.service';
+import { injectIsBrowser } from '../utils/platform';
 
 type SwalType = typeof import('sweetalert2').default;
 type ModalType = typeof import('bootstrap/js/src/modal.js').default;
@@ -130,7 +131,7 @@ export interface PromiseToastConfig<T> {
 export class NotificationService {
     private translate = inject(TranslateService);
     private theme = inject(AppearanceService);
-    private platformId = inject(PLATFORM_ID);
+    private readonly isBrowser = injectIsBrowser();
     private readonly document = inject(DOCUMENT);
     private readonly appRef = inject(ApplicationRef);
     private readonly envInjector = inject(EnvironmentInjector);
@@ -143,7 +144,7 @@ export class NotificationService {
     private modalSeq = 0;   // id univoci per i titoli delle modali
 
     private loadSwal(): Promise<SwalType> | null {
-        if (!isPlatformBrowser(this.platformId)) return null;
+        if (!this.isBrowser) return null;
         // Build "senza stile": la variante bare inietta il proprio CSS via <style> senza nonce, che
         // la CSP di questo template scarta in silenzio (modale in fondo alla pagina, mai in overlay).
         // Il CSS base va quindi caricato staticamente via <link> (angular.json), qui solo il JS puro.
@@ -190,7 +191,7 @@ export class NotificationService {
     // --- MODALI (Bootstrap) ---
 
     private loadModal(): Promise<ModalType> | null {
-        if (!isPlatformBrowser(this.platformId)) return null;
+        if (!this.isBrowser) return null;
         // Solo il componente Modal dai sorgenti ESM: il bundle intero porterebbe anche Popper.
         return this.modalPromise ??= import('bootstrap/js/src/modal.js').then(module => module.default);
     }
@@ -428,7 +429,7 @@ export class NotificationService {
                 // titleText/text, mai title/html: SweetAlert2 non sanifica, e il messaggio può venire dal backend o da una notifica.
                 Swal.fire({ titleText: this.translate.translate('ottimoStato') + '!', text: message, icon: 'success', confirmButtonText: this.translate.translate('chiudiAzione') }).then(() => onClose?.())
             );
-        } else if (isPlatformBrowser(this.platformId)) {
+        } else if (this.isBrowser) {
             window.alert(message);
             onClose?.();
         }
@@ -441,7 +442,7 @@ export class NotificationService {
                 Swal.close();
                 void Swal.fire({ titleText: title, text: message, icon: 'error', confirmButtonText: this.translate.translate('chiudiAzione') });
             });
-        } else if (isPlatformBrowser(this.platformId)) {
+        } else if (this.isBrowser) {
             window.alert(`${title}\n${message}`);
         }
     }
@@ -454,7 +455,7 @@ export class NotificationService {
     }): Promise<void> {
         const swal = this.loadThemedSwal();
         if (!swal) {
-            if (isPlatformBrowser(this.platformId)) window.alert(text ? `${title}\n${text}` : title);
+            if (this.isBrowser) window.alert(text ? `${title}\n${text}` : title);
             return;
         }
         const Swal = await swal;
@@ -573,7 +574,7 @@ export class NotificationService {
     ): Promise<string | null> {
         const swal = this.loadThemedSwal();
         if (!swal) {
-            if (isPlatformBrowser(this.platformId)) {
+            if (this.isBrowser) {
                 return window.prompt(`${title}\n${inputLabel}`, defaultValue ?? '') ?? null;
             }
             return null;
@@ -705,7 +706,7 @@ export class NotificationService {
                     confirmButtonText: this.translate.translate('chiudiAzione'),
                 });
             });
-        } else if (isPlatformBrowser(this.platformId)) {
+        } else if (this.isBrowser) {
             window.alert(`${title}\n${items.join('\n')}`);
         }
     }

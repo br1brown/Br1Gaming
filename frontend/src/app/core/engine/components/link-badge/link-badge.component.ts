@@ -7,7 +7,6 @@ import { TranslateService } from '../../services/translate.service';
  *  scheda solo per i link web (non mailto/tel). Le famiglie contatti/social passano solo i dati. */
 @Component({
     selector: 'app-link-badge',
-    standalone: true,
     imports: [IconComponent, TranslatePipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     templateUrl: './link-badge.component.html',

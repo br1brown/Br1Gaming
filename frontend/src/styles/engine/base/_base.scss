@@ -80,7 +80,7 @@ html {
     /* Viewport dinamico (dvh): su mobile segue le barre del browser, 100vh come ripiego. */
     min-height: 100vh;
     min-height: 100dvh;
-    /* Breakpoint letti anche da JS (breakpoints.ts). */
+    /* Breakpoint letti anche da JS (core/engine/utils/breakpoints.ts). */
     --bp-sm: #{lib.$bp-sm};
     --bp-md: #{lib.$bp-md};
     --bp-lg: #{lib.$bp-lg};

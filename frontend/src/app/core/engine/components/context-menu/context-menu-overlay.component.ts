@@ -17,7 +17,6 @@ import { ContextMenuOption } from './context-menu.models';
  *  qui resta il rendering della lista e la navigazione da tastiera con CDK `FocusKeyManager`. */
 @Component({
     selector: 'app-context-menu-overlay',
-    standalone: true,
     imports: [TranslatePipe],
     templateUrl: './context-menu-overlay.component.html',
     styleUrl: './context-menu-overlay.component.scss',

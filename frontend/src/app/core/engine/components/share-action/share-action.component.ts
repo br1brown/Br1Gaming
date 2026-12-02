@@ -8,7 +8,6 @@ type ShareInput = string | Blob | HTMLCanvasElement;
 
 @Component({
     selector: 'app-share-action',
-    standalone: true,
     imports: [BusyIconComponent],
     templateUrl: './share-action.component.html',
 })

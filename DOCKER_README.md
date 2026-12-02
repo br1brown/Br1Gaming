@@ -50,13 +50,13 @@ Risultato:
 Due cartelle con lo stesso repo hanno lo stesso `project.name`, quindi lo stesso `COMPOSE_PROJECT_NAME`: senza altro, il deploy della seconda prenderebbe il posto dei container della prima e ne monterebbe gli stessi volumi, cioè i suoi dati. Si distinguono con `deploy-istanza` nel `global-settings.local.json` di una delle due (il `.local` è per installazione; nel file base, committato, la chiave è rifiutata):
 
 ```text
-/home/deploy/agnese/global-settings.local.json        →  (niente deploy-istanza)                   frontend.port 3000
-/home/deploy/agnese-prova/global-settings.local.json  →  "deploy-istanza": "prova"                 frontend.port 3001
+/home/deploy/mio-sito/global-settings.local.json        →  (niente deploy-istanza)                   frontend.port 3000
+/home/deploy/mio-sito-prova/global-settings.local.json  →  "deploy-istanza": "prova"                 frontend.port 3001
 ```
 
 Risultato:
-- `COMPOSE_PROJECT_NAME`: `agnese-subacchi` e `agnese-subacchi-prova`
-- Volumi, rete e immagini di prova separati (`agnese-subacchi-prova_db-data`…), e `backup.sh` copia quelli della propria installazione
+- `COMPOSE_PROJECT_NAME`: `mio-sito` e `mio-sito-prova`
+- Volumi, rete e immagini di prova separati (`mio-sito-prova_db-data`…), e `backup.sh` copia quelli della propria installazione
 - Il nome mostrato sul sito resta `project.name` in entrambe: l'istanza cambia solo i nomi Docker
 - Una porta diversa (`frontend.port`) e un dominio diverso (`frontend.hostname`) per ognuna; per un'istanza di prova, `SEO_NOINDEX=true` la tiene fuori dai motori di ricerca
 

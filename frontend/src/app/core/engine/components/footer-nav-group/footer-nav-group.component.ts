@@ -12,7 +12,6 @@ import { FooterGroupChild, footerLeafKey } from '../../shell-nav';
  *  del progetto (`addCustom`, via `NgComponentOutlet`). Liste statiche, nessuna interazione. */
 @Component({
     selector: 'app-footer-nav-group',
-    standalone: true,
     imports: [TranslatePipe, NavLinkComponent, SocialLinkComponent, OpeningHoursComponent, FooterNavGroupComponent, NgComponentOutlet],
     templateUrl: './footer-nav-group.component.html',
 })

@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { environment } from '../../../../../environments/environment';
 import { serverEnv } from '../server-env';
+import { ContactUrl } from '../../utils/contact-url';
 
 /** Endpoint `/.well-known/security.txt` (RFC 9116): generato ad ogni richiesta, non al build.
  *  `Contact` è un dato di identità (`GET /identity`), modificabile senza redeploy; `Expires` è
@@ -50,8 +51,8 @@ export async function securityTxtHandler(_req: Request, res: Response): Promise<
     ];
     const lines = [
         '# security.txt — RFC 9116',
-        ...(email ? [`Contact: mailto:${email}`] : []),
-        ...(telefono ? [`Contact: tel:${telefono.replace(/[^0-9+]/g, '')}`] : []),
+        ...(email ? [`Contact: ${ContactUrl.mail(email)}`] : []),
+        ...(telefono ? [`Contact: ${ContactUrl.phone(telefono)}`] : []),
         `Expires: ${expires}`,
         `Preferred-Languages: ${preferredLanguages.join(', ')}`,
         `Canonical: ${baseUrl}/.well-known/security.txt`,

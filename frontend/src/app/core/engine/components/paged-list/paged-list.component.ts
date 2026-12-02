@@ -1,13 +1,11 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { isPlatformBrowser } from '@angular/common';
-import {
-    ChangeDetectionStrategy, Component, ContentChild, Directive, ElementRef, PLATFORM_ID, PendingTasks, TemplateRef, computed, effect, inject, input, model, signal, untracked,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, Directive, contentChild, ElementRef, PendingTasks, TemplateRef, computed, effect, inject, input, model, signal, untracked } from '@angular/core';
 import { TranslatePipe } from '../../pipes/translate.pipe';
-import { scrollToAfterPaint } from '../../scroll';
+import { scrollToAfterPaint } from '../../utils/scroll';
 import { EmptyStateComponent } from '../empty-state/empty-state.component';
 import { LoadingComponent } from '../loading/loading.component';
 import { PaginationComponent } from '../pagination/pagination.component';
+import { injectIsBrowser } from '../../utils/platform';
 
 /** Cosa chiede il componente alla funzione di caricamento: la pagina (da 1) e quanti elementi per pagina. */
 export interface PageRequest {
@@ -105,7 +103,7 @@ export class PagedErrorDirective {
             <!-- Durante il caricamento: lo spinner app-loading dell Engine, come ovunque. La lista sparisce e torna a dati arrivati. -->
             <app-loading [loading]="loading()">
                 @if (error() && items().length === 0) {
-                    @if (errorTemplate; as tpl) {
+                    @if (errorTemplate(); as tpl) {
                         <ng-container [ngTemplateOutlet]="tpl.template" [ngTemplateOutletContext]="{ retry: retry }" />
                     } @else {
                         <div class="alert alert-danger d-flex flex-wrap align-items-center gap-3" role="alert">
@@ -114,12 +112,12 @@ export class PagedErrorDirective {
                         </div>
                     }
                 } @else if (loaded() && total() === 0) {
-                    @if (emptyTemplate; as tpl) {
+                    @if (emptyTemplate(); as tpl) {
                         <ng-container [ngTemplateOutlet]="tpl.template" />
                     } @else {
                         <app-empty-state />
                     }
-                } @else if (itemsTemplate; as tpl) {
+                } @else if (itemsTemplate(); as tpl) {
                     <ng-container [ngTemplateOutlet]="tpl.template" [ngTemplateOutletContext]="{ $implicit: items(), state: state(), goTo: goToFn, reload: reloadFn }" />
                 }
             </app-loading>
@@ -155,12 +153,12 @@ export class PagedListComponent<T> {
     /** Etichetta della regione per i lettori di schermo. */
     readonly ariaLabel = input('');
 
-    @ContentChild(PagedItemsDirective) protected itemsTemplate?: PagedItemsDirective<T>;
-    @ContentChild(PagedEmptyDirective) protected emptyTemplate?: PagedEmptyDirective;
-    @ContentChild(PagedErrorDirective) protected errorTemplate?: PagedErrorDirective;
+    protected readonly itemsTemplate = contentChild<PagedItemsDirective<T>>(PagedItemsDirective);
+    protected readonly emptyTemplate = contentChild(PagedEmptyDirective);
+    protected readonly errorTemplate = contentChild(PagedErrorDirective);
 
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-    private readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly browser = injectIsBrowser();
     private readonly pending = inject(PendingTasks);
 
     protected readonly items = signal<T[]>([]);

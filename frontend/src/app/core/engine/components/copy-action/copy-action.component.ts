@@ -5,7 +5,6 @@ import { ShareService } from '../../services/share.service';
 
 @Component({
     selector: 'app-copy-action',
-    standalone: true,
     imports: [BusyIconComponent],
     templateUrl: './copy-action.component.html',
 })

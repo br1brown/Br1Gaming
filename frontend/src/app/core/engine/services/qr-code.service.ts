@@ -1,9 +1,10 @@
-import { isPlatformBrowser } from '@angular/common';
-import { Injectable, PLATFORM_ID, inject } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import * as QRCode from 'qrcode';
 import { AppearanceService } from './appearance.service';
 import { TranslateService } from './translate.service';
-import { Validation } from './validation';
+import { ContactUrl } from '../utils/contact-url';
+import { Validation } from '../utils/validation';
+import { injectIsBrowser } from '../utils/platform';
 
 /**
  * Configurazioni supportate per la generazione del QR Code.
@@ -37,7 +38,7 @@ export type QrResponse =
  */
 @Injectable({ providedIn: 'root' })
 export class QrCodeService {
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
     private readonly theme = inject(AppearanceService);
     private readonly translate = inject(TranslateService);
 
@@ -73,13 +74,9 @@ export class QrCodeService {
     // più severo di quello "numero singolo" usato altrove.
 
     // ─── BUILDER PAYLOAD ──────────────────────────────────────────────────
-    // Genera le stringhe nel formato standard per essere interpretate dalle fotocamere.
+    // Genera le stringhe nel formato standard per essere interpretate dalle fotocamere. WhatsApp e mail usano gli URL dei bottoni (`ContactUrl`): stesso link nel QR e nel bottone.
 
     private readonly builders = {
-        whatsapp: (p: string, t = '') =>
-            `https://wa.me/${Validation.phone.toDial(p).replace(/\+/g, '')}?text=${encodeURIComponent(t)}`,
-        email: (to: string, s = '', b = '') =>
-            `mailto:${to}?subject=${encodeURIComponent(s)}&body=${encodeURIComponent(b)}`,
         wifi: (ssid: string, pwd = '', enc = 'WPA') =>
             `WIFI:T:${enc};S:${ssid};P:${pwd};;`,
         sepa: (iban: string, name: string, amount: number, remittance = '') =>
@@ -124,11 +121,11 @@ export class QrCodeService {
         switch (config.type) {
             case 'whatsapp':
                 return Validation.phone.isE164(config.phone)
-                    ? this.builders.whatsapp(config.phone, config.text)
+                    ? ContactUrl.whatsapp(config.phone, config.text)
                     : this.err(QrError.INVALID_INPUT);
             case 'email':
                 return Validation.email(config.to)
-                    ? this.builders.email(config.to, config.subject, config.body)
+                    ? ContactUrl.mail(config.to, config.subject, config.body)
                     : this.err(QrError.INVALID_INPUT);
             case 'wifi':
                 return this.builders.wifi(config.ssid, config.password, config.encryption);

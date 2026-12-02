@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve, sep } from 'node:path';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { normalizeLangTag } from './core/engine/utils/lang-tag';
 
 const serverDistFolder = dirname(fileURLToPath(import.meta.url));
 const browserDistFolder = resolve(serverDistFolder, '../browser');
@@ -124,14 +125,10 @@ const serverConfig: ApplicationConfig = {
                 // cultura (BCP-47, giorni) li deriva il frontend via Intl (LocalizationService).
                 const s = getBr1Settings();
                 const loc = s['Localization'] as Record<string, unknown> | undefined;
-                const normLang = (tag: unknown): string | null => {
-                    if (typeof tag !== 'string' || !tag.trim()) return null;
-                    try { return new Intl.Locale(tag.trim()).language ?? null; } catch { return null; }
-                };
-                const defaultLang = normLang(loc?.['DefaultLanguage']) ?? 'it';
+                const defaultLang = normalizeLangTag(loc?.['DefaultLanguage']) ?? 'it';
                 const rawLangs = loc?.['SupportedLanguages'] as string[] | undefined;
                 const availableLanguages = (rawLangs ?? [defaultLang])
-                    .map(normLang)
+                    .map(normalizeLangTag)
                     .filter((l): l is string => l !== null);
                 const config: LocaleConfig = {
                     defaultLang,

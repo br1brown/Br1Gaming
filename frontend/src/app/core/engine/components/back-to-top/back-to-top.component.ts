@@ -1,8 +1,9 @@
-import { Component, DestroyRef, PLATFORM_ID, inject, signal } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { ContestoSito } from '../../../../site';
 import { BACK_TO_TOP_SOGLIA_PX } from '../../design-system-presets';
+import { injectIsBrowser } from '../../utils/platform';
+import { prefersReducedMotion } from '../../utils/breakpoints';
 
 /** Bottone "torna su": visibile oltre la soglia di scroll decisa dal design system attivo
  *  (`DesignSystemPreset.fab.tornaSuSoglia`, default `'standard'` = 300px). Aspetto da utility globali
@@ -15,7 +16,7 @@ import { BACK_TO_TOP_SOGLIA_PX } from '../../design-system-presets';
   host: { '(window:scroll)': 'onScroll()' }
 })
 export class BackToTopComponent {
-  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+  private readonly isBrowser = injectIsBrowser();
 
   readonly isVisible = signal(false);
   private rafId: number | null = null;
@@ -38,9 +39,7 @@ export class BackToTopComponent {
 
   scrollToTop(): void {
     if (!this.isBrowser) return;
-    // prefers-reduced-motion: lo scroll resta immediato invece che animato — stesso check già
-    // usato in smoke-effect.component.ts.
-    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+    // prefers-reduced-motion: lo scroll resta immediato invece che animato.
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }
 }

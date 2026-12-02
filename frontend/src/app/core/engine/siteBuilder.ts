@@ -118,10 +118,13 @@ export interface SiteConfig {
 // MODELLI DELLE PAGINE
 // ======================================================
 
+/** Segmento di path: uno per tutte le lingue, o uno per lingua. */
+export type LocalizedPath = string | Partial<Record<string, string>>;
+
 /** Proprietà comuni a tutte le tipologie di pagina. */
 type BasePageInput = {
     /** Segmento di path relativo (stringa singola o record per-lingua). */
-    path: string | Partial<Record<string, string>>;
+    path: LocalizedPath;
     /** Titolo o chiave di traduzione associata alla pagina. */
     title: string;
     /** Inclusione della pagina nella build finale. Default: true */
@@ -586,7 +589,7 @@ export function pickLocaleText(map: Record<string, string> | undefined, lang: st
 }
 
 /** Risolve il path (stringa singola o record per-lingua) sulla lingua richiesta. */
-export function resolvePagePath(path: string | Partial<Record<string, string>>, lang: string, defaultLang: string): string {
+export function resolvePagePath(path: LocalizedPath, lang: string, defaultLang: string): string {
     if (typeof path === 'string') return path;
     const resolved = path[lang] ?? path[defaultLang];
     if (resolved === undefined && isDevMode()) {

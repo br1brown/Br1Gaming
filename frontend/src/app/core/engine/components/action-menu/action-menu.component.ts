@@ -27,7 +27,7 @@ import type { ContextMenuOption } from '../context-menu/context-menu.models';
 })
 export class ActionMenuComponent {
     readonly options = input.required<ContextMenuOption[]>();
-    /** Nome accessibile del bottone, es. «Azioni su Parma 3». */
+    /** Nome accessibile del bottone, es. «Azioni su Via Roma 3». */
     readonly label = input<string | null>(null);
     readonly disabled = input(false);
 }

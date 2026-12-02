@@ -1,11 +1,11 @@
-import { Component, ElementRef, PLATFORM_ID, computed, effect, inject, input, output } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { Component, ElementRef, computed, effect, inject, input, output } from '@angular/core';
 import { Router } from '@angular/router';
 import { injectCurrentUrl } from '../../routing';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { NavLinkComponent } from '../nav-link/nav-link.component';
 import { NavSubmenuComponent } from '../nav-submenu/nav-submenu.component';
 import { NavLink, isNavGroup, navLinkKey } from '../../shell-nav';
+import { injectIsBrowser } from '../../utils/platform';
 
 /** Margine dal bordo inferiore del viewport quando si calcola il tetto d'altezza del dropdown. */
 const DROPDOWN_VIEWPORT_MARGIN = 16;
@@ -18,7 +18,6 @@ let nextDropdownId = 0;
 
 @Component({
     selector: 'app-nav-dropdown',
-    standalone: true,
     imports: [TranslatePipe, NavLinkComponent, NavSubmenuComponent],
     templateUrl: './nav-dropdown.component.html',
 })
@@ -26,7 +25,7 @@ export class NavDropdownComponent {
     private readonly router = inject(Router);
     private readonly currentUrl = injectCurrentUrl();
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
 
     readonly item = input.required<NavLink & { children: NavLink[] }>();
     /** Id del pannello, collegato al toggle con `aria-controls`. */
