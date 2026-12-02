@@ -11,7 +11,7 @@
        visive (`border: none` sul FAB cookie e sul banner, dove l'anello è un'ombra) che qui non
        valgono più: senza ombre, il bordo è l'unico confine rimasto. */
     .icon,
-    .fab,
+    .btn-floating,
     .surface-elevated,
     .notification-bell-badge {
         border: 1px solid CanvasText !important;
@@ -26,8 +26,8 @@
 
 /* WCAG 2.2 - rispetta la preferenza di movimento ridotto */
 @media (prefers-reduced-motion: reduce) {
-    .fab { transition: none; }
-    .fab:hover, .fab:focus-visible { transform: none; }
+    .btn-floating { transition: none; }
+    .btn-floating:hover, .btn-floating:focus-visible { transform: none; }
     .shake-on-hover:hover { animation: none; }
     .zoom-on-hover { transition: none; }
     .zoom-on-hover:hover { transform: none; }

@@ -7,7 +7,7 @@ import { prefersReducedMotion } from '../../utils/breakpoints';
 
 /** Bottone "torna su": visibile oltre la soglia di scroll decisa dal design system attivo
  *  (`DesignSystemPreset.fab.tornaSuSoglia`, default `'standard'` = 300px). Aspetto da utility globali
- *  (`.fab` + `.surface-elevated`), si adatta light/dark senza variabili componente. */
+ *  (`.btn-floating` + `.surface-elevated`), si adatta light/dark senza variabili componente. */
 @Component({
   selector: 'app-back-to-top',
   imports: [TranslatePipe],

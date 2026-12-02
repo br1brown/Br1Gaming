@@ -2,6 +2,26 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Dipendenze aggiornate, Angular 21 e .NET 9 invariati (breaking)
+
+Un giro di aggiornamenti che lascia ferme le due basi: Angular resta alla 21 (con TypeScript, vitest e angular-eslint che ne dipendono) e il backend resta su `net9.0`. Il resto passa all'ultima versione.
+
+| Pacchetto | Prima | Ora | Cosa cambia per il progetto |
+| :--- | :--- | :--- | :--- |
+| MailKit | 4.17 | 5.0 | Dipende da `MimeKit.Core` invece di MimeKit completo, quindi non porta più `System.Security.Cryptography.Pkcs` 8.0.1 (CVE-2026-84008, gravità alta). L'Engine è già adattato (`SendAsync` prende una `SendRequest`). |
+| SkiaSharp (+ NativeAssets Linux) | 3.119 | 4.159 | Nessuno: il ridimensionamento di `GET /blob/{slug}?webopt=true` è invariato. |
+| `Microsoft.*` | 9.0.20 | 9.0.23 | Nessuno: ultime patch della 9. |
+| FluentValidation | 12.1 | 12.2 | Nessuno. |
+| `@fortawesome/fontawesome-free` | 6.7 | 7.3 | Vedi sotto. |
+| `marked` | 15 | 18 | Nessuno: su tutti i Markdown del repo l'HTML è identico, salvo spazi attorno all'HTML grezzo, che le pipe scartano. |
+| `http-proxy-middleware` | 3 | 4 | Nessuno: il proxy `/api` riscrive ancora `X-Forwarded-*`, inietta la chiave, regge lo stream SSE e risponde 502 a backend spento. |
+| `jsdom`, `json-schema-to-typescript` | 29, 15 | 31, 16 | Nessuno: `npm run generate:types` produce gli stessi tipi. |
+| Angular `21.2.x`, Bootstrap, express e il resto | | ultima patch o minor | Nessuno. |
+
+Font Awesome 7 imposta la famiglia del glifo con una variabile CSS ereditata, e `.fab` è il suo alias delle icone dei marchi. L'Engine usava `.fab` anche per i bottoni flottanti («torna su», riapertura del banner cookie, pausa dell'animazione), che così passavano il font dei marchi alle icone `fa-solid` al loro interno: quadratini al posto del glifo. La classe dei bottoni flottanti è ora `.btn-floating`; il gruppo `fab` del design system (`fab.tornaSuSoglia`, `fab.cookie`) non cambia. Con la 7 le icone hanno di serie larghezza fissa: `fa-width-auto` le riporta alla larghezza naturale.
+
+**Al merge**: un elemento del progetto con la classe `fab` per avere l'aspetto del bottone flottante dell'Engine usa `btn-floating`. Le icone del progetto vanno guardate una volta con Font Awesome 7: un nome che la 7 non ha più si vede come quadratino. Per controllarle tutte: `grep -rhoE "\bfa-[a-z0-9-]+" frontend/src | sort -u` e cercare ogni nome in `node_modules/@fortawesome/fontawesome-free/css/all.css`. Chi usa MailKit o SkiaSharp direttamente nel proprio codice legge le loro note di versione; chi passa dagli helper dell'Engine non ha niente da fare.
+
 ### Componenti dell'Engine con le API attuali di Angular
 
 `standalone: true` tolto ovunque (è il default da Angular 19), `PagedListComponent` legge i template con `contentChild()` invece di `@ContentChild`, e le direttive del lightbox dichiarano attributi ed eventi nel campo `host` invece che con `@HostBinding`/`@HostListener`. Nel backend lo storico delle notifiche usa il tipo `Lock` di .NET 9. Comportamento invariato, provato nel browser (lightbox con tastiera e focus di ritorno, cambio pagina della lista). **Al merge**: nessuno.

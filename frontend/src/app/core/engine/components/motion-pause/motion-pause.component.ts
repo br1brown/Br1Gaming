@@ -24,7 +24,7 @@ import { ContestoSito } from '../../../../site';
         @if (visible()) {
             @let key = appearance.smokePaused() ? 'motionPauseRiprendi' : 'motionPauseFerma';
             <button type="button"
-                    class="motion-pause-btn surface-elevated fab rounded-circle border-0 p-0 d-flex align-items-center justify-content-center position-absolute"
+                    class="motion-pause-btn surface-elevated btn-floating rounded-circle border-0 p-0 d-flex align-items-center justify-content-center position-absolute"
                     [attr.aria-label]="key | translate" [attr.title]="key | translate"
                     (click)="appearance.setSmokePaused(!appearance.smokePaused())">
                 <i class="fa-solid icon-md" [class.fa-pause]="!appearance.smokePaused()" [class.fa-play]="appearance.smokePaused()" aria-hidden="true"></i>

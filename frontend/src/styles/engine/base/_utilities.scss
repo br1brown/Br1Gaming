@@ -90,7 +90,7 @@ code {
 /* FAB condiviso (back-to-top, cookie): forma dalle utility Bootstrap, qui solo misura, ombra e stati.
    Sempre sopra il target di tocco (--touchTarget); più grande sotto md, dove si usa col pollice.
    Sempre opaco: l'icona è un controllo (WCAG 1.4.11, 3:1) e una trasparenza ne mangia il contrasto. */
-.fab {
+.btn-floating {
     width: var(--fabSize);
     height: var(--fabSize);
     cursor: pointer;
@@ -100,7 +100,7 @@ code {
 }
 
 @media (hover: hover) {
-    .fab:hover {
+    .btn-floating:hover {
         transform: translateY(-2px);
         box-shadow: var(--shadowElevatedHover),
                     0 0 0 1px color-mix(in srgb, currentColor 48%, transparent);
@@ -109,7 +109,7 @@ code {
 
 /* Focus: l'anello di tutto il sito (`:focus-visible` in _base.scss, WCAG 2.4.7/2.4.11), non un alone
    sfumato suo. Solo il sollevamento, come all'hover. */
-.fab:focus-visible {
+.btn-floating:focus-visible {
     transform: translateY(-2px);
 }
 
