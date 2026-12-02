@@ -1,8 +1,8 @@
-import { isPlatformBrowser } from '@angular/common';
-import { Injectable, PLATFORM_ID, Signal, WritableSignal, inject, isDevMode, signal, DOCUMENT } from '@angular/core';
+import { Injectable, Signal, WritableSignal, inject, isDevMode, signal, DOCUMENT } from '@angular/core';
 import { ContestoSito } from '../../../site';
 import type { SiteConfig } from '../siteBuilder';
 import { CookieConsentService } from './cookie-consent.service';
+import { injectIsBrowser } from '../utils/platform';
 
 /** I colori semantici di Bootstrap che un design system può rimpiazzare oltre a `secondary`/`info`. */
 export type ColoreSemantico = 'success' | 'warning' | 'danger';
@@ -157,7 +157,7 @@ export class AppearanceService {
     private readonly _palette: PaletteTokens = AppearanceService.computePaletteCached(ContestoSito.config.colorTema, siteOverrides());
 
     private readonly document = inject(DOCUMENT);
-    private readonly platformId = inject(PLATFORM_ID);
+    private readonly isBrowser = injectIsBrowser();
     private readonly consent = inject(CookieConsentService);
 
     /** Il design system accende l'effetto di sfondo animato (`smoke.enable`)? Se `false` non c'è niente da fermare: un controllo di pausa
@@ -200,8 +200,8 @@ export class AppearanceService {
     readonly themeTone: Signal<'light' | 'dark'> = this._themeTone.asReadonly();
 
     constructor() {
-        if (isPlatformBrowser(this.platformId) && this.smokeAvailable) this._smokePaused.set(this.consent.get('smokePaused') === true);
-        if (!isPlatformBrowser(this.platformId) || this._forcedThemeTone) return;
+        if (this.isBrowser && this.smokeAvailable) this._smokePaused.set(this.consent.get('smokePaused') === true);
+        if (!this.isBrowser || this._forcedThemeTone) return;
         const query = window.matchMedia('(prefers-color-scheme: dark)');
         const apply = (dark: boolean): void => {
             const tone = dark ? 'dark' : 'light';

@@ -1,4 +1,5 @@
 import type { Route, Routes } from '@angular/router';
+import { tryParseUrl } from '../utils/url-parse';
 
 /** Precaricamento per intento, parte pura: `buildPrefetchIndex` ricava dalle rotte le foglie col percorso completo,
  *  `matchPrefetchTarget` sceglie la foglia di un percorso. */
@@ -46,8 +47,8 @@ export function matchPrefetchTarget(index: readonly PrefetchTarget[], pathname: 
  *  o un'àncora sulla stessa pagina. */
 export function internalPathOf(anchor: Pick<HTMLAnchorElement, 'href' | 'target' | 'hasAttribute'>, origin: string, baseHref = '/'): string | null {
     if (anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')) return null;
-    let url: URL;
-    try { url = new URL(anchor.href, origin); } catch { return null; }
+    const url = tryParseUrl(anchor.href, origin);
+    if (!url) return null;
     if (url.origin !== origin) return null;
     let path = url.pathname;
     const base = baseHref.endsWith('/') ? baseHref : baseHref + '/';

@@ -1,14 +1,6 @@
 import { Pipe, PipeTransform } from '@angular/core';
-import { isSafeLinkUrl } from './markdown-url-safety';
-
-function escapeHtml(text: string): string {
-    return text
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-}
+import { isSafeLinkUrl } from '../utils/url-safety';
+import { escapeHtml } from '../utils/html-escape';
 
 /** Un token per volta, nell'ordine in cui compaiono: `[testo](url)` (gruppi 1-2) oppure
  *  `**testo**` (gruppo 3) — mai innestati fra loro (un `**[x](y)**` non annida, tratta l'intera

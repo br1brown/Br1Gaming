@@ -1,6 +1,6 @@
-import { inject, Injectable, signal, computed, PLATFORM_ID } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { inject, Injectable, signal, computed } from '@angular/core';
 import { TranslateService } from './translate.service';
+import { injectIsBrowser } from '../utils/platform';
 
 /**
  * SPEECH SERVICE
@@ -10,7 +10,7 @@ import { TranslateService } from './translate.service';
 @Injectable({ providedIn: 'root' })
 export class SpeechService {
     private readonly translate = inject(TranslateService);
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
 
     /** Signal: indica se il browser sta riproducendo audio in questo momento */
     readonly isSpeaking = signal(false);

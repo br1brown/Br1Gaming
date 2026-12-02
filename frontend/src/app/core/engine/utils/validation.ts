@@ -1,3 +1,5 @@
+import { tryParseUrl } from './url-parse';
+
 /** Regole di validazione/normalizzazione condivise (link builder, `QrCodeService`, input utente).
  *  `phone`/`email`/`url` rispecchiano `ValidPhone`/`MailAddress`/`Uri` di `Identity.cs` — stessa
  *  regola, due implementazioni indipendenti (C# non condivide codice con TS). Il validatore base
@@ -47,11 +49,7 @@ export const Validation = {
 
     /** URL assoluto http/https (gemello lato client di `Uri.TryCreate` usato per i social dell'identità). */
     url: (value: string): boolean => {
-        try {
-            const u = new URL(value.trim());
-            return u.protocol === 'http:' || u.protocol === 'https:';
-        } catch {
-            return false;
-        }
+        const u = tryParseUrl(value.trim());
+        return u?.protocol === 'http:' || u?.protocol === 'https:';
     },
 } as const;

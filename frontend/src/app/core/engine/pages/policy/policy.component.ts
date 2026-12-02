@@ -18,6 +18,8 @@ import { AccessibilityStatementComponent } from '../../components/accessibility-
 import { LocalizationService } from '../../services/localization.service';
 import { activeLegalPartials, resolveLegalLinks, type LegalContent } from '../../legal/legal-pages';
 import { environment } from '../../../../../environments/environment';
+import { joinList } from '../../utils/list-format';
+import { languageRegion } from '../../utils/lang-tag';
 import { LEGAL_FACTS, renderInstallationDetails, renderNavigationData, renderNavigationSummary, renderHostingNote, renderRecipients, renderThirdParties, type LegalFacts } from '../../legal/hosting-info';
 
 @Component({
@@ -68,11 +70,8 @@ export class PolicyComponent extends PageBaseComponent<LegalContent> {
      *  `lingua-regione` (es. `it-it`, regione ricavata da `Intl`). IE escluso (EOL 2022). */
     readonly browserLinks = computed(() => {
         const lang = this.translate.currentLang().toLowerCase();
-        let appleLocale = lang;
-        try {
-            const region = new Intl.Locale(lang).maximize().region;
-            if (region) appleLocale = `${lang}-${region.toLowerCase()}`;
-        } catch { /* locale non risolvibile: resta la sola lingua */ }
+        const region = languageRegion(lang);
+        const appleLocale = region ? `${lang}-${region.toLowerCase()}` : lang;
         return [
             { name: 'Microsoft Edge',  url: `https://support.microsoft.com/${lang}/edge/manage-cookies-in-microsoft-edge-view-allow-block-delete-and-use` },
             { name: 'Chrome',          url: `https://support.google.com/accounts/answer/61416?hl=${lang}` },
@@ -249,7 +248,7 @@ export class PolicyComponent extends PageBaseComponent<LegalContent> {
         const groups = this.cookieGroups();
         if (groups.length === 0) return null;
         const totale = groups.reduce((n, g) => n + g.cookies.length, 0);
-        const categorie = new Intl.ListFormat(this.lang(), { type: 'conjunction' }).format(groups.map(g => g.name));
+        const categorie = joinList(this.lang(), groups.map(g => g.name));
         const soloTecnici = groups.every(g => g.category === ConsentCategory.Technical);
         return [
             this.translate.translate('cookieSintesi', totale, categorie),

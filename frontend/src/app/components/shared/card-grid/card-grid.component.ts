@@ -3,7 +3,7 @@ import { EmptyStateComponent } from '../../../core/engine/components/empty-state
 import { TranslatePipe } from '../../../core/engine/pipes/translate.pipe';
 import { ContentCardComponent } from '../content-card/content-card.component';
 import { PageType } from '../../../site';
-import { foldText as fold } from '../../../core/engine/text-fold';
+import { foldText as fold } from '../../../core/engine/utils/text-fold';
 
 /** Una voce della griglia: titolo, sottotitolo, immagine e pagina di destinazione. */
 export interface CardEntry {

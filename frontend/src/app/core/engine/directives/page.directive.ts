@@ -9,7 +9,6 @@ import { TranslateService } from '../services/translate.service';
  *  in una navigazione in-app. */
 @Directive({
     selector: '[appPage]',
-    standalone: true,
     hostDirectives: [{ directive: RouterLink, inputs: ['target'] }],
     host: { '[attr.href]': '_href()' },
 })

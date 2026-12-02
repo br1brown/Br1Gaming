@@ -1,7 +1,7 @@
 import { Component, Signal, computed, input } from '@angular/core';
 import { BaseContactComponent } from '../base/base-contact.component';
 import { LinkBadgeComponent } from '../link-badge/link-badge.component';
-import { ContactUrl } from '../utils/contact-url';
+import { ContactUrl } from '../../utils/contact-url';
 
 export interface MailContactConfig {
     to: string;
@@ -11,7 +11,6 @@ export interface MailContactConfig {
 
 @Component({
     selector: 'app-mail-contact',
-    standalone: true,
     imports: [LinkBadgeComponent],
     templateUrl: './mail-contact.component.html',
 })

@@ -1,7 +1,7 @@
-import { DestroyRef, Injectable, PLATFORM_ID, inject } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { DestroyRef, Injectable, inject } from '@angular/core';
 import { NotificationService } from './notification.service';
 import { TranslateService } from './translate.service';
+import { injectIsBrowser } from '../utils/platform';
 
 /** Chi ha qualcosa da non perdere e vuole decidere da sé come chiederlo si annuncia così: `dirty` dice se c'è,
  *  `confirm` chiede all'utente cosa farne (salva / scarta / resta) e risolve `true` quando si può procedere. */
@@ -36,7 +36,7 @@ export class LeaveGuardService {
     private asking: { only: readonly DirtyEntry[] | undefined; answer: Promise<boolean> } | null = null;
 
     constructor() {
-        if (!isPlatformBrowser(inject(PLATFORM_ID))) return;
+        if (!injectIsBrowser()) return;
         window.addEventListener('beforeunload', e => {
             if (!this.isDirty()) return;
             e.preventDefault();

@@ -1,12 +1,11 @@
 import { Component, Signal, computed, input } from '@angular/core';
 import { BaseContactComponent } from '../base/base-contact.component';
 import { LinkBadgeComponent } from '../link-badge/link-badge.component';
-import { ContactUrl } from '../utils/contact-url';
+import { ContactUrl } from '../../utils/contact-url';
 import { MailContactConfig } from '../mail-contact/mail-contact.component';
 
 @Component({
     selector: 'app-pec-contact',
-    standalone: true,
     imports: [LinkBadgeComponent],
     templateUrl: './pec-contact.component.html',
 })

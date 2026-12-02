@@ -16,7 +16,6 @@ import { ToggleIconComponent, type ToggleIconTone } from '../toggle-icon/toggle-
  */
 @Component({
     selector: 'app-favorite-action',
-    standalone: true,
     imports: [ToggleIconComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `

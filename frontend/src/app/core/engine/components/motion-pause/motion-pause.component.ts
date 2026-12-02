@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, afterNextRender, computed, inject, 
 import { AppearanceService } from '../../services/appearance.service';
 import { CookieConsentService } from '../../services/cookie-consent.service';
 import { TranslatePipe } from '../../pipes/translate.pipe';
-import { injectPrefersReducedMotion } from '../../breakpoints';
+import { injectPrefersReducedMotion } from '../../utils/breakpoints';
 import { ContestoSito } from '../../../../site';
 
 /** Pulsante che ferma o riprende lo smoke (WCAG 2.2.2). Host `sticky-bottom` fra `<main>` e footer, alto quanto la sua corsia:
@@ -24,7 +24,7 @@ import { ContestoSito } from '../../../../site';
         @if (visible()) {
             @let key = appearance.smokePaused() ? 'motionPauseRiprendi' : 'motionPauseFerma';
             <button type="button"
-                    class="motion-pause-btn surface-elevated fab rounded-circle border-0 p-0 d-flex align-items-center justify-content-center position-absolute"
+                    class="motion-pause-btn surface-elevated btn-floating rounded-circle border-0 p-0 d-flex align-items-center justify-content-center position-absolute"
                     [attr.aria-label]="key | translate" [attr.title]="key | translate"
                     (click)="appearance.setSmokePaused(!appearance.smokePaused())">
                 <i class="fa-solid icon-md" [class.fa-pause]="!appearance.smokePaused()" [class.fa-play]="appearance.smokePaused()" aria-hidden="true"></i>

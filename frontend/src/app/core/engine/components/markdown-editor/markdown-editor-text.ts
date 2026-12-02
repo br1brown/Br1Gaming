@@ -1,6 +1,7 @@
 import type { Token, Tokens } from 'marked';
 import { MarkdownPipe } from '../../pipes/markdown.pipe';
-import { isSafeImageUrl, isSafeLinkUrl } from '../../pipes/markdown-url-safety';
+import { escapeHtml } from '../../utils/html-escape';
+import { isSafeImageUrl, isSafeLinkUrl } from '../../utils/url-safety';
 
 /** Testo + selezione della textarea: l'unità su cui lavorano i comandi dell'editor (puri, senza DOM). */
 export interface EditorState {
@@ -30,10 +31,6 @@ type GapContext = 'listItem' | 'blockquote' | null;
 
 /** Marcatore `>` di citazione a inizio riga (fino a 3 spazi di rientro). */
 const QUOTE_MARKER = /(^|\n)( {0,3}>)/g;
-
-function escapeHtml(text: string): string {
-    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
 
 function childrenOf(token: Token): Token[] | undefined {
     if ('items' in token && Array.isArray(token.items)) return token.items as Token[];

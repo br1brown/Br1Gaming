@@ -1,16 +1,9 @@
-import {
-    DestroyRef,
-    Directive,
-    ElementRef,
-    PLATFORM_ID,
-    inject,
-    input,
-} from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { DestroyRef, Directive, ElementRef, inject, input } from '@angular/core';
 import { Overlay, OverlayRef } from '@angular/cdk/overlay';
 import { ComponentPortal } from '@angular/cdk/portal';
 import { ContextMenuOption } from '../components/context-menu/context-menu.models';
 import { ContextMenuOverlayComponent } from '../components/context-menu/context-menu-overlay.component';
+import { injectIsBrowser } from '../utils/platform';
 
 /** Menu contestuale su qualsiasi elemento (`[appContextMenu]`). L'overlay (creazione,
  *  posizionamento viewport-aware, dismiss su click-fuori/Escape) è gestito da CDK Overlay; resta
@@ -22,7 +15,6 @@ import { ContextMenuOverlayComponent } from '../components/context-menu/context-
 @Directive({
     selector: '[appContextMenu]',
     exportAs: 'appContextMenu',
-    standalone: true,
     host: {
         '(contextmenu)': 'onContextMenu($event)',
         '(pointerdown)': 'onPointerDown($event)',
@@ -34,7 +26,7 @@ import { ContextMenuOverlayComponent } from '../components/context-menu/context-
 export class ContextMenuDirective {
     readonly options = input<ContextMenuOption[]>([], { alias: 'appContextMenu' });
 
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
     private readonly overlay = inject(Overlay);
     private readonly hostEl = inject(ElementRef).nativeElement as HTMLElement;
 

@@ -158,13 +158,39 @@ this.notify.modal(MioEditor, { canClose: () => this.leaveGuard.confirmDiscard([{
 // cambio scheda (non è una navigazione): if (!(await this.leaveGuard.confirmDiscard())) return;
 ```
 
+#### Helper già pronti: non riscriverli
+Prima di scrivere a mano un `isPlatformBrowser(inject(PLATFORM_ID))`, un `try { new URL(x) } catch`, un controllo su `javascript:`, un escape HTML/XML, un `Intl.ListFormat`, un `matchMedia('(prefers-reduced-motion…)')` o un `Intl.Locale(tag).language`, guarda in `core/engine/utils/`: è la cassetta degli attrezzi dell'Engine, per lui e per i figli. La tabella e le regole della cartella sono in [ENGINE.md](ENGINE.md) «Helper condivisi».
+```typescript
+private readonly isBrowser = injectIsBrowser();                 // utils/platform.ts, in un injection context
+const u = tryParseUrl(valore);                                  // utils/url-parse.ts: URL | null, mai un'eccezione
+if (isSafeLinkUrl(link)) { /* href */ }                         // utils/url-safety.ts: mai un controllo su 'javascript:' a mano
+const html = `<p>${escapeHtml(testoUtente)}</p>`;               // utils/html-escape.ts (escapeXml per sitemap e SVG)
+const elenco = joinList(lang, ['a', 'b', 'c']);                 // utils/list-format.ts: «a, b e c»
+behavior: prefersReducedMotion() ? 'auto' : 'smooth'            // utils/breakpoints.ts
+```
+In `utils/` vanno solo funzioni trasversali: niente stato, servizi o componenti, nessun import da `site.ts` o dal Dominio, un file per tema, funzioni esportate (mai una classe `Utils` di metodi statici né un file indice). Ciò che vive per una funzione sola resta accanto a lei. Un helper che scrivi nel progetto e che servirebbe anche a un altro figlio è un candidato per l'Engine: proponilo al template, non copiarlo.
+
+#### Un link con l'icona giusta (social, contatti, rete riconosciuta dall'URL)
+Mai una copia della mappa delle reti nel progetto: `app-social-link` per un profilo (deduce la rete dall'URL), `app-phone-contact`/`app-mail-contact`/… per i contatti, `app-link-badge` per un link qualunque. Se ti servono solo i dati (l'icona o i colori di una rete in un tuo componente), le funzioni pure stanno in `core/engine/components/social-link/social-networks.ts`, senza componenti (legge `site.ts` per `iconeSocial`: in uno script Node va caricato prima `@angular/compiler`, come negli script di build); gli URL dei contatti in `ContactUrl`:
+```typescript
+import { detectSocialKey, socialIcon, brandColors } from '…/components/social-link/social-networks';
+const rete = detectSocialKey(url);                  // 'github', o '' se non la conosce
+const icona = socialIcon(rete) ?? 'fa-solid fa-link';
+const { color, fg, mode } = brandColors(rete);     // già coi colori del tema se `iconeSocial: 'tema'`
+```
+```html
+<app-link-badge [href]="url" [glyph]="icona" [color]="color" [glyphColor]="fg" [glyphMode]="mode" [text]="nome" [showText]="true" />
+```
+Lo stesso schema vale per l'embed: le regole (indirizzi, consenso) stanno in `embed.ts`, senza Angular; il componente le usa.
+
 #### Un video, un podcast, un player di terzi (con consenso)
 Mai un `<iframe>` scritto a mano né un'`autoload` legata a un booleano: `app-embed`, che non fa **nessuna** richiesta a terzi finché chi legge non preme «Carica» o non ha accettato la categoria del provider. L'oggetto descrive tutto, e può arrivare tale e quale dal backend:
 ```html
-<app-embed [source]="{ url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', title: 'Ultimo video' }" />
-<app-embed [source]="{ provider: 'spreaker', id: 'episode/12345', title: 'Episodio 12' }" />
+<app-embed [source]="{ url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', title: 'Ultimo video', consent: ['ytPlayer'] }" />
+<app-embed [source]="{ provider: 'spreaker', id: 'episode/12345', title: 'Episodio 12', consent: ['spreakerPlayer'] }" />
+<app-embed [source]="{ frame: 'https://mappe.esempio.it/embed?id=42', title: 'Dove siamo', consent: ['mapTiles', 'mapSession'] }" />   <!-- qualunque host https, senza provider -->
 ```
-Tre cose restano al progetto: l'host del player in `frame-src` (`security-headers.override.json`: `https://www.youtube-nocookie.com`, `https://widget.spreaker.com`…), una voce in `COOKIE_MAP` con la categoria del provider (così compare in banner e Cookie Policy), e il titolo (già tradotto). Provider di serie: `youtube`, `vimeo`, `spotify`, `spreaker`; un altro con `defineEmbedProvider`. Dettagli in [frontend/README.md](frontend/README.md) «Contenuti di terze parti con consenso».
+`consent` è obbligatorio ed è l'elenco delle chiavi di `COOKIE_MAP` che il frame scrive o legge (tipizzate su `CookieKey`), mai una categoria: la categoria la dà ogni voce, e se una voce la cambia la seguono tutti gli embed che la citano; il frame parte da solo quando sono accettate le categorie di tutte le sue voci. `null` = nessun cookie né storage: iframe diretto, subito; il browser contatta comunque il terzo e gli dà IP e intestazioni, quindi `null` lo dichiara chi ha valutato il caso, non chi vuole togliere la facade. Un valore assente, un elenco vuoto o una voce che `COOKIE_MAP` non ha non diventano mai `null` né `Technical`: ricadono sulla categoria tipica del provider, o su `Profiling`. Tre cose restano al progetto: l'host del player in `frame-src` (`security-headers.override.json`: `https://www.youtube-nocookie.com`, `https://widget.spreaker.com`…), le voci in `COOKIE_MAP` che l'embed cita (così compaiono in banner e Cookie Policy e danno la categoria al frame), e il titolo (già tradotto). Provider di serie: `youtube`, `vimeo`, `spotify`, `spreaker`; un altro con `defineEmbedProvider`. Dettagli in [frontend/README.md](frontend/README.md) «Contenuti di terze parti con consenso».
 
 #### Scelta fra poche voci, validatori e messaggi d'errore
 Una domanda con 2-6 risposte visibili non è un `<select>` né tre bottoni scritti a mano: `app-segmented-control`, campo di form o `[(value)]`. Il messaggio sotto un campo non è un `@if` per validatore: `app-field-error`.
@@ -182,7 +208,7 @@ protected async invia() { this.errori.set(await showFormErrors(this.form, this.h
 Dettagli (varianti, tabelle dei testi e dei validatori) in [frontend/README.md](frontend/README.md) «Scelta fra poche voci», «Errore sotto il campo», «Validatori pronti» e «Riepilogo degli errori».
 
 #### Cercare senza badare a maiuscole e accenti; indirizzi leggibili
-Mai un `normalize('NFD').replace(...)` a mano (se ne trovano cinque versioni diverse nei figli): `foldText`/`containsFolded`/`slugify` da `core/engine/text-fold.ts`; nel backend `TextFold.Fold`/`Slugify` (`using Backend.Engine`), con lo stesso risultato.
+Mai un `normalize('NFD').replace(...)` a mano (se ne trovano cinque versioni diverse nei figli): `foldText`/`containsFolded`/`slugify` da `core/engine/utils/text-fold.ts`; nel backend `TextFold.Fold`/`Slugify` (`using Backend.Engine`), con lo stesso risultato.
 ```typescript
 const trovati = voci.filter(v => containsFolded(v.nome, ricerca));   // «forli» trova «Forlì»
 const slug = slugify(nome, 60, 'struttura');                          // pozzolo-di-bore-citta
@@ -285,8 +311,8 @@ Un componente (Engine o di progetto) non sceglie padding, taglie di testo, altez
 <!-- Layout di pagina: classi Bootstrap (la demo le usa apposta), niente utility parallele -->
 <section class="mb-5"> <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3"> … </div> </section>
 ```
-Modifiche non salvate in un editor: `LeaveGuardService.registerDirty` (ricetta «Modifiche non salvate» sopra). Tempo relativo ("2 ore fa"): `localization.formatter.relativeTime(iso)`. Animazioni JS (canvas, timer): `injectPrefersReducedMotion()` da `core/engine/breakpoints.ts`. Link a una mappa: `ContactUrl.maps(indirizzo)`. Card/tile che si sollevano al passaggio: classe `lift-on-hover`, mai un `:hover { transform }` a mano.
-Per un pannello a comparsa tuo (dropdown, popover non-CDK): `injectDismiss({ open, close, returnFocus })` da `core/engine/dismiss.ts` dà Escape "a pila" (chiude solo il più interno) e click fuori, con focus di ritorno al trigger.
+Modifiche non salvate in un editor: `LeaveGuardService.registerDirty` (ricetta «Modifiche non salvate» sopra). Tempo relativo ("2 ore fa"): `localization.formatter.relativeTime(iso)`. Animazioni JS (canvas, timer): `injectPrefersReducedMotion()` da `core/engine/utils/breakpoints.ts`. Link a una mappa: `ContactUrl.maps(indirizzo)`. Card/tile che si sollevano al passaggio: classe `lift-on-hover`, mai un `:hover { transform }` a mano.
+Per un pannello a comparsa tuo (dropdown, popover non-CDK): `injectDismiss({ open, close, returnFocus })` da `core/engine/utils/dismiss.ts` dà Escape "a pila" (chiude solo il più interno) e click fuori, con focus di ritorno al trigger.
 
 #### Caricare file da un form (upload)
 Due pezzi separati, Engine + Dominio — vedi la regola d'oro in cima al file. `UploadFormComponent` (Engine, `core/engine/components/upload-form/`) è un componente UI puro: gestisce click/drag-and-drop, validazione (`accept`, `maxSize`, `multiple`) ed emette `File[]`, mai un upload. L'upload vero — verso `POST /blob/up`, che richiede login — sta al chiamante, tramite `ApiService.uploadBlob`/`.uploadBlobs` (Dominio):
@@ -334,13 +360,13 @@ protected readonly carica = async ({ page, pageSize }: PageRequest): Promise<Pag
 ```
 - **`[reloadOn]`**: un valore qualunque (filtri, testo cercato). Quando cambia, si torna a pagina 1 e si ricarica; per un testo digitato passa quello *dopo* il debounce. Dopo una modifica che cambia l'elenco (un ripristino, una cancellazione) `viewChild(PagedListComponent)?.reload()`.
 - **La paginazione**: di serie in fondo; `pagination="top"|"both"|"none"`. Con `none` la disegni tu: nel template arrivano `goTo(page)` e `state.pages`.
-- **Non fa**: totale ignoto (API a cursore, «carica altri») e lista con stato nell'indirizzo. Per quelle restano i pezzi: `app-pagination` e, da `core/engine/scroll.ts`, `scrollToAfterPaint(el)`. **Regola per ogni elenco che si ricarica**: lo scroll verso l'inizio si fa DOPO la risposta e DOPO il disegno (`nextPaint()`), mai subito dopo aver lanciato la richiesta: la pagina cambia altezza e si resta in fondo.
+- **Non fa**: totale ignoto (API a cursore, «carica altri») e lista con stato nell'indirizzo. Per quelle restano i pezzi: `app-pagination` e, da `core/engine/utils/scroll.ts`, `scrollToAfterPaint(el)`. **Regola per ogni elenco che si ricarica**: lo scroll verso l'inizio si fa DOPO la risposta e DOPO il disegno (`nextPaint()`), mai subito dopo aver lanciato la richiesta: la pagina cambia altezza e si resta in fondo.
 Dettagli e opzioni in [frontend/README.md](frontend/README.md) «Liste a pagine»; come è fatto dentro in [ENGINE.md](ENGINE.md).
 
 #### Numeri scritti a mano in un campo di testo (prezzi, posti, coordinate)
-Non scrivere un `parseFloat` e un `replace(',', '.')`: la gente scrive «1.200,50», «6 €», «circa 40», «44,5», «44.5 N», e un `parseFloat('1.200')` dà 1,2. `core/engine/input-parsers.ts` legge tutto questo e dice `null` (vuoto) o `NaN` (non è un numero): dentro un validatore del form, e di nuovo al momento di inviare.
+Non scrivere un `parseFloat` e un `replace(',', '.')`: la gente scrive «1.200,50», «6 €», «circa 40», «44,5», «44.5 N», e un `parseFloat('1.200')` dà 1,2. `core/engine/utils/input-parsers.ts` legge tutto questo e dice `null` (vuoto) o `NaN` (non è un numero): dentro un validatore del form, e di nuovo al momento di inviare.
 ```typescript
-import { parseLooseDecimal, parseLooseInteger, parseLooseCoordinate } from '../../core/engine/input-parsers';
+import { parseLooseDecimal, parseLooseInteger, parseLooseCoordinate } from '../../core/engine/utils/input-parsers';
 const euro = parseLooseDecimal('1.200,50');                    // 1200.5      («6 €» → 6, «€ 6,5» → 6.5)
 const posti = parseLooseInteger('circa 40');                    // 40          («1.000» → 1000, «30-40» → NaN)
 const lat = parseLooseCoordinate('44,5 N');                     // 44.5        («3.2 W» → -3.2)

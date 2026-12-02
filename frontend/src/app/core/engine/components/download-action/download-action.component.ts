@@ -5,7 +5,6 @@ import { ShareService } from '../../services/share.service';
 
 @Component({
     selector: 'app-download-action',
-    standalone: true,
     imports: [BusyIconComponent],
     templateUrl: './download-action.component.html',
 })

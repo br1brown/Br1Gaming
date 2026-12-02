@@ -10,7 +10,6 @@ import { FooterEntry, footerLeafKey } from '../../shell-nav';
  *  `addField`/`addText`/`addSocialLink` esistono solo dentro un `addGroup`. */
 @Component({
     selector: 'app-footer-nav',
-    standalone: true,
     imports: [TranslatePipe, FooterNavGroupComponent, FooterLinkRowComponent],
     templateUrl: './footer-nav.component.html',
 })

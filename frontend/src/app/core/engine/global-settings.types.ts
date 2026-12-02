@@ -11,7 +11,7 @@
 export interface GlobalSettings {
   $schema?: string;
   /**
-   * SOLO in global-settings.local.json: nome di questa installazione, per averne più di una dello stesso progetto sulla stessa VPS (es. produzione e prova). Si aggiunge allo slug di project.name nel nome del progetto Docker ('Agnese Subacchi' + 'prova' → agnese-subacchi-prova): container, volumi, rete e backup separati. Assente = il nome di sempre. Nel file base, committato, è rifiutato: rinominerebbe tutte le installazioni. Il nome mostrato sul sito non cambia.
+   * SOLO in global-settings.local.json: nome di questa installazione, per averne più di una dello stesso progetto sulla stessa VPS (es. produzione e prova). Si aggiunge allo slug di project.name nel nome del progetto Docker ('Mio Sito' + 'prova' → mio-sito-prova): container, volumi, rete e backup separati. Assente = il nome di sempre. Nel file base, committato, è rifiutato: rinominerebbe tutte le installazioni. Il nome mostrato sul sito non cambia.
    */
   "deploy-istanza"?: string;
   /**

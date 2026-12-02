@@ -4,6 +4,7 @@ import { resolve, join, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { ContestoSito } from '../../../site';
+import { tryParseUrl } from '../utils/url-parse';
 import {
     AngularNodeAppEngine,
     createNodeRequestHandler,
@@ -34,20 +35,8 @@ import { systemFontHandler } from './routes/system-font';
 const { server: nodeCfg, site } = serverEnv;
 
 /** Host canonico da FRONTEND_BASE_URL, per il redirect 301 www/alias→canonico sotto. Null se `site.baseUrl` è assente/malformato (dev locale: nessun redirect). `Hostname` (senza porta) per il confronto con `request.hostname`, `Host` (con porta) per costruire l'URL. */
-const canonicalHostname: string | null = (() => {
-    try {
-        return new URL(site.baseUrl).hostname.toLowerCase() || null;
-    } catch {
-        return null;
-    }
-})();
-const canonicalHost: string | null = (() => {
-    try {
-        return new URL(site.baseUrl).host.toLowerCase() || null;
-    } catch {
-        return null;
-    }
-})();
+const canonicalHostname: string | null = tryParseUrl(site.baseUrl)?.hostname.toLowerCase() || null;
+const canonicalHost: string | null = tryParseUrl(site.baseUrl)?.host.toLowerCase() || null;
 // serverEnv.backend (BACKEND_ORIGIN, BACKEND_API_KEY) è acceduto lazily
 // dentro i middleware delle rotte, mai al caricamento del modulo.
 

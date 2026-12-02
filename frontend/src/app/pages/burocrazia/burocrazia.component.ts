@@ -1,4 +1,4 @@
-import { injectPrefersReducedMotion } from '../../core/engine/breakpoints';
+import { injectPrefersReducedMotion } from '../../core/engine/utils/breakpoints';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { Component, computed, effect, ElementRef, inject, OnDestroy, PLATFORM_ID, signal, viewChild } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';

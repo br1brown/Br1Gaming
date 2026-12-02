@@ -1,5 +1,4 @@
-import { DestroyRef, Injectable, PLATFORM_ID, effect, inject, untracked } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { DestroyRef, Injectable, effect, inject, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { ContestoSito, type PageType } from '../../../site';
 import { environment } from '../../../../environments/environment';
@@ -8,6 +7,7 @@ import { SessionRefreshService } from './session-refresh.service';
 import { returnUrlParam } from '../login-return';
 import { NotificationService } from './notification.service';
 import { TranslateService } from './translate.service';
+import { injectIsBrowser } from '../utils/platform';
 
 /** Quanto prima della scadenza avvisare. Sotto questa durata di vita residua l'avviso non ha senso
  *  (token brevi di sviluppo, o sessione ripristinata all'ultimo): si passa direttamente alla scadenza. */
@@ -17,7 +17,7 @@ const AVVISO_PRIMA_MS = 2 * 60 * 1000;
  *  riservata porta al login col ritorno. Un logout voluto (token tolto prima della scadenza) non mostra niente. */
 @Injectable({ providedIn: 'root' })
 export class SessionExpiryNoticeService {
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
     private readonly token = inject(TokenService);
     private readonly notify = inject(NotificationService);
     private readonly translate = inject(TranslateService);

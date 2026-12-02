@@ -1,10 +1,10 @@
-import { inject, Injectable, OnDestroy, PLATFORM_ID } from '@angular/core';
+import { inject, Injectable, OnDestroy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { isPlatformBrowser } from '@angular/common';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { Router, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs';
 import { type AssetWidth } from '../asset-config';
+import { injectIsBrowser } from '../utils/platform';
 
 /** Endpoint CDN CGI esposti dal server. Aggiungere qui nuovi path, poi il metodo statico sotto. */
 export const CdnCgi = {
@@ -21,7 +21,7 @@ export const CdnCgi = {
 export class AssetService implements OnDestroy {
     private readonly sanitizer = inject(DomSanitizer);
     private readonly router = inject(Router);
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
 
     public static _UrlvirtualPathAsset = (id: string): string => {
         return `${CdnCgi.asset}?id=${id}`;

@@ -1,8 +1,8 @@
-import { isPlatformBrowser } from '@angular/common';
-import { Injectable, computed, inject, isDevMode, PLATFORM_ID, REQUEST, signal, DOCUMENT } from '@angular/core';
+import { Injectable, computed, inject, isDevMode, REQUEST, signal, DOCUMENT } from '@angular/core';
 import { COOKIE_MAP, type CookieKey } from '../../services/cookie-registry';
 import { SITE_CONFIG } from '../siteBuilder';
 import { ConsentCategory, CookieConfig, CookieValueType, ENGINE_COOKIE_MAP, EngineCookieKey, ESSENTIAL_ENGINE_STORAGE_KEYS, CONSENT_COOKIE_MAP, CONSENT_KEYS, StorageMedium } from './cookie/cookie-type';
+import { injectIsBrowser } from '../utils/platform';
 
 export type { CookieKey } from '../../services/cookie-registry';
 
@@ -68,7 +68,7 @@ export class CookieConsentService {
     private static readonly CONSENT_MAX_AGE_SECONDS = 60 * 60 * 24 * 180;
 
     private readonly document = inject(DOCUMENT);
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
     /** Richiesta SSR: serve a leggere i cookie lato server (document.cookie è vuoto in SSR). */
     private readonly request = inject(REQUEST, { optional: true });
     private readonly siteConfig = inject(SITE_CONFIG);

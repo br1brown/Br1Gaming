@@ -3,6 +3,7 @@ import { FontMetrics } from '../services/font-metrics';
 import { loadServerFontMetrics } from './server-font-metrics';
 import { serverStackForChoice } from './custom-font-detect';
 import { ContestoSito } from '../../../site';
+import { escapeXml } from '../utils/html-escape';
 import { choiceKey, SystemFont, type FontChoice } from '../font-system';
 
 // Lato server le metriche vengono dai font reali installati (fallback alle tabelle se non leggibili).
@@ -165,7 +166,7 @@ export class PreviewBuilder {
         const leftX = margin;
         const maxWidthPx = r.width - margin * 2;
 
-        const esc = ImgBuilderService.escapeXml;
+        const esc = escapeXml;
 
         const hasFavicon = r.faviconDataUrl.length > 0;
         const identityIconSize = hasFavicon ? r.faviconSize : 0;

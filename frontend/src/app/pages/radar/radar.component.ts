@@ -1,4 +1,4 @@
-import { ContactUrl } from '../../core/engine/components/utils/contact-url';
+import { ContactUrl } from '../../core/engine/utils/contact-url';
 import { afterNextRender, Component, effect, ElementRef, inject, OnDestroy, signal, viewChild, ViewEncapsulation } from '@angular/core';
 import { LoadingComponent } from '../../core/engine/components/loading/loading.component';
 import { PageType } from '../../site';

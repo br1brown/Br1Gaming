@@ -27,7 +27,7 @@
 }
 
 /* Effetto al passaggio solo con un puntatore (hover: hover): su touch l'hover resterebbe "incollato"
-   al tap. Stesso gating delle utility dell'Engine (.zoom-on-hover, .fab). */
+   al tap. Stesso gating delle utility dell'Engine (.zoom-on-hover, .btn-floating). */
 @media (hover: hover) {
     .btn-skeuo:hover:not(:disabled) {
         filter: brightness(1.04);

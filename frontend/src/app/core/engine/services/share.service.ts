@@ -1,5 +1,5 @@
-import { Injectable, PLATFORM_ID, inject } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { Injectable } from '@angular/core';
+import { injectIsBrowser } from '../utils/platform';
 
 /** Esito di un'operazione di condivisione: il servizio si limita a fare, il componente decide se avvisare l'utente (vedi `shareResultNotice`). 'shared'/'cancelled' hanno già un feedback dell'OS. */
 export type ShareResult = 'shared' | 'copied' | 'downloaded' | 'cancelled' | 'error';
@@ -22,7 +22,7 @@ export function shareResultNotice(result: ShareResult): ShareNotice | null {
 /** Copia negli appunti, condivisione nativa (Web Share API), download locale. Esegue e ritorna l'esito, non mostra toast (compito del componente chiamante). Gerarchia: download → downloadCanvas → downloadBlob; share → shareCanvas → shareBlob → shareFile. */
 @Injectable({ providedIn: 'root' })
 export class ShareService {
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
 
     // ───────────────────────────────────────────────────────────────
     // Utility interna

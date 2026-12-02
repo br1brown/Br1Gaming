@@ -1,6 +1,6 @@
 import { Pipe, PipeTransform } from '@angular/core';
 import { Renderer, marked, type Tokens, type TokensList } from 'marked';
-import { isSafeLinkUrl, isSafeImageUrl } from './markdown-url-safety';
+import { isSafeLinkUrl, isSafeImageUrl } from '../utils/url-safety';
 
 /** Renderer sicuro: blocca l'HTML grezzo (renderer.html) e neutralizza gli URL non sicuri
  *  (javascript:, data:, vbscript:, protocol-relative…) nei link e nelle immagini. */

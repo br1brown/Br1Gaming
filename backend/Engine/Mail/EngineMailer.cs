@@ -1,4 +1,5 @@
 using DnsClient;
+using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using MimeKit;
@@ -271,7 +272,7 @@ internal sealed class EngineMailer : IEngineMailer
             if (!string.IsNullOrWhiteSpace(options.Username))
                 await client.AuthenticateAsync(options.Username, options.Password, cancellationToken);
 
-            await client.SendAsync(message, cancellationToken);
+            await client.SendAsync(new SendRequest(message), cancellationToken);
             await client.DisconnectAsync(quit: true, cancellationToken);
         }
         catch (Exception ex) when (ex is not ApiException and not OperationCanceledException)

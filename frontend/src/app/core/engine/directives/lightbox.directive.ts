@@ -7,7 +7,6 @@ import type { LightboxSource } from '../components/image-lightbox/image-lightbox
  *  stesso comportamento via `LightboxActivatable`): `<img [appLightbox]="miaBlob()">`. */
 @Directive({
     selector: 'img[appLightbox]',
-    standalone: true,
 })
 export class LightboxDirective extends LightboxActivatable {
     readonly appLightbox = input<Blob | null>(null);

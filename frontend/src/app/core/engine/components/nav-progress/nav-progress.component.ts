@@ -1,6 +1,6 @@
-import { Component, DestroyRef, PLATFORM_ID, inject, signal } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Router } from '@angular/router';
+import { injectIsBrowser } from '../../utils/platform';
 
 /** Sotto questa durata la navigazione non mostra niente: una barra che lampeggia a ogni click
  *  veloce è rumore, non informazione. */
@@ -17,7 +17,7 @@ const COMPLETA_PER_MS = 250;
     styleUrl: './nav-progress.component.scss',
 })
 export class NavProgressComponent {
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
     private readonly destroyRef = inject(DestroyRef);
     private showTimer: ReturnType<typeof setTimeout> | null = null;
     private hideTimer: ReturnType<typeof setTimeout> | null = null;

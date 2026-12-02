@@ -1,10 +1,10 @@
-import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, input, isDevMode, PLATFORM_ID, signal, untracked, viewChild, viewChildren } from '@angular/core';
-import { isPlatformBrowser, NgTemplateOutlet } from '@angular/common';
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, input, isDevMode, signal, untracked, viewChild, viewChildren } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter } from 'rxjs/operators';
 import { injectCurrentUrl, mergeRouteParams } from '../../routing';
-import { isDesktopViewport, viewportAtLeastQuery } from '../../breakpoints';
+import { isDesktopViewport, viewportAtLeastQuery } from '../../utils/breakpoints';
 import { TranslateService } from '../../services/translate.service';
 import { LocalizationService } from '../../services/localization.service';
 import { PageMetaService } from '../../services/page-meta.service';
@@ -19,8 +19,9 @@ import { AssetDirective } from '../../directives/asset.directive';
 import { UserNavComponent } from '../../../../components/shared/user-nav/user-nav.component';
 import { NotificationBellComponent } from '../notification-bell/notification-bell.component';
 import { TokenService } from '../../services/token.service';
-import { injectDismiss } from '../../dismiss';
+import { injectDismiss } from '../../utils/dismiss';
 import { NavMenuState } from '../../nav-menu-state';
+import { injectIsBrowser } from '../../utils/platform';
 
 /** Soglia del solo warning dev (console) sul numero di voci di primo livello. Non attiva né
  *  spegne l'overflow "Altro", che è sempre attivo e dipende dalla larghezza reale misurata. */
@@ -53,7 +54,7 @@ export class NavbarComponent {
     private readonly tokenService = inject(TokenService);
     private readonly shellNav = inject(ShellNavService);
     private readonly menuState = inject(NavMenuState);
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
     /** Chiave `track` per il template — vedi doc su `navLinkKey` in shell-nav.ts. */
     protected readonly navLinkKey = navLinkKey;
 

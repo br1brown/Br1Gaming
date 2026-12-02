@@ -1,13 +1,13 @@
-import { Injectable, PLATFORM_ID, inject, isDevMode, signal } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { Injectable, isDevMode, signal } from '@angular/core';
 import { onCLS, onFCP, onINP, onLCP, onTTFB, type Metric } from 'web-vitals';
+import { injectIsBrowser } from '../utils/platform';
 
 /** Raccoglie le Core Web Vitals reali (LCP, INP, CLS, FCP/TTFB) dei visitatori. Deliberatamente
  *  senza destinazione di default — dove spedirle è una decisione di progetto, non dell'Engine:
  *  `metrics()` è un signal che chi vuole osserva con un `effect()`. */
 @Injectable({ providedIn: 'root' })
 export class WebVitalsService {
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
     private started = false;
 
     private readonly _metrics = signal<readonly Metric[]>([]);

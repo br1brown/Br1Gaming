@@ -13,7 +13,7 @@ import { DEFAULT_NOTE_ICON, type CheckoutItem, type CheckoutRequest } from '../.
 import { PrintActionComponent } from '../../core/engine/components/print-action/print-action.component';
 import { DownloadActionComponent } from '../../core/engine/components/download-action/download-action.component';
 import { buildReceiptHtml, type ReceiptView } from '../../core/services/checkout-receipt';
-import { nextPaint } from '../../core/engine/scroll';
+import { nextPaint } from '../../core/engine/utils/scroll';
 
 const digitsOf = (value: unknown): string => String(value ?? '').replace(/\D/g, '');
 

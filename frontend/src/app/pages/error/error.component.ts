@@ -1,5 +1,4 @@
-import { Component, PLATFORM_ID, computed, effect, inject, input } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { Component, computed, effect, inject, input } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Title } from '@angular/platform-browser';
 import { isAvailabilityError, RETRY_QUERY_PARAM } from '../../core/engine/pages/content.resolver';
@@ -10,6 +9,7 @@ import { ContestoSito, PageType } from '../../site';
 import { injectCurrentUrl } from '../../core/engine/routing';
 import { detectLangFromPath } from '../../core/engine/siteBuilder';
 import { environment } from '../../../environments/environment';
+import { injectIsBrowser } from '../../core/engine/utils/platform';
 
 /** Pagina di errore generica per qualsiasi codice HTTP: un solo componente, chiavi i18n per codice. */
 @Component({
@@ -23,7 +23,7 @@ export class ErrorComponent {
     private readonly translate = inject(TranslateService);
     private readonly titleService = inject(Title);
     private readonly router = inject(Router);
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
     /** URL interno da ritentare, dal query param messo dal resolver (`availabilityErrorPath`): solo un
      *  path del sito (inizia con `/`, non `//`), mai un URL esterno — un link costruito a mano non
      *  deve poter far navigare altrove. Assente se la pagina è stata aperta senza. */

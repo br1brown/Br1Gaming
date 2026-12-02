@@ -1,7 +1,7 @@
-
 import { inject, Injectable, isDevMode, REQUEST, signal, DOCUMENT } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { normalizeLangTag } from '../utils/lang-tag';
 import { InjectionToken, makeStateKey } from '@angular/core';
 
 export interface LocaleConfig {
@@ -53,16 +53,11 @@ export class TranslateService {
 
     /**
      * Normalizza un tag lingua BCP-47 estraendo solo il sottotag lingua (ISO 639-1).
-     * Ritorna null se il tag è malformato o non riconosciuto.
-     * Esempi: "it-IT" → "it", "en-US" → "en", "it" → "it", "xyz" → null.
+     * Ritorna null se il tag è malformato (es. "it_IT", con l'underscore).
+     * Esempi: "it-IT" → "it", "en-US" → "en", "it" → "it". Vedi `normalizeLangTag`.
      */
     static normalizeBcp47(tag: string | null | undefined): string | null {
-        if (typeof tag !== 'string' || !tag.trim()) return null;
-        try {
-            return new Intl.Locale(tag.trim()).language ?? null;
-        } catch {
-            return null;
-        }
+        return normalizeLangTag(tag);
     }
 
     // ─── Pubblico ─────────────────────────────────────────────────────────

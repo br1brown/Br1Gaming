@@ -1,6 +1,6 @@
-import { ErrorHandler, Injectable, PLATFORM_ID, inject, isDevMode } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { ErrorHandler, Injectable, isDevMode } from '@angular/core';
 import { BaseApiService } from './base-api.service';
+import { injectIsBrowser } from '../utils/platform';
 
 /** `ErrorHandler` globale, registrato in app.config.ts solo con `Features.ErrorReporting` acceso.
  *  Estende `BaseApiService` invece di passare da un `ApiService` di progetto, per restare
@@ -10,7 +10,7 @@ import { BaseApiService } from './base-api.service';
  *  `window` `error`/`unhandledrejection` sotto, in aggiunta e senza doppioni con quelli. */
 @Injectable({ providedIn: 'root' })
 export class ClientErrorReportingService extends BaseApiService implements ErrorHandler {
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
 
     constructor() {
         super();

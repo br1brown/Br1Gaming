@@ -1,4 +1,4 @@
-import { injectPrefersReducedMotion } from '../../core/engine/breakpoints';
+import { injectPrefersReducedMotion } from '../../core/engine/utils/breakpoints';
 import { Component, ElementRef, OnDestroy, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { PageDirective } from '../../core/engine/directives/page.directive';
 import { ContestoSito, PageType } from '../../site';

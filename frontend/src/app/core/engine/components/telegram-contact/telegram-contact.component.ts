@@ -1,12 +1,11 @@
 import { Component, Signal, computed, input } from '@angular/core';
 import { BaseContactComponent } from '../base/base-contact.component';
 import { LinkBadgeComponent } from '../link-badge/link-badge.component';
-import { brandColors } from '../social-link/social-link.component';
-import { ContactUrl } from '../utils/contact-url';
+import { brandColors } from '../social-link/social-networks';
+import { ContactUrl } from '../../utils/contact-url';
 
 @Component({
     selector: 'app-telegram-contact',
-    standalone: true,
     imports: [LinkBadgeComponent],
     templateUrl: './telegram-contact.component.html',
 })

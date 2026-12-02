@@ -27,6 +27,7 @@ import { LOCALE_CONFIG, LOCALE_STATE_KEY, type LocaleConfig } from './core/engin
 import { APP_CUSTOM, CUSTOM_STATE_KEY, type AppCustom } from './core/engine/app-custom';
 import { LEGAL_FACTS, LEGAL_FACTS_STATE_KEY, type LegalFacts } from './core/engine/legal/hosting-info';
 import { API_PREFIX } from './core/engine/asset-config';
+import { normalizeLangTag } from './core/engine/utils/lang-tag';
 import { environment } from '../environments/environment';
 
 export const appConfig: ApplicationConfig = {
@@ -117,14 +118,10 @@ export const appConfig: ApplicationConfig = {
         {
             provide: LOCALE_CONFIG,
             useFactory: (transferState: TransferState): LocaleConfig => {
-                const normLang = (tag: unknown): string | null => {
-                    if (typeof tag !== 'string' || !tag.trim()) return null;
-                    try { return new Intl.Locale(tag.trim()).language ?? null; } catch { return null; }
-                };
                 const normalize = (raw: LocaleConfig): LocaleConfig => {
-                    const defaultLang = normLang(raw.defaultLang) ?? 'it';
+                    const defaultLang = normalizeLangTag(raw.defaultLang) ?? 'it';
                     const langs = (raw.availableLanguages ?? [defaultLang])
-                        .map(normLang)
+                        .map(normalizeLangTag)
                         .filter((l): l is string => l !== null);
                     return { defaultLang, availableLanguages: langs.length > 0 ? langs : [defaultLang] };
                 };

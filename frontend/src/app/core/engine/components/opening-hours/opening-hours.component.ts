@@ -17,7 +17,6 @@ interface DayRow {
  *  solo lato browser (afterNextRender): il fuso server ≠ visitatore sporcherebbe l'SSR. */
 @Component({
     selector: 'app-opening-hours',
-    standalone: true,
     imports: [TranslatePipe, NgTemplateOutlet],
     templateUrl: './opening-hours.component.html',
     // Accordion su <details> nativo (niente JS Bootstrap bundlato): mai .accordion-item/-button BS,

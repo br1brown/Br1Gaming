@@ -1,0 +1,23 @@
+/** Il sottotag lingua (ISO 639-1) di un tag BCP-47, o `null` se il valore non è una stringa, è vuoto o è malformato.
+ *  Senza Angular: lo usano la configurazione del server e del browser, il traduttore e lo script di build, con la stessa regola.
+ *  Esempi: `"it-IT"` → `"it"`, `"en-US"` → `"en"`, `"it"` → `"it"`, `"it_IT"` (underscore) → `null`. */
+export function normalizeLangTag(tag: unknown): string | null {
+    if (typeof tag !== 'string' || !tag.trim()) return null;
+    try { return new Intl.Locale(tag.trim()).language ?? null; } catch { return null; }
+}
+
+/** La regione di una lingua (`it` → `IT`, `en` → `US`), ricavata da `Intl`; `null` se non si risolve. */
+export function languageRegion(lang: string): string | null {
+    try { return new Intl.Locale(lang).maximize().region ?? null; } catch { return null; }
+}
+
+/** Il locale nel formato di `og:locale` (`it` → `it_IT`, `en` → `en_US`); se `Intl` non lo risolve, `lingua_LINGUA`. */
+export function toOpenGraphLocale(lang: string): string {
+    try {
+        const locale = new Intl.Locale(lang).maximize();
+        return locale.region ? `${locale.language}_${locale.region}` : locale.language;
+    } catch {
+        const [base] = lang.split('-');
+        return `${base}_${base.toUpperCase()}`;
+    }
+}

@@ -1,11 +1,10 @@
 import { Component, Signal, computed, input } from '@angular/core';
 import { BaseContactComponent } from '../base/base-contact.component';
 import { LinkBadgeComponent } from '../link-badge/link-badge.component';
-import { ContactUrl } from '../utils/contact-url';
+import { ContactUrl } from '../../utils/contact-url';
 
 @Component({
     selector: 'app-phone-contact',
-    standalone: true,
     imports: [LinkBadgeComponent],
     templateUrl: './phone-contact.component.html',
 })

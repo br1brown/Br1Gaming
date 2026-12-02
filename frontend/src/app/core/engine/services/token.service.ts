@@ -1,5 +1,5 @@
-import { computed, inject, Injectable, isDevMode, OnDestroy, PLATFORM_ID, signal } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { computed, Injectable, isDevMode, OnDestroy, signal } from '@angular/core';
+import { injectIsBrowser } from '../utils/platform';
 
 /** Conserva il token JWT (in localStorage): unica sorgente di verità sulla sessione attiva. Modulo foglia a sé (nessun import verso api/auth/base-api), separato da AuthService per non chiudere il ciclo api → base-api → auth → api. */
 @Injectable({ providedIn: 'root' })
@@ -8,7 +8,7 @@ export class TokenService implements OnDestroy {
     private static readonly STORAGE_KEY = 'bearerToken';
 
     // Identifica se il codice sta girando nel browser o sul server (SSR)
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
 
     // Signal reattivo per lo stato del token
     private readonly _token = signal<string | null>(null);

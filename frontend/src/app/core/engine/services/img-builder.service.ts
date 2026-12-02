@@ -1,8 +1,9 @@
-import { Injectable, inject, PLATFORM_ID } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { Injectable, inject } from '@angular/core';
 import { AppearanceService } from './appearance.service';
 import { SystemFont, systemFontWebStack } from '../font-system';
 import { ContestoSito } from '../../../site';
+import { escapeXml } from '../utils/html-escape';
+import { injectIsBrowser } from '../utils/platform';
 
 /** Servizio di generazione immagini PNG/SVG a partire da testo (supporto browser e SSR). */
 
@@ -263,7 +264,7 @@ export class ImgBuilderService {
     private readonly theme = inject(AppearanceService);
 
     /** Falso in SSR: buildCanvas lancia se chiamato fuori dal browser. */
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
 
     /** Dimensioni massime/minime assolute in pixel per evitare immagini aberranti. */
     private static readonly DIMENSIONE_MAX_PX = 8000;
@@ -560,7 +561,7 @@ export class ImgBuilderService {
 
     /** Costruisce il frammento SVG di un pill/badge arrotondato. */
     static buildPill(opts: PillOptions): PillResult {
-        const esc = ImgBuilderService.escapeXml;
+        const esc = escapeXml;
         const fontSize = opts.fontSize ?? 40;
         const subtitleFontSize = opts.subtitleFontSize ?? Math.round(fontSize * 0.55);
         const fontFamily = opts.fontFamily ?? ContestoSito.config.fonts.webStack;
@@ -638,7 +639,7 @@ export class ImgBuilderService {
 
     /** Costruisce il frammento SVG di una caption con fascia scrim. */
     static buildCaption(opts: CaptionOptions): { svg: string } {
-        const esc = ImgBuilderService.escapeXml;
+        const esc = escapeXml;
         const { canvasW, canvasH } = opts;
         const position = opts.position ?? 'bottom';
         const scrimColor = opts.scrimColor ?? '#000000';
@@ -824,7 +825,7 @@ export class ImgBuilderService {
         const centraleX = finalWidth / 2;
         const primaRigaY = (finalHeight - altezzaBloccoTestoPx) / 2 + altezzaRigaPx / 2;
 
-        const esc = ImgBuilderService.escapeXml;
+        const esc = escapeXml;
         const tspans = lines
             .map((riga, i) => `<tspan x="${centraleX}" dy="${i === 0 ? 0 : altezzaRigaPx}">${esc(riga)}</tspan>`)
             .join('');
@@ -839,16 +840,6 @@ export class ImgBuilderService {
             `</svg>`;
 
         return { svg, width: finalWidth, height: finalHeight };
-    }
-
-    /** Sostituisce i caratteri riservati XML/SVG con le entità corrispondenti. */
-    static escapeXml(value: string): string {
-        return value.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&apos;');
     }
 
     /** Calcola il contrasto ottimale per il colore del testo (AppearanceService). */

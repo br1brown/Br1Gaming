@@ -112,7 +112,7 @@ public sealed class NotificationStream : INotificationStream
 
     private readonly ConcurrentDictionary<string, NotificationSubscriber> _subscribers = new();
 
-    private readonly object _historyLock = new();
+    private readonly Lock _historyLock = new();
     private readonly LinkedList<HistoryEntry> _history = new();
 
     private readonly record struct HistoryEntry(NotificationTarget Target, NotificationMessage Message);

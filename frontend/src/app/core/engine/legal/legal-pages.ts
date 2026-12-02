@@ -1,7 +1,7 @@
 import type { Type } from '@angular/core';
 import type { PageBaseComponent } from '../pages/page-base.component';
 import type { PageType } from '../../../site';
-import type { ParentPageInput, SitePageInput } from '../siteBuilder';
+import type { LocalizedPath, ParentPageInput, SitePageInput } from '../siteBuilder';
 import { COOKIE_MAP } from '../../services/cookie-registry';
 import { ConsentCategory, type CookieConfig } from '../services/cookie/cookie-type';
 import { environment } from '../../../../environments/environment';
@@ -90,14 +90,17 @@ export function activeLegalPartials(
 /** Segmento della rotta sotto `policy/`: uno per tutte le lingue, o uno per lingua (stessa forma di
  *  `path` delle pagine). Negli slot standard una lingua senza chiave usa il segmento inglese dell'Engine; nelle
  *  `extra`, come nelle pagine, quello della lingua di default. */
-export type LegalPath = string | Partial<Record<string, string>>;
+export type LegalPath = LocalizedPath;
 
 /** Una pagina legale in uno slot: il suo `PageType`, con la data di ultimo aggiornamento, il segmento di
  *  rotta e un Markdown sostitutivo se servono (stessa forma di `loginPage`: il `PageType` nudo basta).
  *  `markdown: 'nome'` fa della pagina il file `assets/legal/<nome>.<lingua>.md`: niente testi composti
  *  dall'Engine (dati di navigazione compresi), stato di accessibilità né sezione identità; la Cookie Policy tiene
  *  elenco cookie e pannello. */
-export type LegalSlot = PageType | { page: PageType; updated?: Date; path?: LegalPath; markdown?: string };
+export type LegalSlot = PageType | LegalSlotFields;
+
+/** I campi di uno slot dato in forma d'oggetto. */
+interface LegalSlotFields { page: PageType; updated?: Date; path?: LegalPath; markdown?: string }
 
 /** Contenuto non accessibile noto, con testi in `addon.*.json`. */
 export interface ContenutoNonAccessibile {
@@ -112,7 +115,7 @@ export interface ContenutoNonAccessibile {
 
 /** Slot della Dichiarazione di accessibilità: come gli altri, più i contenuti non accessibili noti, che
  *  l'Engine elenca sotto lo stato di conformità (assenti o vuoti = stato pieno, senza criticità). */
-export type AccessibilitySlot = PageType | { page: PageType; updated?: Date; path?: LegalPath; markdown?: string; nonAccessibili?: readonly ContenutoNonAccessibile[] };
+export type AccessibilitySlot = PageType | (LegalSlotFields & { nonAccessibili?: readonly ContenutoNonAccessibile[] });
 
 /** Pagina legale in più (es. diritto di recesso): stesso trattamento delle standard (rotta sotto
  *  `policy/`, markdown in `assets/legal`, link nella fascia del footer), ma rotta e testi li dichiari tu. */
@@ -211,7 +214,7 @@ export function resolveLegalLinks(markdown: string, pathOf: (slot: string) => st
 /** Nome di un Markdown sostitutivo o di una pagina `extra`: un solo nome di file, senza estensione né lingua. */
 export const LEGAL_MARKDOWN_NAME = /^[A-Za-z0-9_-]+$/;
 
-function unwrap(slot: LegalSlot | AccessibilitySlot): { page: PageType; updated?: Date; path?: LegalPath; markdown?: string; nonAccessibili?: readonly ContenutoNonAccessibile[] } {
+function unwrap(slot: LegalSlot | AccessibilitySlot): LegalSlotFields & { nonAccessibili?: readonly ContenutoNonAccessibile[] } {
     return typeof slot === 'object' ? slot : { page: slot };
 }
 

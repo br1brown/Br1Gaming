@@ -5,7 +5,6 @@ import { SpeechService } from '../../services/speech.service';
 
 @Component({
     selector: 'app-speech-action',
-    standalone: true,
     imports: [BusyIconComponent],
     templateUrl: './speech-action.component.html',
 })

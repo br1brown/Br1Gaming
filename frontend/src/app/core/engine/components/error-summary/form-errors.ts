@@ -1,5 +1,6 @@
 import type { AbstractControl } from '@angular/forms';
-import { nextPaint } from '../../scroll';
+import { nextPaint } from '../../utils/scroll';
+import { prefersReducedMotion } from '../../utils/breakpoints';
 
 /** Un campo da correggere, come lo legge il riepilogo: l'`id` a cui puntare, il nome che l'utente gli vede e il messaggio che ha sotto. */
 export interface FieldErrorItem {
@@ -56,8 +57,6 @@ export function collectFieldErrors(root: ParentNode): FieldErrorItem[] {
     }
     return items;
 }
-
-const prefersReducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Porta il focus (e la vista) su un elemento: scorrimento morbido salvo `prefers-reduced-motion`. */
 export function focusElement(el: HTMLElement): void {
