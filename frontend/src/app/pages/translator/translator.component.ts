@@ -1,10 +1,10 @@
-import { Component, effect, inject, OnDestroy, PLATFORM_ID, signal } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { Component, effect, OnDestroy, signal } from '@angular/core';
 import { TranslatePipe } from '../../core/engine/pipes/translate.pipe';
 import { PageBaseComponent } from '../../core/engine/pages/page-base.component';
 import { CopyActionComponent } from '../../core/engine/components/copy-action/copy-action.component';
 import { ShareActionComponent } from '../../core/engine/components/share-action/share-action.component';
 import { SpeechActionComponent } from '../../core/engine/components/speech-action/speech-action.component';
+import { injectIsBrowser } from '../../core/engine/utils/platform';
 
 /**
  * Translator ITA → ESP: il "traduttore" scherzoso verso il finto spagnolo. La logica vive nel
@@ -20,7 +20,7 @@ import { SpeechActionComponent } from '../../core/engine/components/speech-actio
     styleUrl: './translator.component.css',
 })
 export class TranslatorComponent extends PageBaseComponent<unknown> implements OnDestroy {
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
 
     /** Tetto di caratteri (allineato a FintoSpagnoloTranslator.MaxCaratteri lato backend): oltre, il
      *  server tronca all'ultima parola. Qui limita anche la textarea, così l'utente non lo supera. */

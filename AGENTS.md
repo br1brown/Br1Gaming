@@ -273,9 +273,7 @@ Non c'è un componente Engine per un form generico (troppo variabile da progetto
 <label class="form-label" for="email">Email <span aria-hidden="true">*</span></label>
 <!-- required = obbligatorio (indicalo anche visivamente); appFieldError collega l'errore al campo -->
 <input id="email" class="form-control" formControlName="email" required appFieldError="email-error" />
-@if (form.controls.email.touched && form.controls.email.invalid) {
-  <div id="email-error" class="invalid-feedback">{{ 'emailNonValida' | translate }}</div>
-}
+<app-field-error id="email-error" [control]="form.controls.email" />
 ```
 Due cose, non di più: un link diretto alla Privacy Policy vicino al modulo (chiave `formPrivacyNota` in `addon.<lang>.json`, es. "Inviando il modulo accetti il trattamento dei dati descritto nella"), e i campi obbligatori marcati (asterisco o etichetta esplicita) — coerenti con `privacy/form/it.md`, che dichiara già "necessario per rispondere alla tua richiesta: senza, non possiamo darle seguito". Se il modulo raccoglie dati oltre quelli strettamente necessari a rispondere (es. una preferenza di marketing), quello è un consenso a parte, non la base giuridica "esecuzione della richiesta" del testo di serie: serve una checkbox propria, non pre-spuntata (stesso principio della newsletter, sotto).
 

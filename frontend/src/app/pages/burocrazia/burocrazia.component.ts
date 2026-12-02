@@ -1,7 +1,6 @@
 import { injectPrefersReducedMotion } from '../../core/engine/utils/breakpoints';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { Component, computed, effect, ElementRef, inject, OnDestroy, PLATFORM_ID, signal, viewChild } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { Component, computed, effect, ElementRef, inject, OnDestroy, signal, viewChild } from '@angular/core';
 import { PageBaseComponent } from '../../core/engine/pages/page-base.component';
 import { TranslatePipe } from '../../core/engine/pipes/translate.pipe';
 import { AppearanceService } from '../../core/engine/services/appearance.service';
@@ -10,6 +9,7 @@ import {
     ClockTone, CoachData, GameController, IntroData, Palette, PratData, ResultData, SavedRun, ServeData, WelcomeData,
     createBurocraziaGame,
 } from './burocrazia.engine';
+import { injectIsBrowser } from '../../core/engine/utils/platform';
 
 // Durata di vita della partita salvata: una settimana basta a riprenderla "più tardi" senza accumularla per sempre.
 const SAVED_RUN_TTL = 60 * 60 * 24 * 7;
@@ -91,7 +91,7 @@ export class BurocraziaComponent extends PageBaseComponent<void> implements OnDe
 
     private readonly theme = inject(AppearanceService);
     private readonly cookies = inject(CookieConsentService);
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
 
     /** Preferenza "meno movimento" del sistema, reattiva (Engine): il canvas si adegua senza reload. */
     private readonly reduceMotion = injectPrefersReducedMotion();

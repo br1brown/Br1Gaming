@@ -1,10 +1,10 @@
-import { Component, DOCUMENT, PLATFORM_ID, computed, effect, inject, signal } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { Component, DOCUMENT, computed, effect, inject, signal } from '@angular/core';
 import { PageBaseComponent } from '../../core/engine/pages/page-base.component';
 import { PageDirective } from '../../core/engine/directives/page.directive';
 import { PageType } from '../../site';
 import { encodeCheckout, CHECKOUT_QUERY_PARAM } from '../../core/services/checkout-link';
 import type { AlertDialog, LandingPage, LandingSection, PressureSection, PricingPlan } from '../../core/dto/landing.dto';
+import { injectIsBrowser } from '../../core/engine/utils/platform';
 
 /**
  * Landing parodia «EteroInAffitto». Non contiene testo: tutto (titolo, sezioni, prezzi, checkout dei
@@ -35,7 +35,7 @@ export class EteroInAffittoComponent extends PageBaseComponent<LandingPage> {
         return query;
     });
 
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
     private readonly document = inject(DOCUMENT);
 
     /** Alert aperto da questa pagina in questo momento: SweetAlert mostra un popup alla volta e un nuovo `fire()`

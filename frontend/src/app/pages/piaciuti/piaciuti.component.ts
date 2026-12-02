@@ -1,8 +1,8 @@
 import { LocalizationService } from '../../core/engine/services/localization.service';
-import { Component, computed, effect, inject, input, PLATFORM_ID, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { ShareService } from '../../core/engine/services/share.service';
 import { EmptyStateComponent } from '../../core/engine/components/empty-state/empty-state.component';
-import { DOCUMENT, isPlatformBrowser } from '@angular/common';
+import { DOCUMENT } from '@angular/common';
 import { MarkdownPipe } from '../../core/engine/pipes/markdown.pipe';
 import { TranslatePipe } from '../../core/engine/pipes/translate.pipe';
 import { PageDirective } from '../../core/engine/directives/page.directive';
@@ -11,6 +11,7 @@ import { ContentResolver } from '../../core/engine/pages/content.resolver';
 import { ShareEntry, GeneratorInfo, PiaciutiPageContent } from '../../core/dto/generator.dto';
 import { ContestoSito, PageType } from '../../site';
 import { applyPathParams } from '../../core/engine/siteBuilder';
+import { injectIsBrowser } from '../../core/engine/utils/platform';
 
 // Quante generazioni mostrare per generatore nella panoramica prima del link "Vedi tutte".
 const PREVIEW_LIMIT = 6;
@@ -82,7 +83,7 @@ interface PiaciutoGroup {
     `],
 })
 export class PiaciutiComponent extends PageBaseComponent<PiaciutiPageContent> {
-    private readonly platform = inject(PLATFORM_ID);
+    private readonly isBrowser = injectIsBrowser();
     private readonly document = inject(DOCUMENT);
     private readonly share = inject(ShareService);
     private readonly contentResolver = inject(ContentResolver);
@@ -186,7 +187,7 @@ export class PiaciutiComponent extends PageBaseComponent<PiaciutiPageContent> {
         // query param, quindi non si ri-esegue da sola per questo — richiamiamo qui lo STESSO
         // resolver (nessuna logica di fetch duplicata). Il valore iniziale di `gen` arriva già
         // dall'effect sopra: il primo giro si salta, altrimenti ri-fetcheremmo due volte all'avvio.
-        if (isPlatformBrowser(this.platform)) {
+        if (this.isBrowser) {
             let first = true;
             effect(() => {
                 this.filterSlug(); // dipendenza

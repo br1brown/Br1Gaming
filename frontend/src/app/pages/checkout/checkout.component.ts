@@ -14,6 +14,7 @@ import { PrintActionComponent } from '../../core/engine/components/print-action/
 import { DownloadActionComponent } from '../../core/engine/components/download-action/download-action.component';
 import { buildReceiptHtml, type ReceiptView } from '../../core/services/checkout-receipt';
 import { nextPaint } from '../../core/engine/utils/scroll';
+import { LocalizationService } from '../../core/engine/services/localization.service';
 
 const digitsOf = (value: unknown): string => String(value ?? '').replace(/\D/g, '');
 
@@ -58,6 +59,7 @@ export class CheckoutComponent extends PageBaseComponent<CheckoutRequest> {
     private readonly fb = inject(FormBuilder);
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly location = inject(Location);
+    private readonly localization = inject(LocalizationService);
 
     protected readonly busy = signal(false);
     protected readonly errori = signal<FieldErrorItem[]>([]);
@@ -95,7 +97,7 @@ export class CheckoutComponent extends PageBaseComponent<CheckoutRequest> {
 
     protected formatAmount(amount: number): string {
         const currency = this.pageContent()?.currency ?? 'EUR';
-        return new Intl.NumberFormat(this.translate.currentLang(), { style: 'currency', currency }).format(amount);
+        return this.localization.formatter.currency(amount, currency);
     }
 
     /** Numero a gruppi di quattro mentre si scrive, come fanno i checkout veri. */

@@ -18,12 +18,8 @@
                appFieldError="login-password-error" />
         <label for="login-password">{{ 'loginPasswordLabel' | translate }}</label>
 
-        @if (loginForm.controls.password.touched && loginForm.controls.password.invalid) {
-        <div id="login-password-error" class="invalid-feedback">
-            <i class="fa-solid fa-circle-exclamation me-1" aria-hidden="true"></i>
-            {{ (loginForm.controls.password.hasError('required') ? 'loginPasswordObbligatoria' : 'loginPasswordMinLength') | translate }}
-        </div>
-        }
+        <app-field-error id="login-password-error" [control]="loginForm.controls.password"
+                         [messages]="{ required: 'loginPasswordObbligatoria', minlength: 'loginPasswordMinLength' }" />
     </div>
 
     @if (errorMessage(); as msg) {

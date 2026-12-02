@@ -1,3 +1,5 @@
+import { escapeHtml } from '../engine/utils/html-escape';
+
 /** Dati già pronti (formattati) di una ricevuta di pagamento. */
 export interface ReceiptView {
     lang: string;
@@ -11,14 +13,10 @@ export interface ReceiptView {
     nota?: string;
 }
 
-/** Escape per il testo HTML: ricevute e voci arrivano dall'URL del checkout, quindi niente va nel documento senza passare da qui. */
-export function escapeHtml(text: string): string {
-    return text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-}
-
 /** Documento HTML autonomo della ricevuta (CSS in linea, nessuna risorsa esterna): si scarica come file e si apre ovunque,
  *  anche stampandolo in PDF. È un file locale, fuori dalla CSP della pagina. */
 export function buildReceiptHtml(v: ReceiptView): string {
+    // Ricevute e voci arrivano dall'URL del checkout: niente va nel documento senza escape.
     const e = escapeHtml;
     const righe = v.righe.map(r => `
       <tr>

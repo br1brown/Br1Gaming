@@ -1,9 +1,9 @@
-import { Component, effect, inject, PLATFORM_ID, signal } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { Component, effect, inject, signal } from '@angular/core';
 import { TranslatePipe } from '../../../core/engine/pipes/translate.pipe';
 import { PageDirective } from '../../../core/engine/directives/page.directive';
 import { ApiService } from '../../../core/services/api.service';
 import { PageType } from '../../../site';
+import { injectIsBrowser } from '../../../core/engine/utils/platform';
 
 /**
  * Micro-tool "+S": una riga, un campo, la gag subito sotto (BR1-UI §3.C). Versione ridotta della
@@ -19,7 +19,7 @@ import { PageType } from '../../../site';
 })
 export class TranslatorWidgetComponent {
     private readonly api = inject(ApiService);
-    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    private readonly isBrowser = injectIsBrowser();
 
     protected readonly PageType = PageType;
     protected readonly maxChars = 300;

@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { FieldErrorDirective } from '../../../core/engine/directives/field-error.directive';
+import { FieldErrorComponent } from '../../../core/engine/components/field-error/field-error.component';
 import { BusyIconComponent } from '../../../core/engine/components/busy-icon/busy-icon.component';
 import { TranslatePipe } from '../../../core/engine/pipes/translate.pipe';
 import { BaseLoginFormComponent } from '../../../core/engine/components/base/base-login-form.component';
@@ -11,7 +12,7 @@ import { BaseLoginFormComponent } from '../../../core/engine/components/base/bas
  *  non di markup consumer. */
 @Component({
     selector: 'app-login-form',
-    imports: [ReactiveFormsModule, TranslatePipe, FieldErrorDirective, BusyIconComponent],
+    imports: [ReactiveFormsModule, TranslatePipe, FieldErrorDirective, FieldErrorComponent, BusyIconComponent],
     templateUrl: './login-form.component.html',
 })
 export class LoginFormComponent extends BaseLoginFormComponent {}
