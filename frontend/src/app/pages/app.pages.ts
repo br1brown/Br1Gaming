@@ -4,7 +4,8 @@ import type { SitePageInput, ContentLoader, ContentLoaderResult, PageInfo } from
 import { ApiService } from '../core/services/api.service';
 import { ApiError } from '../core/engine/services/base-api.service';
 import { LandingPage } from '../core/dto/landing.dto';
-import { CHECKOUT_QUERY_PARAM, decodeCheckout } from '../core/services/checkout-link';
+import { CHECKOUT_QUERY_PARAM, decodeCheckout, encodeCheckout } from '../core/services/checkout-link';
+import type { CheckoutRequest } from '../core/dto/checkout.dto';
 import { GeneratorInfo, GenerateResponse, GeneratorPageContent, PiaciutiPageContent, ShareEntry } from '../core/dto/generator.dto';
 
 /** Titolo della pagina dalla frase generata (frase condivisa, `/generatori/<slug>/:id`). Qui si
@@ -99,6 +100,19 @@ function eteroInAffittoContentLoader(): ContentLoader {
         })();
     };
 }
+
+/** Ordine con cui gli audit live (Pa11y, Lighthouse) aprono `/checkout`, che senza `vdc` risponde 404:
+ *  una voce con nota, l'IVA e la ricevuta, così l'audit vede ogni parte della pagina. */
+const CHECKOUT_AUDIT_SAMPLE: CheckoutRequest = {
+    merchant: 'Br1Gaming',
+    title: 'Riepilogo ordine',
+    items: [{ label: 'Abbonamento mensile', amount: 10, note: 'Voce di esempio.', noteIcon: 'fa-solid fa-circle-info' }],
+    currency: 'EUR',
+    vatRate: 22,
+    payLabel: 'Paga ora',
+    outcome: { title: 'Pagamento riuscito', message: 'Ordine di esempio.', confirmLabel: 'Ho capito' },
+    receiptNote: 'Ricevuta di esempio.',
+};
 
 /** ContentLoader del checkout condiviso (`/checkout?vdc=…`): i dati arrivano dall'URL, non dal backend.
  *  `vdc` mancante o non valido → 404 vero. Si legge dal Router perché `ctx.params` porta solo i `:segmenti`. */
@@ -372,6 +386,7 @@ export const appPagesDecl: SitePageInput[] = [
         layout: { role: 'naked' },
         otherSEO: { noindex: true },
         inSiteMap: false,
+        liveAudit: { query: { [CHECKOUT_QUERY_PARAM]: encodeCheckout(CHECKOUT_AUDIT_SAMPLE) } },
         component: () => import('./checkout/checkout.component').then(m => m.CheckoutComponent),
         contentLoader: checkoutContentLoader(),
     },

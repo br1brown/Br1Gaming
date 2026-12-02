@@ -535,6 +535,7 @@ Per un flag/variante che un CRO/SEM specialist deve poter cambiare senza toccare
   otherSEO: { noindex: true },
   inSiteMap: false }   // facoltativo: una pagina fuori indice resta comunque nella Mappa del sito (è un posto dove andare); `false` per un «grazie» e simili
 ```
+Una pagina che legge il contenuto da un query param e senza risponde 404 (un checkout con l'ordine nell'URL) fa fallire gli audit live, che la aprono nuda: le si dà un esempio con cui aprirla, `liveAudit: { query: { vdc: encodeCheckout(ordineEsempio) } }`, o `liveAudit: false` per toglierla.
 
 #### Gestire la UX di aggiornamento versione (PWA / Polling)
 Di default, quando il `VersionCheckService` (che unisce SwUpdate e il polling periodico) rileva un aggiornamento, mostra un dialog di conferma bloccante (lo stesso `NotificationService.confirm()` tematizzato di ogni altro dialog, non un `window.confirm` del browser): "Aggiorna" ricarica, "Annulla" rimanda.

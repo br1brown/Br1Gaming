@@ -159,6 +159,7 @@ export type ParentPageInput = BasePageInput & {
     layout?: never;
     renderMode?: never;
     keepOldInstance?: never;
+    liveAudit?: never;
 };
 
 /** Immagine di anteprima social: `id` = asset statico (mapping.json); `blobGuid` = immagine
@@ -236,6 +237,10 @@ export type LeafPageInput = BasePageInput & {
     /** Tiene l'istanza del componente quando cambiano solo i parametri di percorso (es. un player con
      *  transizioni interne). Default: false, la pagina si ricrea con stato pulito. */
     keepOldInstance?: boolean;
+    /** Come gli audit live (Pa11y/Lighthouse) aprono la pagina. Default: il suo percorso nudo.
+     *  `{ query }` per una pagina che senza un query param non ha contenuto (risponde 404): l'audit la apre
+     *  con quei valori d'esempio. `false` la toglie dagli audit. */
+    liveAudit?: false | { query: Readonly<Record<string, string>> };
     /** Descrizione della pagina per social sharing (og:description). */
     description?: string;
     /** Metadati SEO/social per la pagina. */
@@ -270,6 +275,7 @@ export type ExternalPageInput = Omit<BasePageInput, 'path'> & {
     layout?: never;
     renderMode?: never;
     keepOldInstance?: never;
+    liveAudit?: never;
     /** Un link esterno non passa da `routing.ts` (nessun `canActivate`): "richiedi login" non ha
      *  un effetto da applicare. Per nasconderlo a chi non è loggato usa `authOnly` su `addLink`. */
     requiresAuth?: never;
@@ -848,9 +854,9 @@ function processPages(
             const renderMode = page.requiresAuth ? 'client' : (page.renderMode ?? 'server');
             serverRenderEntries.push({ path: fullPath, renderMode, requiresAuth: !!page.requiresAuth, noindex });
 
-            const isLiveAuditEndpoint = !page.requiresAuth && renderMode === 'server' && !hasUnresolvedPathParam(fullPath) && lang === defaultLang;
+            const isLiveAuditEndpoint = page.liveAudit !== false && !page.requiresAuth && renderMode === 'server' && !hasUnresolvedPathParam(fullPath) && lang === defaultLang;
             if (isLiveAuditEndpoint) {
-                auditPaths.push(fullPath);
+                auditPaths.push(page.liveAudit ? `${fullPath}?${new URLSearchParams(page.liveAudit.query)}` : fullPath);
             }
 
             // Mappa del sito in HTML: anche le pagine fuori indice, che la `sitemap.xml` non elenca ma sono posti dove andare.
