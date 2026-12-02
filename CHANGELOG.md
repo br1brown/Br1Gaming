@@ -2,6 +2,16 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### `liveAudit`: gli audit live su una pagina che vive di un query param
+
+Gli audit live (Pa11y, Lighthouse) aprono ogni pagina SSR pubblica al suo percorso nudo. Una pagina che legge il contenuto da un query param, e senza risponde 404 come deve, li faceva fallire. Ora la pagina dichiara `liveAudit: { query: { … } }`, valori d'esempio con cui l'audit la apre e la controlla davvero, oppure `liveAudit: false` per toglierla dagli audit.
+
+**Al merge**: niente da fare, salvo per una pagina così, che ora può dichiararlo.
+
+### Lock con le peer dependency
+
+Il `package-lock.json` del giro di aggiornamenti qui sotto era stato scritto senza le peer dependency (`@popperjs/core`, `@emnapi/*`), e `npm ci` in CI si fermava. **Al merge**: un progetto con dipendenze sue rilancia `npm install` in `frontend/` (senza `--legacy-peer-deps`) e committa il lock.
+
 ### Dipendenze aggiornate, Angular 21 e .NET 9 invariati (breaking)
 
 Un giro di aggiornamenti che lascia ferme le due basi: Angular resta alla 21 (con TypeScript, vitest e angular-eslint che ne dipendono) e il backend resta su `net9.0`. Il resto passa all'ultima versione.
