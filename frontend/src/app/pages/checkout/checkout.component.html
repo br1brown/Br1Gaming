@@ -132,7 +132,7 @@
                         <div>
                             <label class="form-label" for="cc-csc">{{ 'checkoutCodice' | translate }} <span aria-hidden="true">*</span></label>
                             <input id="cc-csc" name="cvc" class="form-control" formControlName="codice"
-                                   type="password" inputmode="numeric" autocomplete="cc-csc" maxlength="4"
+                                   type="text" inputmode="numeric" autocomplete="cc-csc" maxlength="4"
                                    required appFieldError="cc-csc-error" />
                             <app-field-error id="cc-csc-error" [control]="form.controls.codice" [messages]="{ cardCode: 'checkoutErroreCodice' }" />
                         </div>
