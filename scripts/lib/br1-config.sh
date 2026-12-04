@@ -10,11 +10,14 @@
 # Uso (chiamare con la working directory sulla root del repo):
 #   cd "$ROOT"
 #   source scripts/lib/br1-config.sh
-#   br1_load_config
+#   br1_load_config [file]
 #
 # Dopo la chiamata sono esportate:
 #   BR1_SETTINGS_FILE   file effettivo da montare nei container (base + .local merge + ApiKey
-#                       effimero se assente), path relativo
+#                       effimero se assente), path relativo: .br1-settings.effective.json, o il file
+#                       passato (il deploy scrive una candidata e la promuove con br1_promote_config)
+#   BR1_SETTINGS_FINGERPRINT  impronta dei file montati da backend e frontend (configurazione, intestazioni)
+#   BR1_FRONTEND_FINGERPRINT  impronta dei file montati dal solo frontend (override CSP, font, fatti dell'installazione)
 #   COMPOSE_PROJECT_NAME  slug di project.name, più "-<deploy-istanza>" se il .local la dichiara
 #                         (br1_compose_project_name, la sola fonte del nome per deploy, backup, test e CI)
 #   FRONTEND_PORT         porta host del frontend
@@ -42,6 +45,9 @@ const base = JSON.parse(readFileSync('global-settings.json', 'utf-8'));
 const local = existsSync('global-settings.local.json') ? JSON.parse(readFileSync('global-settings.local.json', 'utf-8')) : {};
 if (Object.keys(base).some(k => k.toLowerCase() === 'deploy-istanza'))
     fail('deploy-istanza sta in global-settings.json: va solo in global-settings.local.json, una per installazione (nel file base rinominerebbe tutte le installazioni del progetto).');
+// Grafia esatta: un 'Deploy-Istanza' ignorato darebbe a questa installazione il nome di un'altra, e il deploy la sovrascriverebbe.
+const scritta = Object.keys(local ?? {}).find(k => k.toLowerCase() === 'deploy-istanza' && k !== 'deploy-istanza');
+if (scritta) fail(scritta + ' nel .local: si scrive deploy-istanza, tutto minuscolo.');
 const istanza = local?.['deploy-istanza'];
 if (istanza !== undefined && (typeof istanza !== 'string' || !/^[a-z0-9]+(-[a-z0-9]+)*\$/.test(istanza)))
     fail('deploy-istanza=' + JSON.stringify(istanza) + ' non valida: minuscole, cifre e trattini (es. \"prova\", \"staging-2\").');
@@ -91,7 +97,7 @@ writeFileSync('global-settings.local.json', JSON.stringify(cfg, null, 2) + '\n')
 }
 
 br1_load_config() {
-    local effective="./.br1-settings.effective.json"
+    local effective="${1:-./.br1-settings.effective.json}"
 
     # Config EFFETTIVA = global-settings.json + .local (merge profondo, array sostituiti). Senza .local
     # (CI, primo avvio) genera valori usa-e-getta: ApiKey sempre, e la configurazione delle funzioni
@@ -100,7 +106,7 @@ br1_load_config() {
     # si dividerebbero, stessa regola di generate-statics) e chiavi che differiscono solo per le
     # maiuscole nello stesso oggetto: .NET legge la configurazione senza distinguerle e si fermerebbe
     # all'avvio con un errore di chiave duplicata.
-    node --input-type=module --eval "
+    BR1_EFFECTIVE="$effective" node --input-type=module --eval "
 import { readFileSync, writeFileSync, existsSync } from 'fs';
 import { randomBytes } from 'crypto';
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
@@ -145,18 +151,11 @@ if (!existsSync('global-settings.local.json')) {
 }
 // Dopo le chiavi aggiunte sopra: un 'security' minuscolo nel .local accanto al 'Security' creato qui è un doppione.
 caseDup(cfg, '');
-writeFileSync('.br1-settings.effective.json', JSON.stringify(cfg, null, 2) + '\n');
+writeFileSync(process.env.BR1_EFFECTIVE, JSON.stringify(cfg, null, 2) + '\n');
 " || return 1
 
     # Montato nei container al posto del file base (un solo file per backend e SSR).
     export BR1_SETTINGS_FILE="$effective"
-    # Impronta del file montato, nell'ambiente dei servizi (docker-compose.yml): i container lo leggono solo all'avvio,
-    # e così `up` li ricrea quando cambia, anche con l'immagine invariata.
-    export BR1_SETTINGS_FINGERPRINT="$(node --input-type=module --eval "
-import { readFileSync } from 'fs';
-import { createHash } from 'crypto';
-process.stdout.write(createHash('sha256').update(readFileSync('$effective')).digest('hex'));
-")"
 
     local _line
     while IFS= read -r _line; do
@@ -194,6 +193,32 @@ process.stdout.write([
         BR1_HOSTING_INFO=""
     fi
 
+    # Impronte dei file montati, nell'ambiente dei servizi (docker-compose.yml): i container li leggono solo
+    # all'avvio, e così `up` li ricrea quando cambiano, anche con l'immagine invariata. Una per i file di
+    # entrambi, una per quelli del solo frontend: un font nuovo non riavvia il backend.
+    local _prints
+    _prints="$(BR1_EFFECTIVE="$effective" BR1_FONTS="${BR1_FONTS_DIR:-./fonts}" node --input-type=module --eval "
+import { readFileSync, existsSync, statSync, readdirSync } from 'fs';
+import { createHash } from 'crypto';
+import { join } from 'path';
+// Per ogni file il nome (relativo al punto di mount) e il contenuto: un file aggiunto, tolto o
+// rinominato cambia l'impronta, il percorso sull'host no.
+const files = (p, name) => !p || !existsSync(p) ? [] : statSync(p).isDirectory()
+    ? readdirSync(p).sort().flatMap(n => files(join(p, n), name + '/' + n))
+    : [[p, name]];
+const print = mounts => {
+    const h = createHash('sha256');
+    for (const [f, name] of mounts.flatMap(([p, name]) => files(p, name)))
+        h.update(name + '\0').update(readFileSync(f)).update('\0');
+    return h.digest('hex');
+};
+const e = process.env;
+process.stdout.write(print([[e.BR1_EFFECTIVE, 'settings'], ['security-headers.json', 'headers']]) + ' '
+    + print([['security-headers.override.json', 'override'], [e.BR1_FONTS, 'fonts'], [e.BR1_HOSTING_INFO, 'hosting']]));
+")" || return 1
+    export BR1_SETTINGS_FINGERPRINT="${_prints%% *}"
+    export BR1_FRONTEND_FINGERPRINT="${_prints##* }"
+
     # Config di PROGETTO (project/Localization/site/Features/Api/Custom) minificata per il build del frontend.
     # È global-settings.json grezzo: NON contiene segreti (quelli sono in .local, non qui),
     # quindi è sicuro passarlo come build ARG. generate-statics lo legge da BR1_PROJECT_JSON.
@@ -201,6 +226,19 @@ process.stdout.write([
 import { readFileSync } from 'fs';
 process.stdout.write(JSON.stringify(JSON.parse(readFileSync('global-settings.json', 'utf-8'))));
 ")"
+}
+
+# br1_promote_config — la configurazione candidata (br1_load_config <file>) diventa quella montata in produzione,
+# dopo un preflight riuscito. Prima di qui la produzione monta ancora il file precedente, che un riavvio del
+# server rilegge. Il rename sostituisce il file intero: i container in esecuzione tengono quello vecchio
+# finché `up` non li ricrea (le impronte non cambiano, il contenuto è lo stesso già verificato).
+br1_promote_config() {
+    local effective="./.br1-settings.effective.json"
+    [[ "$BR1_SETTINGS_FILE" == "$effective" ]] && return 0
+    # Una directory con quel nome la crea Docker montando un file assente: mv ci finirebbe dentro.
+    [[ -d "$effective" ]] && { echo "$effective è una directory (creata da un mount Docker): rimuovila." >&2; return 1; }
+    mv -f "$BR1_SETTINGS_FILE" "$effective" || return 1
+    export BR1_SETTINGS_FILE="$effective"
 }
 
 # br1_content_placeholder_warnings — promemoria di pre-lancio (una riga per warning, su stdout):

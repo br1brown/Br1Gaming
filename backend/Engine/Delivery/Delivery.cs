@@ -105,18 +105,22 @@ internal sealed class DeliveryService : IDeliveryService
             Payload = new { message = message.Body, icon = message.Icon }
         });
 
-    /// <summary>Accoda l'email; senza indirizzo o col mailer spento l'esito andrebbe perso in silenzio, quindi lo si registra.</summary>
+    /// <summary>Accoda l'email; senza indirizzo, col mailer spento o a coda piena l'esito andrebbe perso in silenzio, quindi lo si registra.</summary>
     private void SendEmail(DeliveryMessage message)
     {
         if (!_mailer.IsEnabled)
             _logger.LogWarning("Esito non consegnato: nessuna connessione realtime e invio email spento (target {Target}).", message.Target);
         else if (!string.IsNullOrWhiteSpace(message.Email))
-            _email.TryEnqueue(new EmailMessage
+        {
+            var queued = _email.TryEnqueue(new EmailMessage
             {
                 To = new[] { message.Email },
                 Subject = string.IsNullOrWhiteSpace(message.Title) ? message.Body : message.Title,
                 Body = message.Body
             });
+            if (!queued)
+                _logger.LogWarning("Esito non consegnato: coda email piena (target {Target}).", message.Target);
+        }
         else
             _logger.LogWarning("Esito non consegnato: nessuna connessione realtime e nessun indirizzo email (target {Target}).", message.Target);
     }

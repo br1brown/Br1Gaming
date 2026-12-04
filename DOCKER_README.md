@@ -10,7 +10,7 @@ Il template Docker e' progettato per essere riusabile su piu' progetti sulla ste
 
 La configurazione è divisa in quattro file per proprietario (i primi tre validati da `global-settings.schema.json` per l'autocomplete):
 
-- **`global-settings.json`** — del **progetto**, committabile: identità e aspetto (`project`, `Localization`, `site`, `Features`, `Custom`).
+- **`global-settings.json`** — del **progetto**, committabile: identità e funzioni del sito (`project`, `Localization`, `site`, `Features`, `Api`, `Backup`, `Custom`); l'aspetto è del design system, in `site.ts`.
 - **`global-settings.local.json`** — **gitignored**: pubblicazione e segreti del singolo ambiente (`frontend`, `backend`, `Security`, `Mail`, `ErrorReporting`).
 - **`security-headers.json`** — del **template**, non si tocca: header di sicurezza fissi. Il Node SSR ne verifica lo sha256 all'avvio e si rifiuta di partire se è stato modificato a mano.
 - **`security-headers.override.json`** — del **progetto**, committabile: estensioni dichiarative alla CSP (nuovi domini in `connect-src`/`img-src`/`frame-src`/...), senza toccare il file del template. Vedi [frontend/README.md](frontend/README.md) §"Estendere la CSP".
@@ -83,7 +83,11 @@ sono documentati in `global-settings.schema.json`: l'editor offre autocomplete e
 
 Al deploy, `scripts/deploy.sh` fonde `global-settings.local.json` sopra `global-settings.json` (merge
 profondo; gli array come `ApiConfig.Keys`/`SupportedLanguages` vengono sostituiti), genera
-`.br1-settings.effective.json` (gitignorato) e monta quello nei container. L'intero
+`.br1-settings.effective.json` (gitignorato) e monta quello nei container. Il file nuovo sostituisce
+quello in uso solo dopo un preflight riuscito: un deploy fallito lascia alla produzione, anche dopo un
+riavvio del server, la configurazione con cui gira. Quando cambia un file montato (configurazione,
+`security-headers.override.json`, `fonts/`, il file di `frontend.hostingInfo`) il deploy ricrea il container
+che lo legge, anche con l'immagine invariata. L'intero
 `global-settings.json` del progetto (`project`/`Localization`/`site`/`Features`/`Custom`, senza segreti) viene
 passato anche al build del frontend come ARG `BR1_PROJECT_JSON` e iniettato in `environment.ts`.
 Da questo stesso JSON il generatore di file statici (`generate-statics.ts`) ricava lingua di default e

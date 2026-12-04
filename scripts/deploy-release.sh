@@ -135,7 +135,11 @@ if [[ ! -f global-settings.local.json ]]; then
     fi
 fi
 
-br1_load_config || { echo -e "  ${RED}ERR${RESET} Lettura/merge di global-settings(.local).json fallito (JSON non valido?)" >&2; exit 1; }
+# La configurazione nuova si scrive in un file candidato, montato dal preflight: quella di produzione si
+# sostituisce solo dopo un preflight riuscito (br1_promote_config), così un deploy fallito non la tocca.
+BR1_CANDIDATE="./.br1-settings.candidate.json"
+trap 'rm -f "$BR1_CANDIDATE"' EXIT
+br1_load_config "$BR1_CANDIDATE" || { echo -e "  ${RED}ERR${RESET} Lettura/merge di global-settings(.local).json fallito (JSON non valido?)" >&2; exit 1; }
 ok "Configurazione letta (${BR1_SETTINGS_FILE})"
 
 [[ -z "$COMPOSE_PROJECT_NAME" ]] && fail "COMPOSE_PROJECT_NAME non derivabile (project.name in global-settings.json, deploy-istanza nel .local)"
@@ -319,6 +323,7 @@ info "Avvio isolato delle nuove immagini e attesa che siano sane..."
 if preflight up -d --wait --wait-timeout 120 "${services[@]}"; then
     ok "Nuove immagini sane (verificate in isolamento)"
     preflight down -v >/dev/null 2>&1 || true
+    br1_promote_config || { echo -e "  ${RED}ERR${RESET} Configurazione verificata ma non sostituibile (${BR1_SETTINGS_FILE}): la produzione NON è stata toccata" >&2; exit 1; }
 else
     fail "Le nuove immagini non sono sane: la produzione NON è stata toccata"
     preflight logs --tail 20 || true

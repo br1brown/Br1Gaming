@@ -29,8 +29,9 @@ services:
     environment:
       BACKEND_ORIGIN: "http://backend:8080"
       GLOBAL_SETTINGS_PATH: /app/global-settings.json
-      # Impronta del file montato (scripts/lib/br1-config.sh): cambia la configurazione, `up` ricrea il container.
+      # Impronte dei file montati (scripts/lib/br1-config.sh): cambia un file, `up` ricrea il container.
       BR1_SETTINGS_FINGERPRINT: "${BR1_SETTINGS_FINGERPRINT:-}"
+      BR1_FRONTEND_FINGERPRINT: "${BR1_FRONTEND_FINGERPRINT:-}"
       SECURITY_HEADERS_PATH: /app/security-headers.json
       SECURITY_HEADERS_OVERRIDE_PATH: /app/security-headers.override.json
       # Letta a runtime da canonical/hreflang/sitemap.xml (server-env.ts), non dal bundle. Senza
@@ -85,7 +86,7 @@ services:
       # dopo una scrittura che cambia un catalogo dietro dynamicParams. Sempre vero in questa
       # topologia — non un passthrough opzionale come Mail__Password sotto.
       - Frontend__Origin=http://frontend:3000
-      # Impronta del file montato (scripts/lib/br1-config.sh): cambia la configurazione, `up` ricrea il container.
+      # Impronta dei file montati (scripts/lib/br1-config.sh): cambia un file, `up` ricrea il container.
       - BR1_SETTINGS_FINGERPRINT=${BR1_SETTINGS_FINGERPRINT:-}
       # Passaggio OPZIONALE di segreti via variabile d'ambiente (precedenza sul JSON montato).
       # Senza valore = "passthrough": il valore arriva dall'ambiente di chi lancia il deploy; se la

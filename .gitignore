@@ -36,8 +36,9 @@ yarn-error.log*
 # stack parte comunque (br1-config.sh genera un ApiKey effimero), così il template gira
 # subito ma i segreti veri restano fuori dal repo. Vedi global-settings.local.example.json.
 global-settings.local.json
-# File di config effettivo generato dal merge (montato nei container).
+# File di config effettivo generato dal merge (montato nei container) e candidato del deploy in corso.
 .br1-settings.effective.json
+.br1-settings.candidate.json
 # Backup dei volumi dati prodotti da scripts/backup.sh
 /backups/
 

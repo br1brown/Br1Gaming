@@ -85,15 +85,41 @@ for vol_suffix in uploads-data db-data; do
     fi
 
     archive="${BACKUP_DIR}/${vol_suffix}-${STAMP}.tar.gz"
-    # Container effimero alpine: monta il volume in sola lettura e lo comprime.
-    # Tag pinnato (non ":latest" implicito, quello che risolve "alpine" nudo): uno script di
-    # backup gira spesso da cron, senza controllo umano — una breaking change silenziosa
+    # I file caricati si archiviano così come sono, dal volume montato in sola lettura. Un database SQLite
+    # acceso invece no: una copia del file presa durante una scrittura può essere a metà. Lì ogni database
+    # passa dall'API di backup di SQLite (`.backup`, connessione in sola lettura, attesa se è occupato) e il
+    # resto del volume si copia. SQLite in WAL vuole scrivere accanto al database i suoi file di appoggio:
+    # volume montato in scrittura, sqlite3 con l'utente proprietario dei dati (quello del backend), così
+    # nessun file nasce di root. Su `db-data` sqlite e su-exec si scaricano da alpine a ogni backup.
+    mount="${vol}:/data:ro"
+    snapshot='tar czf "/backup/$1" -C /data .'
+    if [[ "$vol_suffix" == "db-data" ]]; then
+        mount="${vol}:/data"
+        snapshot='set -e
+apk add --no-cache -q sqlite su-exec >/dev/null
+owner="$(stat -c %u:%g /data)"
+mkdir -p /snap
+chown "$owner" /snap
+cd /data
+find . -type f ! -name "*-journal" ! -name "*-wal" ! -name "*-shm" | while IFS= read -r f; do
+    mkdir -p "/snap/$(dirname "$f")"
+    chown "$owner" "/snap/$(dirname "$f")"
+    if [ "$(head -c 15 "$f")" = "SQLite format 3" ]; then
+        su-exec "$owner" sqlite3 "file:$f?mode=ro" ".timeout 10000" ".backup /snap/$f"
+    else
+        cp -p "$f" "/snap/$f"
+    fi
+done
+tar czf "/backup/$1" -C /snap .'
+    fi
+    # Container effimero alpine. Tag pinnato (non ":latest" implicito, quello che risolve "alpine" nudo): uno
+    # script di backup gira spesso da cron, senza controllo umano — una breaking change silenziosa
     # nell'immagine "latest" (es. comportamento di tar/busybox) romperebbe i backup notturni
     # senza che nessuno se ne accorga fino al giorno del ripristino, il momento peggiore possibile.
     if docker run --rm \
-        -v "${vol}:/data:ro" \
+        -v "$mount" \
         -v "$(cd "$BACKUP_DIR" && pwd):/backup" \
-        alpine:3.22 tar czf "/backup/$(basename "$archive")" -C /data . ; then
+        alpine:3.22 sh -c "$snapshot" backup "$(basename "$archive")" ; then
         ok "Creato $(basename "$archive") ($(du -h "$archive" 2>/dev/null | cut -f1))"
         backed_up=$((backed_up + 1))
     else

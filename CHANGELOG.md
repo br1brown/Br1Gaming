@@ -2,6 +2,16 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Il deploy sostituisce la configurazione solo dopo il preflight; il backup copia il database acceso senza perdere scritture
+
+`deploy.sh` e `deploy-release.sh` scrivevano `.br1-settings.effective.json` prima del preflight: un preflight fallito lasciava sul disco la configurazione nuova sotto ai container vecchi, che la rileggevano al primo riavvio. Ora la configurazione unita va in un file candidato e prende il posto dell'effettiva solo a preflight riuscito. I container si ricreano anche quando cambia un file montato oltre alle impostazioni: `security-headers.override.json`, i font in `fonts/`, il file `hostingInfo` (prima un font nuovo restava fuori finché non cambiava altro). Una chiave `deploy-istanza` scritta con le maiuscole ferma il deploy con un messaggio, invece di essere ignorata.
+
+`backup.sh` archiviava `db-data` con `tar`: con SQLite in WAL le scritture ancora nel file `-wal` potevano mancare o arrivare a metà. Ora i database passano dall'API di backup di SQLite (copia coerente, come l'utente proprietario dei dati), gli altri file restano copiati come prima.
+
+Il servizio di consegna registra un avviso anche quando l'email di ripiego non entra perché la coda è piena, invece di perderla in silenzio.
+
+**Al merge**: niente da fare.
+
 ### La lingua la decide il router, prima del primo render; il browser non ripete le richieste del server
 
 Prima la lingua si allineava in tre punti (`languageSyncGuard`, un effect in `PageBaseComponent`, uno in `ErrorComponent`) e header e footer si componevano nell'inizializzatore dell'app, nella lingua di default. Al primo caricamento di una pagina in un'altra lingua il guscio nasceva nella lingua sbagliata e si correggeva dopo, e il footer poteva perdere e ritrovare in fondo i gruppi dell'identità. Ora c'è un punto solo, `languageResolver`, sul nodo che `routing.ts` crea per ogni lingua, con `withEnabledBlockingInitialNavigation()`: la prima navigazione finisce prima che l'app si disegni. È un resolver, quindi gira dopo i guard: una navigazione respinta non cambia lingua. Ogni nodo ha la sua `**`, quindi `/en/pagina-inesistente` è un 404 in inglese. `ShellNavService` è un `resource` sulla chiave (lingua, login, identità), senza contatori né stato passato a mano.
