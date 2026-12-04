@@ -84,10 +84,12 @@ export class ContentResolver {
             }
         } catch (error) {
             // 404 e problemi di disponibilità risalgono a contentLoaderResolver, che li trasforma in
-            // un redirect verso una pagina d'errore vera. Ogni altro errore l'ha già notificato
-            // l'apiErrorInterceptor: torniamo null content e il router completa comunque.
+            // un redirect verso una pagina d'errore vera. Gli altri errori HTTP li ha già notificati
+            // l'apiErrorInterceptor; un errore del codice (contentLoader, testo legale) non passa da lì e
+            // va nel log. In ogni caso content è null e il router completa comunque.
             if (error instanceof ApiError && !(error instanceof SsrBackendUnconfiguredError)
                 && (error.status === 404 || isAvailabilityError(error.status))) throw error;
+            if (!(error instanceof ApiError)) console.error(`[ContentLoader] "${pageType}": caricamento fallito, la pagina esce senza contenuto.`, error);
             content = null;
         }
 

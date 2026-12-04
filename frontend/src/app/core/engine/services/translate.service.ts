@@ -25,6 +25,16 @@ const RTL_LANGUAGES = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'sd', 'yi', 'dv', '
 
 type TranslationDictionary = Record<string, string>;
 
+/** Legge un catalogo del build (`file` come `basic.en.json`): null se manca o non si legge. */
+export type CatalogReader = (file: string) => Promise<TranslationDictionary | null>;
+
+/** Fornita da app.config.server.ts quando il build servito ha `assets/i18n` su disco: in SSR i cataloghi
+ *  si leggono da lì, non con una richiesta del server al dominio pubblico (che dal container può non
+ *  essere raggiungibile). Null nel browser e in `ng serve`: si usa l'HTTP. */
+export const CATALOG_READER = new InjectionToken<CatalogReader | null>(
+    'CatalogReader', { providedIn: 'root', factory: () => null }
+);
+
 /** Gestisce lingue, caricamento JSON e formattazione stringhe; punto canonico per le utility BCP-47 (`normalizeBcp47`). Lingue disponibili da `LOCALE_CONFIG` (global-settings.json); se un catalogo manca, `fetchCatalogs` fallisce silenziosamente e ricade su `defaultLang`. */
 @Injectable({ providedIn: 'root' })
 export class TranslateService {
@@ -32,6 +42,7 @@ export class TranslateService {
     private readonly document = inject(DOCUMENT);
     private readonly http = inject(HttpClient);
     private readonly request = inject(REQUEST, { optional: true });
+    private readonly catalogReader = inject(CATALOG_READER);
 
     readonly currentLang = signal<string>(this.localeConfig.defaultLang);
     private translations = signal<TranslationDictionary>({});
@@ -123,6 +134,13 @@ export class TranslateService {
 
     private async fetchCatalogs(lang: string): Promise<TranslationDictionary[] | undefined> {
         if (!this.isSupportedLanguage(lang)) return undefined;
+        if (this.catalogReader) {
+            const [basic, addon] = await Promise.all([
+                this.catalogReader(`basic.${lang}.json`),
+                this.catalogReader(`addon.${lang}.json`),
+            ]);
+            return basic && addon ? [basic, addon] : undefined;
+        }
         try {
             const [basic, addon] = await Promise.all([
                 firstValueFrom(this.http.get<TranslationDictionary>(this.assetUrl(`/assets/i18n/basic.${lang}.json`))),
@@ -138,7 +156,7 @@ export class TranslateService {
         }
     }
 
-    /** Costruisce URL assoluti in SSR (REQUEST), relativi nel browser. */
+    /** Costruisce URL assoluti in SSR senza build su disco (`ng serve`), relativi nel browser. */
     private assetUrl(path: string): string {
         return this.request ? new URL(path, this.request.url).toString() : path;
     }

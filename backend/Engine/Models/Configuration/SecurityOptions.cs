@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Options;
+using System.ComponentModel.DataAnnotations;
 using System.Text;
 using Microsoft.IdentityModel.Tokens;
 
@@ -11,6 +13,7 @@ public class SecurityOptions
     /// <summary>
     /// Configurazione delle API: chiavi ammesse e rate limiting.
     /// </summary>
+    [ValidateObjectMembers]
     public ApiConfigOptions ApiConfig { get; set; } = new();
 
     /// <summary>
@@ -25,6 +28,7 @@ public class SecurityOptions
     /// <summary>
     /// Configurazione del token JWT usato per il login applicativo.
     /// </summary>
+    [ValidateObjectMembers]
     public TokenOptions Token { get; set; } = new();
 
     /// <summary>Se true, attiva ForwardedHeaders per ricostruire l'IP reale da X-Forwarded-For/Proto; se false il rate limiter usa RemoteIpAddress diretto.</summary>
@@ -51,30 +55,38 @@ public class TokenOptions
     /// <summary>
     /// Durata del token espressa in secondi.
     /// </summary>
+    [Range(60, int.MaxValue)]
     public int ExpirationSeconds { get; set; } = 3000;
 
     /// <summary>Durata massima di una sessione dal login, rinnovi compresi (<c>POST /session/refresh</c>): <see cref="ExpirationSeconds"/> × 9,5,
     /// con i 50 minuti di serie 7 ore e 55. Non si configura; passato il tetto serve un nuovo login.</summary>
     public int MaxSessionSeconds => (int)Math.Min(int.MaxValue, ExpirationSeconds * 9.5);
 
-    /// <summary>Costruisce la chiave simmetrica per JWT. Lancia se <see cref="SecretKey"/> è vuota, ha spazi iniziali/finali o è più corta di 32 byte UTF-8 (HMAC-SHA256): non viene espansa automaticamente, per non mascherare segreti deboli con l'entropia originale.</summary>
-    public SymmetricSecurityKey GetSigningKey()
+    /// <summary>Segnaposto di <c>global-settings.local.example.json</c>: lungo abbastanza da passare il minimo di
+    /// 32 byte, ma pubblico nel repo.</summary>
+    private const string ExampleSecretKey = "INCOLLA-QUI-openssl-rand-base64-48";
+
+    /// <summary>Perché <see cref="SecretKey"/> non può firmare i JWT, o null se può: vuota, con spazi o a capo ai bordi
+    /// (rifiutata, non ripulita: firma byte per byte), uguale al segnaposto dell'esempio, sotto i 32 byte UTF-8 di
+    /// HMAC-SHA256 (mai espansa, per non mascherare un segreto debole).</summary>
+    public string? SecretKeyProblem()
     {
         if (string.IsNullOrEmpty(SecretKey))
-            throw new InvalidOperationException(
-                "GetSigningKey() chiamato con SecretKey vuota. " +
-                "Verificare SecurityOptions.LoginEnabled prima di chiamare questo metodo.");
-
+            return "Security.Token.SecretKey è vuota: generane una con openssl rand -base64 48 in global-settings.local.json.";
         if (SecretKey != SecretKey.Trim())
-            throw new InvalidOperationException(
-                "Security.Token.SecretKey inizia o finisce con spazi o a capo: toglierli in global-settings.local.json.");
-
-        var keyBytes = Encoding.UTF8.GetBytes(SecretKey);
-        if (keyBytes.Length < 32)
-            throw new InvalidOperationException(
-                $"Security.Token.SecretKey troppo corta ({keyBytes.Length} byte). " +
-                "HMAC-SHA256 richiede almeno 32 byte: configurare una chiave piu' lunga in global-settings.local.json.");
-
-        return new SymmetricSecurityKey(keyBytes);
+            return "Security.Token.SecretKey inizia o finisce con spazi o a capo: vanno tolti, la chiave firma i JWT byte per byte.";
+        if (SecretKey == ExampleSecretKey)
+            return "Security.Token.SecretKey è ancora il segnaposto dell'esempio, pubblico nel repo: generane una con openssl rand -base64 48.";
+        var bytes = Encoding.UTF8.GetByteCount(SecretKey);
+        if (bytes < 32)
+            return $"Security.Token.SecretKey è più corta di 32 byte ({bytes}, HMAC-SHA256): generane una con openssl rand -base64 48.";
+        return null;
     }
+
+    /// <summary>Costruisce la chiave simmetrica per JWT. Lancia se la chiave non è valida (<see cref="SecretKeyProblem"/>):
+    /// all'avvio lo ha già controllato <c>FeaturesOptions.EnsureRequirements</c>, qui resta la guardia per chi la chiama a login spento.</summary>
+    public SymmetricSecurityKey GetSigningKey()
+        => SecretKeyProblem() is { } problem
+            ? throw new InvalidOperationException(problem)
+            : new SymmetricSecurityKey(Encoding.UTF8.GetBytes(SecretKey));
 }

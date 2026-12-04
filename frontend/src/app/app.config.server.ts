@@ -6,12 +6,13 @@ import { appConfig } from './app.config';
 import { ContestoSito } from './site';
 import type { SiteRenderMode } from './core/engine/siteBuilder';
 import { SSR_BACKEND_ORIGIN, SSR_API_KEY } from './core/engine/services/base-api.service';
+import { SSR_REQUEST_TIMEOUT } from './core/engine/interceptors/ssr-timeout.interceptor';
 import { LEGAL_FILE_READER } from './core/engine/pages/content.resolver';
 import { SSR_PREVIEW_ENCRYPT_FN, SSR_FRONTEND_ORIGIN } from './core/engine/services/page-meta.service';
 import { AppearanceService, siteOverrides } from './core/engine/services/appearance.service';
 import { serverEnv, getBr1Settings, computeLegalFacts } from './core/engine/server/server-env';
 import { PreviewCrypto } from './core/engine/server/preview-crypto.server';
-import { LOCALE_CONFIG, LOCALE_STATE_KEY, type LocaleConfig } from './core/engine/services/translate.service';
+import { CATALOG_READER, LOCALE_CONFIG, LOCALE_STATE_KEY, type CatalogReader, type LocaleConfig } from './core/engine/services/translate.service';
 import { APP_CUSTOM, CUSTOM_STATE_KEY, type AppCustom } from './core/engine/app-custom';
 import { LEGAL_FACTS, LEGAL_FACTS_STATE_KEY, type LegalFacts } from './core/engine/legal/hosting-info';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +42,30 @@ async function readLegalFile(file: string): Promise<string | null> {
         return null;
     }
 }
+
+const i18nDistFolder = join(browserDistFolder, 'assets', 'i18n');
+/** Cataloghi su disco: vero nel build servito, falso in `ng serve`. */
+const i18nOnDisk = existsSync(i18nDistFolder);
+/** I cataloghi fanno parte del build e non cambiano finché il processo vive: ognuno si legge una volta. */
+const catalogs = new Map<string, Promise<Record<string, string> | null>>();
+
+/** Legge un catalogo del build (`basic.en.json`): null se manca, non si legge o il percorso esce da `assets/i18n`. */
+const readCatalog: CatalogReader = file => {
+    let catalog = catalogs.get(file);
+    if (!catalog) {
+        const path = resolve(i18nDistFolder, file);
+        catalog = !path.startsWith(i18nDistFolder + sep)
+            ? Promise.resolve(null)
+            : readFile(path, 'utf-8')
+                .then(text => JSON.parse(text) as Record<string, string>)
+                .catch((err: unknown) => {
+                    console.warn(`[CATALOG_READER] Lettura fallita per assets/i18n/${file}`, err);
+                    return null;
+                });
+        catalogs.set(file, catalog);
+    }
+    return catalog;
+};
 
 /** Funzione utility: pulisce i percorsi delle rotte per Angular (es: trasforma "/home" in "home") */
 const toAngularServerPath = (path: string): string =>
@@ -76,6 +101,9 @@ const serverConfig: ApplicationConfig = {
         }, {
             provide: SSR_API_KEY,
             useValue: serverEnv.backend.apiKey,
+        }, {
+            provide: SSR_REQUEST_TIMEOUT,
+            useValue: serverEnv.server.proxyTimeout,
         }, {
             // Le risposte del backend entrano nella pagina con l'origine che vede il browser: lì la cache HTTP di Angular le
             // riconosce e il client non ripete le richieste già fatte dal server (identità, contenuti, menu).
@@ -127,6 +155,9 @@ const serverConfig: ApplicationConfig = {
             // Cartella presente (build servito): il disco fa fede, un file assente è assente, niente HTTP.
             // Cartella assente (`ng serve`, nessun dist/browser): nessun lettore, il resolver usa l'HTTP.
             useValue: legalOnDisk ? readLegalFile : null,
+        }, {
+            provide: CATALOG_READER,
+            useValue: i18nOnDisk ? readCatalog : null,
         }, {
             provide: LOCALE_CONFIG,
             useFactory: (transferState: TransferState): LocaleConfig => {

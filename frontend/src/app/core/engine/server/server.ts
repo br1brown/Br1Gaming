@@ -175,6 +175,9 @@ app.get('/health', (_request, response) => {
     });
 });
 
+/** Host già scritti nel log come rifiutati (al più 100). */
+const blockedHostsLogged = new Set<string>();
+
 /** Rifiuta richieste pubbliche con host non autorizzato prima di raggiungere proxy o SSR */
 app.use((request, response, next) => {
     // /health è sempre libero (usato da monitoraggio e preflight deploy).
@@ -191,7 +194,11 @@ app.use((request, response, next) => {
         return;
     }
 
-    console.warn(`[debug-host-blocked] host="${requestHost}" not in allowedHosts=[${nodeCfg.allowedHosts.join(',')}]`);
+    // Una riga per host, non per richiesta: chi scandisce gli IP manda lo stesso Host di continuo.
+    if (!blockedHostsLogged.has(requestHost) && blockedHostsLogged.size < 100) {
+        blockedHostsLogged.add(requestHost);
+        console.warn(`[frontend] Host "${requestHost}" rifiutato (421): non è fra gli host ammessi [${nodeCfg.allowedHosts.join(', ')}]. Se è il dominio del sito, impostalo in frontend.hostname.`);
+    }
     response.status(421).json({
         status: 421,
         title: 'Misdirected Request',

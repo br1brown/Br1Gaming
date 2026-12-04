@@ -88,6 +88,7 @@ builder.Services.Configure<MediaOptions>(
     builder.Configuration.GetSection("Media"));
 builder.Services.Configure<NotificationsOptions>(
     builder.Configuration.GetSection("Notifications"));
+builder.Services.AddEngineOptionsValidation();
 
 var security = builder.Configuration
     .GetSection("Security")

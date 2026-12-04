@@ -16,7 +16,9 @@ export function defaultBlobUrlRaw(guid: string): string {
 }
 
 /** Recupera un'immagine dal backend lato server (stesso backend/API key del proxy `/api/*`, body
- *  binario). Ritorna null su errore/HTTP non-ok: il chiamante decide il fallback. */
+ *  binario). Ritorna null su errore/HTTP non-ok: il chiamante decide il fallback. Un 4xx è una
+ *  risposta (blob inesistente, formato non ricodificabile); backend irraggiungibile, timeout e 5xx
+ *  finiscono nel log, altrimenti diventerebbero un 404 muto. */
 export async function fetchBackendImage(path: string): Promise<Buffer | null> {
     try {
         const url = `${serverEnv.backend.origin}${path.startsWith('/') ? path : `/${path}`}`;
@@ -24,8 +26,10 @@ export async function fetchBackendImage(path: string): Promise<Buffer | null> {
             headers: { 'x-api-key': serverEnv.backend.apiKey },
             signal: AbortSignal.timeout(serverEnv.server.proxyTimeout),
         });
+        if (response.status >= 500) console.warn(`[backend-blob] ${path}: HTTP ${response.status} dal backend`);
         return response.ok ? Buffer.from(await response.arrayBuffer()) : null;
-    } catch {
+    } catch (err) {
+        console.warn(`[backend-blob] ${path}: backend non raggiunto`, err);
         return null;
     }
 }

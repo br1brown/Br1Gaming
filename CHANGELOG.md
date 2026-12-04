@@ -2,6 +2,16 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Il server non resta appeso e non tace gli errori
+
+- Durante il render sul server ogni richiesta HTTP ha un tetto, lo stesso del proxy `/api` (`PROXY_TIMEOUT_MS`): un backend che non risponde fa uscire la pagina d'errore con «Riprova» come un 504, invece di tenere ferma la richiesta senza limite.
+- I cataloghi delle traduzioni, in SSR, si leggono dal build su disco (una volta per processo) invece che via HTTP dall'host pubblico del sito.
+- Il backend controlla all'avvio i numeri della configurazione (durata del token, soglie del rate limit, porta e timeout della mail, qualità `webopt`, intervalli delle notifiche) con gli stessi limiti dello schema: un valore fuori intervallo ferma l'avvio con il nome del campo, invece di un errore più tardi o di un comportamento strano.
+- Si leggono nei log: un `contentLoader` che fallisce per un errore che non è dell'API, un'immagine che il backend non serve (5xx o irraggiungibile), un host rifiutato con 421 (una volta per host, con l'indicazione di `frontend.hostname`).
+- Il controllo della `SecretKey` sta in un punto solo, con gli stessi messaggi all'avvio e alla firma.
+
+**Al merge**: niente da fare. Un `global-settings.local.json` con un numero fuori dai limiti dello schema, prima tollerato, ora ferma il backend con il campo da correggere.
+
 ### Il deploy sostituisce la configurazione solo dopo il preflight; il backup copia il database acceso senza perdere scritture
 
 `deploy.sh` e `deploy-release.sh` scrivevano `.br1-settings.effective.json` prima del preflight: un preflight fallito lasciava sul disco la configurazione nuova sotto ai container vecchi, che la rileggevano al primo riavvio. Ora la configurazione unita va in un file candidato e prende il posto dell'effettiva solo a preflight riuscito. I container si ricreano anche quando cambia un file montato oltre alle impostazioni: `security-headers.override.json`, i font in `fonts/`, il file `hostingInfo` (prima un font nuovo restava fuori finché non cambiava altro). Una chiave `deploy-istanza` scritta con le maiuscole ferma il deploy con un messaggio, invece di essere ignorata.

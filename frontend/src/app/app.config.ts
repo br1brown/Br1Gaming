@@ -17,6 +17,7 @@ import { PagePrefetchService } from './core/engine/services/page-prefetch.servic
 import { TranslateService } from './core/engine/services/translate.service';
 import { SSR_API_PREFIX } from './core/engine/services/base-api.service';
 import { apiErrorInterceptor } from './core/engine/interceptors/api-error.interceptor';
+import { ssrTimeoutInterceptor } from './core/engine/interceptors/ssr-timeout.interceptor';
 import { isTechnicalOptionalConsentGiven } from './core/engine/services/cookie-consent.service';
 import { ClientErrorReportingService } from './core/engine/services/client-error-reporting.service';
 import { ContestoSito } from './site';
@@ -63,7 +64,7 @@ export const appConfig: ApplicationConfig = {
         // HttpClient con supporto fetch (migliore performance/compatibilità) e l'interceptor
         // che normalizza gli errori HTTP in ApiError e li notifica in automatico (opt-out via
         // { silent: true } per chi ha una UI d'errore propria, es. il login).
-        provideHttpClient(withFetch(), withInterceptors([apiErrorInterceptor])),
+        provideHttpClient(withFetch(), withInterceptors([apiErrorInterceptor, ssrTimeoutInterceptor])),
 
         /** Inizializzazione app: sessione, traduzioni, tema */
         provideAppInitializer(async () => {
