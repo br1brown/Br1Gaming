@@ -73,16 +73,17 @@ public static class SecurityExtensions
                     ClockSkew = TimeSpan.Zero
                 };
                 // Un token firmato e non scaduto può essere stato revocato (account cancellato con
-                // DELETE /me/data, logout da tutti i dispositivi, account disabilitato): dopo la firma si
-                // chiede a ISessionRevocation, e un token emesso prima della revoca è respinto come uno
+                // DELETE /me/data, logout, account disabilitato): dopo la firma si chiede a
+                // LoginRevocation e a ISessionRevocation, e un token emesso prima della revoca è respinto come uno
                 // scaduto (401), non resta valido fino a scadenza.
                 options.Events = new JwtBearerEvents
                 {
                     OnTokenValidated = async context =>
                     {
-                        var revocation = context.HttpContext.RequestServices.GetRequiredService<ISessionRevocation>();
+                        var services = context.HttpContext.RequestServices;
                         if (context.Principal is not null
-                            && await revocation.IsRevokedAsync(context.Principal, context.HttpContext.RequestAborted))
+                            && (services.GetRequiredService<LoginRevocation>().IsRevoked(context.Principal)
+                                || await services.GetRequiredService<ISessionRevocation>().IsRevokedAsync(context.Principal, context.HttpContext.RequestAborted)))
                             context.Fail("Sessione revocata dopo l'emissione del token.");
                     }
                 };
@@ -95,6 +96,8 @@ public static class SecurityExtensions
             // TryAdd: un progetto con più istanze registra la propria ISessionRevocation in Program.cs e vince.
             services.AddMemoryCache();
             services.TryAddSingleton<ISessionRevocation, MemorySessionRevocation>();
+            // Logout da un dispositivo: un login solo, sempre in memoria.
+            services.TryAddSingleton<LoginRevocation>();
         }
 
         // ── AUTORIZZAZIONE ── Policy "RequireLogin", usata via [Authorize(Policy = "RequireLogin")].

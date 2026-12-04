@@ -99,6 +99,8 @@ const serverRoutes: ServerRoute[] = [
  *  status 0. È il valore di serie di Angular (1 MB), dichiarato qui per renderlo visibile; un contenuto più
  *  grande va paginato o servito a parte, non caricato intero nella pagina. */
 const SSR_MAX_RESPONSE_BODY_BYTES = 1024 * 1024;
+/** Codice dell'errore di Angular per una risposta oltre il tetto (NG02825): in produzione arriva senza testo. */
+const BODY_TOO_LARGE_CODE = -2825;
 
 /** Backend HttpClient del server. Alle richieste verso il backend aggiunge `x-forwarded-for` con l'IP del
  *  visitatore: il backend limita le richieste per IP, e senza l'header conterebbe ogni render come fatto dallo
@@ -115,7 +117,9 @@ function serverFetchBackend(): HttpBackend {
             return fetchBackend.handle(outgoing).pipe(tap({
                 error: (err: unknown) => {
                     if (err instanceof HttpErrorResponse && err.status === 0) {
-                        const cause = err.error instanceof Error ? err.error.message : String(err.error ?? err.message);
+                        const tooLarge = (err.error as { code?: unknown } | null)?.code === BODY_TOO_LARGE_CODE;
+                        const cause = tooLarge ? `risposta oltre ${SSR_MAX_RESPONSE_BODY_BYTES} byte`
+                            : err.error instanceof Error ? err.error.message : String(err.error ?? err.message);
                         console.error(`[SSR http] ${req.method} ${req.url.split('?')[0]}: status 0 (${cause})`);
                     }
                 },

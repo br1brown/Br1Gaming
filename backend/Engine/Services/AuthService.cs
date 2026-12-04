@@ -14,10 +14,13 @@ public class AuthService
     private readonly int _expirationSeconds;
     private readonly int _maxSessionSeconds;
     private readonly TimeProvider _clock;
+    private readonly ISessionRevocation? _revocation;
 
-    /// <summary>Legge signing key e durata token dalla configurazione; <paramref name="clock"/> è l'orologio di emissione (di serie quello di sistema).</summary>
-    public AuthService(IOptions<SecurityOptions> options, TimeProvider? clock = null)
+    /// <summary>Legge signing key e durata token dalla configurazione; <paramref name="clock"/> è l'orologio di emissione (di serie quello di sistema),
+    /// <paramref name="revocation"/> serve solo a <see cref="RevokeOtherSessionsAsync"/>.</summary>
+    public AuthService(IOptions<SecurityOptions> options, TimeProvider? clock = null, ISessionRevocation? revocation = null)
     {
+        _revocation = revocation;
         var tokenOpts = options.Value.Token;
         _signingKey = tokenOpts.GetSigningKey();
         _expirationSeconds = tokenOpts.ExpirationSeconds;
@@ -46,6 +49,17 @@ public class AuthService
                 || (c.Type == ClaimTypes.Role && c.Value != SecurityDefaults.AuthenticatedRole))
             .Select(c => new Claim(c.Type, c.Value));
         return GenerateToken(claims, start);
+    }
+
+    /// <summary>Chiude tutte le altre sessioni dell'utente (cambio password, «esci dagli altri dispositivi») e restituisce un token nuovo per
+    /// chi la chiede, nello stesso login. <c>null</c> se il login ha raggiunto il tetto di durata: serve un nuovo login.</summary>
+    public async Task<string?> RevokeOtherSessionsAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default)
+    {
+        var revocation = _revocation ?? throw new InvalidOperationException("Nessuna ISessionRevocation registrata: il login è spento?");
+        await revocation.RevokeAsync(user, cancellationToken);
+        // Il token nuovo nasce dopo la revoca: nello stesso millisecondo sarebbe respinto anche lui.
+        await Task.Delay(2, cancellationToken);
+        return Refresh(user);
     }
 
     private static DateTimeOffset? ReadUnix(ClaimsPrincipal user, string type) =>

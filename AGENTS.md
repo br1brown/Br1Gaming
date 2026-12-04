@@ -727,20 +727,21 @@ Fuori da un controller (es. un servizio) resta `user.GetSession<SessionInfo>()` 
 `AuthController.Login` emette già un `ClaimTypes.Role` per ogni voce di `session.Roles`, e così `[Authorize(Roles = "admin")]` funziona nativamente: i ruoli li governi da `SessionInfo.Roles` (in `AccountService`), non toccando il controller. `session.Roles` resta anche leggibile via `User.GetSession<SessionInfo>()` per un enforce puntuale (`session.Roles.Contains("admin")` → `ForbiddenException`). Le due nozioni di "ruolo" sono spiegate in [backend/README.md](backend/README.md) §"Sistema di Login e Sessioni JWT".
 
 #### Revocare una sessione (logout con effetto sul server)
-Il JWT è stateless, ma l'Engine sa respingere i token emessi prima di un istante: `ISessionRevocation` (`Engine/Security/SessionRevocation.cs`). `DELETE /me/data` la chiama da sé dopo la cancellazione dell'account; per un logout che deve valere anche sul server (cambio password, "esci da tutti i dispositivi") è la stessa chiamata da un endpoint tuo:
+Il JWT è stateless, ma l'Engine sa respingere i token emessi prima di un istante. Il logout vale già sul server: `AuthService.logout()` chiama `SessionLogoutService` (`POST /session/logout`), che chiude il login di questo dispositivo e lascia gli altri. `DELETE /me/data` chiude tutte le sessioni dell'utente da sé. Per un cambio password o un «esci dagli altri dispositivi» si chiudono tutte e chi l'ha chiesto riceve un token nuovo:
 ```csharp
 [Route("account")]
 public class AccountController : EngineProtectedController
 {
-    private readonly ISessionRevocation _revocation;
-    public AccountController(ISessionRevocation revocation, ILogger<AccountController> logger)
-        : base(logger) => _revocation = revocation;
+    private readonly AuthService _auth;
+    public AccountController(AuthService auth, ILogger<AccountController> logger)
+        : base(logger) => _auth = auth;
 
-    [HttpPost("logout-everywhere")]
-    public async Task<IActionResult> LogoutEverywhere(CancellationToken ct)
+    [HttpPost("change-password")]
+    public async Task<IActionResult> ChangePassword(ChangePasswordRequest req, CancellationToken ct)
     {
-        await _revocation.RevokeAsync(User, ct);   // da ora ogni token di questa sessione emesso finora risponde 401
-        return NoContent();
+        /* verifica la password attuale e salva il nuovo hash */
+        var token = await _auth.RevokeOtherSessionsAsync(User, ct);   // gli altri token rispondono 401; null = tetto di durata, nuovo login
+        return Ok(new { token });                                      // il client lo salva con TokenService.store
     }
 }
 ```
