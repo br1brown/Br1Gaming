@@ -58,7 +58,7 @@ Docker, CI, script
 - Container in sola lettura (`read_only: true`, OWASP Docker Security Cheat Sheet, regola 8): si scrive soltanto nei volumi dichiarati e in `/tmp`, in memoria. Il backend scrive in `/app/db` (e nelle sue sottocartelle, per i dati del progetto) e in `/app/uploads`; il frontend nella cache delle immagini, ora sul volume `image-cache` (`IMAGE_CACHE_DIR` di serie `/app/cache`). La cache si svuota da sola quando parte una nuova versione del server (un deploy): le chiavi seguono già il contenuto dei file, ma non un cambio del codice che li elabora. Fra due riavvii della stessa versione resta calda. La cache di fontconfig va in `/tmp`.
 - `deploy.sh` parziale con `--no-deps`; `deploy-release.sh` non riallinea un servizio fissato per digest; `docker builder prune` tiene la cache dell'ultima settimana.
 - `backup.sh`: archivi dell'utente che lancia lo script, cartella `0700`.
-- Workflow: action fissate allo SHA, `persist-credentials: false`, job `validate-tag` prima dei controlli, concurrency dei controlli separata dalla Release. Nuovo `.github/dependabot.yml` (action, settimanale, in gruppo).
+- Workflow: action fissate allo SHA, `persist-credentials: false`, job `validate-tag` prima dei controlli, concurrency dei controlli separata dalla Release. Gli SHA delle action li aggiorna il template a mano, nessun Dependabot: i figli li ricevono col merge, senza PR automatiche da gestire.
 - Demo: `/impostazioni` ha il suo `ImpostazioniComponent` (dati della sessione, uscita, pausa dell'effetto), tolto dall'eject di `setup.mjs`; `public/demo.pdf` per l'esempio di `app-pdf-action`.
 
 **Al merge** (breaking):
