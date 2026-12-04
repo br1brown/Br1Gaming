@@ -60,12 +60,15 @@ public sealed class AcquirentiGenerator : GeneratorBase, IHiddenGenerator
         "ha prenotato il tavolo per sei, più uno",
     };
 
+    /// <inheritdoc />
     public override string Slug => "acquirenti";
 
     // Niente Description: è per catalogo/SEO, ma il generatore è nascosto. Name identifica il generatore nei log di boot.
+    /// <inheritdoc />
     public override GeneratorInfo Info { get; } = new() { Name = "Acquirenti in questo momento" };
 
     // Una frase sola per volta: ogni notifica è una riga breve.
+    /// <inheritdoc />
     public override GenerationSettings? PhraseSettings { get; } = new()
     {
         MinPhrases = 1,
@@ -73,6 +76,7 @@ public sealed class AcquirentiGenerator : GeneratorBase, IHiddenGenerator
         Separators = [". "],
     };
 
+    /// <inheritdoc />
     public override List<Frase> Core { get; } =
     [
         new($"{Nome.Any} da {City.Any} {Azione}", 5),

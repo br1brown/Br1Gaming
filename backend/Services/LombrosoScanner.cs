@@ -36,6 +36,7 @@ public sealed class LombrosoScanner
     private readonly LombrosoGenerator _generator = new();
     private readonly Runtime _runtime;
 
+    /// <summary>Compila una volta il runtime del generatore Lombroso, riusato a ogni scansione.</summary>
     public LombrosoScanner()
     {
         // resolve/risolviInnesto: mai invocati — LombrosoGenerator non usa ComposeWith né Genera(...).

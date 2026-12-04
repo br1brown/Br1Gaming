@@ -79,13 +79,16 @@ public sealed class LombrosoGenerator : GeneratorBase, IHiddenGenerator
         new($"un {Professioni.M} anonimo ha segnalato tutto da {City.Any}, salvo ritrattare {Giorni.Any}", 2),
     };
 
+    /// <inheritdoc />
     public override string Slug => "lombroso";
 
     // Niente Description: è per catalogo/SEO (vedi GeneratorInfo), ma Lombroso è IHiddenGenerator —
     // fuori dal catalogo pubblico, quella descrizione non verrebbe mai letta da nessuno. Name resta:
     // identifica il generatore nei log/errori di boot anche se nascosto.
+    /// <inheritdoc />
     public override GeneratorInfo Info { get; } = new() { Name = "Lombroso Scanner" };
 
+    /// <inheritdoc />
     public override GenerationSettings? PhraseSettings { get; } = new()
     {
         // 1-2, non 3-4 come Incel/Complotto: la versione precedente (36 verdetti fissi in TS, un

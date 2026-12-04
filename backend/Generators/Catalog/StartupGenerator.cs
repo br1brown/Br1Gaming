@@ -418,6 +418,7 @@ public sealed class StartupGenerator : GeneratorBase
     // duplicate nello stesso testo, si notano (brand, tecnicismi, il "weekend" onnipresente…). Scoperte
     // scansionando le liste per parole condivise tra bucket distinti — non le particelle generiche
     // ("cosa", "solo"…), che ricorrono ovunque e renderebbero la generazione quasi impossibile.
+    /// <inheritdoc />
     public override List<Etichetta>? UniqueLabels { get; } =
         [LblDettaglio, "weekend", "gratis", "abbonamento", "pubblicit", "MVP", "dati", "blockchain", "notific",
          "foto", "server", "privacy", "lancio",

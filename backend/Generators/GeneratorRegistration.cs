@@ -8,7 +8,7 @@ namespace Backend.Generators;
 /// <see cref="GeneratorRegistration.AddGenerators"/>, quindi non compare mai nel catalogo pubblico
 /// (<c>GET /generators</c>) né è raggiungibile da <c>GeneratorService</c>. Serve a riusare tutta
 /// l'infrastruttura di authoring (<see cref="GeneratorBase"/>, <see cref="Tag"/>, <see cref="Frase"/>,
-/// <see cref="GeneratorVariant"/>, <see cref="RuntimeBuilder"/>, <see cref="Grammar.Composer"/>) per
+/// <see cref="GeneratorVariant"/>, <see cref="Grammar.RuntimeBuilder"/>, <see cref="Grammar.Composer"/>) per
 /// contenuti che il motore compone ma che un servizio DEDICATO orchestra a modo suo — es.
 /// <see cref="Services.LombrosoScanner"/>, che sceglie la <c>GeneratorVariant</c> dall'hash del client
 /// invece che a caso. Il tipo va comunque istanziato e compilato a mano (<c>new(...)</c> +

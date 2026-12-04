@@ -151,6 +151,8 @@ public sealed record StoreBadge(string SubLabel, string Label, string Icon, Aler
 
 /// <summary>Quante persone «stanno guardando» un piano: un numero che oscilla fra <paramref name="Min"/> e <paramref name="Max"/>.</summary>
 /// <param name="Text">Testo con <c>{0}</c> al posto del numero (es. «{0} persone stanno guardando questo piano»).</param>
+/// <param name="Min">Il numero più basso, da 0 in su.</param>
+/// <param name="Max">Il numero più alto, non sotto <paramref name="Min"/>.</param>
 public sealed record ViewersSpec(string Text, int Min, int Max);
 
 /// <summary>Conto alla rovescia: <paramref name="Minutes"/> minuti, poi ricomincia. <c>{0}</c> nel testo diventa mm:ss.</summary>

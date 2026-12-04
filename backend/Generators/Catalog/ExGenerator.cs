@@ -8,6 +8,7 @@ using Professioni = Backend.Generators.SharedContent.Professioni;
 
 namespace Backend.Generators.Catalog;
 
+/// <summary>Il ritorno dell'ex: messaggi di un ex che si crede romantico.</summary>
 public sealed class ExGenerator : GeneratorBase
 {
     // Posti "appartati": ogni voce porta già la preposizione (come i Luoghi di ComplottoGenerator),
@@ -207,6 +208,7 @@ public sealed class ExGenerator : GeneratorBase
     // "amic". Scrivendo una voce nuova su uno di questi temi, riusa la stessa parola.
     // I social: {Social.Any.Fissato} tiene la stessa piattaforma in tutto il testo, e i nomi dei brand come
     // etichette fanno sì che venga citata una volta sola (l'etichetta sul solo tag non regge dentro un Tag annidato).
+    /// <inheritdoc />
     public override List<Etichetta>? UniqueLabels { get; } =
         ["Instagram", "TikTok", "Facebook", "Twitter", "LinkedIn", "YouTube", "WhatsApp", "Telegram", "Snapchat",
          "Reddit", "Twitch", "Pinterest", "controll", "storia", "amic", "madre", "profilo", "foto",
