@@ -1,5 +1,5 @@
 // Pulsante "fisico" — bisello luce/ombra + stato premuto, un solo linguaggio visivo riusato per
-// tutti i CTA primari della home (sportelli, macchinario generatori, radar), invece di N effetti
+// tutti i CTA primari della home (sportelli, macchinario generatori), invece di N effetti
 // diversi per componente. Costruito sui design token (--colorPrimary/--colorPrimaryText, già
 // WCAG-safe e tone-adaptive): resta leggibile in ogni tema, non è un colore nuovo inventato qui.
 .btn-skeuo {
@@ -52,7 +52,7 @@
     outline-offset: var(--focusRingOffset);
 }
 
-// Variante "fosforo": stesso rilievo, il verde già usato dalla pagina /radar (radar.component.ts) —
+// Variante "fosforo": stesso rilievo, il verde già usato dalla pagina /lombroso —
 // non un colore nuovo, solo lo stesso accento reso fisico.
 .btn-skeuo-phosphor {
     color: #06120a;

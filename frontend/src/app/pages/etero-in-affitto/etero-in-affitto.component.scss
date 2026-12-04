@@ -227,17 +227,9 @@
     background: var(--colorSurface);
     color: var(--colorSurfaceText);
     text-align: start;
-    transition: transform var(--movimentoMicro);
 
     > i { font-size: var(--iconSize-lg); }
     &__text { display: flex; flex-direction: column; line-height: 1.1; }
     small { font-size: var(--fs-xs); color: var(--bs-secondary-color); }
     strong { font-size: 1.15rem; }
-}
-@media (hover: hover) {
-    .store-badge:hover { transform: translateY(-2px); }
-}
-@media (prefers-reduced-motion: reduce) {
-    .store-badge { transition: none; }
-    .store-badge:hover { transform: none; }
 }

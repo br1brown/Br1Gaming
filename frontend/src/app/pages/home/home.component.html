@@ -31,18 +31,11 @@
             <app-simulators-hero />
         </section>
 
-        <!-- B. Micro-tool istantanei (traduttore + radar, stessa colonna) + C. Lombroso Scanner:
+        <!-- B. Micro-tool istantaneo (traduttore) + C. Lombroso Scanner:
              stessa riga da desktop. L'hub Generatori interattivo vive solo in /generatori adesso. -->
         <section class="bento-cell bento-tools">
             @defer (hydrate on viewport) {
             <app-translator-widget />
-            } @placeholder {
-            <div class="bento-skeleton placeholder-glow" aria-hidden="true">
-                <span class="placeholder col-12 d-block" style="height: 6rem"></span>
-            </div>
-            }
-            @defer (hydrate on viewport) {
-            <app-radar-widget />
             } @placeholder {
             <div class="bento-skeleton placeholder-glow" aria-hidden="true">
                 <span class="placeholder col-12 d-block" style="height: 6rem"></span>

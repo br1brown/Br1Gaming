@@ -33,7 +33,7 @@ export const ContestoSito = buildSite({
     // Live solo Cookie e Privacy, per lo stesso motivo di prima di questo aggiornamento dell'Engine:
     // Br1Gaming non ha un'identità societaria registrata, quindi ToS/Note Legali/Accessibility restano
     // commentate, non cancellate — pronte se in futuro cambia lo status del progetto. Cookie serve
-    // comunque (cookie tecnici di salvataggio partite + Mapbox come Analytics di terze parti, vedi
+    // comunque (cookie tecnici di salvataggio partite, vedi
     // cookie-registry.ts); Privacy per lo stesso motivo (dati trattati anche senza un'entità registrata
     // dietro). ToS rivendicherebbe la proprietà dei contenuti per un'entità che non esiste; Note Legali
     // è l'identificazione di un prestatore di servizi commerciale (D.Lgs 70/2003) che qui non si

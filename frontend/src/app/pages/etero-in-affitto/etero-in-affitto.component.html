@@ -121,7 +121,7 @@
         @if (section.badges?.length) {
         <div class="store-badges">
             @for (b of section.badges; track $index) {
-            <button type="button" class="store-badge" (click)="showAlert(b.dialog)">
+            <button type="button" class="store-badge lift-on-hover" (click)="showAlert(b.dialog)">
                 <i [class]="b.icon" aria-hidden="true"></i>
                 <span class="store-badge__text"><small>{{ b.subLabel }}</small><strong>{{ b.label }}</strong></span>
             </button>

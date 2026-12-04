@@ -33,8 +33,8 @@
              di opzioni — vedi generator-hub della home per lo stesso criterio. -->
         <div class="col-12 col-md-5">
             @if (v.options.length <= 2) {
-            <app-variant-toggle [options]="v.options" [active]="activeVariant()" [loading]="loading()"
-                                 [ariaLabel]="v.label" [onPick]="pickVariant" />
+            <app-segmented-control variant="pill" [options]="segmentOptions()" [value]="activeVariant()"
+                                   [disabled]="loading()" [label]="v.label" (valueChange)="pickVariant($any($event))" />
             } @else if (v.options.length === 12) {
             <app-variant-wheel [options]="v.options" [active]="activeVariant()" [loading]="loading()"
                                 [ariaLabel]="v.label" [onPick]="pickVariant" />

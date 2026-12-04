@@ -43,9 +43,8 @@ export const navResolver: ShellNavResolver = {
             g.addPage(PageType.GameUmarell);
             g.addPage(PageType.GameLombroso);
         });
-        // Utility: strumenti che non sono giochi (radar chiese + traduttore ITA→ESP).
+        // Utility: strumenti che non sono giochi (traduttore ITA→ESP).
         nav.addGroup('utility', (g) => {
-            g.addPage(PageType.UtilityRadar);
             g.addPage(PageType.UtilityTranslator);
         });
         // Parodie delle app nate col vibe coding.

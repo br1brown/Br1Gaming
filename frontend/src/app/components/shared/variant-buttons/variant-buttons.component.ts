@@ -3,12 +3,12 @@ import { GeneratorVariantOption } from '../../../core/dto/generator.dto';
 
 /**
  * Selettore della "variante" di un generatore per un numero di opzioni MEDIO (3-11): troppe per il
- * cursore a pillola (`app-variant-toggle`, pensato per 2 sole opzioni: con più segmenti il thumb
+ * cursore a pillola (`app-segmented-control` dell'Engine in variante `pill`, usato per 2 sole opzioni: con più segmenti il thumb
  * scorrevole si affolla), non abbastanza — o comunque senza un vero senso "a ruota" — per la ruota a
  * spicchi (`app-variant-wheel`, riservata alle 12 opzioni come i segni zodiacali, dove uno spicchio
  * per opzione è naturale). Un bottone per opzione, stesso linguaggio visivo delle pillole già usate nel
  * widget generator-hub della home page (coerenza tra i due punti in cui si sceglie una variante).
- * Stessa interfaccia degli altri due selettori (opzioni + chiave attiva + funzione da chiamare, nessuno
+ * Stessa interfaccia della ruota (opzioni + chiave attiva + funzione da chiamare, nessuno
  * stato proprio) così il chiamante sceglie il widget guardando solo `options().length`.
  */
 @Component({

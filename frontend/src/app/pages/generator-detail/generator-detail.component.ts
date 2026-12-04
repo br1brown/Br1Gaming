@@ -16,7 +16,7 @@ import { LikeActionComponent } from '../../core/engine/components/like-action/li
 import { ShareActionComponent } from '../../core/engine/components/share-action/share-action.component';
 import { SpeechActionComponent } from '../../core/engine/components/speech-action/speech-action.component';
 import { VariantWheelComponent } from '../../components/shared/variant-wheel/variant-wheel.component';
-import { VariantToggleComponent } from '../../components/shared/variant-toggle/variant-toggle.component';
+import { SegmentedControlComponent, type SegmentedOption } from '../../core/engine/components/segmented-control/segmented-control.component';
 import { VariantButtonsComponent } from '../../components/shared/variant-buttons/variant-buttons.component';
 
 
@@ -31,7 +31,7 @@ import { VariantButtonsComponent } from '../../components/shared/variant-buttons
         ShareActionComponent,
         SpeechActionComponent,
         VariantWheelComponent,
-        VariantToggleComponent,
+        SegmentedControlComponent,
         VariantButtonsComponent,
     ],
     templateUrl: './generator-detail.component.html',
@@ -91,6 +91,10 @@ export class GeneratorDetailComponent extends PageBaseComponent<GeneratorPageCon
 
     /** Sceglie un'opzione della variante (es. un segno) e rigenera subito. Arrow function: passata
      *  come valore a VariantWheelComponent (stesso pattern di speakText/buildShareData). */
+    /** Le opzioni della variante nella forma del selettore dell'Engine (due voci: cursore a pillola). */
+    protected readonly segmentOptions = computed<SegmentedOption<string>[]>(() =>
+        (this.variant()?.options ?? []).map(o => ({ value: o.key, label: o.label })));
+
     readonly pickVariant = (key: string): void => {
         this.pickedVariant.set(key);
         void this.generate(true);

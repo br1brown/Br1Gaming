@@ -8,7 +8,7 @@ const c = campionario({
     ghiaccio:   '#38bdf8',   // il brand: accento (link, pulsanti, smoke), non sfondo
     inchiostro: '#0b1320',   // blu notte: da qui nasce la famiglia di superfici
     ocra:       '#e3b505',   // il giallo del logo, schiarito per reggere sul buio
-    fosforo:    '#39ff14',   // il verde di radar e lombroso
+    fosforo:    '#39ff14',   // il verde di lombroso
 });
 
 /** Design system di Br1Gaming — «arcade notturno»: parte da `notte` (sito fissato scuro) con sfondo
@@ -47,7 +47,7 @@ export const br1gamingDesignSystem: DesignSystemFactory = extendDesignSystem(not
         // La home espone già tutto come sezioni.
         home: { showNav: false },
         storia: { showPanel: true, showSmoke: false },
-        // Minigiochi a schermo pieno (duce-non-duce, burocrazia) e radar.
+        // Minigiochi a schermo pieno (duce-non-duce, burocrazia).
         giochini: { fitViewport: true },
         // Umarell.
         cantiere: { ...NAKED_CHROME, fitViewport: true },

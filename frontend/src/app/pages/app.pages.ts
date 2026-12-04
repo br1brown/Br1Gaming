@@ -171,8 +171,7 @@ export const AppPages = {
     GameUmarell: 'app.gioco.umarell',
     GameLombroso: 'app.gioco.lombroso',
     Piaciuti: 'app.piaciuti',
-    // Utility: strumenti che non sono giochi (il radar chiese, spostato qui, e il traduttore).
-    UtilityRadar: 'app.utility.radar',
+    // Utility: strumenti che non sono giochi (il traduttore).
     UtilityTranslator: 'app.utility.translator',
     // Landing parodie (vibe coding): pagine finte che prendono in giro le app nate con un prompt.
     AppEteroInAffitto: 'app.parodia.eteroinaffitto',
@@ -324,24 +323,11 @@ export const appPagesDecl: SitePageInput[] = [
     },
 
     // ── Utility sotto /utility ───────────────────────────────────
-    // Parent senza component: fa solo da prefisso di path (URL figli /utility/radar,
-    // /utility/translator). Il radar chiese vive qui, non più tra i giochi.
+    // Parent senza component: fa solo da prefisso di path (URL figlio /utility/translator).
     {
         path: 'utility',
         title: 'utility',
         children: [
-            {
-                path: 'radar',
-                title: 'radar',
-                description: 'Il radar delle chiese intorno a te',
-                pageType: AppPages.UtilityRadar,
-                // Anteprima social: OG intera, senza favicon né titolo sopra.
-                otherSEO: { ogImage: { id: 'og.radar', soloSfondo: true } },
-                // Riusa 'giochini' solo per fitViewport: stessa esigenza tecnica, non è un gioco.
-                layout: { role: 'giochini' },
-                component: () => import('./radar/radar.component')
-                    .then(m => m.RadarComponent),
-            },
             {
                 path: 'translator',
                 title: 'translator',

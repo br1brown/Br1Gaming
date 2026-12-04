@@ -3,15 +3,15 @@
   "csp": {
     "script-src": [],
     "style-src-elem": [],
-    "img-src": ["https://api.mapbox.com"],
+    "img-src": [],
     "font-src": [],
-    "connect-src": ["https://api.mapbox.com", "https://events.mapbox.com"],
+    "connect-src": [],
     "frame-src": [],
     "media-src": [],
-    "worker-src": ["'self'", "blob:"]
+    "worker-src": []
   },
   "permissionsPolicy": {
-    "geolocation": ["self"],
+    "geolocation": [],
     "camera": ["self"],
     "microphone": []
   }

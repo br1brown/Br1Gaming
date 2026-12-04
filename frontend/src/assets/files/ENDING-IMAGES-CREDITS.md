@@ -21,7 +21,6 @@ Sorgente opaca usata sia per l'anteprima social (`-og.jpg`) sia, scontornata, pe
 - **generator/antiveg** — uomo che sbraita (nessuna carne) — https://www.pexels.com/photo/33715992/
 - **story/poveri-maschi** — uomo triste, maglietta rossa — https://www.pexels.com/photo/3769746/
 - **story/poveri-maschi-buco-nero.jpg** (finale) — persona seduta alla finestra al buio — https://www.pexels.com/photo/18540099/
-- **game/radar** — chiesa contro il cielo — https://www.pexels.com/photo/30104965/
 - **game/burocrazia** — impiegato con pila di faldoni — https://www.pexels.com/photo/8468119/
 
 ## Immagini fornite dall'utente
