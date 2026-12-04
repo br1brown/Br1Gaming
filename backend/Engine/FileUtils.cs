@@ -143,9 +143,10 @@ public static class FileUtils
             if (obj.Count == 0 || obj.Any(property => !IsLanguageKey(property.Key, supportedLanguages)))
                 return false;
 
+            // Una voce vuota ("") conta come assente: si passa alla lingua di default, poi alla prima non vuota.
             localizedValue =
-                obj[language]
-                ?? obj[_defaultLanguage]
+                NonEmpty(obj[language])
+                ?? NonEmpty(obj[_defaultLanguage])
                 ?? obj.FirstOrDefault(property => !IsEmptyNode(property.Value)).Value;
 
             return true;
@@ -166,6 +167,8 @@ public static class FileUtils
                 return false;
             }
         }
+
+        private static JsonNode? NonEmpty(JsonNode? node) => IsEmptyNode(node) ? null : node;
 
         private static bool IsEmptyNode(JsonNode? node)
         {

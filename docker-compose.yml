@@ -8,10 +8,9 @@
 # Sviluppo locale: si usa lo script del frontend (Angular dev server) + Visual Studio
 # per il backend, non Docker.
 #
-# La configurazione proviene da global-settings.json, montato in entrambi i container.
-# Frontend e backend leggono direttamente il file JSON alla loro avvio.
-# scripts/deploy.sh legge global-settings.json per le poche variabili necessarie a docker-compose
-# (porta host, project name) e le passa come variabili d'ambiente inline.
+# La configurazione è il file effettivo (global-settings.json + .local) che gli script scrivono e
+# montano in entrambi i container (BR1_SETTINGS_FILE); frontend e backend lo leggono all'avvio.
+# Le impronte dei file montati ricreano i container quando cambiano.
 # =============================================================================
 
 services:

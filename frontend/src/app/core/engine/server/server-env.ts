@@ -203,7 +203,7 @@ interface SiteEnv {
     /** Percorso cartella asset caricati dall'utente. Impostato da ASSETS_DIR. */
     readonly assetsDir: string;
     /** Chiave per cifrare i payload di preview social. Impostato da PREVIEW_CRYPTO_SECRET.
-     *  Se vuota, viene usato il fallback pubblico `appName:version`. */
+     *  Se vuota si usa la API key del backend, e senza nemmeno quella il fallback pubblico `appName:version`. */
     readonly previewCryptoSecret: string;
     /** Se `true`, l'intero deploy è non-indicizzabile: il server emette `X-Robots-Tag:
      *  noindex, nofollow` su ogni risposta e serve un `robots.txt` che vieta tutto.
@@ -246,7 +246,7 @@ interface ServerEnv {
     readonly site: SiteEnv;
     readonly security: SecurityEnv;
     /** Fatti dell'installazione per le pagine legali (file di `frontend.hostingInfo`); null se non configurato.
-     *  Lancia se il file configurato manca o non rispetta lo schema: server.ts lo controlla all'avvio. */
+     *  Un file configurato ma assente vale null, con un avviso; uno che non rispetta lo schema lancia, e server.ts lo controlla all'avvio. */
     readonly hostingInfo: HostingInfo | null;
 }
 

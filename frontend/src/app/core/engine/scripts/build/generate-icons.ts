@@ -1,6 +1,6 @@
 /** Genera le icone del sito dal favicon dichiarato in mapping.json, in public/icons/ (non
  *  tracciati da git). Gira in automatico nei pre-hook (prestart/predev/prebuild): favicon/
- *  Apple Touch Icon sempre, icona maskable solo se `isWebApp:true`. */
+ *  Apple Touch Icon e icona maskable. */
 
 import '@angular/compiler'; // richiesto per importare site.ts (ContestoSito) fuori da un bootstrap Angular — stesso pattern di generate-statics.ts
 import { existsSync, mkdirSync, readFileSync } from 'fs';

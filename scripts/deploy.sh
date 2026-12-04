@@ -19,7 +19,7 @@
 # si fa lo swap in produzione: se non compila o non parte, il sito attuale resta intatto.
 # I conflitti di porta vengono solo segnalati: nessun container viene fermato automaticamente.
 #
-# Backend privato vs pubblico: si decide con 'backend.public' in global-settings.json
+# Backend privato vs pubblico: si decide con 'backend.public' in global-settings.local.json
 # (true -> esposto sull'host tramite docker-compose.backend-exposed.yml).
 #
 # Sviluppo locale: usa lo script del frontend + Visual Studio per il backend
@@ -265,6 +265,6 @@ fi
 
 echo
 echo -e "  ${GREEN}OK${RESET} Pubblicazione completata (${services[*]})"
-echo "  Log:   docker compose ${compose_files[*]} logs -f"
-echo "  Stato: docker compose ${compose_files[*]} ps"
+echo "  Log:   FRONTEND_PORT=${FRONTEND_PORT} COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME} docker compose ${compose_files[*]} logs -f"
+echo "  Stato: FRONTEND_PORT=${FRONTEND_PORT} COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME} docker compose ${compose_files[*]} ps"
 echo

@@ -330,4 +330,4 @@ fi
 
 echo
 echo -e "  ${GREEN}OK${RESET} Pubblicazione completata (${services[*]} @ ${RELEASE_TAG})"
-echo "  Log:   docker compose ${compose_files[*]} logs -f"
+echo "  Log:   FRONTEND_PORT=${FRONTEND_PORT} COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME} docker compose ${compose_files[*]} logs -f"

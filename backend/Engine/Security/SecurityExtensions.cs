@@ -146,7 +146,7 @@ public static class SecurityExtensions
         });
 
         // ── RATE LIMITING ── Protezione da abuso, partizionata per IP. Soglie in
-        // Security.ApiConfig.RateLimiting (global-settings.json), un progetto le cambia lì.
+        // Security.ApiConfig.RateLimiting (nel .local, come il resto di Security), un progetto le cambia lì.
         var apiRateLimiting = security.ApiConfig.RateLimiting;
         services.AddRateLimiter(options =>
         {
@@ -333,7 +333,7 @@ public static class SecurityExtensions
         }
 
         // Rate limiting per IP del client.
-        // 500 req/min globali, 5 req/min su login (default — configurabili in Security.ApiConfig.RateLimiting).
+        // 500 req/min globali, 5 req/min su login, 20 stream di notifiche aperti per IP (default — configurabili in Security.ApiConfig.RateLimiting).
         // Sta subito dopo l'exception handler (fail fast): se un client sta abusando,
         // viene bloccato subito senza sprecare risorse sui middleware successivi.
         app.UseRateLimiter();

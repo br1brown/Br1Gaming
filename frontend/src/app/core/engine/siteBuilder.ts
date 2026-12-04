@@ -94,7 +94,7 @@ export interface SiteConfig {
     isWebApp: boolean;
     /** Chrome del ruolo 'error', già risolta dal design system: `routing.ts` la applica alle rotte di errore (404/401...), che restano nell'Engine e non passano dalla DSL delle pagine. */
     errorChrome: SpecRuoloPagina;
-    /** Pagina a cui reindirizzare l'utente se non autenticato (default /error/401). */
+    /** Pagina a cui reindirizzare l'utente se non autenticato; senza, la guard mostra una modale d'errore. */
     loginPage?: PageType | null;
     /** Pagina home usata dal logo nella navbar. */
     homePage?: PageType | null;

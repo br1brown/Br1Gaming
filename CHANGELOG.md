@@ -12,6 +12,7 @@ Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspetta
 - Controllo dei segreti, stato del mailer, controllo delle porte e riallineamento dei container stanno in `br1-config.sh`, condivisi dai due deploy (prima copiati): la release guadagna gli ultimi due. Una `SecretKey` uguale al segnaposto con il login spento non ferma più il deploy, e con il login acceso dà un errore solo, non due.
 - `backup.sh` lanciato da cron legge `Backup.Retention` anche dal `.local`, come il deploy e come la Privacy Policy.
 - CI: tolto il secondo build di produzione del job frontend (lo fa già `tsc-check.sh`); il pre-scaldamento della cache Docker usa gli stessi argomenti dei test live, che così la trovano. Action della Release allineate a quelle della CI, `nginx:1.28-alpine` nel test pubblico, gitleaks a versione fissa.
+- Il controllo i18n della CI normalizza le lingue come il runtime: con `pt-BR` in `SupportedLanguages` cercava `basic.pt-BR.json` e falliva, mentre il sito carica `basic.pt.json`. A fine deploy i comandi suggeriti per log e stato portano le variabili del compose e funzionano anche in una shell nuova.
 
 **Al merge** (breaking): `project`, `Localization` e `site` nel `global-settings.local.json` fermano build e deploy, come già `Features` e `Api`: vanno in `global-settings.json`. In produzione erano già ignorati dal build Docker, che legge il solo file base.
 
@@ -36,6 +37,7 @@ Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspetta
 - Una configurazione con valori fuori dai limiti ferma l'avvio prima delle migrazioni del database, non dopo.
 - Gli stream delle notifiche aperti insieme da uno stesso IP hanno un tetto (`Security.ApiConfig.RateLimiting.StreamConnections`, 20 di serie; oltre, 429): prima un client poteva aprirne migliaia con la sola chiave API. `POST /diagnostics/ui-fault` accetta al più 64 KB.
 - `FileUtils.ReadStaticFileAsync` tiene in cache anche un file assente (prima ogni `GET /identity` senza file cercava sul disco e lanciava un'eccezione), con chiave `engine-data:{nome}`. La cache dei blob ridimensionati non perde più la deduplica dei lavori in corso. Il 401 della chiave API è tradotto come gli altri errori; il log di ogni `GET /blob` passa a Debug.
+- Un file dati localizzato (`{ "it": "…", "en": "" }`) con la traduzione vuota ripiega sulla lingua di default, come per una lingua assente: prima la pagina in inglese mostrava il campo vuoto.
 
 **Al merge** (breaking):
 - Chi estende `CachedSessionRevocation`: `LoadState(key)` diventa `Task<AccountSessionState?> LoadStateAsync(string key, CancellationToken ct)` e `SaveValidFrom(key, validFrom)` diventa `Task SaveValidFromAsync(string key, DateTimeOffset validFrom, CancellationToken ct)`, con le versioni asincrone di EF (`CreateDbContextAsync`, `FirstOrDefaultAsync`, `ExecuteUpdateAsync`). `RevokeAccount(id)` diventa `await RevokeAccountAsync(id, ct)`; `Forget(id)` non cambia.

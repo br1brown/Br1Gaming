@@ -19,7 +19,7 @@ export interface GlobalSettings {
    */
   _nota?: string;
   /**
-   * Identità dell'app — fonte unica. Nome e versione vivono SOLO qui: scripts/deploy.sh li slugifica per il nome progetto Docker e li passa come build ARG; il frontend li riceve iniettati in environment.ts (navbar, titolo, manifest PWA, meta app-version, rilevamento aggiornamenti).
+   * Identità dell'app — fonte unica. Nome e versione vivono SOLO qui: scripts/deploy.sh slugifica il nome per il progetto Docker e passa entrambi al build del frontend (BR1_PROJECT_JSON); il frontend li riceve iniettati in environment.ts (navbar, titolo, manifest PWA, meta app-version, rilevamento aggiornamenti).
    */
   project?: {
     /**

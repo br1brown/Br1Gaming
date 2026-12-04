@@ -2,10 +2,10 @@ import { type FontChoice, type CustomFontDef, CUSTOM_FONT_KEY_PATTERN, isSystemF
 
 /** Design system: bundle di campi (tono, superfici, chrome per ruolo, palette, font), sempre una funzione (`DesignSystemFactory`), mai un letterale statico. Grammatica: `extendDesignSystem` sotto. */
 
-/** Ruolo dichiarato da una pagina (`layout.role`): CHE COSA è, non COME appare (lo decide `ruoloPagina`). 4 di serie + ruoli custom `(string & {})`, validati a runtime da `assertRuoloConosciuto`. */
 /** Altezza dell'icona di brand in navbar. */
 export type DimensioneIcona = 'media' | 'grande';
 
+/** Ruolo dichiarato da una pagina (`layout.role`): CHE COSA è, non COME appare (lo decide `ruoloPagina`). 4 di serie + ruoli custom `(string & {})`, validati a runtime da `assertRuoloConosciuto`. */
 export type PageRole = 'default' | 'legal' | 'error' | 'naked' | (string & {});
 
 /** Comportamento di un ruolo, campo per campo. Un campo assente nel ruolo segue il design system.
@@ -331,7 +331,7 @@ export interface DesignSystemPreset {
         /** Bottone di riapertura del cookie banner. Default `'discreto'`. */
         cookie?: CookieReopenStile;
     };
-    /** Larghezza della colonna del pannello contenuti (e del breadcrumb); senza pannello non ha effetto. Default `'ampio'`. */
+    /** Larghezza della colonna del pannello contenuti (e del breadcrumb) e, sugli schermi molto larghi, larghezza massima della shell su cui si allineano navbar e footer. Default `'ampio'`. */
     larghezza?: ContentWidth;
     /** Badge delle notifiche non lette. Default `'numero'`. */
     badgeNotifiche?: BadgeNotifiche;

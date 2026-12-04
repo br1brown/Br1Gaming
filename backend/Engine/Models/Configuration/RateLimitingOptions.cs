@@ -4,7 +4,7 @@ namespace Backend.Models.Configuration;
 
 /// <summary>
 /// Configurazione del rate limiting delle API: soglia globale (partizionata per IP) e soglia
-/// dedicata al login. Letta da <c>Security.ApiConfig.RateLimiting</c> in <c>global-settings.json</c>.
+/// dedicata al login. Letta da <c>Security.ApiConfig.RateLimiting</c>, nel <c>global-settings.local.json</c> come il resto di <c>Security</c>.
 /// </summary>
 public class RateLimitingOptions
 {
