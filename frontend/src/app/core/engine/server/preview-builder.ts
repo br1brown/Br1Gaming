@@ -108,7 +108,7 @@ export class PreviewBuilder {
     static readonly FAVICON_SIZE = 72;
 
     /** Versione dell'impaginazione: entra nella chiave della cache delle anteprime, così un cambio di layout non resta
-     *  nascosto dietro le immagini già generate (anche con `IMAGE_CACHE_DIR` su un volume che sopravvive ai deploy). */
+     *  nascosto dietro le immagini già generate (anche fra due riavvii della stessa versione, quando la cache resta). */
     static readonly LAYOUT_VERSION = 2;
 
     // --- Limiti righe (anti-overflow verticale) ---

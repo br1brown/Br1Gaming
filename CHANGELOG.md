@@ -34,7 +34,7 @@ Immagini e asset
 
 SEO, consenso, lingue
 - JSON-LD: una pagina `product` è un `ItemPage` con `mainEntity` verso un nodo `#product` a sé; un `event` diventa un nodo `#event` con `mainEntityOfPage`. Un evento senza `location.address` dà un avviso in console; l'avviso su FAQPage non rimanda più a Search Console (Google non mostra più quel risultato).
-- LocalBusiness: con `businessType` l'indirizzo esce sempre (`sedeOperativa`, poi `sedeLegale`), anche con `jsonld.indirizzo: false`: per Google è un campo richiesto.
+- LocalBusiness: con `businessType` dichiarato e `configSEO.jsonld.indirizzo` spento, il deploy avvisa che Google chiede l'indirizzo per il risultato LocalBusiness. L'indirizzo resta una scelta del titolare: con il flag spento non esce.
 - BreadcrumbList soltanto sulle pagine che mostrano il breadcrumb. hreflang e BreadcrumbList con URL codificati come nella sitemap.
 - Sitemap: `lastmod` normalizzato (W3C Datetime: data sola, o ISO in UTC); un valore non valido si omette con un avviso.
 - `llms.txt` nel formato della proposta: `- [titolo](url): descrizione`, con i testi tradotti.
@@ -55,7 +55,7 @@ Docker, CI, script
 - Nuove chiavi `frontend.bind` e `backend.bind` del `.local` (un IPv4): di serie `127.0.0.1` con `Security.BehindProxy: true`, altrimenti `0.0.0.0`. I deploy stampano il bind e, sotto Docker Engine 28, avvisano che una porta su `127.0.0.1` resta raggiungibile dalla rete locale. `setup.mjs` scrive `BehindProxy: true`, come l'esempio.
 - `security-headers.override.json` montato in sintassi lunga con `create_host_path: false`: il deploy scrive `{}` se manca, e una cartella con quel nome rimasta da un vecchio deploy lo ferma.
 - Immagini: il codice è di root; il backend (UID 1000) scrive soltanto in `/app/uploads` e `/app/db`, il frontend gira con UID/GID 10001.
-- Container in sola lettura (`read_only: true`, OWASP Docker Security Cheat Sheet, regola 8): si scrive soltanto nei volumi dichiarati e in `/tmp`, in memoria. Il backend scrive in `/app/db` (e nelle sue sottocartelle, per i dati del progetto) e in `/app/uploads`; il frontend nella cache delle immagini, ora sul volume `image-cache` (`IMAGE_CACHE_DIR` di serie `/app/cache`), che sopravvive ai deploy. La cache di fontconfig va in `/tmp`.
+- Container in sola lettura (`read_only: true`, OWASP Docker Security Cheat Sheet, regola 8): si scrive soltanto nei volumi dichiarati e in `/tmp`, in memoria. Il backend scrive in `/app/db` (e nelle sue sottocartelle, per i dati del progetto) e in `/app/uploads`; il frontend nella cache delle immagini, ora sul volume `image-cache` (`IMAGE_CACHE_DIR` di serie `/app/cache`). La cache si svuota da sola quando parte una nuova versione del server (un deploy): le chiavi seguono già il contenuto dei file, ma non un cambio del codice che li elabora. Fra due riavvii della stessa versione resta calda. La cache di fontconfig va in `/tmp`.
 - `deploy.sh` parziale con `--no-deps`; `deploy-release.sh` non riallinea un servizio fissato per digest; `docker builder prune` tiene la cache dell'ultima settimana.
 - `backup.sh`: archivi dell'utente che lancia lo script, cartella `0700`.
 - Workflow: action fissate allo SHA, `persist-credentials: false`, job `validate-tag` prima dei controlli, concurrency dei controlli separata dalla Release. Nuovo `.github/dependabot.yml` (action, settimanale, in gruppo).
@@ -71,7 +71,6 @@ Docker, CI, script
 - `Security.BehindProxy`: il rate limiting ora conta il visitatore anche con `false`; nel backend decide soltanto se fidarsi del gateway (un proxy dell'host verso il backend pubblico). Con `true` il Node si fida delle reti private (`trust proxy`) e le porte escono su `127.0.0.1`: senza un proxy sulla stessa macchina, `false` o `frontend.bind: "0.0.0.0"`.
 - Una cartella `security-headers.override.json` rimasta da un vecchio deploy si toglie a mano; al suo posto il deploy scrive il file `{}`.
 - Due lingue che si riducono alla stessa in `SupportedLanguages` fermano il build: se ne tiene una.
-- LocalBusiness: con `businessType` l'indirizzo compare nel JSON-LD anche con `jsonld.indirizzo: false`; chi non lo vuole pubblico toglie `businessType`.
 - Consenso: dopo il merge nessuno rivede il banner; da lì ogni voce aggiunta, tolta o con un provider diverso in `COOKIE_MAP` lo ripropone per la sua categoria.
 - `frontend.bind` e `backend.bind` nascono assenti: valgono i default sopra. Chi pubblicava la porta su tutte le interfacce con `BehindProxy: true` imposta `"0.0.0.0"`.
 

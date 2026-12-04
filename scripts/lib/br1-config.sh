@@ -303,6 +303,11 @@ if (process.env.CHECK_IDENTITY === '1') {
       if (/esempio\.it$/i.test(String(c.email || '')) || /^Esempio S\.r\.l\./i.test(String(id.ragioneSociale || ''))) {
         warns.push('backend/data/identity.json e ancora l identita di esempio del template (Esempio S.r.l., @esempio.it): finirebbe in footer, pagine legali, JSON-LD e security.txt. Sostituiscila con i dati veri.');
       }
+      // configSEO sta in site.ts (contratto fisso): basta cercarvi il flag acceso.
+      const site = existsSync('frontend/src/app/site.ts') ? readFileSync('frontend/src/app/site.ts', 'utf-8') : '';
+      if (typeof id.businessType === 'string' && id.businessType.trim() && !/indirizzo\s*:\s*true/.test(site)) {
+        warns.push('identity.json dichiara businessType (' + id.businessType.trim() + ') ma configSEO.jsonld.indirizzo in site.ts non e acceso: il JSON-LD esce senza indirizzo e Google non mostra il risultato LocalBusiness. Se e una scelta di privacy, ignora.');
+      }
       if (!(filled(id.ragioneSociale) || filled(tit.nome)) || ![c.email, c.pec, c.telefono, tit.email].some(filled)) {
         warns.push('backend/data/identity.json non ha nome e recapito del titolare del trattamento: la Privacy Policy composta dall Engine resta senza titolare (il build non si ferma, la sezione identità non compare). Se la Privacy e un tuo testo (markdown nello slot) o l identita e composta altrove (ComposeIdentityAsync, IIdentityStore), ignora.');
       }

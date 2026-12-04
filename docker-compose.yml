@@ -43,7 +43,7 @@ services:
       TRUST_PROXY:
       PREVIEW_CRYPTO_SECRET:
       IMAGE_CACHE_MAX_MB:
-      # Cache delle immagini sul volume image-cache: sopravvive ai riavvii e il resto del filesystem resta in sola lettura.
+      # Cache delle immagini sul volume image-cache: resta fra i riavvii (un deploy la svuota) e il resto del filesystem è in sola lettura.
       IMAGE_CACHE_DIR: ${IMAGE_CACHE_DIR:-/app/cache}
       IMAGE_JOBS_MAX:
       # Fatti dell'installazione per la Privacy Policy (frontend.hostingInfo nel .local, risolto dal deploy).

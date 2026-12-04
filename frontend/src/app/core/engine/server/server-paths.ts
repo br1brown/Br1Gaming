@@ -1,6 +1,6 @@
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { serverEnv } from './server-env';
@@ -35,3 +35,16 @@ export const cacheDir = cacheDirOverride
  * accetti richieste — qui bloccare l'event loop è irrilevante e semplifica l'ordine d'avvio.
  */
 mkdirSync(cacheDir, { recursive: true });
+
+/** Una nuova versione del server (un deploy) svuota la cache: le chiavi seguono già il contenuto dei file, ma non un
+ *  cambio del codice che li elabora. Il segno è dimensione e data del bundle del server; un riavvio della stessa
+ *  versione tiene la cache calda. */
+const buildMarker = join(cacheDir, '.build');
+const bundle = statSync(fileURLToPath(import.meta.url), { throwIfNoEntry: false });
+const buildId = bundle ? `${bundle.size}-${Math.trunc(bundle.mtimeMs)}` : '';
+let previousBuild = '';
+try { previousBuild = readFileSync(buildMarker, 'utf-8'); } catch { /* primo avvio: nessun segno */ }
+if (buildId && previousBuild !== buildId) {
+    for (const entry of readdirSync(cacheDir)) rmSync(join(cacheDir, entry), { recursive: true, force: true });
+    writeFileSync(buildMarker, buildId);
+}

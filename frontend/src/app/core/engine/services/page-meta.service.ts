@@ -370,8 +370,9 @@ export class PageMetaService {
             ? identity.social.map(s => s?.url).filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
             : [];
         const brandImage = `${siteUrl}icons/icon-512x512.png`;
-        // Un esercizio aperto al pubblico (`businessType`) porta sempre l'indirizzo: Google lo richiede per LocalBusiness.
-        const address = (businessType || ContestoSito.config.configSEO.jsonld.indirizzo)
+        // L'indirizzo esce solo con `configSEO.jsonld.indirizzo`, anche per un `businessType` (Google lo chiede per il
+        // rich result LocalBusiness, ma pubblicarlo resta una scelta del titolare: il deploy avvisa se manca).
+        const address = ContestoSito.config.configSEO.jsonld.indirizzo
             ? this.buildPostalAddress(
                 (businessType && identity?.sedeOperativa) ? identity.sedeOperativa : identity?.sedeLegale)
             : null;

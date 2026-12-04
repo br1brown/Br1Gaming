@@ -100,7 +100,8 @@ export async function ensureCachedImage(cacheFile: string, cacheKey: string, wri
  *  chiede più nessuno e sono le prime a uscire. Interamente asincrono (fs/promises): non blocca l'event loop. */
 export async function pruneImageCache(): Promise<void> {
     try {
-        const names = await readdir(cacheDir);
+        // Il segno di versione `.build` resta; i temporanei `.tmp-*` rimasti da un crash contano e si eliminano come gli altri.
+        const names = (await readdir(cacheDir)).filter(name => name !== '.build');
         const stats = await Promise.all(names.map(async (name) => {
             const full = join(cacheDir, name);
             try {
