@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, Directive, contentChild, ElementRef, PendingTasks, TemplateRef, computed, effect, inject, input, model, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Directive, contentChild, ElementRef, TemplateRef, computed, effect, inject, input, linkedSignal, model, resource, signal, untracked } from '@angular/core';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { scrollToAfterPaint } from '../../utils/scroll';
 import { EmptyStateComponent } from '../empty-state/empty-state.component';
@@ -11,6 +11,8 @@ import { injectIsBrowser } from '../../utils/platform';
 export interface PageRequest {
     page: number;
     pageSize: number;
+    /** Si interrompe quando la risposta non serve più (un'altra pagina, un filtro cambiato): passalo a `fetch` o all'`HttpClient` per chiudere anche la richiesta. */
+    signal?: AbortSignal;
 }
 
 /** Cosa deve rispondere la funzione di caricamento: gli elementi di QUELLA pagina e quanti ce ne sono in tutto. */
@@ -159,26 +161,51 @@ export class PagedListComponent<T> {
 
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly browser = injectIsBrowser();
-    private readonly pending = inject(PendingTasks);
 
-    protected readonly items = signal<T[]>([]);
-    protected readonly total = signal(0);
-    protected readonly loading = signal(false);
-    protected readonly error = signal(false);
-    /** Almeno un caricamento è andato a buon fine: prima non si può dire «vuota». */
-    protected readonly loaded = signal(false);
     /** Gli ingressi si prendono come sono ma non si fidano: un numero per pagina 0, negativo o con la virgola non deve dividere per zero. */
     protected readonly size = computed(() => { const n = Math.floor(Number(this.pageSize())); return Number.isFinite(n) && n >= 1 ? n : 20; });
+
+    /** Ricariche chieste (`reload()`, `reloadOn` a pagina 1): sta nei parametri, così una ricarica durante un caricamento lo sostituisce. */
+    private readonly reloads = signal(0);
+
+    /** Il caricamento: richieste superate interrotte e ignorate, attesa del render sul server, tutto della `resource`. */
+    private readonly result = resource({
+        params: () => {
+            const page = this.page();
+            // Una pagina scritta da fuori che non esiste (0, -1, 2,5, NaN): niente richiesta, l'effect qui sotto riporta alla prima.
+            if (!Number.isInteger(page) || page < 1) return undefined;
+            return { page, pageSize: this.size(), load: this.load(), reload: this.reloads() };
+        },
+        loader: async ({ params: { page, pageSize, load }, abortSignal }) => {
+            const result = await load({ page, pageSize, signal: abortSignal });
+            // Una risposta storta (niente elenco, un totale che non è un numero) è un errore di chi carica, non un elenco vuoto: si dice, non si finge.
+            if (!Array.isArray(result?.items)) throw new Error('paged-list: la risposta di load non ha `items`');
+            const total = Number(result.total);
+            return { page, items: result.items, total: Number.isFinite(total) && total >= 0 ? Math.floor(total) : result.items.length };
+        },
+    });
+
+    /** L'ultima pagina arrivata: resta durante un nuovo caricamento e dopo un errore, così l'errore si mostra coi dati di prima. */
+    private readonly shown = linkedSignal<{ page: number; items: T[]; total: number } | undefined, { page: number; items: T[]; total: number } | undefined>({
+        source: () => this.result.hasValue() ? this.result.value() : undefined,
+        computation: (value, previous) => value ?? previous?.value,
+    });
+
+    protected readonly items = computed(() => this.shown()?.items ?? []);
+    protected readonly total = computed(() => this.shown()?.total ?? 0);
+    protected readonly loading = this.result.isLoading;
+    // La notifica dell'errore l'ha già mostrata l'interceptor; qui resta l'invito a riprovare.
+    protected readonly error = computed(() => this.result.status() === 'error');
+    /** Almeno un caricamento è andato a buon fine: prima non si può dire «vuota». */
+    protected readonly loaded = computed(() => this.shown() !== undefined);
     protected readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / this.size())));
     protected readonly state = computed<PagedState>(() => ({ page: this.page(), pageSize: this.size(), total: this.total(), pages: this.pages(), loading: this.loading() }));
     protected readonly goToFn = (page: number): void => this.goTo(page);
     protected readonly reloadFn = (): void => this.reload();
 
-    private token = 0;
-    private tick = signal(0);
     private reloadOnSeen = false;
-    private lastLoadedPage: number | null = null;
     private lastReloadOn: unknown;
+    private lastLoadedPage: number | null = null;
 
     constructor() {
         // Il valore osservato cambia (non al primo giro): pagina 1 e ricarica. Se si era già a pagina 1 la ricarica passa dal contatore.
@@ -189,23 +216,31 @@ export class PagedListComponent<T> {
             this.lastReloadOn = value;
             untracked(() => {
                 if (this.page() !== 1) this.page.set(1);
-                else this.tick.update(t => t + 1);
+                else this.reload();
             });
         });
 
         effect(() => {
             const page = this.page();
-            // Una pagina scritta da fuori che non esiste (0, -1, 2,5, NaN): si riparte dalla prima.
-            if (!Number.isInteger(page) || page < 1) { untracked(() => this.page.set(1)); return; }
-            const pageSize = this.size();
-            const load = this.load();
-            this.tick();
-            untracked(() => void this.fetch(load, { page, pageSize }));
+            if (!Number.isInteger(page) || page < 1) untracked(() => this.page.set(1));
+        });
+
+        // A pagina arrivata: oltre l'ultima (l'elenco si è accorciato) si torna all'ultima che esiste; a pagina cambiata, in cima alla lista.
+        effect(() => {
+            if (!this.result.hasValue()) return;
+            const { page, total } = this.result.value();
+            untracked(() => {
+                const last = Math.max(1, Math.ceil(total / this.size()));
+                if (page > last) { this.page.set(last); return; }
+                const changed = this.lastLoadedPage !== null && this.lastLoadedPage !== page;
+                this.lastLoadedPage = page;
+                if (changed && this.browser && this.scrollOnPageChange()) void scrollToAfterPaint(this.host.nativeElement.firstElementChild as HTMLElement | null);
+            });
         });
     }
 
     /** Ricarica la pagina corrente (dopo una modifica che cambia l'elenco). */
-    reload(): void { this.tick.update(t => t + 1); }
+    reload(): void { this.reloads.update(n => n + 1); }
 
     protected readonly retry = (): void => this.reload();
 
@@ -214,34 +249,5 @@ export class PagedListComponent<T> {
         const n = Math.floor(Number(page));
         if (!Number.isFinite(n)) return;
         this.page.set(Math.min(Math.max(1, n), Math.max(this.pages(), 1)));
-    }
-
-    private async fetch(load: (r: PageRequest) => Promise<PageResult<T>>, request: PageRequest): Promise<void> {
-        const token = ++this.token;
-        this.loading.set(true);
-        this.error.set(false);
-        const done = this.pending.add();
-        try {
-            const result = await load(request);
-            if (token !== this.token) return;
-            // Una risposta storta (niente elenco, un totale che non è un numero) è un errore di chi carica, non un elenco vuoto: si dice, non si finge.
-            if (!Array.isArray(result?.items)) throw new Error('paged-list: la risposta di load non ha `items`');
-            const total = Number(result.total);
-            this.items.set(result.items);
-            this.total.set(Number.isFinite(total) && total >= 0 ? Math.floor(total) : result.items.length);
-            this.loaded.set(true);
-            // Pagina oltre l'ultima (l'elenco si è accorciato): si torna all'ultima che esiste.
-            const last = Math.max(1, Math.ceil(this.total() / request.pageSize));
-            if (request.page > last) { this.page.set(last); return; }
-            const changed = this.lastLoadedPage !== null && this.lastLoadedPage !== request.page;
-            this.lastLoadedPage = request.page;
-            if (changed && this.browser && this.scrollOnPageChange()) void scrollToAfterPaint(this.host.nativeElement.firstElementChild as HTMLElement | null);
-        } catch {
-            // La notifica l'ha già mostrata l'interceptor; qui resta l'invito a riprovare, coi dati di prima.
-            if (token === this.token) this.error.set(true);
-        } finally {
-            if (token === this.token) this.loading.set(false);
-            done();
-        }
     }
 }

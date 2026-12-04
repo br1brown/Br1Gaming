@@ -2498,7 +2498,7 @@ Il binding `[appPagedItems]="carica"` serve solo a far dedurre al template il ti
 
 | Input / uscita | Cosa fa |
 | :--- | :--- |
-| `load` (obbligatorio) | `({ page, pageSize }) => Promise<{ items, total }>`: la decidi tu. `items` = solo gli elementi di quella pagina; `total` = quanti in tutto. |
+| `load` (obbligatorio) | `({ page, pageSize, signal }) => Promise<{ items, total }>`: la decidi tu. `items` = solo gli elementi di quella pagina; `total` = quanti in tutto. `signal` (facoltativo da usare) si interrompe quando la risposta non serve più: passalo a `fetch` per chiudere anche la richiesta. |
 | `pageSize` (20) | Elementi per pagina. Un valore non valido (0, negativo, decimale) ripiega su 20. |
 | `reloadOn` | Un valore qualunque (filtri, testo): quando cambia si torna a pagina 1 e si ricarica. Per un testo digitato passa il valore *dopo* il debounce. |
 | `[(page)]` (1) | La pagina, per leggerla o scriverla da fuori (es. nell'indirizzo). Un valore non valido riporta a 1. |

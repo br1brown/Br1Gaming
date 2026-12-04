@@ -2,6 +2,14 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### `app-paged-list` carica con `resource()`
+
+La lista a pagine non tiene più a mano contatore delle richieste, stato di caricamento e attesa del render sul server: li fa la `resource` di Angular, stabile dalla 22. Comportamento invariato: risposte superate scartate, dati di prima tenuti durante il caricamento e dopo un errore, ritorno all'ultima pagina se l'elenco si accorcia, scroll a dati disegnati. `reload()` chiesto durante un caricamento lo sostituisce, come prima.
+
+`PageRequest` ha in più `signal`, un `AbortSignal` che si interrompe quando la risposta non serve più: passato a `fetch`, chiude anche la richiesta.
+
+**Al merge**: niente da fare.
+
 ### Angular 22 e TypeScript 6
 
 Il frontend passa da Angular 21 a 22.3 e da TypeScript 5.9 a 6.0 (angular-eslint 22). Restano Node 24 e zoneless. `HttpClient` su fetch e idratazione incrementale sono ora di serie: `withFetch()` e `withIncrementalHydration()` escono da `app.config.ts`. `tsconfig.json` perde `downlevelIteration` e `baseUrl` con gli alias `@core`/`@shared`/`@layout`/`@env`, deprecati da TypeScript 6 e non usati.
