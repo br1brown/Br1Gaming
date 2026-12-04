@@ -43,8 +43,10 @@ export class BackToTopComponent {
     });
   }
 
-  scrollToTop(): void {
+  scrollToTop(button?: HTMLElement): void {
     if (!this.isBrowser) return;
+    // In cima il bottone esce dal DOM: il focus che aveva passa all'inizio del contenuto, non al <body>.
+    if (button && document.activeElement === button) document.getElementById('main-content')?.focus({ preventScroll: true });
     // prefers-reduced-motion: lo scroll resta immediato invece che animato.
     window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }

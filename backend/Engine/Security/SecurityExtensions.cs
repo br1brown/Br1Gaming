@@ -235,6 +235,22 @@ public static class SecurityExtensions
                 });
             });
 
+            // Dedicata a POST /diagnostics/ui-fault: anonima e raggiungibile da chiunque passi dal proxy, e ogni
+            // segnalazione diventa un messaggio nel canale degli alert. 10 al minuto per IP bastano a un browser con un bug vero.
+            options.AddPolicy(SecurityDefaults.ClientErrorRateLimitPolicy, context =>
+            {
+                var partitionKey = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                if (!apiRateLimiting.Enabled)
+                    return RateLimitPartition.GetNoLimiter(partitionKey);
+
+                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 10,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0
+                });
+            });
+
             // Punto di estensione: un progetto che vuole andare oltre le soglie sopra (partizionare
             // per utente, un algoritmo diverso, policy proprie) riceve le stesse options e può
             // aggiungervi o sovrascriverne membri — invocata per ultima, quindi vince lei.
@@ -265,7 +281,12 @@ public static class SecurityExtensions
             if (!string.IsNullOrEmpty(incoming) && IsValidRequestId(incoming))
                 context.TraceIdentifier = incoming;
 
-            context.Response.Headers["X-Request-Id"] = context.TraceIdentifier;
+            // In OnStarting: UseExceptionHandler svuota gli header prima di scrivere l'errore, e l'id serve proprio lì.
+            context.Response.OnStarting(() =>
+            {
+                context.Response.Headers["X-Request-Id"] = context.TraceIdentifier;
+                return Task.CompletedTask;
+            });
             await next();
         });
 
@@ -310,11 +331,12 @@ public static class SecurityExtensions
         // Header di sicurezza da security-headers.json, condivisi col frontend SSR: applicati anche
         // qui, PRIMA del rate limiter così li porta anche il 429 di OnRejected, perché quando backend.public è attivo il backend diventa raggiungibile dal browser
         // a prescindere dal reverse proxy. CSP esclusa: il backend serve solo JSON, dove non ha effetto.
+        // Strict-Transport-Security è la stessa del frontend, solo su HTTPS e mai per localhost: le risposte /api arrivano
+        // al browser sullo stesso host delle pagine, e una policy diversa (quella di serie di UseHsts) indebolirebbe la sua.
+        var hsts = security.Headers
+            .FirstOrDefault(h => string.Equals(h.Key, "Strict-Transport-Security", StringComparison.OrdinalIgnoreCase)).Value;
         if (security.Headers.Count > 0)
         {
-            // Content-Security-Policy: irrilevante su risposte JSON (gestita solo dall'SSR).
-            // Strict-Transport-Security: già emessa da UseHsts() più sotto, esclusa qui per
-            // non duplicare l'header quando il backend è esposto pubblicamente.
             var browserHeaders = security.Headers
                 .Where(h => !string.Equals(h.Key, "Content-Security-Policy", StringComparison.OrdinalIgnoreCase)
                          && !string.Equals(h.Key, "Strict-Transport-Security", StringComparison.OrdinalIgnoreCase))
@@ -326,6 +348,8 @@ public static class SecurityExtensions
                 {
                     foreach (var (name, value) in browserHeaders)
                         context.Response.Headers[name] = value;
+                    if (!string.IsNullOrEmpty(hsts) && context.Request.IsHttps && !IsLoopbackHost(context.Request.Host.Host))
+                        context.Response.Headers.StrictTransportSecurity = hsts;
                     return Task.CompletedTask;
                 });
                 await next();
@@ -338,10 +362,16 @@ public static class SecurityExtensions
         // viene bloccato subito senza sprecare risorse sui middleware successivi.
         app.UseRateLimiter();
 
-        app.UseHsts();
+        // Senza Strict-Transport-Security in security-headers.json resta la policy di serie di ASP.NET Core.
+        if (string.IsNullOrEmpty(hsts))
+            app.UseHsts();
 
         return app;
     }
+
+    /// <summary>Gli host per cui HSTS non si emette, come le esclusioni di serie di <c>UseHsts</c>.</summary>
+    private static bool IsLoopbackHost(string host) =>
+        host is "localhost" or "127.0.0.1" or "[::1]";
 
     /// <summary>
     /// Un X-Request-Id in ingresso è accettato solo se alfanumerico (oltre a '.', '-', '_') e non più lungo di 128 caratteri.

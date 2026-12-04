@@ -1,8 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { AppearanceService } from '../../services/appearance.service';
 import { TranslatePipe } from '../../pipes/translate.pipe';
-
-let nextId = 0;
+import { injectUniqueId } from '../../services/unique-id.service';
 
 /** Interruttore «Animazione di sfondo» (WCAG 2.2.2): ferma o riprende l'effetto smoke e ricorda la scelta sul dispositivo. **Non compare da solo
  *  se il design system non accende lo smoke**: si mette dove serve (impostazioni, footer) senza `@if`, e un sito senza effetto non ha un
@@ -27,5 +26,5 @@ export class MotionToggleComponent {
     protected readonly appearance = inject(AppearanceService);
     readonly hint = input(true);
     /** Id unico per ogni copia: il footer e una pagina di impostazioni possono mostrarlo insieme. */
-    protected readonly id = `motion-toggle-${++nextId}`;
+    protected readonly id = injectUniqueId('motion-toggle');
 }

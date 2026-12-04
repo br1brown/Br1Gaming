@@ -2,6 +2,56 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Seconda revisione completa: sicurezza, sessione, lingua, immagini, deploy parziali, release
+
+Sicurezza
+- `/assets/files` si leggeva lo stesso con `/assets//files/…`, `/assets/%66iles/…` o le maiuscole: il blocco ora confronta il percorso decodificato e normalizzato, come lo risolve il server statico. Un indirizzo con una codifica percentuale non valida risponde 400 su qualunque percorso.
+- Le risposte `/api` portavano l'HSTS di serie di ASP.NET (30 giorni, senza sottodomini) e il browser sostituiva quella del sito: il backend emette ora quella di `security-headers.json`. `X-Request-Id` resta anche sulle risposte d'errore.
+- Le chiamate al backend fatte durante il render SSR, da `/cdn-cgi/asset` e dalle anteprime og portano l'IP del visitatore (`X-Forwarded-For`): prima contavano tutte sull'IP del container frontend e un crawler bastava a mandare in 429 l'intero sito. `/cdn-cgi/asset` scarta gli id malformati prima di chiamare il backend e ricorda per un minuto quelli assenti; `security.txt` resta in memoria 5 minuti.
+- `POST /diagnostics/ui-fault` ha un limite di 10 richieste al minuto per IP, e il webhook degli errori raggruppa le ripetizioni identiche in un minuto (campo `occurrences`, riepilogo «×N»).
+- Una direttiva CSP aggiunta da `security-headers.override.json` che il template non ha (es. `media-src`) parte ora dalle sorgenti della sua catena di ripiego invece che dalle sole dell'override: prima bloccava anche i file del sito. Stesso principio per Permissions-Policy (una feature nuova parte da `self`).
+- Gli endpoint demo di `BaseController` non accettano più testo libero né un indirizzo email: il ping manda una chiave fissa alla sola connessione del chiamante, l'import notifica solo il chiamante.
+- `app-pdf-action` non apre né scarica URL non sicuri (`javascript:`, `data:`, `//host`).
+- CI con permessi in sola lettura; la Release passa tag e URL agli script via `env`, accetta solo tag `vX.Y.Z` e fa girare l'intera CI sul commit del tag prima di costruire: prima bastava un commit verde su cui i controlli erano saltati per filtro dei percorsi.
+
+Sessione, lingua, navigazione
+- Ricaricare una pagina riservata con un token valido portava al login: la sessione si ripristinava dopo il controllo della rotta.
+- Il controllo periodico della versione cercava `/index.html`, che in produzione non esiste: senza service worker l'aggiornamento non veniva mai proposto, e ogni scheda faceva un render SSR della 404 ogni 10 minuti. Ora legge `/index.csr.html`.
+- Un cambio di lingua interrotto da una navigazione verso la pagina già aperta lasciava l'interfaccia nella lingua sbagliata: a ogni navigazione conclusa la lingua si riallinea alla rotta attiva.
+- Una sessione respinta dal server (401) è trattata come una scadenza: avviso e, da una pagina riservata, ritorno al login.
+- Breadcrumb e `BreadcrumbList` perdevano un livello nelle lingue con prefisso.
+- Il guscio (footer, copyright) si compone dopo il primo catalogo di traduzioni, non più con le chiavi nude.
+- `api_resource` non riparte più a ogni riconnessione dello stream delle notifiche; con `{ auth: false }` una risorsa pubblica non riparte nemmeno al login (`/identity` la usa).
+- Il focus va su `<main>` solo quando cambia la pagina, non per un cambio di query o di ancora.
+- Con una lingua regionale (`pt-BR`) il backend rispondeva nella lingua di default: ora vale come `pt`, come nel frontend.
+
+Componenti
+- I bottoni «leggi» (`app-speech-action`) non condividono più lo stato, e chiuderne uno non ferma la lettura di un altro.
+- Aprire un pannello (dropdown, campanellino) chiude gli altri pannelli aperti che non lo contengono; il menu contestuale chiuso con un clic fuori lascia il focus dove l'utente l'ha messo.
+- Il sottomenu della navbar su desktop annuncia lo stato aperto (`aria-expanded`, `aria-controls`); «Torna su» non lascia il focus su un bottone sparito; lo sfondo animato resta fermo finché il banner dei cookie è aperto (WCAG 2.2.2).
+- Id generati per richiesta (`injectUniqueId`, `services/unique-id.service.ts`): in SSR non crescono più da una richiesta all'altra.
+
+Immagini e server
+- Le foto con orientamento EXIF (da telefono) uscivano coricate in `/cdn-cgi/asset`, nelle og:image e nelle immagini `webopt` del backend. Le copie in cache cambiano chiave ed ETag e si rigenerano. Un AVIF con `webopt` si serve originale (SkiaSharp non lo decodifica).
+- Gli stream delle notifiche attraverso il proxy `/api` non vengono più chiusi dal timeout del proxy; lo spegnimento chiude gli stream aperti dopo 5 secondi invece di aspettare il timeout.
+- Il redirect verso l'host canonico usa lo schema di `FRONTEND_BASE_URL`; `llms.txt` codifica gli indirizzi come la sitemap.
+- Una mail inviata non parte più due volte se la chiusura della connessione SMTP fallisce.
+
+Deploy e template
+- `deploy-release.sh --frontend` (o `--backend`) aggiornava anche l'altro servizio, senza backup: ora l'altro lato tiene la versione in esecuzione (`RELEASE_TAG_FRONTEND`/`RELEASE_TAG_BACKEND`, con ripiego su `RELEASE_TAG`).
+- `NG_ALLOWED_HOSTS`, `TRUST_PROXY`, `PREVIEW_CRYPTO_SECRET` e `IMAGE_CACHE_*`/`IMAGE_JOBS_MAX` esportate prima del deploy arrivano al frontend; `NG_ALLOWED_HOSTS` si somma a `frontend.hostname`.
+- `:latest` si pubblica solo per il tag più alto; `release.env` non ha più `RELEASE_REPO`.
+- `node setup.mjs` imposta il driver `merge=ours` anche su un secondo clone già battezzato; il commit iniziale non passa dalla shell e i controlli comprendono il build del backend.
+- Gli archivi di `backup.sh` sono leggibili solo da root; un `docker compose up` a mano monta il file effettivo dell'ultimo deploy e senza quel file si ferma.
+- Il build Docker del frontend non scarica più Chrome (`PUPPETEER_SKIP_DOWNLOAD`). Il workflow della CI si chiama ora `controlli-automatici.yml` (stesso nome visualizzato).
+
+**Al merge** (breaking):
+- I metodi blob (`getBlob`, `getBlobUrl`, `uploadBlob`, `uploadBlobs`) stanno in `BaseApiService`: `api.service.ts` è `merge=ours` e prima un figlio non riceveva quelli nuovi. Chi li ha ancora nel proprio `api.service.ts` li toglie (con i path `blob` dell'oggetto `API`), o li marca `override` se li ha personalizzati.
+- Fermano il build: un figlio `requiresAuth: false` sotto un contenitore riservato; un tag lingua malformato; `DefaultLanguage` fuori da `SupportedLanguages` (ferma anche il backend).
+- `Notifications.HeartbeatSeconds`, `Notifications.ReconnectDelaySeconds` e `Mail.TimeoutSeconds` oltre 300 fermano l'avvio.
+- `frontend/package.json`: `@types/express` passa in `devDependencies`, `allowScripts` va allineato al proprio lockfile (`npm install-scripts ls`).
+- Chi tiene gli endpoint demo nel proprio `BaseController` (al merge vince il figlio) riporta a mano la chiusura dei parametri `message`/`email`.
+
 ### Deploy e CI: Node giusto per Angular 22, gate della release vero, cache del build, release coi font
 
 - `deploy.sh` e `public-test.sh` costruiscono con `--pull`: una VPS con un `node:24-alpine` vecchio in cache (sotto la 24.15, che Angular 22 rifiuta) riscarica la base invece di fallire nel build. Il `Dockerfile` del frontend copia `.npmrc` prima di `npm ci`, così `engine-strict` vale anche nel container; `engines.node` dice quello che Angular accetta (`^22.22.3 || ^24.15.0 || >=26`).
@@ -42,7 +92,7 @@ Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspetta
 **Al merge** (breaking):
 - Chi estende `CachedSessionRevocation`: `LoadState(key)` diventa `Task<AccountSessionState?> LoadStateAsync(string key, CancellationToken ct)` e `SaveValidFrom(key, validFrom)` diventa `Task SaveValidFromAsync(string key, DateTimeOffset validFrom, CancellationToken ct)`, con le versioni asincrone di EF (`CreateDbContextAsync`, `FirstOrDefaultAsync`, `ExecuteUpdateAsync`). `RevokeAccount(id)` diventa `await RevokeAccountAsync(id, ct)`; `Forget(id)` non cambia.
 - Chi chiama la revoca: `_revocation.Revoke(User)` diventa `await _revocation.RevokeAsync(User, ct)`. Chi implementa `ISessionRevocation` da zero rinomina in `RevokeAsync`/`IsRevokedAsync`.
-- Chi svuotava a mano la cache di un file dati con `cache.Remove("nome")`: la chiave è ora `engine-data:nome` (meglio `forceReload: true`). `EngineCultures.Default` non esiste più; `BoundedByteCache.TryGet`/`Set` sono privati (resta `GetOrCreateAsync`).
+- Chi svuotava a mano la cache di un file dati con `cache.Remove("nome")`: la chiave è ora `engine-data:nome` (meglio `forceReload: true`).  `BoundedByteCache.TryGet`/`Set` sono privati (resta `GetOrCreateAsync`).
 
 ### Frontend: lingua delle pagine d'errore, sessione sulle pagine annidate, link esterni, campi d'errore in OnPush
 

@@ -23,7 +23,7 @@ public class SecurityOptions
     public string[] CorsOrigins { get; set; } = [];
 
     /// <summary>Header di sicurezza da security-headers.json, condivisi col frontend SSR. Il backend li applica a ogni risposta, tranne
-    /// Content-Security-Policy (serve solo JSON) e Strict-Transport-Security (la emette <c>UseHsts</c>).</summary>
+    /// Content-Security-Policy (serve solo JSON); Strict-Transport-Security solo sulle richieste HTTPS.</summary>
     public Dictionary<string, string> Headers { get; set; } = new();
 
     /// <summary>

@@ -4,7 +4,7 @@
      role="menu"
      [attr.aria-label]="'menuContestualeNav' | translate">
     <ul class="list-unstyled m-0" role="presentation">
-        @for (option of options(); track option.label) {
+        @for (option of options(); track $index) {
             @if (option.separator) {
                 <li role="separator"><hr class="dropdown-divider my-1"></li>
             } @else {

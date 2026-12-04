@@ -2,13 +2,15 @@
      [class.expanded]="expanded()"
      [class.flip-left]="flipLeft()"
      [class.active]="isActive()"
-     (mouseenter)="updateFlip()"
-     (focusin)="updateFlip()">
+     (mouseenter)="onPointerEnter()"
+     (mouseleave)="onPointerLeave()"
+     (focusin)="onFocusIn()"
+     (focusout)="onFocusOut($event)">
     <button type="button"
             class="dropdown-item submenu-toggle"
             aria-haspopup="true"
-            [attr.aria-controls]="expanded() ? menuId : null"
-            [attr.aria-expanded]="expanded()"
+            [attr.aria-controls]="isOpen() ? menuId : null"
+            [attr.aria-expanded]="isOpen()"
             [attr.aria-current]="isActive() ? 'location' : null"
             (click)="toggle()">
         <span>{{ item().label | translate }}</span>

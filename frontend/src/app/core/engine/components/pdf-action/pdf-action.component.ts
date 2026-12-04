@@ -2,6 +2,7 @@ import { Component, computed, inject, input } from '@angular/core';
 import { BaseActionComponent } from '../base/base-action.component';
 import { BusyIconComponent } from '../busy-icon/busy-icon.component';
 import { ShareService } from '../../services/share.service';
+import { isSafeLinkUrl } from '../../utils/url-safety';
 
 export interface PdfActionConfig {
     url: string;
@@ -32,6 +33,8 @@ export class PdfActionComponent extends BaseActionComponent {
 
     protected onClick(): void {
         const { url, openInTab } = this.config();
+        // L'indirizzo può arrivare da un contenuto: `javascript:`, `data:` e `//altro-host` non si aprono né si scaricano.
+        if (!isSafeLinkUrl(url)) return;
         if (openInTab) {
             window.open(url, '_blank', 'noopener,noreferrer');
             return;

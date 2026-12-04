@@ -98,6 +98,8 @@ var security = builder.Configuration
 var localization = builder.Configuration
     .GetSection("Localization")
     .Get<LocalizationOptions>() ?? new LocalizationOptions();
+// Una lingua di default fuori dalle supportate ferma l'avvio qui, prima di migrazioni e sweep.
+EngineCultures.Default(localization);
 var mail = builder.Configuration
     .GetSection("Mail")
     .Get<MailOptions>() ?? new MailOptions();
@@ -262,7 +264,7 @@ builder.Services.AddLocalization(options => options.ResourcesPath = "Resources")
 builder.Services.Configure<RequestLocalizationOptions>(options =>
 {
     var supported = EngineCultures.Supported(localization).ToArray();
-    options.DefaultRequestCulture = new RequestCulture(localization.DefaultLanguage);
+    options.DefaultRequestCulture = new RequestCulture(EngineCultures.Default(localization));
     options.SupportedCultures = supported;
     options.SupportedUICultures = supported;
     options.ApplyCurrentCultureToResponseHeaders = true;

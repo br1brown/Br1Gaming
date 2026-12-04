@@ -154,7 +154,9 @@ public static class FileUtils
 
         private static bool IsLanguageKey(string key, HashSet<string> supportedLanguages)
         {
-            if (string.IsNullOrWhiteSpace(key))
+            // Prima la forma (lingua di 2-3 lettere, poi sottotag alfanumerici): le chiavi dei dati ("sedeLegale",
+            // "social") non arrivano a GetCultureInfo, che per ognuna lancerebbe un'eccezione a ogni richiesta.
+            if (!HasLanguageTagShape(key))
                 return false;
 
             try
@@ -166,6 +168,14 @@ public static class FileUtils
             {
                 return false;
             }
+        }
+
+        /// <summary>Forma di un tag BCP-47 (<c>it</c>, <c>pt-BR</c>, <c>zh-Hant-TW</c>), senza verificare che la lingua esista.</summary>
+        private static bool HasLanguageTagShape(string key)
+        {
+            var parts = key.Split('-');
+            return parts[0].Length is 2 or 3 && parts[0].All(char.IsAsciiLetter)
+                && parts.Skip(1).All(part => part.Length is >= 1 and <= 8 && part.All(char.IsAsciiLetterOrDigit));
         }
 
         private static JsonNode? NonEmpty(JsonNode? node) => IsEmptyNode(node) ? null : node;

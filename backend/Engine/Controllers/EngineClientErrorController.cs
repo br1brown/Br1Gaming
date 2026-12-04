@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Backend.Diagnostics;
+using Backend.Security;
 
 namespace Backend.Controllers;
 
@@ -29,6 +31,7 @@ public sealed class EngineClientErrorController : EngineApiController
 
     /// <summary>Accoda la segnalazione. Risponde sempre 202 (anche a payload incompleto o webhook spento): chi chiama ha già avuto un errore, non deve vederne un secondo per averlo segnalato.</summary>
     [HttpPost]
+    [EnableRateLimiting(SecurityDefaults.ClientErrorRateLimitPolicy)]
     [RequestSizeLimit(64 * 1024)] // un errore JS con stack troncato sta largo in 64 KB: oltre è rumore o abuso
     public IActionResult Report([FromBody] ClientErrorReport report)
     {

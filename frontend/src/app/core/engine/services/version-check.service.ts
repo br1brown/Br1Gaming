@@ -65,10 +65,12 @@ export class VersionCheckService {
         if (this.updateShown) return;
 
         try {
-            // index.html è la sorgente di versione sempre presente (a differenza del manifest, 404
-            // con isWebApp:false). 'cache: no-store' è CRITICO: forza il browser a chiedere al
-            // server l'ultima versione invece di leggere dalla cache locale.
-            const response = await fetch('/index.html', { cache: 'no-store' });
+            // La shell statica è la sorgente di versione sempre presente (a differenza del manifest, 404
+            // con isWebApp:false): nel build SSR è `index.csr.html`, servito come file statico; `/index.html`
+            // resta il ripiego per lo sviluppo. 'cache: no-store' forza il browser a chiedere al server
+            // l'ultima versione invece di leggere dalla cache locale.
+            let response = await fetch('/index.csr.html', { cache: 'no-store' });
+            if (response.status === 404) response = await fetch('/index.html', { cache: 'no-store' });
             if (!response.ok) return;
 
             const html = await response.text();

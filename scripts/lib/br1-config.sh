@@ -23,7 +23,7 @@
 #   EXPOSE_BACKEND        yes|no (da backend.public)
 #   BACKEND_PORT          porta host del backend (se esposto)
 #   FRONTEND_BASE_URL     https://<hostname> (se impostato)
-#   NG_ALLOWED_HOSTS      hostname consentito
+#   NG_ALLOWED_HOSTS      host consentiti dall'SSR: quelli già nell'ambiente più frontend.hostname
 #   BEHIND_PROXY          yes|no (da Security.BehindProxy)
 #   BR1_PROJECT_JSON      sezioni project/Localization/site/Features/Api di global-settings.json, minificate
 #                         (br1_project_json, NO segreti): build arg che congela identità e config nel bundle frontend
@@ -167,12 +167,15 @@ const s = JSON.parse(readFileSync(process.env.BR1_EFFECTIVE, 'utf-8'));
 const h = (s.frontend?.hostname || '').trim();
 const hosting = (s.frontend?.hostingInfo || '').trim();
 const langs = Array.isArray(s.Localization?.SupportedLanguages) ? s.Localization.SupportedLanguages : [];
+// NG_ALLOWED_HOSTS già nell'ambiente (es. www e dominio nudo) resta, con l'hostname aggiunto se manca.
+const allowed = (process.env.NG_ALLOWED_HOSTS || '').split(',').map(x => x.trim()).filter(Boolean);
+if (h && !allowed.some(x => x.toLowerCase() === h.toLowerCase())) allowed.push(h);
 process.stdout.write([
     'FRONTEND_PORT=' + String(s.frontend?.port || 3000),
     'EXPOSE_BACKEND=' + (s.backend?.public ? 'yes' : 'no'),
     'BACKEND_PORT=' + String(s.backend?.publicPort || ''),
     'FRONTEND_BASE_URL=' + (h ? 'https://' + h : ''),
-    'NG_ALLOWED_HOSTS=' + h,
+    'NG_ALLOWED_HOSTS=' + allowed.join(','),
     'BEHIND_PROXY=' + (s.Security?.BehindProxy ? 'yes' : 'no'),
     // frontend.hostingInfo è relativo alla root del progetto (dove gira il deploy): assoluto per il mount.
     'BR1_HOSTING_INFO=' + (hosting ? resolve(hosting) : ''),

@@ -75,7 +75,9 @@ Il workflow Release di Produzione parte da sé, builda, pubblica su GHCR e prepa
 `frontend-image-1.2.3.tar.gz` / `backend-image-1.2.3.tar.gz` (immagini per il Modo B).
 (In alternativa: Actions → Release di Produzione → Run workflow, passando un tag già esistente.)
 
-Il workflow si ferma subito se sul commit del tag non c'è un run verde di «Controlli Automatici di Tutto» partito da un push sul branch di default: il run che parte dal push del tag non conta, lì i job sono tutti saltati. Si tagga un commit del branch di default già verificato, o si aspetta che la CI finisca.
+Il tag è `vX.Y.Z` e nient'altro (`v1.2.3`; niente `v1.2`, `v1.2.3-rc1` o zeri iniziali): la versione finisce nei nomi delle immagini, degli allegati e in `release.env`, e un tag di altra forma ferma il workflow. Prima di buildare, il primo job chiama la CI intera (`.github/workflows/controlli-automatici.yml`, nome visualizzato «Controlli Automatici di Tutto», riusabile con `workflow_call`) sul commit del tag, con tutti i controlli accesi qualunque file sia cambiato: se uno fallisce non si builda né si pubblica nulla. Ciò che gira in produzione è ciò che è passato dai controlli su quel commit, non su un commit vicino.
+
+`latest` su GHCR si sposta solo quando il tag è la versione più alta fra i `vX.Y.Z` del repo: ripubblicare una versione vecchia (una correzione su `v1.2.4` dopo `v1.3.0`) non riporta indietro chi scarica `latest`. L'immagine col numero di versione si pubblica sempre.
 
 ## Pubblicare sulla VPS
 
@@ -125,6 +127,15 @@ resta dov'è. Se i file di orchestrazione non sono cambiati ti basta forzare il 
 Opzioni utili: `./deploy-release.sh --frontend` / `--backend` (deploy parziale),
 `./deploy-release.sh --help`.
 
+In un deploy parziale il lato non pubblicato resta alla versione in esecuzione: lo script legge
+repository e tag dell'immagine del suo container e li fissa in `RELEASE_IMAGE_FRONTEND`/`RELEASE_TAG_FRONTEND`
+(o `_BACKEND`), il preflight prova il lato nuovo contro quella versione, e lo swap ricrea il solo
+servizio pubblicato (`up --no-deps`). Con `--frontend` niente backup e niente aggiornamento del
+backend. Se l'altro lato non è in esecuzione lo script lo dice e non lo avvia: per pubblicarlo serve un
+deploy completo. Le stesse due variabili valgono per un `docker compose` lanciato a mano con
+`docker-compose.release.yml`: senza, entrambi i servizi prendono `RELEASE_TAG`. `deploy-release.sh`
+le imposta da sé a ogni lancio.
+
 ## Repo privata
 
 Serve un PAT: token classic (GitHub → Settings → Developer settings → Personal access tokens →
@@ -165,6 +176,7 @@ della Release restano comunque privati finché la repo è privata: vanno scarica
 ## Fork / progetti figli
 
 Le immagini derivano dal nome del repo (`ghcr.io/<owner>/<repo>-…`): un fork pubblica sotto
-il proprio namespace senza toccare nulla. Se sulla VPS vuoi puntare a immagini di un altro
-namespace, sovrascrivi in `release.env` (o come variabili d'ambiente) `RELEASE_IMAGE_FRONTEND` e
-`RELEASE_IMAGE_BACKEND`.
+il proprio namespace senza toccare nulla. `release.env` porta tre righe: `RELEASE_TAG`,
+`RELEASE_IMAGE_FRONTEND` e `RELEASE_IMAGE_BACKEND`. Se sulla VPS vuoi puntare a immagini di un altro
+namespace, sovrascrivi in `release.env` (o come variabili d'ambiente, che vincono sul file)
+`RELEASE_IMAGE_FRONTEND` e `RELEASE_IMAGE_BACKEND`.

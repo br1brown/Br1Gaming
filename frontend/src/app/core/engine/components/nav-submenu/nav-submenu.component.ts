@@ -6,15 +6,13 @@ import { NavLinkComponent } from '../nav-link/nav-link.component';
 import { NavLink, isNavGroup, navLinkKey } from '../../shell-nav';
 import { NavMenuState } from '../../nav-menu-state';
 import { injectIsBrowser } from '../../utils/platform';
+import { injectUniqueId } from '../../services/unique-id.service';
 
 /** Margine dal bordo inferiore del viewport quando si calcola il tetto d'altezza del flyout. */
 const SUBMENU_VIEWPORT_MARGIN = 16;
 /** Sotto questa soglia non ha senso comprimere oltre: meglio uno scroll leggibile (poche righe
  *  visibili + indicazione che continua) che un pannello schiacciato a un dito di altezza. */
 const SUBMENU_MIN_HEIGHT = 160;
-
-/** Id progressivi dei pannelli, per `aria-controls` (stesso ordine in SSR e nel browser). */
-let nextSubmenuId = 0;
 
 /** Gruppo di navigazione dal secondo livello in giù. Desktop: flyout su hover/focus (destra, o
  *  ribaltato se sforerebbe il viewport). Mobile: accordion indentato al tap. */
@@ -34,7 +32,7 @@ export class NavSubmenuComponent {
     readonly linkClick = output<void>();
 
     /** Id del pannello, collegato al toggle con `aria-controls`. */
-    protected readonly menuId = `nav-submenu-${nextSubmenuId++}`;
+    protected readonly menuId = injectUniqueId('nav-submenu');
 
     /** Stato di apertura usato su mobile (su desktop il flyout apre via CSS hover/focus). Torna chiuso
      *  quando la navbar chiude tutto (Escape, click fuori, navigazione): aperto "di nascosto", al
@@ -43,6 +41,12 @@ export class NavSubmenuComponent {
         this.menuState?.collapseAll();
         return false;
     });
+    /** Puntatore sopra il gruppo / focus dentro il gruppo, solo da md in su: lì il CSS apre il flyout
+     *  su `:hover`/`:focus-within`, e `aria-expanded` deve dire lo stesso. */
+    private readonly hovered = signal(false);
+    private readonly focusWithin = signal(false);
+    /** Pannello visibile: accordion aperto, o flyout desktop aperto da hover/focus. */
+    readonly isOpen = computed(() => this.expanded() || this.hovered() || this.focusWithin());
     /** true quando il flyout desktop va aperto verso sinistra per restare dentro il viewport. */
     readonly flipLeft = signal(false);
 
@@ -68,6 +72,27 @@ export class NavSubmenuComponent {
         const nowOpen = !this.expanded();
         this.expanded.set(nowOpen);
         if (nowOpen && isDesktopViewport()) this.updateFlip();
+    }
+
+    onPointerEnter(): void {
+        if (!this.isBrowser || !isDesktopViewport()) return;
+        this.hovered.set(true);
+        this.updateFlip();
+    }
+
+    onPointerLeave(): void {
+        this.hovered.set(false);
+    }
+
+    onFocusIn(): void {
+        if (!this.isBrowser || !isDesktopViewport()) return;
+        this.focusWithin.set(true);
+        this.updateFlip();
+    }
+
+    /** Il focus esce dal gruppo (non verso un suo discendente): `:focus-within` non vale più. */
+    onFocusOut(event: FocusEvent): void {
+        if (!this.host.nativeElement.contains(event.relatedTarget as Node | null)) this.focusWithin.set(false);
     }
 
     onLinkClick(): void {

@@ -25,22 +25,60 @@ function serializeCsp(map: Map<string, string[]>): string {
         .join('; ');
 }
 
+/** Direttive fetch con ripiego diverso da `default-src` (CSP livello 3): assenti, il browser usa la prima
+ *  presente della catena. Le altre direttive fetch ricadono su `default-src`. */
+const CSP_FALLBACK_CHAIN: Readonly<Record<string, readonly string[]>> = {
+    'script-src-elem': ['script-src', 'default-src'],
+    'script-src-attr': ['script-src', 'default-src'],
+    'style-src-elem': ['style-src', 'default-src'],
+    'style-src-attr': ['style-src', 'default-src'],
+    'worker-src': ['child-src', 'script-src', 'default-src'],
+    'frame-src': ['child-src', 'default-src'],
+};
+
+/** Direttive fetch che, assenti, ricadono su `default-src`. Quelle non fetch (`base-uri`, `form-action`,
+ *  `frame-ancestors`…) non ereditano nulla: assenti, non limitano. */
+const DEFAULT_SRC_FETCH_DIRECTIVES = new Set([
+    'child-src', 'connect-src', 'font-src', 'img-src', 'manifest-src', 'media-src', 'object-src', 'script-src', 'style-src',
+]);
+
+/** Sorgenti che il browser applica oggi a una direttiva assente: quelle della prima direttiva presente
+ *  nella sua catena di ripiego, nessuna se la direttiva non ricade su altre. */
+function inheritedSources(map: Map<string, string[]>, directive: string): string[] {
+    const chain = CSP_FALLBACK_CHAIN[directive] ?? (DEFAULT_SRC_FETCH_DIRECTIVES.has(directive) ? ['default-src'] : []);
+    for (const fallback of chain) {
+        const sources = map.get(fallback);
+        if (sources) return [...sources];
+    }
+    return [];
+}
+
 /**
  * Estende `baseCsp` aggiungendo, per ogni direttiva presente in `override`, le sorgenti che
- * mancano (dedup, ordine di apparizione preservato). Una direttiva assente nella CSP base viene
- * creata ex-novo con le sole sorgenti dell'override. `null`/`undefined` → CSP invariata.
+ * mancano (dedup, ordine di apparizione preservato). Una direttiva assente nella CSP base parte
+ * dalle sorgenti che il browser le applicava già per ripiego, già estese dall'override (es.
+ * `media-src` da `default-src`): l'override aggiunge e non toglie. `null`/`undefined` → CSP invariata.
  */
 export function extendCsp(baseCsp: string, override: CspOverride | null | undefined): string {
     if (!override) return baseCsp;
     const map = parseCsp(baseCsp);
-    for (const [directive, sources] of Object.entries(override)) {
-        if (!sources || sources.length === 0) continue;
-        const key = directive.toLowerCase();
-        const existing = map.get(key) ?? [];
+    const entries = Object.entries(override)
+        .filter(([, sources]) => sources && sources.length > 0)
+        .map(([directive, sources]) => [directive.toLowerCase(), sources] as const);
+    const add = (key: string, sources: readonly string[], start: string[]): void => {
         for (const src of sources) {
-            if (!existing.includes(src)) existing.push(src);
+            if (!start.includes(src)) start.push(src);
         }
-        map.set(key, existing);
+        map.set(key, start);
+    };
+    // Prima le direttive già presenti, poi quelle nuove: chi ricade su `default-src` prima di chi ha una
+    // catena propria (`worker-src` può ereditare un `child-src` creato qui).
+    const absent = entries.filter(([key]) => !map.has(key));
+    for (const [key, sources] of entries) {
+        if (map.has(key)) add(key, sources, map.get(key)!);
+    }
+    for (const [key, sources] of [...absent.filter(([k]) => !CSP_FALLBACK_CHAIN[k]), ...absent.filter(([k]) => CSP_FALLBACK_CHAIN[k])]) {
+        add(key, sources, map.get(key) ?? inheritedSources(map, key));
     }
     return serializeCsp(map);
 }

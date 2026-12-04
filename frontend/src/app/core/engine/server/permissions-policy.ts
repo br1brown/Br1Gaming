@@ -27,8 +27,9 @@ function serializePermissionsPolicy(map: Map<string, string[]>): string {
 
 /**
  * Estende `basePolicy` aggiungendo, per ogni feature presente in `override`, le origini che
- * mancano (dedup, ordine di apparizione preservato). Una feature assente nella policy base viene
- * creata ex-novo con le sole origini dell'override. `null`/`undefined` → policy invariata.
+ * mancano (dedup, ordine di apparizione preservato). Una feature assente nella policy base parte da
+ * `self`, l'allowlist che il browser le applica di serie per le feature standard: l'override aggiunge
+ * origini, non toglie il sito stesso. `null`/`undefined` → policy invariata.
  */
 export function extendPermissionsPolicy(basePolicy: string, override: PermissionsPolicyOverride | null | undefined): string {
     if (!override) return basePolicy;
@@ -36,7 +37,7 @@ export function extendPermissionsPolicy(basePolicy: string, override: Permission
     for (const [feature, origins] of Object.entries(override)) {
         if (!origins || origins.length === 0) continue;
         const key = feature.toLowerCase();
-        const existing = map.get(key) ?? [];
+        const existing = map.get(key) ?? ['self'];
         for (const origin of origins) {
             if (!existing.includes(origin)) existing.push(origin);
         }

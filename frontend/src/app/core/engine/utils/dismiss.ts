@@ -1,4 +1,4 @@
-import { DestroyRef, DOCUMENT, ElementRef, Signal, effect, inject } from '@angular/core';
+import { DestroyRef, DOCUMENT, ElementRef, Signal, effect, inject, untracked } from '@angular/core';
 import { injectIsBrowser } from './platform';
 
 /** Opzioni di `injectDismiss`. */
@@ -12,17 +12,21 @@ export interface DismissOptions {
     returnFocus?: () => HTMLElement | null | undefined;
     /** Chiude al click fuori dall'host del componente. Default `true`. */
     outsideClick?: boolean;
+    /** Elemento che contiene il pannello aperto e il suo trigger: un altro pannello che si apre fuori da lì
+     *  chiude questo. Default l'host; da stringere quando lo stesso host ospita pannelli indipendenti. */
+    region?: () => HTMLElement | null | undefined;
 }
 
 interface Layer {
     close: () => void;
     returnFocus?: () => HTMLElement | null | undefined;
+    region: () => HTMLElement;
 }
 
 const stacks = new WeakMap<Document, Layer[]>();
 
 /** Escape chiude solo il pannello più recente della pila (nested: prima il dropdown, poi il menu che
- *  lo contiene) e ridà il focus al trigger; clic fuori chiude. Non riguarda CDK Overlay, che ha un
+ *  lo contiene) e ridà il focus al trigger; clic fuori chiude; aprirne uno chiude quelli che non lo contengono. Non riguarda CDK Overlay, che ha un
  *  dispatcher proprio. Da chiamare in un injection context. */
 export function injectDismiss(options: DismissOptions): void {
     if (!injectIsBrowser()) return;
@@ -30,7 +34,11 @@ export function injectDismiss(options: DismissOptions): void {
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     const destroyRef = inject(DestroyRef);
     const stack = stackFor(doc);
-    const layer: Layer = { close: options.close, returnFocus: options.returnFocus };
+    const layer: Layer = {
+        close: options.close,
+        returnFocus: options.returnFocus,
+        region: () => options.region?.() ?? host,
+    };
 
     const remove = (): void => {
         const i = stack.indexOf(layer);
@@ -39,7 +47,13 @@ export function injectDismiss(options: DismissOptions): void {
 
     effect(() => {
         if (options.open()) {
-            if (!stack.includes(layer)) stack.push(layer);
+            if (stack.includes(layer)) return;
+            // Un pannello alla volta, salvo gli annidati: chi si apre chiude i pannelli che non lo contengono.
+            untracked(() => {
+                const mine = layer.region();
+                for (const other of [...stack]) if (!other.region().contains(mine)) other.close();
+            });
+            stack.push(layer);
         } else {
             remove();
         }

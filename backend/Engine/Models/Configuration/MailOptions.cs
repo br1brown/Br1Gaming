@@ -42,8 +42,8 @@ public class MailOptions
     /// <summary>Nome visualizzato di default del mittente (opzionale, es. "Sito MioDominio").</summary>
     public string FromName { get; set; } = "";
 
-    /// <summary>Timeout di connessione/invio in secondi. Default 30.</summary>
-    [Range(1, int.MaxValue)]
+    /// <summary>Timeout di connessione/invio in secondi. Default 30, al massimo 5 minuti.</summary>
+    [Range(1, 300)]
     public int TimeoutSeconds { get; set; } = 30;
 
     /// <summary>Se true, verifica via DNS (MX/A/AAAA) che il dominio dei destinatari possa ricevere posta prima di aprire l'SMTP; non verifica la casella. Default false.</summary>

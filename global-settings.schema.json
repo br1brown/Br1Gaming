@@ -261,7 +261,8 @@
           "type": "integer",
           "description": "Timeout di connessione/invio in secondi.",
           "default": 30,
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 300
         },
         "MaxAttachmentBytes": {
           "type": "integer",
@@ -320,12 +321,14 @@
           "type": "integer",
           "description": "Intervallo (secondi) del commento di keep-alive che tiene viva la connessione attraverso proxy/idle-timeout. Un reverse proxy/CDN con idle-timeout più corto del default (alcuni tagliano a 15-20s) richiede un valore più basso.",
           "minimum": 1,
+          "maximum": 300,
           "default": 25
         },
         "ReconnectDelaySeconds": {
           "type": "integer",
           "description": "Delay di riconnessione (secondi) suggerito al browser (campo SSE `retry:`).",
           "minimum": 1,
+          "maximum": 300,
           "default": 5
         }
       }

@@ -2,6 +2,7 @@ import express, { type Request, type Response } from 'express';
 import compression from 'compression';
 import { Readable } from 'node:stream';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { posix } from 'node:path';
 import { ContestoSito } from '../../../site';
 import { tryParseUrl } from '../utils/url-parse';
 import {
@@ -29,6 +30,7 @@ import { dynamicSitemapHandler, dynamicSitemapPartHandler, revalidateSitemapHand
 import { legalFactsHandler } from './routes/legal-facts';
 import { securityTxtHandler } from './routes/dynamic-security-txt';
 import { systemFontHandler } from './routes/system-font';
+import type { SsrRequestContext } from './request-context';
 
 /** Alias sulla sezione server senza requireEnv, valutata al caricamento del modulo */
 const { server: nodeCfg, site } = serverEnv;
@@ -36,6 +38,11 @@ const { server: nodeCfg, site } = serverEnv;
 /** Host canonico da FRONTEND_BASE_URL, per il redirect 301 www/alias→canonico sotto. Null se `site.baseUrl` è assente/malformato (dev locale: nessun redirect). `Hostname` (senza porta) per il confronto con `request.hostname`, `Host` (con porta) per costruire l'URL. */
 const canonicalHostname: string | null = tryParseUrl(site.baseUrl)?.hostname.toLowerCase() || null;
 const canonicalHost: string | null = tryParseUrl(site.baseUrl)?.host.toLowerCase() || null;
+/** Schema di FRONTEND_BASE_URL per lo stesso redirect: quello pubblico del sito, anche quando il TLS termina su un proxy che Express non vede. Null senza `site.baseUrl`. */
+const canonicalProtocol: 'http' | 'https' | null = (() => {
+    const protocol = tryParseUrl(site.baseUrl)?.protocol;
+    return protocol === 'https:' ? 'https' : protocol === 'http:' ? 'http' : null;
+})();
 // serverEnv.backend (BACKEND_ORIGIN, BACKEND_API_KEY) è acceduto lazily
 // dentro i middleware delle rotte, mai al caricamento del modulo.
 
@@ -254,7 +261,7 @@ app.use((request, response, next) => {
             return false;
         }
     })();
-    const redirectProtocol = request.protocol === 'https' ? 'https' : 'http';
+    const redirectProtocol = canonicalProtocol ?? (request.protocol === 'https' ? 'https' : 'http');
     const targetHost = hostMismatch
         ? canonicalHost
         : (canonicalHost ?? (reflectsValidatedHost ? rawHost : request.hostname));
@@ -307,8 +314,26 @@ app.get('/internal/dynamic-audit-paths', dynamicAuditPathsHandler);
 /** Fatti per la Privacy Policy: scorta per il browser sulle pagine senza SSR (vedi routes/legal-facts.ts). */
 app.get('/internal/legal-facts', legalFactsHandler);
 
-/** Sicurezza: nega l'accesso diretto alla cartella file per forzare l'uso della CDN via ID */
-app.use('/assets/files', (_req, res) => { res.status(404).end(); });
+/** Sicurezza: nega l'accesso diretto alla cartella file per forzare l'uso della CDN via ID. Il confronto è sul
+ *  percorso come lo risolve `express.static` (decodificato, `\` come separatore su Windows, normalizzato) e senza
+ *  maiuscole, come il router e il file system di Windows: `/assets//files`, `/assets/%66iles` o `/Assets/Files`
+ *  non lo aggirano. Un percorso non decodificabile è una richiesta malformata (400). */
+const BLOCKED_STATIC_DIR = '/assets/files';
+app.use((request, response, next) => {
+    let decoded: string;
+    try {
+        decoded = decodeURIComponent(request.path);
+    } catch {
+        response.status(400).end();
+        return;
+    }
+    const resolved = posix.normalize(decoded.replaceAll('\\', '/')).toLowerCase();
+    if (resolved === BLOCKED_STATIC_DIR || resolved.startsWith(`${BLOCKED_STATIC_DIR}/`)) {
+        response.status(404).end();
+        return;
+    }
+    next();
+});
 
 /** security.txt (RFC 9116) generato a runtime. */
 app.get('/.well-known/security.txt', securityTxtHandler);
@@ -365,10 +390,8 @@ app.use(async (request: Request, response: Response, next) => {
     const nonce = isDevMode ? null : randomBytes(16).toString('base64url');
 
     try {
-        const renderedResponse = await angularApp.handle(
-            request,
-            nonce ? { nonce } : undefined,
-        );
+        const context: SsrRequestContext = { nonce: nonce ?? undefined, clientIp: request.ip };
+        const renderedResponse = await angularApp.handle(request, context);
         if (!renderedResponse) { next(); return; }
 
         const seoStatus = getSeoStatusForPath(request.path);
@@ -390,13 +413,15 @@ app.use(async (request: Request, response: Response, next) => {
             response.setHeader(key, value);
         });
 
-        // Iniezione CSP con nonce (prod) o unsafe-inline (dev). Lo stesso nonce copre sia
-        // script-src sia style-src-elem (compare due volte nella policy, vedi security-headers.json):
-        // riuso legittimo, un nonce vale per l'intera risposta, non per singola direttiva.
+        // Iniezione CSP con nonce (prod) o unsafe-inline (dev). Lo stesso nonce copre script-src e
+        // style-src-elem, più le direttive che l'override crea ereditandone le sorgenti (es. script-src-elem):
+        // riuso legittimo, un nonce vale per l'intera risposta, non per singola direttiva. Le `style-src*`
+        // prendono la variante degli stili, le altre quella degli script.
         const scriptSrc = nonce ? `'nonce-${nonce}'${eventReplayScriptSrc}` : "'unsafe-inline'";
         const styleElemSrc = nonce ? `'nonce-${nonce}'` : "'unsafe-inline'";
-        response.setHeader('Content-Security-Policy',
-            defaultCsp.replace('{NONCE_PLACEHOLDER}', scriptSrc).replace('{NONCE_PLACEHOLDER}', styleElemSrc));
+        response.setHeader('Content-Security-Policy', defaultCsp.split(';')
+            .map(part => part.replace('{NONCE_PLACEHOLDER}', part.trim().startsWith('style-src') ? styleElemSrc : scriptSrc))
+            .join(';'));
 
         if (renderedResponse.body) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -474,13 +499,16 @@ if (isMainModule(import.meta.url)) {
         console.log(`[frontend] Allowed hosts: ${nodeCfg.allowedHosts.join(', ')}`);
     });
 
-    /** Graceful shutdown su SIGTERM / SIGINT con timeout di sicurezza a 10s. */
+    /** Graceful shutdown su SIGTERM / SIGINT: niente connessioni nuove, chiuse subito quelle ferme; dopo 5s
+     *  si chiudono anche quelle ancora aperte (stream SSE, che non finiscono da soli), a 10s l'uscita è forzata. */
     const shutdown = (signal: string): void => {
         console.log(`[frontend] ${signal} ricevuto: chiusura graceful in corso...`);
         server.close(() => {
             console.log('[frontend] Connessioni drenate, processo in uscita.');
             process.exit(0);
         });
+        server.closeIdleConnections();
+        setTimeout(() => server.closeAllConnections(), 5_000).unref();
         setTimeout(() => {
             console.warn('[frontend] Timeout shutdown: uscita forzata.');
             process.exit(1);

@@ -66,8 +66,9 @@ export class ShellNavService {
     private readonly sessionVisible = signal(false);
 
     private readonly key = computed<ShellKey | undefined>(() =>
-        // Si aspetta l'identità: comporre prima e poi ricomporre farebbe comparire i suoi gruppi in un secondo momento.
-        this.identityService.loading() ? undefined : {
+        // Si aspettano il primo catalogo (prima le voci tradotte resterebbero chiavi nude) e l'identità: comporre prima
+        // e poi ricomporre farebbe comparire i suoi gruppi in un secondo momento.
+        !this.translate.catalogLoaded() || this.identityService.loading() ? undefined : {
             lang: this.translate.currentLang(),
             loggedIn: this.sessionVisible() && this.tokenService.isLoggedIn(),
             identity: this.identityService.identity(),

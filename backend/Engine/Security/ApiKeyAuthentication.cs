@@ -36,6 +36,9 @@ public static class SecurityDefaults
 
 	/// <summary>Policy di rate limiting sullo stream SSE delle notifiche: connessioni contemporanee per IP.</summary>
 	public const string NotificationStreamRateLimitPolicy = "notification-stream";
+
+	/// <summary>Policy di rate limiting sulle segnalazioni d'errore dal browser (<c>/diagnostics/ui-fault</c>): poche al minuto per IP.</summary>
+	public const string ClientErrorRateLimitPolicy = "client-error";
 }
 
 /// <summary>Opzioni dello schema API key: l'elenco delle chiavi valide.</summary>

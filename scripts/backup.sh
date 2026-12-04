@@ -75,6 +75,8 @@ if (( RETENTION < 1 )); then
     RETENTION=1
 fi
 
+# Gli archivi contengono dati personali (account, file caricati): cartella e archivi leggibili solo dal proprietario.
+umask 077
 mkdir -p "$BACKUP_DIR"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 
@@ -98,10 +100,11 @@ for vol_suffix in uploads-data db-data; do
     # volume montato in scrittura, sqlite3 con l'utente proprietario dei dati (quello del backend), così
     # nessun file nasce di root. Su `db-data` sqlite e su-exec si scaricano da alpine a ogni backup.
     mount="${vol}:/data:ro"
-    snapshot='tar czf "/backup/$1" -C /data .'
+    snapshot='umask 077; tar czf "/backup/$1" -C /data .'
     if [[ "$vol_suffix" == "db-data" ]]; then
         mount="${vol}:/data"
         snapshot='set -e
+umask 077
 apk add --no-cache -q sqlite su-exec >/dev/null
 owner="$(stat -c %u:%g /data)"
 mkdir -p /snap

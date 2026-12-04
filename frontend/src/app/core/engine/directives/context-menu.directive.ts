@@ -233,12 +233,15 @@ export class ContextMenuDirective {
         if (this.overlayRef) {
             this.suppressNextContextMenu = false;
             this.clearSuppressNextClick();
+            // Il focus torna al trigger solo se era nel menu o da nessuna parte: un clic fuori su un campo glielo lascia.
+            const active = document.activeElement;
+            const restoreFocus = !active || active === document.body || this.overlayRef.overlayElement.contains(active);
             this.overlayRef.dispose(); // completa anche outsidePointerEvents/keydownEvents
             this.overlayRef = null;
             this.anchorEl = null;
 
             // Ripristina il focus al trigger (tabindex="-1" temporaneo se non nativamente focusabile).
-            if (this.triggerEl) {
+            if (this.triggerEl && restoreFocus) {
                 const el = this.triggerEl as HTMLElement;
                 const addedTabIndex = !el.hasAttribute('tabindex');
                 if (addedTabIndex) el.setAttribute('tabindex', '-1');

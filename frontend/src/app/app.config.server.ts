@@ -13,6 +13,8 @@ import { SSR_PREVIEW_ENCRYPT_FN, SSR_FRONTEND_ORIGIN } from './core/engine/servi
 import { AppearanceService, siteOverrides } from './core/engine/services/appearance.service';
 import { serverEnv, getBr1Settings, computeLegalFacts } from './core/engine/server/server-env';
 import { PreviewCrypto } from './core/engine/server/preview-crypto.server';
+import type { SsrRequestContext } from './core/engine/server/request-context';
+import { tryParseUrl } from './core/engine/utils/url-parse';
 import { CATALOG_READER, LOCALE_CONFIG, LOCALE_STATE_KEY, type CatalogReader, type LocaleConfig } from './core/engine/services/translate.service';
 import { APP_CUSTOM, CUSTOM_STATE_KEY, type AppCustom } from './core/engine/app-custom';
 import { LEGAL_FACTS, LEGAL_FACTS_STATE_KEY, type LegalFacts } from './core/engine/legal/hosting-info';
@@ -99,19 +101,27 @@ const serverRoutes: ServerRoute[] = [
  *  grande va paginato o servito a parte, non caricato intero nella pagina. */
 const SSR_MAX_RESPONSE_BODY_BYTES = 1024 * 1024;
 
-/** Sul server un errore HttpClient con status 0 (backend irraggiungibile, risposta oltre il tetto qui sopra)
- *  non arriva a nessun log: lo si scrive qui, con metodo e URL senza query, poi prosegue com'era. */
-function loggingFetchBackend(): HttpBackend {
+/** Backend HttpClient del server. Alle richieste verso il backend aggiunge `x-forwarded-for` con l'IP del
+ *  visitatore: il backend limita le richieste per IP, e senza l'header conterebbe ogni render come fatto dallo
+ *  stesso client (il server Node). Un errore con status 0 (backend irraggiungibile, risposta oltre il tetto qui
+ *  sopra) non arriva a nessun log: lo si scrive qui, con metodo e URL senza query, poi prosegue com'era. */
+function serverFetchBackend(): HttpBackend {
     const fetchBackend = inject(FetchBackend);
+    const clientIp = (inject(REQUEST_CONTEXT, { optional: true }) as SsrRequestContext | null)?.clientIp;
+    const backendOrigin = tryParseUrl(inject(SSR_BACKEND_ORIGIN, { optional: true }) ?? '')?.origin;
     return {
-        handle: (req) => fetchBackend.handle(req).pipe(tap({
-            error: (err: unknown) => {
-                if (err instanceof HttpErrorResponse && err.status === 0) {
-                    const cause = err.error instanceof Error ? err.error.message : String(err.error ?? err.message);
-                    console.error(`[SSR http] ${req.method} ${req.url.split('?')[0]}: status 0 (${cause})`);
-                }
-            },
-        })),
+        handle: (req) => {
+            const toBackend = !!backendOrigin && tryParseUrl(req.url)?.origin === backendOrigin;
+            const outgoing = clientIp && toBackend ? req.clone({ setHeaders: { 'x-forwarded-for': clientIp } }) : req;
+            return fetchBackend.handle(outgoing).pipe(tap({
+                error: (err: unknown) => {
+                    if (err instanceof HttpErrorResponse && err.status === 0) {
+                        const cause = err.error instanceof Error ? err.error.message : String(err.error ?? err.message);
+                        console.error(`[SSR http] ${req.method} ${req.url.split('?')[0]}: status 0 (${cause})`);
+                    }
+                },
+            }));
+        },
     };
 }
 
@@ -120,7 +130,7 @@ const serverConfig: ApplicationConfig = {
     providers: [provideServerRendering({ maxResponseBodySize: SSR_MAX_RESPONSE_BODY_BYTES }, withRoutes(serverRoutes)), {
             // Sostituisce il backend di serie (FetchBackend, lo stesso che avvolge) solo sul server.
             provide: HttpBackend,
-            useFactory: loggingFetchBackend,
+            useFactory: serverFetchBackend,
         }, {
             provide: SSR_BACKEND_ORIGIN,
             useValue: serverEnv.backend.origin,
@@ -142,7 +152,7 @@ const serverConfig: ApplicationConfig = {
         }, {
             provide: CSP_NONCE,
             useFactory: () => {
-                const ctx = inject(REQUEST_CONTEXT, { optional: true }) as { nonce?: string } | null;
+                const ctx = inject(REQUEST_CONTEXT, { optional: true }) as SsrRequestContext | null;
                 return ctx?.nonce ?? null;
             },
         }, provideAppInitializer(() => {

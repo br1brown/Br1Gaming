@@ -58,6 +58,7 @@ internal sealed class EngineErrorReporting : IErrorReportingService
                 path = report.Path,
                 method = report.Method,
                 stackTrace,
+                occurrences = report.Occurrences,
                 timestamp = DateTimeOffset.UtcNow,
             };
 

@@ -12,10 +12,10 @@ public class NotificationsOptions
     /// proxy/idle-timeout. Un reverse proxy/CDN con idle-timeout più corto del default (25s) —
     /// alcuni tagliano a 15-20s — richiede un valore più basso qui.
     /// </summary>
-    [Range(1, int.MaxValue)]
+    [Range(1, 300)]
     public int HeartbeatSeconds { get; set; } = 25;
 
-    /// <summary>Delay di riconnessione (secondi) suggerito al browser (campo SSE <c>retry:</c>).</summary>
-    [Range(1, int.MaxValue)]
+    /// <summary>Delay di riconnessione (secondi) suggerito al browser (campo SSE <c>retry:</c>, in millisecondi). Al massimo 5 minuti.</summary>
+    [Range(1, 300)]
     public int ReconnectDelaySeconds { get; set; } = 5;
 }

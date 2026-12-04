@@ -4,8 +4,9 @@ import { serverEnv } from '../server-env';
 import { ContactUrl } from '../../utils/contact-url';
 
 /** Endpoint `/.well-known/security.txt` (RFC 9116): generato ad ogni richiesta, non al build.
- *  `Contact` è un dato di identità (`GET /identity`), modificabile senza redeploy; `Expires` è
- *  "adesso + 1 anno" ad ogni richiesta, quindi non scade mai finché il sito riceve traffico.
+ *  `Contact` è un dato di identità (`GET /identity`), modificabile senza redeploy (compare entro la
+ *  scadenza della cache sotto); `Expires` è "adesso + 1 anno" ad ogni richiesta, quindi non scade mai
+ *  finché il sito riceve traffico.
  *  Nessun contatto configurato (email/telefono assenti) → 404: peggio pubblicarlo senza un modo
  *  reale di raggiungere qualcuno che non pubblicarlo affatto. */
 
@@ -14,8 +15,9 @@ interface IdentityContact {
 }
 
 /** Stesso pattern di `dynamic-sitemap.ts` (fetch diretto al backend, bypassando il proxy `/api/*`
- *  perché questo codice gira già lato server). Nessuna cache: un file di poche righe, chiamato di
- *  rado (crawler di sicurezza, non traffico utente) — non vale la complessità di un TTL. */
+ *  perché questo codice gira già lato server). Nessun `x-forwarded-for`: il file non dipende da chi lo
+ *  chiede, e il backend conta queste richieste come del server Node. Per questo l'identità letta resta
+ *  in memoria qualche minuto: una raffica di crawler non consuma il limite di richieste del sito. */
 async function fetchIdentity(): Promise<IdentityContact | null> {
     const url = `${serverEnv.backend.origin}/identity`;
     try {
@@ -30,8 +32,24 @@ async function fetchIdentity(): Promise<IdentityContact | null> {
     }
 }
 
+/** Identità letta (o in lettura, così richieste simultanee ne fanno una sola) e quando scade: 5 minuti, 30 secondi
+ *  se il backend non ha risposto, per ripubblicare presto il file dopo un guasto passeggero. */
+const IDENTITY_TTL_MS = 5 * 60_000;
+const IDENTITY_FAILURE_TTL_MS = 30_000;
+let identityCache: { value: Promise<IdentityContact | null>; expiresAt: number } | null = null;
+
+function cachedIdentity(): Promise<IdentityContact | null> {
+    if (identityCache && identityCache.expiresAt > Date.now()) return identityCache.value;
+    const entry = { value: fetchIdentity(), expiresAt: Number.POSITIVE_INFINITY };
+    identityCache = entry;
+    void entry.value.then(identity => {
+        entry.expiresAt = Date.now() + (identity ? IDENTITY_TTL_MS : IDENTITY_FAILURE_TTL_MS);
+    });
+    return entry.value;
+}
+
 export async function securityTxtHandler(_req: Request, res: Response): Promise<void> {
-    const identity = await fetchIdentity();
+    const identity = await cachedIdentity();
     const email = identity?.contatti?.email?.trim();
     const telefono = identity?.contatti?.telefono?.trim();
 

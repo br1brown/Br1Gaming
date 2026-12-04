@@ -3,6 +3,7 @@ import {
     DestroyRef,
     ElementRef,
     afterNextRender,
+    computed,
     effect,
     inject,
     input,
@@ -10,11 +11,13 @@ import {
 } from '@angular/core';
 import { SmokeSettings } from '../../../../site';
 import { AppearanceService } from '../../services/appearance.service';
+import { CookieConsentService } from '../../services/cookie-consent.service';
 import { injectPrefersReducedMotion } from '../../utils/breakpoints';
 
 /** Effetto decorativo a particelle di fumo su `<canvas>`, parametri dal design system attivo.
  *  Anima via `requestAnimationFrame`. Fermo (canvas vuoto) con `prefers-reduced-motion`, anche cambiata a pagina aperta, o in
- *  pausa (`AppearanceService.setSmokePaused`, WCAG 2.2.2); alla ripresa le particelle ripartono da dove erano. */
+ *  pausa (`AppearanceService.setSmokePaused`, WCAG 2.2.2); alla ripresa le particelle ripartono da dove erano. Immobile
+ *  (un fotogramma, senza loop) col banner dei cookie aperto, che copre il pulsante di pausa. */
 @Component({
     selector: 'app-smoke-effect',
     templateUrl: './smoke-effect.component.html',
@@ -29,6 +32,9 @@ export class SmokeEffectComponent {
     private readonly destroyRef = inject(DestroyRef);
     private readonly paused = inject(AppearanceService).smokePaused;
     private readonly reducedMotion = injectPrefersReducedMotion();
+    private readonly cookie = inject(CookieConsentService);
+    /** Banner dei cookie aperto: il pulsante di pausa (`app-motion-pause`) è nascosto, quindi niente movimento (WCAG 2.2.2). */
+    private readonly held = computed(() => this.cookie.isNeeded() && !this.cookie.responded());
     private ctx: CanvasRenderingContext2D | null = null;
 
     private animationId = 0;
@@ -53,17 +59,22 @@ export class SmokeEffectComponent {
             this.ctx = ctx;
             this.destroyRef.onDestroy(() => cancelAnimationFrame(this.animationId));
             // Listener passivo fuori dai template: un resize ridimensiona il canvas senza far girare la change detection.
-            const onResize = (): void => this.resizeCanvas(canvas);
+            // Ridimensionare svuota il canvas: fermo (pausa o banner) si ridisegna lo stato giusto, in movimento ci pensa il loop.
+            const onResize = (): void => {
+                this.resizeCanvas(canvas);
+                if (this.animationId === 0) this.syncPause();
+            };
             window.addEventListener('resize', onResize, { passive: true });
             this.destroyRef.onDestroy(() => window.removeEventListener('resize', onResize));
             // Avvio e pausa li decide l'effect qui sotto: nasce col canvas pronto.
             this.syncPause();
         });
         // Niente `@if` su reduced-motion (mismatch di idratazione con l'SSR): il canvas resta, il loop no.
-        effect(() => { this.paused(); this.reducedMotion(); this.syncPause(); });
+        effect(() => { this.paused(); this.reducedMotion(); this.held(); this.syncPause(); });
     }
 
-    /** Allinea il loop a pausa e reduced-motion: ferma e svuota, o (ri)parte una volta sola. Prima del setup non fa niente. */
+    /** Allinea il loop a pausa, reduced-motion e banner dei cookie: ferma e svuota, ferma su un fotogramma, o (ri)parte una
+     *  volta sola. Prima del setup non fa niente. */
     private syncPause(): void {
         if (!this.ctx) return;
         const canvas = this.canvasRef().nativeElement;
@@ -71,6 +82,10 @@ export class SmokeEffectComponent {
         this.animationId = 0;
         if (this.paused() || this.reducedMotion()) {
             this.ctx.clearRect(0, 0, canvas.width, canvas.height);
+            return;
+        }
+        if (this.held()) {
+            this.animate(canvas, this.ctx, false);
             return;
         }
         // Zoneless: requestAnimationFrame non innesca change detection, quindi il loop
@@ -97,7 +112,8 @@ export class SmokeEffectComponent {
         }
     }
 
-    private animate(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): void {
+    /** Disegna un fotogramma; con `loop` prenota il successivo. */
+    private animate(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, loop = true): void {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
 
         const { r, g, b } = this.rgb;
@@ -122,7 +138,7 @@ export class SmokeEffectComponent {
             ctx.fill();
         }
 
-        this.animationId = requestAnimationFrame(() => this.animate(canvas, ctx));
+        if (loop) this.animationId = requestAnimationFrame(() => this.animate(canvas, ctx));
     }
 
     /** Estrae r/g/b da una stringa hex ('#abc' o '#aabbcc'); corte/malformate: pad con '0', mai NaN. */

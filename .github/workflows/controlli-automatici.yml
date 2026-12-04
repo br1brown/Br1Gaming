@@ -6,6 +6,21 @@ on:
   # per `main` che per `master`. Branch di sessione (claude/**, ecc.) fuori, via pull_request.
   push:
   pull_request:
+  # Chiamata dalla Release sul commit del tag: `all` accende tutti i job senza guardare i file cambiati.
+  workflow_call:
+    inputs:
+      all:
+        description: "Esegue tutti i controlli, a prescindere dai file cambiati"
+        type: boolean
+        default: false
+      ref:
+        description: "Commit, branch o tag da controllare (vuoto = quello dell'evento)"
+        type: string
+        default: ""
+
+# Nessun job scrive sul repository: solo lettura, salvo dove un job dichiara altro.
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
@@ -16,21 +31,28 @@ jobs:
     name: Rileva file cambiati (per gating live-tests)
     runs-on: ubuntu-latest
     if: >-
+      inputs.all ||
       (github.event_name == 'push' &&
        (github.ref_name == github.event.repository.default_branch || startsWith(github.ref_name, 'fix/'))) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.base.ref == github.event.repository.default_branch)
+    # paths-filter legge i file cambiati di una pull request dall'API.
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      backend: ${{ steps.filter.outputs.backend }}
-      frontend: ${{ steps.filter.outputs.frontend }}
-      i18n: ${{ steps.filter.outputs.i18n }}
-      infra: ${{ steps.filter.outputs.infra }}
+      backend: ${{ inputs.all && 'true' || steps.filter.outputs.backend }}
+      frontend: ${{ inputs.all && 'true' || steps.filter.outputs.frontend }}
+      i18n: ${{ inputs.all && 'true' || steps.filter.outputs.i18n }}
+      infra: ${{ inputs.all && 'true' || steps.filter.outputs.infra }}
     steps:
       - uses: actions/checkout@v5
+        if: ${{ !inputs.all }}
         with:
           fetch-depth: 0
 
       - uses: dorny/paths-filter@v3
+        if: ${{ !inputs.all }}
         id: filter
         with:
           filters: |
@@ -45,7 +67,7 @@ jobs:
               # titolare della Privacy Policy: dato runtime (GET /identity), nessun controllo di build lo legge
               - "backend/data/identity.json"
               - "scripts/test/**"
-              - ".github/workflows/Controlli Automatici di Tutto.yml"
+              - ".github/workflows/controlli-automatici.yml"
             i18n:
               - "frontend/src/assets/i18n/**"
               - "global-settings.json"
@@ -55,7 +77,7 @@ jobs:
               - "docker/**"
               - "scripts/lib/**"
               - "scripts/test/**"
-              - ".github/workflows/Controlli Automatici di Tutto.yml"
+              - ".github/workflows/controlli-automatici.yml"
 
   backend:
     name: Backend — build e audit pacchetti
@@ -64,6 +86,8 @@ jobs:
     if: needs.changes.outputs.backend == 'true'
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Configura .NET 9
         uses: actions/setup-dotnet@v5
@@ -102,6 +126,8 @@ jobs:
     if: needs.changes.outputs.frontend == 'true'
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Configura Node.js
         uses: actions/setup-node@v6
@@ -178,6 +204,8 @@ jobs:
     if: needs.changes.outputs.i18n == 'true'
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Configura Node.js
         uses: actions/setup-node@v6
@@ -191,12 +219,15 @@ jobs:
     name: Sicurezza — secret scanning (gitleaks)
     runs-on: ubuntu-latest
     if: >-
+      inputs.all ||
       (github.event_name == 'push' &&
        (github.ref_name == github.event.repository.default_branch || startsWith(github.ref_name, 'fix/'))) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.base.ref == github.event.repository.default_branch)
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Secret scanning (gitleaks)
         run: |
@@ -231,9 +262,11 @@ jobs:
       (needs.backend.result == 'success' || needs.backend.result == 'skipped') &&
       (needs.frontend.result == 'success' || needs.frontend.result == 'skipped') &&
       (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.infra == 'true') &&
-      (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || github.event_name == 'pull_request')
+      (inputs.all || github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || github.event_name == 'pull_request')
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Configura Node.js
         uses: actions/setup-node@v6

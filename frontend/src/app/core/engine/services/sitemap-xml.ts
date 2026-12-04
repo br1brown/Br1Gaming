@@ -44,7 +44,7 @@ export interface SitemapBuildConfig {
 
 /** Il path come va scritto in un URL: i caratteri fuori dall'insieme ammesso (lettere accentate, spazi…)
  *  percent-encoded in UTF-8, le sequenze `%XX` già codificate (i parametri delle pagine dinamiche) lasciate come sono. */
-function encodePath(path: string): string {
+export function encodePath(path: string): string {
     return path.replace(/%(?![0-9A-Fa-f]{2})|[^A-Za-z0-9\-._~!$&'()*+,;=:@/%]/gu, (c) => encodeURIComponent(c));
 }
 

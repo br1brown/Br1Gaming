@@ -66,7 +66,7 @@ La tabella sopra dice in che file cercare; questa dice per argomento, utile a ch
 | **Asset e risorse** | Immagini (resize/formati server-side) e font centralizzati; CDN abilitata via whitelisting del dominio in CSP | [frontend/README.md](frontend/README.md) — sezioni AssetService, Font |
 | **Bundling frontend** | Budget di produzione (`angular.json`, già gate CI in `ng build`), whitelist CommonJS, code-splitting per pagina/SDK via `import()` dinamico | [frontend/README.md](frontend/README.md) — sezione Bundling |
 | **Configurazione applicativa** | Routing via DSL `site.ts`, i18n su entrambi i lati, errori uniformi (`ProblemDetails`), logging via property ambient `Logger` | [backend/README.md](backend/README.md) §2, «Dove mettere le mani» qui sopra |
-| **Error reporting** | `IErrorReportingService`: un POST JSON verso un webhook a tua scelta per ogni bug vero o errore ≥500, spento finché non accendi `Features.ErrorReporting`, zero pacchetti NuGet in più | [backend/README.md](backend/README.md) §10 |
+| **Error reporting** | `IErrorReportingService`: un POST JSON verso un webhook a tua scelta per ogni bug vero o errore ≥500 (le ripetizioni identiche in un minuto arrivano come una, con il conteggio), spento finché non accendi `Features.ErrorReporting`, zero pacchetti NuGet in più | [backend/README.md](backend/README.md) §10 |
 | **DevOps e deploy** | Docker Compose, pipeline CI (lint, i18n, tsc, cicli, a11y, Lighthouse, audit, gitleaks, CodeQL), health check | [DOCKER_README.md](DOCKER_README.md) |
 | **Testing e qualità** | Gate automatici (lint/i18n/tsc/cicli/a11y/Lighthouse) in CI; unit/integration/E2E restano di ogni progetto figlio, per scelta di isolamento. Il metodo per un sito con molti dati (seme anonimo, orologio fisso, test differenziale, test avversari) è la ricetta «Un sito con molti dati» di [AGENTS.md](AGENTS.md) | «🧪 Test Suite Automatica» qui sotto |
 | **Siti grandi (molti URL)** | `/sitemap.xml` diventa da sé un sitemap-index oltre 50.000 URL o 50 MB (`/sitemap-N.xml`, hreflang insieme, `SITEMAP_MAX_URLS`), `ctx.fetchBackendPages` per un catalogo grosso nella `dynamicParams`, precaricamento delle pagine per intento (`prefetchOnIntent`, opt-in), `TimeProvider` per scadenze e revoche deterministiche | [frontend/README.md](frontend/README.md) «sitemap.xml» e «Precaricamento per intento» |
@@ -170,15 +170,15 @@ Il Node SSR del frontend gestisce, oltre alle pagine Angular, anche alcune route
 | Route | Cosa fa |
 | :--- | :--- |
 | `/api/*` | Reverse proxy verso il backend (inietta l'API key lato server). Il prefisso è `Api.Prefix` di `global-settings.json`, `/api` se assente |
-| `/cdn-cgi/asset` | Image processing con Sharp: resize, conversione formato, cache su disco |
+| `/cdn-cgi/asset` | Image processing con Sharp: resize, conversione formato, orientamento EXIF, cache su disco. Un id di blob malformato non arriva al backend, e uno che il backend non ha resta in memoria come assente per un minuto |
 | `/cdn-cgi/preview` | Generazione og:image dinamica (preview OpenGraph cifrata, AES-GCM) |
 | `/cdn-cgi/font/:key/:index` | I file dei font di sistema del catalogo `SystemFont`, installati nel container |
 | `/api/blob/:slug` | Serve (via proxy `/api`) i file caricati dall'applicazione dal volume `/app/uploads` del backend |
 | `/assets/legal/*` | Serve i Markdown legali (privacy, cookie, termini) come file statici del build, rivalidati a ogni richiesta |
-| `/assets/files/*` | **Bloccata** (404): i file sorgente degli asset si servono soltanto via `/cdn-cgi/asset` |
-| `/.well-known/security.txt` | Contatto di sicurezza RFC 9116, generato al volo dall'identità del sito (`GET /identity`) |
+| `/assets/files/*` | **Bloccata** (404), anche scritta `/assets//files`, `/assets/%66iles` o in maiuscolo: i file sorgente degli asset si servono soltanto via `/cdn-cgi/asset` |
+| `/.well-known/security.txt` | Contatto di sicurezza RFC 9116, generato al volo dall'identità del sito (`GET /identity`, tenuta in memoria 5 minuti) |
 
-> Il Node SSR applica anche, in automatico, la compressione gzip sulle risposte testuali (escluso lo stream di notifiche SSE, che resta non compresso così gli eventi arrivano subito al browser invece di restare nel buffer) e un graceful shutdown su SIGTERM/SIGINT che drena le connessioni prima di uscire. I file statici SEO (`robots.txt`) sono generati al build; `sitemap.xml`, `llms.txt` e `security.txt` invece sono endpoint generati al volo — i primi due includono anche le pagine parametriche con `dynamicParams`, non enumerabili al build, l'ultimo legge il contatto dall'identità del sito, così resta aggiornato senza un redeploy.
+> Il Node SSR applica anche, in automatico, la compressione gzip sulle risposte testuali (escluso lo stream di notifiche SSE, che resta non compresso così gli eventi arrivano subito al browser invece di restare nel buffer) e un graceful shutdown su SIGTERM/SIGINT che drena le connessioni prima di uscire (gli stream delle notifiche, che non finiscono da soli, si chiudono dopo 5 secondi). I file statici SEO (`robots.txt`) sono generati al build; `sitemap.xml`, `llms.txt` e `security.txt` invece sono endpoint generati al volo — i primi due includono anche le pagine parametriche con `dynamicParams`, non enumerabili al build, l'ultimo legge il contatto dall'identità del sito, così resta aggiornato senza un redeploy.
 
 ---
 
@@ -213,7 +213,7 @@ Due dettagli da non perdere:
 
 | Controller | Endpoint | Cosa fa vedere |
 | :--- | :--- | :--- |
-| `BaseController` | `GET /social[?nomi=...]`, `POST /notifications/demo/ping[?message=...]`, `POST /tasks/demo/import[?email=...]` | La galleria social demo (filtro di dominio d'esempio: se il client ha lo stream attivo — header `X-Connection-Id` — consegna anche una notifica realtime via `IDeliveryService`, canale di default), il ping del canale realtime e la demo del pattern task-lungo → notifica/email |
+| `BaseController` | `GET /social[?nomi=...]`, `POST /notifications/demo/ping`, `POST /tasks/demo/import` | La galleria social demo (filtro di dominio d'esempio: se il client ha lo stream attivo — header `X-Connection-Id` — consegna anche una notifica realtime via `IDeliveryService`, canale di default), il ping del canale realtime e la demo del pattern task-lungo → notifica. Niente testo libero né indirizzi dalla richiesta: ping ed esito dell'import vanno alla sola scheda che li chiede |
 | *(Engine)* `EngineIdentityController` | `GET /identity` | **Non è demo:** l'Engine serve l'identità del sito (legale + social brand + tipo entità) da `data/identity.json`, sorgente unica di footer, pagine legali e SEO. Il figlio riempie il file (o sostituisce `IIdentityStore` via DI); file assente → risposta `null` |
 | `AuthController` | `POST /auth/login` | Login demo a credenziali fisse → emissione JWT con payload di sessione |
 | `ProtectedController` | `GET /ping` | Endpoint riservato: API key + JWT obbligatori |

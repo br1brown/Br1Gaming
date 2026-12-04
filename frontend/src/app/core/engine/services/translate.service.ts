@@ -53,6 +53,12 @@ export class TranslateService {
     // lang> allineati a una lingua diversa da quella dell'URL corrente finché una nuova navigazione
     // non li corregge per caso. Stesso pattern di `renderToken` in img-render.directive.ts.
     private setLanguageToken = 0;
+    /** Lingua dell'ultima `setLanguage` non ancora applicata; null quando non ce n'è una in corso. */
+    private pendingLang: string | null = null;
+
+    private readonly _catalogLoaded = signal(false);
+    /** True dalla prima `setLanguage` conclusa: prima, `translate()` restituisce le chiavi nude. */
+    readonly catalogLoaded = this._catalogLoaded.asReadonly();
 
     /** Lingua predefinita, come dichiarata in global-settings.json via LOCALE_CONFIG. */
     readonly defaultLang = this.localeConfig.defaultLang;
@@ -77,11 +83,19 @@ export class TranslateService {
     async setLanguage(lang: string): Promise<void> {
         const resolved = this.resolveLanguage(lang);
         const token = ++this.setLanguageToken;
+        this.pendingLang = resolved;
         const merged = await this.fetchAndMergeCatalogs(resolved);
         if (token !== this.setLanguageToken) return;
+        this.pendingLang = null;
         this.translations.set(merged);
+        this._catalogLoaded.set(true);
         this.currentLang.set(resolved);
         this.updateDocumentLanguage(resolved);
+    }
+
+    /** La lingua in cui si finirà: quella dell'ultima `setLanguage` ancora in corso, altrimenti la corrente. */
+    targetLang(): string {
+        return this.pendingLang ?? this.currentLang();
     }
 
     /** Cataloghi basic+addon di `resolved`, con fallback al defaultLang se mancanti, uniti in un unico dizionario. */

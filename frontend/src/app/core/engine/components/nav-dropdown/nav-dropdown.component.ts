@@ -1,5 +1,6 @@
 import { Component, ElementRef, afterRenderEffect, computed, inject, input, output } from '@angular/core';
 import { injectIsPathActive } from '../../utils/route-active';
+import { injectUniqueId } from '../../services/unique-id.service';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { NavLinkComponent } from '../nav-link/nav-link.component';
 import { NavSubmenuComponent } from '../nav-submenu/nav-submenu.component';
@@ -10,9 +11,6 @@ const DROPDOWN_VIEWPORT_MARGIN = 16;
 /** Sotto questa soglia non ha senso comprimere oltre: meglio uno scroll leggibile (poche righe
  *  visibili + indicazione che continua) che un pannello schiacciato a un dito di altezza. */
 const DROPDOWN_MIN_HEIGHT = 160;
-
-/** Id progressivi dei pannelli, per `aria-controls` (stesso ordine in SSR e nel browser). */
-let nextDropdownId = 0;
 
 @Component({
     selector: 'app-nav-dropdown',
@@ -25,7 +23,7 @@ export class NavDropdownComponent {
 
     readonly item = input.required<NavLink & { children: NavLink[] }>();
     /** Id del pannello, collegato al toggle con `aria-controls`. */
-    protected readonly menuId = `nav-dropdown-${nextDropdownId++}`;
+    protected readonly menuId = injectUniqueId('nav-dropdown');
     readonly open = input(false);
 
     readonly toggle = output<void>();

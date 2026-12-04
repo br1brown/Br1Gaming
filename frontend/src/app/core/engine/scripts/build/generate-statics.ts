@@ -170,13 +170,23 @@ const IS_WEBAPP = ContestoSito.config.isWebApp;
 const _defaultRaw   = _fileLoc.DefaultLanguage;
 const _supportedRaw = _fileLoc.SupportedLanguages;
 
+// Un tag malformato o una lingua di default fuori da SupportedLanguages fermano il build: scartarli in silenzio
+// toglierebbe rotte e cataloghi senza dirlo.
+if (_defaultRaw != null && normalizeLangTag(_defaultRaw) === null) {
+    throw new Error(`[statics] Localization.DefaultLanguage "${_defaultRaw}" non è un tag lingua valido (es. "it", "en-GB") in global-settings.json.`);
+}
 const DEFAULT_LANG = normalizeLangTag(_defaultRaw) ?? 'it';
-// Anche un `SupportedLanguages: []` o tutto malformato ricade sulla lingua di default: zero lingue = zero rotte.
-const _normalizedSupported = (_supportedRaw && _supportedRaw.length > 0 ? _supportedRaw : [DEFAULT_LANG])
-    .map(normalizeLangTag)
-    .filter((l): l is string => l !== null)
+const _malformedSupported = (_supportedRaw ?? []).filter(tag => normalizeLangTag(tag) === null);
+if (_malformedSupported.length > 0) {
+    throw new Error(`[statics] Localization.SupportedLanguages contiene tag lingua non validi (${_malformedSupported.map(t => `"${t}"`).join(', ')}) in global-settings.json.`);
+}
+// Un `SupportedLanguages` assente o vuoto vale la sola lingua di default: zero lingue = zero rotte.
+const AVAILABLE_LANGS = (_supportedRaw && _supportedRaw.length > 0 ? _supportedRaw : [DEFAULT_LANG])
+    .map(tag => normalizeLangTag(tag)!)
     .filter((v, i, a) => a.indexOf(v) === i); // deduplication
-const AVAILABLE_LANGS = _normalizedSupported.length > 0 ? _normalizedSupported : [DEFAULT_LANG];
+if (!AVAILABLE_LANGS.includes(DEFAULT_LANG)) {
+    throw new Error(`[statics] Localization.DefaultLanguage "${DEFAULT_LANG}" non è fra le SupportedLanguages (${AVAILABLE_LANGS.join(', ')}) in global-settings.json.`);
+}
 
 // Solo la lingua di default: le altre stanno sotto il loro prefisso, e lì una pagina "api" non tocca il proxy.
 const _apiPrefixErrors = apiPrefixCollisions(

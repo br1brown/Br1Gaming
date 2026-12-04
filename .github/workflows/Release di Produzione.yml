@@ -10,6 +10,8 @@ name: Release di Produzione
 #
 # Trigger: push di un tag `vX.Y.Z` (es. `git tag v1.2.3 && git push origin v1.2.3`).
 # Manuale: da "Run workflow" passando il tag (deve già esistere come tag git).
+# Prima di buildare gira l'intera «Controlli Automatici di Tutto» sul commit del tag; `latest` va su GHCR
+# solo se il tag è la versione più alta.
 #
 # Config baked nel frontend (identica a ./scripts/deploy.sh in locale):
 #   BR1_PROJECT_JSON   -> sezioni project/Localization/site/Features/Api del global-settings.json
@@ -32,11 +34,8 @@ on:
         description: "Tag git da pubblicare (es. v1.2.3, deve già esistere)"
         required: true
 
-# GITHUB_TOKEN: scrittura su GHCR (packages) e sulla Release (contents).
-permissions:
-  contents: write
-  packages: write
-  actions: read   # gate: la release parte solo se «Controlli Automatici di Tutto» è verde sul commit del tag
+# Permessi del GITHUB_TOKEN dichiarati per job: i controlli leggono, la pubblicazione scrive.
+permissions: {}
 
 # Un solo run per tag: un ri-push dello stesso tag annulla il precedente.
 concurrency:
@@ -44,35 +43,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # «Ciò che gira è ciò che è passato dai controlli»: la CI intera sul commit del tag, tutti i job accesi
+  # (`all`), qualunque file sia cambiato. Se un controllo fallisce non si builda né si pubblica nulla.
+  checks:
+    name: Controlli completi sul commit del tag
+    uses: ./.github/workflows/controlli-automatici.yml
+    with:
+      all: true
+      ref: ${{ github.event.inputs.tag || github.ref_name }}
+    permissions:
+      contents: read
+      pull-requests: read
+
   release:
     name: Builda, pubblica su GHCR e crea la Release
     runs-on: ubuntu-latest
+    needs: [checks]
+    # GITHUB_TOKEN: scrittura su GHCR (packages) e sulla Release (contents).
+    permissions:
+      contents: write
+      packages: write
     steps:
       - name: Checkout del tag
         uses: actions/checkout@v5
         with:
           ref: ${{ github.event.inputs.tag || github.ref_name }}
+          # Tutti i tag: serve sapere se questa è la versione più alta (tag `latest`).
+          fetch-depth: 0
 
       - name: Configura Node.js
         uses: actions/setup-node@v6
         with:
           node-version-file: ".nvmrc"
-
-      # «Ciò che gira è ciò che è passato dai controlli»: senza questo gate un tag su un commit mai
-      # verificato (o rosso) diventerebbe comunque un'immagine di produzione. Conta solo un run partito
-      # dal push sul branch di default: anche il push del tag avvia la CI, ma lì i job sono tutti saltati
-      # e il run risulterebbe verde senza aver controllato nulla.
-      - name: Verifica che la CI sia verde sul commit del tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          SHA="$(git rev-parse HEAD)"
-          RUNS="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "Controlli Automatici di Tutto.yml" --commit "$SHA" --event push --branch "$DEFAULT_BRANCH" --status success --json databaseId --jq 'length')"
-          if [ "${RUNS:-0}" -eq 0 ]; then
-            echo "::error::Nessun run verde di «Controlli Automatici di Tutto» sul commit ${SHA} (push su ${DEFAULT_BRANCH}): tagga un commit di main già verificato (o aspetta che la CI finisca) prima di pubblicare."
-            exit 1
-          fi
 
       # Ricava versione, nomi immagine (GHCR vuole tutto minuscolo) e valida il dominio.
       # BR1_PROJECT_JSON viene da br1_project_json (scripts/lib/br1-config.sh), la stessa funzione che
@@ -85,15 +87,28 @@ jobs:
           # Qui il rischio pratico è nullo (workflow_dispatch richiede già accesso in scrittura al
           # repo), ma è lo stesso hardening già applicato altrove — costa niente farlo bene qui.
           RAW_TAG_INPUT: ${{ github.event.inputs.tag || github.ref_name }}
+          FRONTEND_BASE_URL: ${{ vars.FRONTEND_BASE_URL }}
         run: |
           RAW_TAG="$RAW_TAG_INPUT"
+          # Solo vX.Y.Z: la versione finisce nei nomi delle immagini, degli allegati e in release.env.
+          if ! [[ "$RAW_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Tag «${RAW_TAG}» non valido: serve vX.Y.Z (es. v1.2.3)."
+            exit 1
+          fi
           VERSION="${RAW_TAG#v}"                       # 1.2.3 (senza la 'v')
-          IMAGE_BASE="ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
+          IMAGE_BASE="ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          # `latest` solo se questa è la versione più alta fra i tag vX.Y.Z: ripubblicare una versione
+          # vecchia non deve riportare indietro chi scarica `latest`.
+          HIGHEST="$(git tag --list 'v*.*.*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1)"
+          IS_LATEST=false
+          [ "$HIGHEST" = "$RAW_TAG" ] && IS_LATEST=true
           echo "VERSION=${VERSION}"                       >> "$GITHUB_ENV"
+          echo "IS_LATEST=${IS_LATEST}"                   >> "$GITHUB_ENV"
+          echo "RELEASE_TAG_NAME=${RAW_TAG}"              >> "$GITHUB_ENV"
           echo "IMAGE_FRONTEND=${IMAGE_BASE}-frontend"    >> "$GITHUB_ENV"
           echo "IMAGE_BACKEND=${IMAGE_BASE}-backend"      >> "$GITHUB_ENV"
 
-          if [ -z "${{ vars.FRONTEND_BASE_URL }}" ]; then
+          if [ -z "$FRONTEND_BASE_URL" ]; then
             echo "::error::Repository variable FRONTEND_BASE_URL non impostata. Impostala (Settings → Secrets and variables → Actions → Variables) al dominio pubblico completo, es. https://miodominio.it — verrà congelata nei canonical/sitemap del frontend. Senza, l'immagine userebbe example.com."
             exit 1
           fi
@@ -125,7 +140,7 @@ jobs:
           push: true
           tags: |
             ${{ env.IMAGE_BACKEND }}:${{ env.VERSION }}
-            ${{ env.IMAGE_BACKEND }}:latest
+            ${{ env.IS_LATEST == 'true' && format('{0}:latest', env.IMAGE_BACKEND) || '' }}
           cache-from: type=gha,scope=backend
           cache-to: type=gha,scope=backend,mode=max
 
@@ -139,7 +154,7 @@ jobs:
             BR1_PROJECT_JSON=${{ env.BR1_PROJECT_JSON }}
           tags: |
             ${{ env.IMAGE_FRONTEND }}:${{ env.VERSION }}
-            ${{ env.IMAGE_FRONTEND }}:latest
+            ${{ env.IS_LATEST == 'true' && format('{0}:latest', env.IMAGE_FRONTEND) || '' }}
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,scope=frontend,mode=max
 
@@ -190,7 +205,6 @@ jobs:
           RELEASE_TAG=${VERSION}
           RELEASE_IMAGE_FRONTEND=${IMAGE_FRONTEND}
           RELEASE_IMAGE_BACKEND=${IMAGE_BACKEND}
-          RELEASE_REPO=${{ github.repository }}
           EOF
           chmod +x "${BUNDLE_DIR}/deploy-release.sh"
           tar -C "${BUNDLE_DIR}" -czf "deploy-bundle-${VERSION}.tar.gz" .
@@ -199,8 +213,10 @@ jobs:
       - name: Crea la GitHub Release con il bundle allegato
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASES_URL: ${{ github.server_url }}/${{ github.repository }}/releases/download
         run: |
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          # Tag già validato (vX.Y.Z) nello step che prepara le variabili: qui arriva dall'ambiente, mai interpolato nello script.
+          TAG="$RELEASE_TAG_NAME"
           NOTES="$(cat <<EOF
           Immagini pubblicate su GHCR:
 
@@ -217,7 +233,7 @@ jobs:
 
           \`\`\`bash
           # pubblica (repo pubblica: curl; privata: gh release download del bundle)
-          curl -fsSL ${{ github.server_url }}/${{ github.repository }}/releases/download/${TAG}/${BUNDLE_FILE} | tar xz
+          curl -fsSL ${RELEASES_URL}/${TAG}/${BUNDLE_FILE} | tar xz
           cp global-settings.local.example.json global-settings.local.json && \$EDITOR global-settings.local.json
           ./deploy-release.sh            # fa docker compose pull + preflight + swap
           \`\`\`
@@ -226,7 +242,7 @@ jobs:
 
           \`\`\`bash
           # bundle + immagini nella stessa cartella; se la repo è privata usa gh/token per scaricarli
-          gh release download ${TAG} --repo ${{ github.repository }}
+          gh release download ${TAG} --repo ${GITHUB_REPOSITORY}
           tar xzf ${BUNDLE_FILE}
           ./deploy-release.sh            # trova i .tar.gz → docker load + preflight + swap
           \`\`\`

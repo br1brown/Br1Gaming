@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, makeStateKey, TransferState } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { filter, skip } from 'rxjs';
+import { filter } from 'rxjs';
 
 import { ContestoSito } from './site';
 import { RouteChrome, CHROME_DATA_KEY, chromeShowsSmoke } from './core/engine/siteBuilder';
@@ -126,13 +126,19 @@ export class AppComponent {
                 }
             });
 
-            // Ripristina il focus su #main-content al cambio pagina (A11y), saltando il load iniziale.
-            inject(Router).events.pipe(
+            // Focus su #main-content al cambio pagina (A11y): solo se cambia il percorso, non per query o
+            // frammento (filtri, schede, ancore), e mai al load iniziale. Senza scroll: lo gestisce il router.
+            const router = inject(Router);
+            const pathOf = (url: string): string => url.split(/[?#]/, 1)[0];
+            let lastPath: string | null = router.navigated ? pathOf(router.url) : null;
+            router.events.pipe(
                 filter((e): e is NavigationEnd => e instanceof NavigationEnd),
-                skip(1),
                 takeUntilDestroyed()
-            ).subscribe(() => {
-                document.getElementById('main-content')?.focus();
+            ).subscribe(e => {
+                const path = pathOf(e.urlAfterRedirects);
+                const changed = lastPath !== null && path !== lastPath;
+                lastPath = path;
+                if (changed) document.getElementById('main-content')?.focus({ preventScroll: true });
             });
         }
     }

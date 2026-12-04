@@ -35,6 +35,10 @@ function normalizeAndTruncate(text: string, max: number): string {
     return normalized.slice(0, max - 1).trim() + '…';
 }
 
+/** Versione delle anteprime con immagine: entra nella cache key, così un cambio nel modo di comporle
+ *  (2: orientamento EXIF applicato) non riusa le anteprime fatte prima. */
+const IMAGE_PREVIEW_VERSION = 2;
+
 /** Font non validi già segnalati da `og.testo`, per chiave: un avviso per valore distinto e per
  *  processo, non uno per richiesta og. */
 const warnedOgFonts = new Set<string>();
@@ -107,7 +111,7 @@ export async function ogPreviewHandler(req: Request, res: Response): Promise<voi
 
         // Campi distinti: quale dei due sistemi è in uso emerge da quale è valorizzato (blobGuid
         // vince su entrambi) — stessa forma di OgImageRef in siteBuilder.ts.
-        if (id || blobGuid) { await renderPreviewWithImage(res, { id, blobGuid }, ogTitle, ogSubtitle, plain, font); return; }
+        if (id || blobGuid) { await renderPreviewWithImage(res, { id, blobGuid }, ogTitle, ogSubtitle, plain, font, req.ip); return; }
         await renderPreviewText(res, ogTitle, ogSubtitle, font);
     } catch (err) {
         console.error('[Preview Error]:', err);
@@ -167,13 +171,14 @@ type PreviewImageRef = { id: string; blobGuid: string };
 
 /** Risolve il riferimento in una sorgente: `blobGuid` recupera i byte dal backend (un contenuto
  *  dinamico porta così la propria immagine senza registrarla a build time), con fallback
- *  all'originale solo sulla convenzione di default. `id` resta l'asset statico. */
-async function resolveImageSource(ref: PreviewImageRef): Promise<ImageSource | null> {
+ *  all'originale solo sulla convenzione di default. `id` resta l'asset statico. `clientIp` va al
+ *  backend in `x-forwarded-for`. */
+async function resolveImageSource(ref: PreviewImageRef, clientIp: string | undefined): Promise<ImageSource | null> {
     if (ref.blobGuid) {
         const override = ContestoSito.config.configSEO.resolveBlobImageUrl;
         const path = override?.(ref.blobGuid) ?? defaultBlobUrl(ref.blobGuid);
-        let buffer = await fetchBackendImage(path);
-        if (!buffer && !override) buffer = await fetchBackendImage(defaultBlobUrlRaw(ref.blobGuid));
+        let buffer = (await fetchBackendImage(path, clientIp)).buffer;
+        if (!buffer && !override) buffer = (await fetchBackendImage(defaultBlobUrlRaw(ref.blobGuid), clientIp)).buffer;
         return buffer ? { kind: 'buffer', buffer } : null;
     }
     const path = await resolveAssetPath(ref.id);
@@ -182,9 +187,9 @@ async function resolveImageSource(ref: PreviewImageRef): Promise<ImageSource | n
 
 /** Variante con immagine: sfondo, favicon e badge titolo, nel font del sito o in quello di `og.testo`. */
 async function renderPreviewWithImage(
-    res: Response, ref: PreviewImageRef, title: string, subtitle: string, plain: boolean, font: FontChoice,
+    res: Response, ref: PreviewImageRef, title: string, subtitle: string, plain: boolean, font: FontChoice, clientIp: string | undefined,
 ): Promise<void> {
-    const source = await resolveImageSource(ref);
+    const source = await resolveImageSource(ref, clientIp);
     if (!source) { warnMissingSource(ref); res.status(404).send('Asset not found'); return; }
     // Impronta del contenuto: un'immagine cambiata sotto lo stesso id rigenera l'anteprima.
     const sourceFingerprint = source.kind === 'path' ? await fileFingerprint(source.path) : contentFingerprint(source.buffer);
@@ -204,7 +209,7 @@ async function renderPreviewWithImage(
     const favicon = await resolveFavicon();
     // Il font nell'hash: due font diversi per lo stesso titolo non collidono sulla stessa immagine in cache.
     const hash = createHash('sha1').update(JSON.stringify({
-        version, ref, source: sourceFingerprint, favicon: favicon.fingerprint,
+        version, layout: IMAGE_PREVIEW_VERSION, ref, source: sourceFingerprint, favicon: favicon.fingerprint,
         title: normalizedTitle, subtitle: normalizedSubtitle, plain, font: choiceKey(font),
     })).digest('hex').slice(0, 16);
     // JPEG per massima compatibilità con le piattaforme social
@@ -214,8 +219,9 @@ async function renderPreviewWithImage(
     try {
         await ensureCachedImage(cacheFile, cacheKey, async (tmpFile) => {
             const OG_W = 1200, OG_H = 630;
-            // SVG: densità alta in input così la rasterizzazione resta nitida a 1200x630.
-            const inputOpts = isSvg ? { density: 384 } : undefined;
+            // SVG: densità alta in input così la rasterizzazione resta nitida a 1200x630. Una foto si
+            // ruota secondo l'EXIF prima di comporla, come la mostra il browser.
+            const inputOpts = isSvg ? { density: 384 } : { autoOrient: true };
             const sharpSource: string | Buffer = source.kind === 'path' ? source.path : source.buffer;
 
             const bgBuffer = await sharp(sharpSource, inputOpts)

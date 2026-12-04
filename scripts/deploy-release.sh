@@ -10,8 +10,8 @@
 #
 # Uso:
 #   ./deploy-release.sh                     Pubblica frontend + backend (tag da release.env)
-#   ./deploy-release.sh --frontend          Pubblica solo il frontend
-#   ./deploy-release.sh --backend           Pubblica solo il backend
+#   ./deploy-release.sh --frontend          Pubblica solo il frontend (il backend resta alla versione in esecuzione)
+#   ./deploy-release.sh --backend           Pubblica solo il backend (il frontend resta alla versione in esecuzione)
 #   ./deploy-release.sh --tag 1.2.3         Forza una versione specifica
 #   ./deploy-release.sh --from-files        Carica le immagini dai .tar.gz (docker load), non da GHCR
 #   ./deploy-release.sh --from-ghcr         Forza il pull da GHCR anche se ci sono i .tar.gz
@@ -174,6 +174,34 @@ services=()
 [[ "$DEPLOY_BACKEND" == true ]] && services+=(backend)
 info "Pubblico: ${services[*]} (tag ${RELEASE_TAG})"
 
+# Versione per servizio (docker-compose.release.yml): il lato pubblicato prende RELEASE_TAG. In un deploy parziale
+# l'altro resta all'immagine in esecuzione (repository e tag letti dal container): il preflight prova il lato nuovo
+# contro quella, e `up --no-deps` non la tocca.
+export RELEASE_TAG_FRONTEND="$RELEASE_TAG" RELEASE_TAG_BACKEND="$RELEASE_TAG"
+PARTIAL=false
+[[ "$DEPLOY_FRONTEND" == false || "$DEPLOY_BACKEND" == false ]] && PARTIAL=true
+_pin_running_image() {
+    local svc="$1" var cid img repo tag
+    var="$(printf '%s' "$svc" | tr '[:lower:]' '[:upper:]')"
+    cid="$(docker compose "${compose_files[@]}" ps -q "$svc" 2>/dev/null || true)"
+    if [[ -z "$cid" || "$(docker inspect -f '{{.State.Running}}' "$cid" 2>/dev/null)" != "true" ]]; then
+        warn "'${svc}' non è in esecuzione e questo deploy non lo avvia: per pubblicarlo lancia lo script senza --frontend/--backend."
+        return 0
+    fi
+    img="$(docker inspect -f '{{.Config.Image}}' "$cid" 2>/dev/null || true)"
+    if [[ -z "$img" || "$img" == *@* ]]; then
+        warn "Immagine di '${svc}' in esecuzione non leggibile come repository:tag (${img:-vuota}): il preflight lo prova con il tag ${RELEASE_TAG}, la produzione non lo tocca."
+        return 0
+    fi
+    if [[ "${img##*/}" == *:* ]]; then repo="${img%:*}"; tag="${img##*:}"; else repo="$img"; tag=latest; fi
+    export "RELEASE_IMAGE_${var}=${repo}" "RELEASE_TAG_${var}=${tag}"
+    ok "'${svc}' resta alla versione in esecuzione (${repo}:${tag})"
+}
+if [[ "$PARTIAL" == true ]]; then
+    [[ "$DEPLOY_FRONTEND" == false ]] && _pin_running_image frontend
+    [[ "$DEPLOY_BACKEND" == false ]] && _pin_running_image backend
+fi
+
 # ── GUARD SEGRETI DI PRODUZIONE (automatico) ─────────────────────────────────
 # Come deploy.sh: se hai lasciato i segreti segnaposto/deboli, ci fermiamo qui.
 echo
@@ -268,7 +296,8 @@ fi
 # ── PREFLIGHT (la produzione non viene toccata finché le immagini non sono sane) ──
 # Avviamo le NUOVE immagini in una copia isolata su porte effimere (FRONTEND_PORT=0/
 # BACKEND_PORT=0). `--wait` usa gli HEALTHCHECK: se non partono sane, ci fermiamo e il
-# sito attuale resta intatto. Nessuna build: le immagini sono già quelle appena scaricate.
+# sito attuale resta intatto. Nessuna build: le immagini sono già quelle appena scaricate. Con --frontend
+# parte anche il backend da cui dipende, con l'immagine in esecuzione fissata sopra.
 echo
 echo -e "${BOLD}Preflight${RESET}"
 preflight() {
@@ -298,6 +327,8 @@ info "Sostituzione dei container di produzione con le immagini ${RELEASE_TAG}...
 # Il file di configurazione è montato, non nell'immagine: `up` ricrea anche un servizio con immagine invariata
 # quando la sua impronta (BR1_SETTINGS_FINGERPRINT, scripts/lib/br1-config.sh) è cambiata.
 up_flags=(-d --wait --wait-timeout 120)
+# Deploy parziale: senza --no-deps `up` ricreerebbe anche la dipendenza (il backend), senza backup.
+[[ "$PARTIAL" == true ]] && up_flags+=(--no-deps)
 docker compose "${compose_files[@]}" up "${up_flags[@]}" "${services[@]}"
 ok "Container avviati e sani"
 

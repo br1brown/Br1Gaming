@@ -181,11 +181,13 @@ export class NavbarComponent {
 
         // Chiusura condivisa (dismiss.ts): prima i dropdown (lingua compresa), poi il menu mobile.
         // Escape chiude solo il più interno aperto e ridà il focus al suo trigger; il click fuori
-        // dalla navbar chiude i dropdown (il menu mobile copre la pagina: fuori non c'è niente).
+        // dalla navbar chiude i dropdown (il menu mobile copre la pagina: fuori non c'è niente). I dropdown
+        // hanno per regione la loro voce: il campanellino che si apre li chiude; il menu mobile ha tutta la navbar.
         injectDismiss({
             open: computed(() => this.openDropdownIndex() !== -1 || this.langOpen()),
             close: () => this.closeAllDropdowns(),
             returnFocus: () => this.elRef.nativeElement.querySelector('.dropdown.show > .nav-dropdown-toggle') as HTMLElement | null,
+            region: () => this.openDropdownRegion(),
         });
         injectDismiss({
             open: this.menuOpen,
@@ -399,6 +401,14 @@ export class NavbarComponent {
     /** Nome nativo della lingua dal codice (via Intl), con fallback al codice in MAIUSCOLO. */
     langName(code: string): string {
         return this.localization.nameOf()(code);
+    }
+
+    /** La voce del dropdown aperto (lingua, «Altro» o un gruppo del menu): il campanellino che si apre fuori da lì lo chiude. */
+    private openDropdownRegion(): HTMLElement | undefined {
+        if (this.langOpen()) return this.langWrapEl()?.nativeElement;
+        const i = this.openDropdownIndex();
+        if (i === this.altroDropdownIndex) return this.altroToggleEl()?.nativeElement;
+        return i >= 0 ? this.navItemEls()[i]?.nativeElement : undefined;
     }
 
     private closeNavigation(): void {

@@ -28,6 +28,13 @@ public sealed class EngineBlobController : EngineApiController
         "image/jpeg", "image/png", "image/webp", "image/bmp", "image/avif"
     };
 
+    /// <summary>Le immagini che <c>webopt</c> ridimensiona. Senza AVIF: le librerie native di SkiaSharp non hanno il decoder,
+    /// e un AVIF con <c>webopt</c> si serve originale.</summary>
+    private static readonly HashSet<string> _resizableContentTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "image/jpeg", "image/png", "image/webp", "image/bmp"
+    };
+
     /// <summary>Tetto sui megapixel totali dell'immagine da decodificare (~40 MP: copre 8K e oltre).</summary>
     private const long MaxDecodePixels = 40_000_000;
 
@@ -85,6 +92,8 @@ public sealed class EngineBlobController : EngineApiController
     {
         var info = await _blobs.GetInfoAsync(slug, ct) ?? throw new NotFoundException("blob");
         var isImage = _imageContentTypes.Contains(info.ContentType);
+        // webopt vale solo per le immagini che si sanno ridimensionare; per il resto il corpo è l'originale.
+        var resize = webopt && _resizableContentTypes.Contains(info.ContentType);
         // La dimensione conta solo con webopt: senza, `size` è ignorato (e non produce avvisi nel log).
         var resolvedSize = webopt ? ResolveWebOptSize(size) : 0;
 
@@ -94,8 +103,9 @@ public sealed class EngineBlobController : EngineApiController
         // a lungo. L'ETag (mtime+size+variante) copre le cache condivise; la variante r/w distingue
         // l'originale dalla versione ottimizzata (corpo diverso), e per "w" include la dimensione
         // risolta — dimensioni diverse sono corpi diversi, un client che passa da un size all'altro
-        // non deve mai ricevere un 304 sul body sbagliato.
-        var variant = webopt ? $"w{resolvedSize}" : "r";
+        // non deve mai ricevere un 304 sul body sbagliato. Il suffisso "o" marca le versioni con
+        // l'orientamento EXIF applicato: le cache che tengono quelle di prima, non raddrizzate, le riscaricano.
+        var variant = resize ? $"w{resolvedSize}o" : "r";
         var etag = $"\"{info.LastModified.ToUnixTimeSeconds():x}-{info.Length:x}-{variant}\"";
         Response.Headers.ETag = etag;
         Response.Headers.CacheControl = "public, max-age=31536000, immutable";
@@ -109,7 +119,7 @@ public sealed class EngineBlobController : EngineApiController
         // sullo slug+dimensione (dimensioni diverse dello stesso slug sono varianti distinte, non si
         // sovrascrivono a vicenda). GetOrCreateAsync fa anche da coalescing: richieste concorrenti
         // sullo stesso slug+size non ancora in cache condividono un solo resize invece di rifarlo ciascuna.
-        if (webopt && isImage)
+        if (resize)
         {
             // CancellationToken.None apposta, non ct: il lavoro è condiviso (coalescing) fra richieste
             // concorrenti sullo stesso slug, quindi non deve essere annullabile dalla disconnessione di
@@ -279,6 +289,8 @@ public sealed class EngineBlobController : EngineApiController
         if (original is null)
             throw new DecodingException();
 
+        // Il lato lungo non cambia con la rotazione: si ridimensiona sul raster com'è salvato e si raddrizza
+        // dopo, sul bitmap già piccolo.
         int newWidth, newHeight;
         if (original.Width <= maxSide && original.Height <= maxSide)
         {
@@ -297,10 +309,43 @@ public sealed class EngineBlobController : EngineApiController
         // senza guardia sarebbe una NRE → 500 generico invece di un errore strutturato.
         if (resized is null)
             throw new UnprocessableEntityException();
-        using var skImage = SKImage.FromBitmap(resized);
+        using var oriented = ApplyEncodedOrigin(resized, codec.EncodedOrigin);
+        using var skImage = SKImage.FromBitmap(oriented ?? resized);
         using var data = skImage.Encode(SKEncodedImageFormat.Webp, quality);
         if (data is null)
             throw new UnprocessableEntityException();
         return new FileContentResult(data.ToArray(), "image/webp");
+    }
+
+    /// <summary>Raddrizza il bitmap secondo l'orientamento EXIF (le foto da telefono sono salvate ruotate o
+    /// specchiate e lo dichiarano lì); null se è già dritto. Per 90° e 270° larghezza e altezza si scambiano.</summary>
+    private static SKBitmap? ApplyEncodedOrigin(SKBitmap source, SKEncodedOrigin origin)
+    {
+        float w = source.Width, h = source.Height;
+        // Matrici dal raster salvato a quello da mostrare: x' = ScaleX·x + SkewX·y + TransX, y' = SkewY·x + ScaleY·y + TransY.
+        SKMatrix? matrix = origin switch
+        {
+            SKEncodedOrigin.TopRight => new SKMatrix { ScaleX = -1, TransX = w, ScaleY = 1, Persp2 = 1 },
+            SKEncodedOrigin.BottomRight => new SKMatrix { ScaleX = -1, TransX = w, ScaleY = -1, TransY = h, Persp2 = 1 },
+            SKEncodedOrigin.BottomLeft => new SKMatrix { ScaleX = 1, ScaleY = -1, TransY = h, Persp2 = 1 },
+            SKEncodedOrigin.LeftTop => new SKMatrix { SkewX = 1, SkewY = 1, Persp2 = 1 },
+            SKEncodedOrigin.RightTop => new SKMatrix { SkewX = -1, TransX = h, SkewY = 1, Persp2 = 1 },
+            SKEncodedOrigin.RightBottom => new SKMatrix { SkewX = -1, TransX = h, SkewY = -1, TransY = w, Persp2 = 1 },
+            SKEncodedOrigin.LeftBottom => new SKMatrix { SkewX = 1, SkewY = -1, TransY = w, Persp2 = 1 },
+            _ => null,
+        };
+        if (matrix is null)
+            return null;
+
+        var swap = origin is SKEncodedOrigin.LeftTop or SKEncodedOrigin.RightTop or SKEncodedOrigin.RightBottom or SKEncodedOrigin.LeftBottom;
+        var oriented = new SKBitmap(new SKImageInfo(
+            swap ? source.Height : source.Width,
+            swap ? source.Width : source.Height,
+            source.ColorType,
+            source.AlphaType));
+        using var canvas = new SKCanvas(oriented);
+        canvas.SetMatrix(matrix.Value);
+        canvas.DrawBitmap(source, 0, 0, new SKSamplingOptions(SKFilterMode.Nearest)); // solo rotazioni e specchi di pixel interi: niente da interpolare
+        return oriented;
     }
 }

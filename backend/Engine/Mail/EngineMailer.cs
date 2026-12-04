@@ -262,7 +262,7 @@ internal sealed class EngineMailer : IEngineMailer
     {
         var socketOptions = ResolveSocketOptions(options);
 
-        // TimeoutSeconds ≥ 1 lo garantisce MailOptionsValidator all'avvio.
+        // TimeoutSeconds fra 1 e 300 lo garantisce MailOptionsValidator all'avvio.
         using var client = new SmtpClient { Timeout = options.TimeoutSeconds * 1000 };
         try
         {
@@ -272,7 +272,6 @@ internal sealed class EngineMailer : IEngineMailer
                 await client.AuthenticateAsync(options.Username, options.Password, cancellationToken);
 
             await client.SendAsync(new SendRequest(message), cancellationToken);
-            await client.DisconnectAsync(quit: true, cancellationToken);
         }
         catch (Exception ex) when (ex is not ApiException and not OperationCanceledException)
         {
@@ -280,6 +279,17 @@ internal sealed class EngineMailer : IEngineMailer
             // OperationCanceledException (annullamento del chiamante) propaga: non è un errore SMTP.
             _logger.LogError(ex, "Invio email fallito tramite SMTP {Host}:{Port}.", options.Host, options.Port);
             throw new MailSendException();
+        }
+
+        // Il messaggio è già consegnato: un errore nel chiudere la connessione va nel log e basta, altrimenti
+        // chi chiama (o il worker della coda, che ritenta) lo prenderebbe per un invio fallito e lo rimanderebbe.
+        try
+        {
+            await client.DisconnectAsync(quit: true, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Email inviata, ma la chiusura della connessione SMTP {Host}:{Port} è fallita.", options.Host, options.Port);
         }
     }
 

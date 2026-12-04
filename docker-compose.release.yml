@@ -12,6 +12,9 @@
 # Variabili:
 #   RELEASE_TAG              versione da tirare giù (default: latest). Deve combaciare con
 #                            un tag pubblicato dalla CI (es. 1.2.3, senza la 'v' iniziale).
+#   RELEASE_TAG_FRONTEND     versione di un solo servizio (default: RELEASE_TAG). In un deploy
+#   RELEASE_TAG_BACKEND      parziale deploy-release.sh fissa qui il tag del lato non pubblicato,
+#                            quello in esecuzione, così resta alla sua versione.
 #   RELEASE_IMAGE_FRONTEND   base image del frontend (default: questo repo su GHCR). I fork
 #   RELEASE_IMAGE_BACKEND    base image del backend  (default: questo repo su GHCR). la
 #                            sovrascrivono per puntare al proprio namespace GHCR.
@@ -23,7 +26,7 @@
 
 services:
   frontend:
-    image: "${RELEASE_IMAGE_FRONTEND:-ghcr.io/br1brown/br1webengine-frontend}:${RELEASE_TAG:-latest}"
+    image: "${RELEASE_IMAGE_FRONTEND:-ghcr.io/br1brown/br1webengine-frontend}:${RELEASE_TAG_FRONTEND:-${RELEASE_TAG:-latest}}"
 
   backend:
-    image: "${RELEASE_IMAGE_BACKEND:-ghcr.io/br1brown/br1webengine-backend}:${RELEASE_TAG:-latest}"
+    image: "${RELEASE_IMAGE_BACKEND:-ghcr.io/br1brown/br1webengine-backend}:${RELEASE_TAG_BACKEND:-${RELEASE_TAG:-latest}}"

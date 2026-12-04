@@ -11,6 +11,10 @@ FROM node:24-alpine AS build
 
 WORKDIR /app
 
+# puppeteer (dipendenza di sviluppo di pa11y/lighthouse, usati dagli audit della CI fuori da questa immagine)
+# non scarica Chrome: qui nessuno lo lancia, e `npm prune --omit=dev` lo toglierebbe comunque.
+ENV PUPPETEER_SKIP_DOWNLOAD=1
+
 # .npmrc prima di npm ci: engine-strict fa fallire subito l'installazione su un Node fuori da "engines".
 COPY package.json .npmrc ./
 COPY package-lock.json* ./

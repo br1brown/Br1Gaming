@@ -18,6 +18,9 @@ export class TokenService implements OnDestroy {
 
     private readonly _expiresAt = signal<number | null>(null);
 
+    /** `true` se l'ultima sessione è stata tolta perché il server ha respinto il token (401): non un logout voluto. */
+    private _rejected = false;
+
     // Esposizione pubblica dei dati in sola lettura
     readonly token = this._token.asReadonly();
     readonly isLoggedIn = computed(() => this._token() !== null);
@@ -53,6 +56,7 @@ export class TokenService implements OnDestroy {
             return false;
         }
 
+        this._rejected = false;
         this._token.set(token);
         this._expiresAt.set(expiration);
 
@@ -65,9 +69,16 @@ export class TokenService implements OnDestroy {
         return true;
     }
 
-    /** Rimuove il token (memoria e storage) e ferma il timer di scadenza. */
-    clear(): void {
+    /** Rimuove il token (memoria e storage) e ferma il timer di scadenza. `'rejected'`: il server l'ha respinto
+     *  (sessione revocata), e chi avvisa della scadenza lo tratta come tale invece che come un logout. */
+    clear(reason: 'logout' | 'rejected' = 'logout'): void {
+        this._rejected = reason === 'rejected';
         this.discard(false);
+    }
+
+    /** `true` se la sessione appena tolta è stata respinta dal server (`clear('rejected')`); torna `false` al login successivo. */
+    get rejected(): boolean {
+        return this._rejected;
     }
 
     /** Tenta di ripristinare una sessione esistente da localStorage. */

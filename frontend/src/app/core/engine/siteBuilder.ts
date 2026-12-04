@@ -373,6 +373,15 @@ const normalizeSitePage = (
     if (isParentPageInput(page)) {
         assertDeclaredKind(page, 'parent', context);
 
+        // Un figlio pubblico sotto un contenitore riservato resterebbe dietro il guard del padre, ma SSR, in sitemap e indicizzabile.
+        if (page.requiresAuth) {
+            page.children.forEach((child, index) => {
+                if (!isExternalPageInput(child) && child.requiresAuth === false) {
+                    throw new Error(`[SiteBuilder] Pagina non valida in ${context}.children[${index}]: requiresAuth è false, ma il contenitore richiede il login. Togli requiresAuth dal figlio o spostalo fuori dal contenitore.`);
+                }
+            });
+        }
+
         return {
             ...page,
             enabled: page.enabled ?? true,

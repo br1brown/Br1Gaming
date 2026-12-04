@@ -29,6 +29,9 @@ public sealed record ErrorReport
     /// nel browser di un visitatore, vedi <see cref="Backend.Controllers.EngineClientErrorController"/>)
     /// — distingue le due fonti nello stesso canale di allerta, senza due sistemi separati.</summary>
     public string Source { get; init; } = "server";
+
+    /// <summary>Quante volte si è presentato lo stesso errore: 1 di norma, N nel riepilogo di una raffica (vedi <see cref="ErrorReportDispatcher"/>).</summary>
+    public int Occurrences { get; init; } = 1;
 }
 
 /// <summary>Payload inviato dal browser per un'eccezione JS non gestita. Tutti i campi opzionali: un <c>Error</c> del browser non garantisce sempre stack o nome tipizzato.</summary>

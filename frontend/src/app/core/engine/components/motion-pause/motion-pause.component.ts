@@ -7,7 +7,7 @@ import { ContestoSito } from '../../../../site';
 
 /** Pulsante che ferma o riprende lo smoke (WCAG 2.2.2). Host `sticky-bottom` fra `<main>` e footer, alto quanto la sua corsia:
  *  flotta in fondo e si ferma da solo sopra il footer; sopra il pulsante dei cookie lo porta `_layout.scss` (`:has()`).
- *  Sparisce col banner dei cookie aperto e con «riduci movimento». */
+ *  Sparisce col banner dei cookie aperto (lo smoke intanto resta fermo) e con «riduci movimento». */
 @Component({
     selector: 'app-motion-pause',
     imports: [TranslatePipe],

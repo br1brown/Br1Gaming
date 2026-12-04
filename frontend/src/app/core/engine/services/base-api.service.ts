@@ -1,4 +1,4 @@
-import { DOCUMENT, inject, InjectionToken } from '@angular/core';
+import { DOCUMENT, inject, InjectionToken, untracked } from '@angular/core';
 import { HttpClient, HttpContext, HttpContextToken, HttpHeaders, HttpParams, httpResource } from '@angular/common/http';
 import type { HttpResourceRef } from '@angular/common/http';
 import { firstValueFrom, type Observable } from 'rxjs';
@@ -71,6 +71,12 @@ export interface ApiCallOptions {
     silent?: boolean;
 }
 
+/** Opzioni di `api_resource`. */
+export interface ApiResourceOptions {
+    /** `false`: la richiesta parte senza `Authorization` e un login/logout non la ripete, per le risorse pubbliche (es. l'identità). Default `true`. */
+    auth?: boolean;
+}
+
 /** Opzioni per le chiamate con un corpo (`api_post`, `api_put`): in più i parametri in query string, che `HttpParams` codifica. */
 export interface ApiBodyCallOptions extends ApiCallOptions {
     params?: HttpParams;
@@ -82,6 +88,12 @@ export const SSR_BACKEND_ORIGIN = new InjectionToken<string>('SSR_BACKEND_ORIGIN
 export const SSR_API_PREFIX = new InjectionToken<string>('SSR_API_PREFIX');
 // Chiave segreta (usata solo lato server)
 export const SSR_API_KEY = new InjectionToken<string>('SSR_API_KEY');
+
+/** Endpoint dell'Engine (controller in `backend/Engine/Controllers`): i loro metodi vivono qui, non nell'`ApiService` del progetto. */
+const ENGINE_API = {
+    blob: (slug: string) => `blob/${encodeURIComponent(slug)}`,
+    blobUpload: 'blob/up',
+} as const;
 
 export abstract class BaseApiService {
     // Dipendenze iniettate tramite la funzione inject() (Pattern Angular 14+).
@@ -129,6 +141,48 @@ export abstract class BaseApiService {
     /** Esegue un controllo di base sulla raggiungibilità del servizio. */
     getHealth(): Promise<void> {
         return this.api_get<void>('health');
+    }
+
+    // ─── BLOB (EngineBlobController) ─────────────────────────────────────
+
+    /**
+     * Recupera un file dal volume uploads come oggetto `Blob` (immagini, documenti, ecc.).
+     * Utile quando il file deve essere elaborato in memoria (es. anteprima locale, download forzato).
+     * Per visualizzare un'immagine direttamente in un `<img>`, preferisci `getBlobUrl()`.
+     */
+    getBlob(slug: string): Promise<Blob> {
+        return this.api_get_blob(ENGINE_API.blob(slug));
+    }
+
+    /** URL relativo del blob (`/api/blob/{slug}`) per l'uso diretto in template, senza scaricarlo
+     *  in memoria — sempre relativo, anche in SSR: il browser lo raggiunge via proxy, non l'URL
+     *  interno. `webopt` (default true) = resize→WebP; `size` è una delle `ALLOWED_WIDTHS`
+     *  (ignorato se `webopt` è false), assente o fuori whitelist ricade sulla dimensione
+     *  intermedia lato server. */
+    getBlobUrl(slug: string, webopt = true, size?: number): string {
+        const base = `${this.apiProxyPrefix}/${ENGINE_API.blob(slug)}`;
+        if (!webopt) return base;
+        return size != null ? `${base}?webopt=true&size=${size}` : `${base}?webopt=true`;
+    }
+
+    /**
+     * Carica un file negli uploads e ne restituisce lo slug (poi `getBlob`/`getBlobUrl`).
+     * Richiede login (JWT): l'endpoint POST è `[Authorize(Policy = "RequireLogin")]`.
+     */
+    uploadBlob(file: File): Promise<{ slug: string }> {
+        const formData = new FormData();
+        formData.append('file', file);
+        return this.api_post_form<{ slug: string }>(ENGINE_API.blobUpload, formData);
+    }
+
+    /** Carica più file in sequenza (l'endpoint accetta un IFormFile alla volta) e ritorna gli slug nello stesso ordine. Se una richiesta fallisce si ferma lì: gli slug già caricati non vengono ripuliti dal server. */
+    async uploadBlobs(files: File[]): Promise<string[]> {
+        const slugs: string[] = [];
+        for (const file of files) {
+            const { slug } = await this.uploadBlob(file);
+            slugs.push(slug);
+        }
+        return slugs;
     }
 
     // ─── METODI HTTP WRAPPER ─────────────────────────────────────────────
@@ -183,13 +237,17 @@ export abstract class BaseApiService {
         );
     }
 
-    /** Versione reattiva di `api_get` (solo GET): `HttpResourceRef<T | undefined>` con `.value()`/`.isLoading` aggiornati a ogni segnale letto nella factory. Per componenti sempre attivi (header, footer); per chiamate una-tantum `api_get`, per mutazioni `api_post`. Guardato da `ssrBackendUnconfigured` sotto: non rimuovere il guard, un eager `inject()` che lo bypassa fa scadere l'estrazione route in CI. */
-    protected api_resource<T>(url: string, params?: HttpParams): HttpResourceRef<T | undefined> {
+    /** Versione reattiva di `api_get` (solo GET): `HttpResourceRef<T | undefined>` con `.value()`/`.isLoading` aggiornati quando cambiano lingua e,
+     *  salvo `auth: false`, sessione; lo stream notifiche no. Per componenti sempre attivi (header, footer); per chiamate una-tantum `api_get`,
+     *  per mutazioni `api_post`. Guardato da `ssrBackendUnconfigured` sotto: non rimuovere il guard, un eager `inject()` che lo bypassa fa scadere
+     *  l'estrazione route in CI. */
+    protected api_resource<T>(url: string, params?: HttpParams, opts?: ApiResourceOptions): HttpResourceRef<T | undefined> {
+        const auth = opts?.auth ?? true;
         // `undefined` (invece di un url relativo rotto) dice a httpResource "nessuna richiesta":
         // si assesta subito su idle, stesso fail-fast silenzioso degli altri api_* — vedi ssrBackendUnconfigured.
         return httpResource<T>(() => this.ssrBackendUnconfigured ? undefined : ({
             url: this.resolveUrl(url),
-            headers: this.build_api_Headers(),
+            headers: this.buildHeaders(auth),
             ...(params ? { params } : {}),
         }));
     }
@@ -197,6 +255,11 @@ export abstract class BaseApiService {
     // ─── INFRASTRUTTURA E SICUREZZA ───────────────────────────────────────
 
     protected build_api_Headers(aggiunte?: { [key: string]: string }): HttpHeaders {
+        return this.buildHeaders(true, aggiunte);
+    }
+
+    /** Header comuni; `auth: false` omette `Authorization`. Letti dentro la factory di `api_resource`, lingua e token sono dipendenze reattive. */
+    private buildHeaders(auth: boolean, aggiunte?: { [key: string]: string }): HttpHeaders {
         let headers = new HttpHeaders()
             .set('Accept-Language', this.translate.currentLang());
 
@@ -207,14 +270,15 @@ export abstract class BaseApiService {
         }
 
         // Aggiunge il Bearer Token se l'utente ha effettuato l'accesso.
-        if (this.tokenService.isLoggedIn()) {
+        if (auth && this.tokenService.isLoggedIn()) {
             headers = headers.set('Authorization', `Bearer ${this.tokenService.token()}`);
         }
 
         // X-Connection-Id: presente solo se lo stream notifiche è connesso (campanellino attivo).
         // Permette agli endpoint di notificare "questa scheda" senza che il connectionId entri nelle
         // loro firme. Assente in SSR e quando le notifiche non sono attive → il backend riceve null.
-        const connectionId = this.connection.id();
+        // Letto fuori dal tracciamento: un handshake o una riconnessione dello stream non rifà le `api_resource`.
+        const connectionId = untracked(() => this.connection.id());
         if (connectionId) {
             headers = headers.set('X-Connection-Id', connectionId);
         }

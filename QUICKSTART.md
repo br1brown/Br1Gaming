@@ -11,7 +11,7 @@ Il tuo progetto vive in un repo tuo: il template entra come secondo remote e res
 git remote add template https://github.com/br1brown/Br1WebEngine.git
 git fetch template
 git merge template/main --allow-unrelated-histories   # alla nascita, mai più dopo
-git config merge.ours.driver true   # i file marcati merge=ours in .gitattributes restano tuoi ai merge (lo fa anche setup.mjs; in ogni altro clone va rifatto)
+git config merge.ours.driver true   # i file marcati merge=ours in .gitattributes restano tuoi ai merge (lo fa anche setup.mjs; in un altro clone del figlio basta rilanciare `node setup.mjs`)
 ```
 
 Per aggiornare l'Engine in futuro, niente `--allow-unrelated-histories`: dopo l'innesto la storia è collegata.

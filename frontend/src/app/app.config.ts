@@ -79,12 +79,12 @@ export const appConfig: ApplicationConfig = {
             // Precaricamento delle pagine per intento (`prefetchOnIntent` in site.ts): non fa niente se è spento.
             inject(PagePrefetchService);
 
+            // Sessione ripristinata in modo sincrono PRIMA di ogni await: la navigazione iniziale bloccante
+            // parte in parallelo agli initializer, e authGuard/roleGuard devono già vedere il token salvato.
+            authService.restoreSession();
+
             // I cataloghi del default, per ciò che traduce prima che il resolver della rotta dica la lingua della pagina.
             await translateService.setInitialLanguage();
-
-            // Il ripristino sessione arriva subito dopo, cosi' le pagine protette custom
-            // partono gia' con uno stato auth coerente
-            authService.restoreSession();
         }),
 
         /** PWA: abilitato solo se isWebApp, fuori da devMode e con consenso tecnico già salvato.

@@ -4,7 +4,7 @@ import { environment } from '../../../../../environments/environment';
 import { ContestoSito } from '../../../../site';
 import { serverEnv } from '../server-env';
 import { flattenDynamicParams, applyPathParams, type SitemapEntry, type DynamicParamsContext } from '../../siteBuilder';
-import { buildSitemapSet, SITEMAP_LIMITS, type SitemapSet } from '../../services/sitemap-xml';
+import { buildSitemapSet, encodePath, SITEMAP_LIMITS, type SitemapSet } from '../../services/sitemap-xml';
 
 /** Endpoint `/sitemap.xml`: combina le entry statiche (`ContestoSito`) con l'espansione delle
  *  pagine `dynamicParams` (catalogo da API, non enumerabile a build time). Cache in-process
@@ -209,7 +209,7 @@ async function computeLlmsTxt(): Promise<string> {
         `> ${desc}`,
         '',
         '## Pagine',
-        ...entries.map(({ path }) => `- ${baseUrl}${path}`),
+        ...entries.map(({ path }) => `- ${baseUrl}${encodePath(path)}`),
     ];
 
     return lines.join('\n') + '\n';

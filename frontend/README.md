@@ -256,7 +256,7 @@ Per l'URL canonico della pagina corrente (condivisioni, link assoluti, `<link re
 
 ## 🔐 Sistema di Autenticazione (JWT)
 
-**Scadenza della sessione.** Il JWT ha una durata (`Security.Token.ExpirationSeconds`) e allo scadere `TokenService` lo scarta. `SessionExpiryNoticeService` (Engine, attivato da `app.config.ts`) la rende visibile: due minuti prima un avviso con il pulsante **«Resta connesso»** (WCAG 2.2.1: il limite di tempo lo prolunga l'utente), che chiama `POST /session/refresh` (`SessionRefreshService`) e sostituisce il token con uno nuovo, stessi dati e nuova scadenza; il toast resta finché non si sceglie. Il rinnovo ha un tetto, `ExpirationSeconds × 9,5` dal login (7 ore e 55 con i 50 minuti di serie, non configurabile: segue la durata del token): oltre, il backend risponde `403` e l'avviso dice di salvare e accedere di nuovo. Alla scadenza un toast e, se la pagina corrente è `requiresAuth`, lo stesso redirect al login del guard, con `returnUrl` (si torna alla pagina, parametri compresi). Un logout voluto non produce niente; con una vita residua sotto i due minuti l'avviso è saltato. Testi `sessioneScadeTraAvviso` (con `{0}` = minuti), `sessioneProlunga`, `sessioneProlungata`, `sessioneNonProlungabile`, `sessioneProlungaErrore`, `sessioneScadutaAvviso`.
+**Scadenza della sessione.** Il JWT ha una durata (`Security.Token.ExpirationSeconds`) e allo scadere `TokenService` lo scarta. `SessionExpiryNoticeService` (Engine, attivato da `app.config.ts`) la rende visibile: due minuti prima un avviso con il pulsante **«Resta connesso»** (WCAG 2.2.1: il limite di tempo lo prolunga l'utente), che chiama `POST /session/refresh` (`SessionRefreshService`) e sostituisce il token con uno nuovo, stessi dati e nuova scadenza; il toast resta finché non si sceglie. Il rinnovo ha un tetto, `ExpirationSeconds × 9,5` dal login (7 ore e 55 con i 50 minuti di serie, non configurabile: segue la durata del token): oltre, il backend risponde `403` e l'avviso dice di salvare e accedere di nuovo. Alla scadenza un toast e, se la pagina corrente è `requiresAuth`, lo stesso redirect al login del guard, con `returnUrl` (si torna alla pagina, parametri compresi). Un token che il server respinge (`401` su una chiamata autenticata: sessione revocata da `DELETE /me/data` o da un logout con effetto sul server) vale come una scadenza: `apiErrorInterceptor` lo toglie con `TokenService.clear('rejected')`, e seguono lo stesso toast e lo stesso ritorno al login. Un logout voluto non produce niente; con una vita residua sotto i due minuti l'avviso è saltato. Testi `sessioneScadeTraAvviso` (con `{0}` = minuti), `sessioneProlunga`, `sessioneProlungata`, `sessioneNonProlungabile`, `sessioneProlungaErrore`, `sessioneScadutaAvviso`.
 
 Il login è opzionale e si accende in `Features` di `global-settings.json` (letto a compilazione e scritto in `environment.features`), con `Security.Token.SecretKey` (`global-settings.local.json`) come requisito:
 - `Features.Login`: login riservato agli amministratori. La pagina esiste ma non è linkata in navbar, e la Privacy Policy non ne parla.
@@ -294,6 +294,8 @@ pages: (ctx) => [
     }
 ],
 ```
+
+Su una pagina contenitore `requiresAuth: true` vale per tutti i figli. Un figlio dichiarato `requiresAuth: false` sotto un contenitore riservato ferma il build: resterebbe dietro il guard del padre, ma reso dal server, in sitemap e indicizzabile. Lo si sposta fuori dal contenitore, o si toglie `requiresAuth` dal figlio.
 
 > `requiresAuth` protegge la rotta, non nasconde la voce di menu. Sono due cose distinte: un `addPage(PageType.AreaRiservata)` nel resolver del menu (`nav.ts`, vedi «Navigazione Multilivello») resta visibile anche a chi non è loggato (che al click finisce al login/401). Per nascondere la voce finché non si è loggati, usa `authOnly` sul builder del menu.
 
@@ -879,7 +881,7 @@ Un'animazione di particelle dietro il pannello contenuti, puramente decorativa, 
 smoke: { enable: true, color: '#1f40ff', opacity: 0.4, intensita: 'bruma' },
 ```
 
-**Pausa (WCAG 2.2.2).** Un movimento che parte da solo e dura più di 5 secondi deve potersi fermare. `prefers-reduced-motion` lo spegne già per chi lo ha chiesto al sistema; per tutti gli altri `AppearanceService` espone `smokeAvailable` (il design system lo accende?), `smokePaused()` e `setSmokePaused(paused)`; il `SmokeEffectComponent` li ascolta (in pausa il loop si ferma e il canvas si svuota, alla ripresa le particelle ripartono da dove erano). La scelta si ricorda sul dispositivo (voce `smokePaused`, `Technical`: preferenza chiesta dall'utente, esente da consenso, elencata nella Cookie Policy solo se lo smoke è acceso). La shell monta già il pulsante `app-motion-pause` (sopra quello dei cookie): nessun sito deve fare niente. Per una voce in più (impostazioni, footer) c'è `<app-motion-toggle />`, che non compare da solo se lo smoke è spento **o se nessuna pagina lo mostra** (il builder lo conta come spento): un sito senza effetto non ha niente da fermare e non ha bisogno di una pagina di impostazioni per questo.
+**Pausa (WCAG 2.2.2).** Un movimento che parte da solo e dura più di 5 secondi deve potersi fermare. `prefers-reduced-motion` lo spegne già per chi lo ha chiesto al sistema; per tutti gli altri `AppearanceService` espone `smokeAvailable` (il design system lo accende?), `smokePaused()` e `setSmokePaused(paused)`; il `SmokeEffectComponent` li ascolta (in pausa il loop si ferma e il canvas si svuota, alla ripresa le particelle ripartono da dove erano). La scelta si ricorda sul dispositivo (voce `smokePaused`, `Technical`: preferenza chiesta dall'utente, esente da consenso, elencata nella Cookie Policy solo se lo smoke è acceso). La shell monta già il pulsante `app-motion-pause` (sopra quello dei cookie): nessun sito deve fare niente. Finché il banner dei cookie è aperto il pulsante è nascosto, e lo sfondo resta fermo su un fotogramma: riparte quando il visitatore risponde al banner. Per una voce in più (impostazioni, footer) c'è `<app-motion-toggle />`, che non compare da solo se lo smoke è spento **o se nessuna pagina lo mostra** (il builder lo conta come spento): un sito senza effetto non ha niente da fermare e non ha bisogno di una pagina di impostazioni per questo.
 
 ```typescript
 // Facoltativo, oltre al pulsante flottante — nav.ts, nel footer (o in una pagina di impostazioni: `<app-motion-toggle />`)
@@ -1259,7 +1261,7 @@ Ogni pagina è stampabile senza configurazione e senza bottone dedicato: i brows
 
 ### Navigazione SPA: focus e annuncio agli screen reader
 
-Un cambio pagina non ricarica il documento: è il router Angular a sostituire il contenuto sotto `<router-outlet>`, e il browser non sposta il focus né annuncia nulla, come farebbe con un normale link multi-pagina. Senza intervento, chi usa tastiera o screen reader resta "fermo" sul link appena attivato, dentro un contenuto ormai sostituito. L'Engine applica l'approccio duale raccomandato: `AppComponent` ascolta `NavigationEnd` (saltando il primo, quello del caricamento iniziale, dove il focus del browser va lasciato dov'è) e sposta il focus su `#main-content` (`tabindex="-1"`, focalizzabile da codice senza entrare nell'ordine di tabulazione), mentre una regione `role="status" aria-live="polite"` annuncia il nuovo titolo (`PageMetaService.announcedTitle`, lo stesso testo del `<title>`): il focus da sé non basta, perché alcune combinazioni screen reader/browser (NVDA+Firefox, VoiceOver+Safari) non lo annunciano in modo affidabile. Nessuna configurazione: vale su ogni pagina.
+Un cambio pagina non ricarica il documento: è il router Angular a sostituire il contenuto sotto `<router-outlet>`, e il browser non sposta il focus né annuncia nulla, come farebbe con un normale link multi-pagina. Senza intervento, chi usa tastiera o screen reader resta "fermo" sul link appena attivato, dentro un contenuto ormai sostituito. L'Engine applica l'approccio duale raccomandato: `AppComponent` ascolta `NavigationEnd` e, quando cambia il percorso, sposta il focus su `#main-content` senza scorrere la pagina (lo scorrimento resta al router). Non lo fa al caricamento iniziale, dove il focus del browser va lasciato dov'è, né per un cambio di sola query o ancora (filtri, schede, `#sezione`), che lascia il focus sul controllo usato. `#main-content` ha `tabindex="-1"`, focalizzabile da codice senza entrare nell'ordine di tabulazione. Intanto una regione `role="status" aria-live="polite"` annuncia il nuovo titolo (`PageMetaService.announcedTitle`, lo stesso testo del `<title>`): il focus da sé non basta, perché alcune combinazioni screen reader/browser (NVDA+Firefox, VoiceOver+Safari) non lo annunciano in modo affidabile. Nessuna configurazione: vale su ogni pagina.
 
 ---
 
@@ -1287,7 +1289,7 @@ Con più di una lingua configurata, ogni pagina interna ha un URL per lingua: la
 
 - **Nessun redirect automatico su Accept-Language.** Un URL non prefissato (`/`) serve in ogni caso la lingua di default, a chiunque, utente o bot. Scelta allineata alla raccomandazione di Google (*Managing Multi-Regional and Multilingual Sites*): un redirect basato sulla lingua percepita rischia di impedire a Googlebot, che di norma non invia un `Accept-Language` significativo, di scoprire e indicizzare le varianti. È anche ciò che rende affidabili le anteprime social (Telegram, WhatsApp, ecc.), che cachano l'anteprima per URL una volta. Il cambio lingua è una scelta esplicita dell'utente, dal selettore in navbar.
 - **Link interni** (`[appPage]`, switch da navbar): risolvono il path nella lingua corrente; `ContestoSito.getPath(type, lang)` e `getPageInfo(type, lang)` accettano un secondo parametro lingua opzionale (default: lingua di default del sito). Il `path` dichiarato è anche per-lingua (`{ it: 'chi-siamo', en: 'about-us' }`): lo switch lingua porta sul path TRADOTTO della pagina corrente (vedi «Pagine & rotte»).
-- **Cambio pagina tra lingue diverse**: la lingua la imposta il router, prima che la pagina si mostri (`languageResolver`, sul nodo di ogni lingua): è il punto unico "URL → stato lingua", non va replicato altrove. Un `contentLoader` trova `currentLang()` già giusta; un guard, che gira prima, legge `route.data.lang`. Il 404 è nella lingua del prefisso; `/error/<codice>` è una rotta sola, senza prefisso, che tiene la lingua in cui si stava navigando (la lingua di default su un caricamento diretto).
+- **Cambio pagina tra lingue diverse**: la lingua la imposta il router, prima che la pagina si mostri (`languageResolver`, sul nodo di ogni lingua): è il punto unico "URL → stato lingua", non va replicato altrove. A ogni navigazione conclusa, fallita o annullata la lingua si riallinea alla rotta attiva, anche quando un cambio di lingua viene interrotto da una navigazione verso la pagina già aperta. Un `contentLoader` trova `currentLang()` già giusta; un guard, che gira prima, legge `route.data.lang`. Il 404 è nella lingua del prefisso; `/error/<codice>` è una rotta sola, senza prefisso, che tiene la lingua in cui si stava navigando (la lingua di default su un caricamento diretto).
 - **Pagine legali**: `/policy/<segmento>` col prefisso lingua (`/en/policy/...`) e un segmento per lingua (vedi «Pagine legali (`legal`)»).
 
 `hreflang`: con più lingue, ogni pagina emette `<link rel="alternate" hreflang="...">` per ciascuna variante + `x-default` (verso la lingua default), e la sitemap porta gli stessi riferimenti incrociati (`<xhtml:link>`) per URL, pratica raccomandata per siti multilingua URL-based. Con una lingua: nessun tag emesso, basta il `canonical`.
@@ -1295,7 +1297,8 @@ Con più di una lingua configurata, ogni pagina interna ha un URL per lingua: la
 RTL e accessibilità: `TranslateService` imposta `<html dir="rtl|ltr">` insieme a `lang` (lista statica di codici RTL: arabo, ebraico, persiano, urdu, ecc.; `Intl.Locale.getTextInfo()` non è baseline, Firefox non lo supporta). Il language picker in navbar marca ogni voce con `[attr.lang]` sul proprio codice (WCAG 3.1.2 «Language of Parts»): uno screen reader pronuncia il nome di ogni lingua nella lingua corretta.
 
 Limiti noti:
-- I codici in `SupportedLanguages` sono sottotag lingua base: `TranslateService.normalizeBcp47()` riconduce `en-US`/`en-GB` entrambi a `en`, e due varianti regionali della stessa lingua come voci **distinte** si fondono in una voce sola. Una singola lingua con regione (es. `pt-BR` e basta) funziona, come `pt`: cataloghi `basic.pt.json`/`addon.pt.json`, prefisso `/pt`.
+- I codici in `SupportedLanguages` sono sottotag lingua base: `TranslateService.normalizeBcp47()` riconduce `en-US`/`en-GB` entrambi a `en`, e due varianti regionali della stessa lingua come voci **distinte** si fondono in una voce sola. Una singola lingua con regione (es. `pt-BR` e basta) funziona, come `pt`: cataloghi `basic.pt.json`/`addon.pt.json`, prefisso `/pt`. Il backend fa la stessa riduzione.
+- `generate:statics` si ferma su un tag malformato in `DefaultLanguage` o `SupportedLanguages` e su una `DefaultLanguage` che non è fra le `SupportedLanguages` (ferma anche l'avvio del backend): scartarli in silenzio toglierebbe rotte e cataloghi senza dirlo.
 
 **Usare le traduzioni nel codice:**
 ```typescript
@@ -1391,7 +1394,7 @@ Per una stringa con un link e un grassetto e nient'altro (es. un testo i18n in u
 
 ## 🌐 ApiService: Chiamare il Backend
 
-`ApiService` (iniettato come `this.api` in ogni `PageBaseComponent`) espone questi metodi:
+`ApiService` (iniettato come `this.api` in ogni `PageBaseComponent`) espone questi metodi. Quelli degli endpoint Engine (blob e health) stanno in `BaseApiService` e `ApiService` li eredita: un figlio non li ridichiara nel proprio `api.service.ts` (`merge=ours`, il template non lo aggiorna), e se li ha personalizzati li marca `override`.
 
 | Metodo | Tipo di ritorno | Quando usarlo |
 | :--- | :--- | :--- |
@@ -1399,7 +1402,7 @@ Per una stringa con un link e un grassetto e nient'altro (es. un testo i18n in u
 | `getBlobUrl(slug, webopt?, size?)` | `string` | URL relativo del file (`/api/blob/{slug}`) per `<img src>` / `<a href>`, senza download in memoria. Anche in GET passa dal proxy `/api` protetto da API key |
 | `getBlob(slug)` | `Promise<Blob>` | File scaricato in memoria (anteprima locale, download forzato) |
 | `uploadBlob(file)` | `Promise<{ slug }>` | Carica un file nel volume uploads (vuole il JWT) |
-| `uploadBlobs(files)` | `Promise<string[]>` | Carica più file in sequenza, stesso ordine di `files`; un fallimento a metà propaga l'errore senza rollback dei file già caricati |
+| `uploadBlobs(files)` | `Promise<string[]>` | Carica più file in sequenza, stesso ordine di `files`; un fallimento a metà propaga l'errore senza rollback dei file già caricati. I quattro metodi blob sono ereditati da `BaseApiService` |
 | `login(username, password)` | `Promise<LoginResult>` | Autenticazione utente (con il login acceso in `Features`) |
 | `getHealth()` | `Promise<void>` | Raggiungibilità del backend (`GET /health`), ereditato da `BaseApiService` |
 
@@ -1499,7 +1502,7 @@ Senza `silent: true`, l'`apiErrorInterceptor` chiama `NotificationService.handle
 
 La convenzione vive inline in `api.service.ts`. Tre passi:
 
-1. **Path**: aggiungi la voce alla costante `API` in cima al file (stringa, o funzione per i path parametrici come `blob`).
+1. **Path**: aggiungi la voce alla costante `API` in cima al file (stringa, o funzione per i path parametrici: `(id: string) => ...` con `encodeURIComponent` sul parametro).
 2. **Metodo pubblico**: esponi un metodo dedicato che chiama l'helper protetto del `BaseApiService`: `api_get<T>()`, `api_post<T>()`, `api_put<T>()` e `api_delete<T>()` per le chiamate una-tantum (i parametri in query string sono `HttpParams`: secondo argomento di `api_get`/`api_delete`, `{ params }` nelle opzioni di `api_post`/`api_put`, mai una stringa composta a mano), `api_resource<T>()` per i dati reattivi (si ri-fetchano al cambio di signal, es. lingua).
 3. **(Opzionale) `contentLoader`**: se l'endpoint alimenta una pagina al primo render, dichiaralo sulla pagina in `pages/*.pages.ts` (vedi «Developer Journey», passo 6).
 
@@ -1509,11 +1512,12 @@ Esempio (path parametrico + metodo che ne consuma il risultato): [AGENTS.md](../
 
 ### `httpResource` per Componenti Sempre-On
 
-Per i dati di un componente sempre attivo (navbar, footer) esponi un metodo che ritorna `api_resource<T>()`: è un `httpResource` reattivo che si ri-fetcha da sé al cambio lingua (tramite il segnale `Accept-Language`), e il componente mostra la lingua corrente.
+Per i dati di un componente sempre attivo (navbar, footer) esponi un metodo che ritorna `api_resource<T>()`: è un `httpResource` reattivo che si ri-fetcha da sé al cambio lingua (tramite il segnale `Accept-Language`) e al login/logout, e il componente mostra la lingua corrente. Una connessione o riconnessione dello stream delle notifiche non la fa ripartire. Per una risorsa pubblica il terzo argomento `{ auth: false }` toglie `Authorization` dalla richiesta, e un login o un logout non la ripete (`IdentityService` la usa così).
 
 ```typescript
 // in api.service.ts
 getArticoli() { return this.api_resource<Articolo[]>(API.articoli); }
+getOrari() { return this.api_resource<Orario[]>(API.orari, undefined, { auth: false }); }   // pubblica: non riparte al login
 // nel componente: readonly res = this.api.getArticoli();  → res.value() | res.isLoading()
 ```
 
@@ -1781,14 +1785,14 @@ L'app controlla se c'è una nuova versione e lo notifica all'utente.
 ### Fonti di Versione
 
 La versione è dichiarata in `global-settings.json` (`project.version`) e distribuita in due posti da `generate-statics.ts` al build:
-1. Meta tag `app-version` in `index.html`: baseline in memoria **e** sorgente del polling ogni 10 minuti
+1. Meta tag `app-version` in `index.html` (nel build SSR servito come `index.csr.html`): baseline in memoria **e** sorgente del polling ogni 10 minuti
 2. Hash NGSW: usato da SwUpdate nelle PWA installate
 
 > Il polling legge il meta `app-version` da `index.html` (non dal manifest): `index.html` c'è in ogni caso, anche con `isWebApp:false`, quando il manifest non viene generato né servito.
 
 ### Meccanica
 
-Tab senza Service Worker (con `isWebApp:false`, in ogni caso): polling a intervalli (default 10 minuti, configurabile con `versionCheckIntervalMs` in `site.ts`) che scarica `/index.html` e confronta il meta `app-version` → se cambia → notifica → un hard reload attiva la nuova versione.
+Tab senza Service Worker (con `isWebApp:false`, in ogni caso): polling a intervalli (default 10 minuti, configurabile con `versionCheckIntervalMs` in `site.ts`) che scarica `/index.csr.html` (la shell statica del build SSR; `/index.html` se risponde 404, in sviluppo) e confronta il meta `app-version` → se cambia → notifica → un hard reload attiva la nuova versione.
 
 PWA / tab con SW attivo: il SW serve `index.html` dalla cache (versione stabile per il polling) e decide SwUpdate, che emette `VERSION_READY` quando la nuova versione è scaricata → l'utente conferma → `activateUpdate()` + reload.
 
@@ -1831,7 +1835,7 @@ Spento in sviluppo (`isDevMode()`): un errore mentre iteri in locale finisce in 
 
 Ogni segnalazione porta messaggio, tipo dell'eccezione, path della pagina e stack. Gli `Script error.` anonimi (script di terze parti senza CORS, senza stack) non partono: nel webhook non direbbero niente.
 
-Nessun throttling né deduplica: un errore che si ripete (loop, script di terze parti) genera una `POST` per occorrenza, ognuna inoltrata al webhook senza limite di frequenza; vedi [backend/README.md](../backend/README.md) §10 per il dettaglio (comune col lato server) e la sua interazione con `BackgroundQueue`.
+Il browser non deduplica: un errore che si ripete (loop, script di terze parti) genera una `POST` per occorrenza. Il backend ne accetta al massimo 10 al minuto per IP e inoltra al webhook la stessa segnalazione una volta al minuto, con il conteggio delle ripetizioni (`occurrences`); dettaglio, comune col lato server, in [backend/README.md](../backend/README.md) §10.
 
 ---
 
@@ -2621,7 +2625,7 @@ Condivide il contenuto tramite Web Share API; dove non c'è, un testo si copia n
 | `filename` | `string` | Nome file per la condivisione di `Blob`/Canvas |
 
 #### `app-speech-action`
-Legge il testo ad alta voce tramite `SpeechService`. Bottone toggle: in riproduzione mostra lo stato "stop" e si interrompe alla distruzione del componente.
+Legge il testo ad alta voce tramite `SpeechService`. Bottone toggle: in riproduzione mostra lo stato "stop" e si interrompe alla distruzione del componente. Con più bottoni nella pagina lo stato è di quello che ha avviato la lettura: un altro che parte la interrompe e la fa sua, e un bottone che sparisce ferma solo la lettura propria.
 
 | Input aggiuntivo | Tipo | Descrizione |
 | :--- | :--- | :--- |
@@ -2636,7 +2640,7 @@ Scarica il `Blob` restituito da `action` col nome file indicato. (`action` resti
 | `filename` | `string` (required) | Nome del file scaricato |
 
 #### `app-pdf-action`
-Mostra o scarica un PDF. Usa `config` al posto di `action`: lavora sull'URL senza produrre un Blob in memoria. `openInTab: true` lo mostra in una nuova scheda; `false` forza il download via `fetch` (con fallback a `window.open` per PDF cross-origin senza CORS).
+Mostra o scarica un PDF. Usa `config` al posto di `action`: lavora sull'URL senza produrre un Blob in memoria. `openInTab: true` lo mostra in una nuova scheda; `false` forza il download via `fetch` (con fallback a `window.open` per PDF cross-origin senza CORS). Un URL che non passa `isSafeLinkUrl` (`javascript:`, `data:`, `//altro-host`) non si apre né si scarica: il click non fa niente.
 
 | Input | Tipo | Descrizione |
 | :--- | :--- | :--- |
@@ -3098,7 +3102,7 @@ Esempio: abilitare Mapbox:
 }
 ```
 
-Il nonce per risposta (`'nonce-...'`) resta in `script-src` a prescindere da questo file: lo aggiunge il server. Una direttiva assente da `security-headers.override.json` (o l'intero file assente) lascia la CSP del template invariata.
+Il nonce per risposta (`'nonce-...'`) resta in `script-src` a prescindere da questo file: lo aggiunge il server. Una direttiva assente da `security-headers.override.json` (o l'intero file assente) lascia la CSP del template invariata. Una direttiva che il template non ha (es. `media-src`) non parte vuota: parte dalle sorgenti che il browser le applicava già per ripiego (`default-src` per la maggior parte; `script-src-elem` e `script-src-attr` da `script-src`, `style-src-elem`/`style-src-attr` da `style-src`, `frame-src` da `child-src`, `worker-src` da `child-src` e poi `script-src`), e l'override le aggiunge le sue. Così `"media-src": ["https://cdn.tld"]` autorizza il CDN senza togliere i file del sito. `base-uri`, `form-action` e le altre direttive non fetch non ereditano niente.
 
 ### Estendere la Permissions-Policy (fotocamera, microfono, geolocalizzazione)
 
@@ -3115,7 +3119,7 @@ Esempio: autorizzare la geolocalizzazione per il proprio dominio (una pagina con
 }
 ```
 
-Una feature assente da `security-headers.override.json` (o l'intero file assente) lascia la Permissions-Policy del template invariata (negata).
+Una feature assente da `security-headers.override.json` (o l'intero file assente) lascia la Permissions-Policy del template invariata (negata). Una feature che il template non nomina parte da `self`, l'allowlist che il browser le dà di serie: l'override le aggiunge origini senza togliere il sito stesso.
 
 ### X-Request-Id: Correlazione SSR ↔ Backend
 

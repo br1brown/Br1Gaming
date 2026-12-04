@@ -11,13 +11,12 @@ const API = {
     social: 'social',
 // <DEMO_BLOCK_END>
     login: 'auth/login',
-    blob: (slug: string) => `blob/${encodeURIComponent(slug)}`,
-    blobUpload: 'blob/up',
 } as const;
 
 /**
- * Client HTTP: un metodo pubblico per ogni endpoint. Errori gestiti dall'apiErrorInterceptor;
- * `{ silent: true }` li lascia al chiamante (UI d'errore propria).
+ * Client HTTP: un metodo pubblico per ogni endpoint del progetto. Errori gestiti dall'apiErrorInterceptor;
+ * `{ silent: true }` li lascia al chiamante (UI d'errore propria). Gli endpoint dell'Engine (blob, health)
+ * arrivano già da `BaseApiService`: non vanno ridichiarati qui.
  * ⚙️ Contratto Engine: `PageBaseComponent` la inietta come `this.api` — non rinominare la classe.
  */
 @Injectable({ providedIn: 'root' })
@@ -36,46 +35,6 @@ export class ApiService extends BaseApiService {
         return this.api_get<Record<string, string>>(API.social, params);
     }
     // <DEMO_BLOCK_END>
-
-    /**
-     * Recupera un file dal volume uploads come oggetto `Blob` (immagini, documenti, ecc.).
-     * Utile quando il file deve essere elaborato in memoria (es. anteprima locale, download forzato).
-     * Per visualizzare un'immagine direttamente in un `<img>`, preferisci `getBlobUrl()`.
-     */
-    getBlob(slug: string): Promise<Blob> {
-        return this.api_get_blob(API.blob(slug));
-    }
-
-    /** URL relativo del blob (`/api/blob/{slug}`) per l'uso diretto in template, senza scaricarlo
-     *  in memoria — sempre relativo, anche in SSR: il browser lo raggiunge via proxy, non l'URL
-     *  interno. `webopt` (default true) = resize→WebP; `size` è una delle `ALLOWED_WIDTHS`
-     *  (ignorato se `webopt` è false), assente o fuori whitelist ricade sulla dimensione
-     *  intermedia lato server. */
-    getBlobUrl(slug: string, webopt = true, size?: number): string {
-        const base = `${this.apiProxyPrefix}/${API.blob(slug)}`;
-        if (!webopt) return base;
-        return size != null ? `${base}?webopt=true&size=${size}` : `${base}?webopt=true`;
-    }
-
-    /**
-     * Carica un file negli uploads e ne restituisce lo slug (poi `getBlob`/`getBlobUrl`).
-     * Richiede login (JWT): l'endpoint POST è `[Authorize(Policy = "RequireLogin")]`.
-     */
-    uploadBlob(file: File): Promise<{ slug: string }> {
-        const formData = new FormData();
-        formData.append('file', file);
-        return this.api_post_form<{ slug: string }>(API.blobUpload, formData);
-    }
-
-    /** Carica più file in sequenza (l'endpoint accetta un IFormFile alla volta) e ritorna gli slug nello stesso ordine. Se una richiesta fallisce si ferma lì: gli slug già caricati non vengono ripuliti dal server. */
-    async uploadBlobs(files: File[]): Promise<string[]> {
-        const slugs: string[] = [];
-        for (const file of files) {
-            const { slug } = await this.uploadBlob(file);
-            slugs.push(slug);
-        }
-        return slugs;
-    }
 
     /**
      * Login: invia le credenziali. `silent: true` → niente notifica automatica, l'esito (anche

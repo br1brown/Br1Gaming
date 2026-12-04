@@ -35,8 +35,9 @@ export const apiErrorInterceptor: HttpInterceptorFn = (req, next) => {
 
             // Il server ha respinto il nostro token (revocato dopo DELETE /me/data o un logout con
             // effetto sul server, scaduto): tenerlo lascerebbe navbar e guard convinti di una sessione
-            // che non c'è più, con una modale a ogni chiamata. Via subito, in ogni scheda.
-            if (error.status === 401 && req.headers.has('Authorization')) token.clear();
+            // che non c'è più, con una modale a ogni chiamata. Via subito, in ogni scheda, marcato come respinto:
+            // SessionExpiryNoticeService lo tratta come una scadenza (avviso e ritorno al login), non come un logout.
+            if (error.status === 401 && req.headers.has('Authorization')) token.clear('rejected');
 
             const problem = extractProblemDetails(error.error);
             // Niente modale quando sarebbe un doppione: offline (lo dice già OfflineBannerComponent)

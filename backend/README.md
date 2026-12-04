@@ -61,7 +61,7 @@ Più chiavi coesistono; elimina quella vecchia quando tutti i client hanno aggio
 | `ApiConfig.Keys` | `string[]` | `[]` | Chiavi accettate nell'header `X-Api-Key`. Case-sensitive. Vuoto, il backend parte ma ogni chiamata tranne `/health` risponde `401`: frontend e SSR ne hanno bisogno. |
 | `ApiConfig.RateLimiting.*` | — | vedi sotto | Soglie del rate limiter (globale, login) e interruttore `Enabled` — dettaglio nella nota sotto la tabella. |
 | `CorsOrigins` | `string[]` | `[]` | Origins CORS consentite. **Vuoto = `AllowAnyOrigin`** — la protezione è la API key. Valorizzare per multi-tenant o API admin separata. |
-| `Headers` | `Dictionary<string,string>` | vedi `security-headers.json` | Header di sicurezza browser (dal file del template `security-headers.json`, non da `global-settings.json`). Il backend li applica a ogni risposta quando il file è presente, esposto o no. `Content-Security-Policy` è ignorata (irrilevante su JSON) e `Strict-Transport-Security` è esclusa dal loop perché già emessa da `UseHsts()`. |
+| `Headers` | `Dictionary<string,string>` | vedi `security-headers.json` | Header di sicurezza browser (dal file del template `security-headers.json`, non da `global-settings.json`). Il backend li applica a ogni risposta quando il file è presente, esposto o no. `Content-Security-Policy` è ignorata (irrilevante su JSON). `Strict-Transport-Security` è la stessa del frontend, emessa sulle sole richieste HTTPS e mai per `localhost`/`127.0.0.1`/`[::1]`: le risposte `/api` arrivano al browser sullo stesso host delle pagine, e l'HSTS di serie di ASP.NET (30 giorni, senza sottodomini) sostituiva quella del sito. Senza la voce nel file resta `UseHsts()` di serie. |
 | `BehindProxy` | `bool` | `false` | Se `true`, abilita `ForwardedHeaders` che legge l'IP reale da `X-Forwarded-For`. **Impostare `true` in produzione se c'è un reverse proxy** — altrimenti il rate limiter vede l'IP del proxy, non del client, e il limite per-IP diventa inutile. Trusted per reti RFC 1918 (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16) e per loopback (nginx sulla stessa macchina → `127.0.0.1`), il deploy non-Docker più comune: senza, tutti i visitatori finirebbero nel bucket di `127.0.0.1`. |
 | `Token.SecretKey` | `string` | `""` | Chiave di firma JWT (HMAC-SHA256). Requisito del login, non l'interruttore: senza `Features.Login`/`PublicLogin` il login resta spento anche con la chiave. Con il login acceso deve avere almeno 32 byte UTF-8, niente spazi o a capo ai bordi (rifiutata, non ripulita in silenzio) ed essere diversa dal segnaposto di `global-settings.local.example.json`; altrimenti il backend non parte. |
 | `Token.ExpirationSeconds` | `int` | `3000` (50 min) | Durata del token JWT, minimo 60. `ClockSkew = TimeSpan.Zero`: scaduto = subito rifiutato, senza margine di grazia. La sessione si prolunga con `POST /session/refresh` (sotto), non con un refresh token a parte (frontend: [Ciclo di Vita del Token](../frontend/README.md#ciclo-di-vita-del-token)). |
@@ -172,7 +172,7 @@ await _mailer.SendAsync(
 | `Password` | string | **Segreto**: esclusivamente in `global-settings.local.json`. |
 | `FromAddress` | string | Mittente di default. **Deve stare sul tuo dominio** (SPF/DKIM). |
 | `FromName` | string | Nome visualizzato del mittente (opzionale). |
-| `TimeoutSeconds` | int | Timeout connessione/invio. Default 30. |
+| `TimeoutSeconds` | int | Timeout connessione/invio. Default 30, fra 1 e 300 (fuori, il backend non parte). |
 | `MaxAttachmentBytes` | long | Dimensione massima totale allegati. Default 10 MB. 0 = nessun limite. |
 | `VerifyRecipientDomain` | bool | Se `true`, check MX via DNS sul dominio dei destinatari prima di inviare: typo/domini inesistenti → 400 (`MailInvalidAddressException`) senza connettersi all'SMTP. Default `false`. |
 
@@ -230,7 +230,7 @@ Buffer per-connessione (implementazione in memoria): ogni connessione SSE ha un 
 
 Storico recuperabile: `GET /notifications/history` (basta la API key) restituisce le notifiche recenti rilevanti per il chiamante (broadcast + suo eventuale gruppo), il campanellino frontend (opt-in via `shell.showNotifications`) lo usa per popolarsi al primo caricamento o su una nuova scheda. Lo storico è bounded (100 messaggi) e in memoria, e contiene broadcast e gruppo: le notifiche mirate a una connessione sono effimere e non incluse. È il punto in cui, col login, lo storico per-utente persistente sostituirebbe questa struttura con uno store (DB) interrogato per id utente: il resto (resolver di gruppo, endpoint) resta invariato.
 
-Demo: `POST /notifications/demo/ping[?message=...]` (in `BaseController`) pubblica una notifica di prova. Se la chiamata porta l'header `X-Connection-Id` (aggiunto dal frontend quando lo stream è attivo) la manda a quel client, altrimenti fa broadcast. Senza `?message=` invia una chiave i18n (`notificaDemoPing`), col parametro un testo letterale. Il lato browser è il `NotificationStreamService`, vedi [frontend/README.md](../frontend/README.md).
+Demo: `POST /notifications/demo/ping` (in `BaseController`) pubblica una notifica di prova con una chiave i18n fissa (`notificaDemoPing`) alla sola connessione del chiamante, quella dell'header `X-Connection-Id` (aggiunto dal frontend quando lo stream è attivo); senza l'header non parte niente. Mai testo libero né broadcast: chiunque abbia la API key passa da lì, e non deve poter scrivere un toast a tutti i visitatori. Il lato browser è il `NotificationStreamService`, vedi [frontend/README.md](../frontend/README.md).
 
 ### 7. Task in Background e Delivery (notifica/email)
 
@@ -268,7 +268,7 @@ La firma è `DeliverAsync(DeliveryMessage message, DeliveryChannel channel = Del
 | `Body` | `string` | Corpo dell'email e testo del toast realtime. |
 | `Icon` | `string` | Icona del toast (`success` \| `error` \| `info` \| `warning`, default `info`). |
 
-Demo: `POST /tasks/demo/import[?email=...]` accoda un import simulato (3 s), risponde `202` (`503` se la coda è satura), e a fine task consegna l'esito scegliendo esplicitamente `Auto` (per mostrare il fallback email): toast realtime se la scheda che ha avviato il job è ancora connessa (header `X-Connection-Id`), altrimenti email a `?email=...`. Il `GET /social[?nomi=...]` invece, se il chiamante ha lo stream attivo (header `X-Connection-Id`), consegna col default `Realtime`: notifica quel client e nessun altro, senza email. In entrambi il connectionId arriva dall'header `X-Connection-Id`.
+Demo: `POST /tasks/demo/import` accoda un import simulato (3 s), risponde `202` (`503` se la coda è satura), e a fine task consegna l'esito con `Auto` alla scheda che ha avviato il job (header `X-Connection-Id`; senza, a nessuno). Nessun indirizzo dalla richiesta: in un progetto vero il ripiego email di `Auto` va all'indirizzo dell'utente in sessione, che il `SessionInfo` d'esempio non ha, e nella demo resta nel log. Il `GET /social[?nomi=...]` invece, se il chiamante ha lo stream attivo (header `X-Connection-Id`), consegna col default `Realtime`: notifica quel client e nessun altro, senza email. In entrambi il connectionId arriva dall'header `X-Connection-Id`.
 
 ### 8. Integrazioni con servizi esterni
 
@@ -361,9 +361,9 @@ Il minimo "avvisami quando qualcosa si rompe", senza SDK di vendor: un POST JSON
 
 - **Accensione**: `Features.ErrorReporting: true` in `global-settings.json` più `ErrorReporting.WebhookUrl` nel `.local`. Flag acceso senza URL = il backend non parte; URL presente con flag spento = nessuna chiamata uscente. `IErrorReportingService.IsEnabled` è vero con entrambi; il log di avvio dice "Error reporting attivo" o "spento".
 - **Lato server**: `ApiExceptionHandler` accoda in background una segnalazione per ogni eccezione non applicativa o applicativa con status ≥ 500. Nessuna chiamata da scrivere.
-- **Lato client**: `EngineClientErrorController` (`POST /diagnostics/ui-fault`, basta la API key: vale anche per visitatori anonimi; corpo al massimo 64 KB; risponde sempre `202`, anche con il reporting spento) riceve le eccezioni JavaScript non gestite nel browser e le accoda allo stesso `IErrorReportingService`; `source: "client"` le distingue da quelle server nello stesso canale. Il frontend registra `ClientErrorReportingService` con il flag acceso (vedi [frontend/README.md](../frontend/README.md#-error-tracking-clienterrorreportingservice)).
+- **Lato client**: `EngineClientErrorController` (`POST /diagnostics/ui-fault`, basta la API key: vale anche per visitatori anonimi; corpo al massimo 64 KB; al massimo 10 richieste al minuto per IP, oltre `429`, policy `SecurityDefaults.ClientErrorRateLimitPolicy`; per il resto risponde sempre `202`, anche con il reporting spento) riceve le eccezioni JavaScript non gestite nel browser e le accoda allo stesso `IErrorReportingService`; `source: "client"` le distingue da quelle server nello stesso canale. Il frontend registra `ClientErrorReportingService` con il flag acceso (vedi [frontend/README.md](../frontend/README.md#-error-tracking-clienterrorreportingservice)).
 - **`project`**: il payload porta `project.name` di `global-settings.json`, così più progetti sulla stessa VPS puntano allo **stesso** webhook restando distinguibili. Lo stack trace oltre 4000 caratteri arriva troncato.
-- **Nessun throttling né deduplica**, né qui né in `ClientErrorReportingService` lato browser: ogni occorrenza (anche la stessa eccezione ripetuta in rapida successione, uno script di terze parti in loop, un `effect()` che rientra) produce un POST a sé. Le segnalazioni passano da una coda propria (`ErrorReportQueue`, 256 voci, la più vecchia cade quando è piena) con un worker dedicato a quattro invii in parallelo (`ErrorReportDispatcher`), separata dalla coda dei task di dominio ([§7](#7-task-in-background-e-delivery-notificaemail)): un webhook lento non mette in fila import ed email, e un visitatore che spara `ui-fault` non satura i lavori veri. Sotto tempesta si perdono alert, mai il sito.
+- **Deduplica**: la stessa segnalazione (fonte, tipo, path e messaggio) ripetuta entro un minuto dalla prima parte una volta sola; a fine minuto, se si è ripetuta, parte l'ultima copia con il conteggio nel campo `occurrences` e «(×N nell'ultimo minuto)» in coda al messaggio. Un errore isolato porta `occurrences: 1`. Il browser (`ClientErrorReportingService`) non deduplica: ogni occorrenza è una `POST`, frenata dal limite per IP sopra. Le segnalazioni passano da una coda propria (`ErrorReportQueue`, 256 voci, la più vecchia cade quando è piena) con un worker dedicato a quattro invii in parallelo (`ErrorReportDispatcher`), separata dalla coda dei task di dominio ([§7](#7-task-in-background-e-delivery-notificaemail)): un webhook lento non mette in fila import ed email, e un visitatore che spara `ui-fault` non satura i lavori veri. Sotto tempesta si perdono alert, mai il sito.
 - **Payload dal browser troncato**: `message` a 1000 caratteri, `exceptionType` a 200, `stackTrace` a 4000; `path` solo se è un pathname relativo (`/pagina`, al massimo 500 caratteri), altrimenti scartato. Il payload è di chiunque abbia la API key, e il webhook lo rende nel canale degli alert: un URL assoluto diventerebbe un link cliccabile.
 
 ```json
@@ -371,7 +371,7 @@ Il minimo "avvisami quando qualcosa si rompe", senza SDK di vendor: un POST JSON
   "project": "Nome Progetto", "source": "server",
   "message": "...", "exceptionType": "System.NullReferenceException",
   "statusCode": 500, "path": "/api/v1/orders", "method": "POST",
-  "stackTrace": "...", "timestamp": "2026-08-24T10:00:00Z"
+  "stackTrace": "...", "occurrences": 1, "timestamp": "2026-08-24T10:00:00Z"
 }
 ```
 
@@ -698,7 +698,7 @@ Le funzioni che toccano dati personali o servizi esterni partono spente e si acc
 **Il backend non parte** (`InvalidOperationException` con messaggio esplicito) se:
 - un flag è acceso senza la sua configurazione (`FeaturesOptions.EnsureRequirements`), compresa una `SecretKey` non valida ([regole](#riferimento-completo-securityoptions-global-settingslocaljson--security));
 - una chiave `Features`/`Features:*` o `Api`/`Api:*` arriva da variabili d'ambiente o riga di comando, **qualunque sia il valore**: il frontend le compila dal file e non vedrebbe l'override;
-- un valore numerico è fuori dai limiti dello schema (`OptionsValidationException` col nome del campo): soglie e finestre del rate limiter e `StreamConnections` almeno 1, `Token.ExpirationSeconds` almeno 60, `Mail.Port` 1–65535, `Mail.TimeoutSeconds` almeno 1, `Mail.MaxAttachmentBytes` non negativo, `Media.WebOptQuality` 1–100, `Notifications.*Seconds` almeno 1. Il controllo gira prima delle migrazioni del database.
+- un valore numerico è fuori dai limiti dello schema (`OptionsValidationException` col nome del campo): soglie e finestre del rate limiter e `StreamConnections` almeno 1, `Token.ExpirationSeconds` almeno 60, `Mail.Port` 1–65535, `Mail.TimeoutSeconds` 1–300, `Mail.MaxAttachmentBytes` non negativo, `Media.WebOptQuality` 1–100, `Notifications.*Seconds` 1–300. Il controllo gira prima delle migrazioni del database.
 
 `Features`, `Api`, `project`, `Localization` o `site` nel `.local` li rifiutano `generate:statics` e gli script di deploy, prima che il backend parta: sono sezioni che il frontend compila, e il build Docker legge il solo file base.
 
@@ -714,13 +714,13 @@ Prima di tutti, `UsePathBase` col prefisso delle API (`Api.Prefix` di `global-se
 
 | # | Middleware | Perché in questa posizione |
 | :-- | :--- | :--- |
-| 1 | Request-id | Riusa `X-Request-Id` in ingresso (dall'SSR Node, se valido) come `TraceIdentifier`, altrimenti tiene quello di default; lo riflette in risposta. **Per primo**: ogni log/middleware successivo — inclusi quelli dei passi sotto — lo eredita. Aggiunto anche ai `ProblemDetails` via `CustomizeProblemDetails`. |
+| 1 | Request-id | Riusa `X-Request-Id` in ingresso (dall'SSR Node, se valido) come `TraceIdentifier`, altrimenti tiene quello di default; lo riflette in risposta, anche su quelle d'errore (scritto all'avvio della risposta, dopo che `UseExceptionHandler` ha svuotato gli header). **Per primo**: ogni log/middleware successivo — inclusi quelli dei passi sotto — lo eredita. Aggiunto anche ai `ProblemDetails` via `CustomizeProblemDetails`. |
 | 2 | `UseForwardedHeaders` (con `BehindProxy`) | Ricostruisce l'IP reale da `X-Forwarded-For`: il rate limiter partiziona per IP. Trusted da reti private RFC 1918 e da loopback; se `BehindProxy` è `false` il middleware non viene proprio registrato (niente spoofing). |
 | 3 | `UseCors` | I preflight `OPTIONS` che il browser manda prima delle chiamate cross-origin vengono gestiti qui e **non consumano il budget del rate limiter**. |
 | 4 | `UseExceptionHandler` + `UseStatusCodePages` | Prima del rate limiter: cattura anche eventuali eccezioni interne del limiter. I 429 di `OnRejected` non passano da qui (non sono eccezioni). |
-| 5 | Security headers (se `Security.Headers` presente) | Header browser-facing da `security-headers.json`, applicati a ogni risposta. **Prima del rate limiter**, così li porta anche il 429 di `OnRejected`. CSP esclusa (irrilevante su JSON, gestita dall'SSR), HSTS escluso dal loop perché emesso da `UseHsts()`. |
+| 5 | Security headers (se `Security.Headers` presente) | Header browser-facing da `security-headers.json`, applicati a ogni risposta. **Prima del rate limiter**, così li porta anche il 429 di `OnRejected`. CSP esclusa (irrilevante su JSON, gestita dall'SSR). HSTS col valore del file, sulle sole richieste HTTPS e non per un host di loopback. |
 | 6 | `UseRateLimiter` | Fail fast: un client abusivo viene bloccato subito, senza sprecare i middleware successivi. |
-| 6b | `UseHsts` | Subito dopo il rate limiter. |
+| 6b | `UseHsts` | Subito dopo il rate limiter, e solo se `security-headers.json` non porta `Strict-Transport-Security`. |
 | 7 | `UseRequestLocalization` | Da qui in poi `IStringLocalizer` risolve nella lingua di `Accept-Language`. Per questo `OnRejected` del limiter (che sta **prima**) ricava la cultura a mano, e `ApiExceptionHandler` la rilegge da `IRequestCultureFeature`. |
 | 8 | `UseAuthentication` → `UseAuthorization` | API key e JWT validati dopo i filtri "di costo" (CORS, rate limit). |
 | 9 | `MapControllers` + `MapHealthChecks("/health")` | `/health` è `AllowAnonymous`. |
@@ -754,8 +754,8 @@ Le lingue sono codici a due lettere dichiarati in `global-settings.json` → `Lo
 
 | Chiave | Tipo | Default | Comportamento |
 | :--- | :--- | :--- | :--- |
-| `DefaultLanguage` | `string` | `"it"` | Lingua di fallback (codice ISO 639-1): usata quando `Accept-Language` non corrisponde, e seconda priorità nella risoluzione i18n dei file `data/*.json`. |
-| `SupportedLanguages` | `string[]` | `[]` (il template dichiara `["it","en"]`) | Lingue riconosciute: un oggetto JSON è un blocco i18n quando *tutte* le sue chiavi sono fra queste (vedi `LocalizedJsonDeserializer`). |
+| `DefaultLanguage` | `string` | `"it"` | Lingua di fallback (codice ISO 639-1): usata quando `Accept-Language` non corrisponde, e seconda priorità nella risoluzione i18n dei file `data/*.json`. Deve stare fra le `SupportedLanguages`: altrimenti il backend non parte (`EngineCultures.Default`) e il build del frontend si ferma. |
+| `SupportedLanguages` | `string[]` | `[]` (il template dichiara `["it","en"]`) | Lingue riconosciute: un oggetto JSON è un blocco i18n quando *tutte* le sue chiavi sono fra queste (vedi `LocalizedJsonDeserializer`). Nella scelta della lingua della richiesta un codice regionale vale per la sua lingua (`pt-BR` → `pt`), come nel frontend, che manda `Accept-Language` col solo codice di lingua. |
 
 > `LocalizationOptions.SupportedLanguages` ha default vuoto di proposito: il binder di config .NET appende l'array bound al default della proprietà: un default non vuoto si sommerebbe ai codici di `global-settings.json` (`["it","en"]` default + `["it","en"]` config ⇒ 4 voci duplicate). Con default vuoto il config sostituisce pulito.
 
@@ -774,8 +774,9 @@ Altre opzioni di configurazione infrastrutturale configurabili in `global-settin
   - `WebOptQuality` (`number`, default `85`): Qualità WebP usata dal converter.
   - Le dimensioni ammesse per `?webopt=true&size=N` NON sono qui: sono una whitelist fissa dell'Engine (`AllowedWebOptSizes` in `EngineBlobController.cs`, rispecchiata lato frontend da `ALLOWED_WIDTHS` in `asset-config.ts`), non una scelta per-progetto.
 - **`Notifications`**: controlla i parametri di streaming (SSE).
-  - `HeartbeatSeconds` (`number`, default `25`): Frequenza in secondi dei frame keep-alive di `EngineNotificationStreamController`, per impedire il drop della connessione da parte del CDN/reverse proxy.
-  - `ReconnectDelaySeconds` (`number`, default `5`): Tempo suggerito al browser per la riconnessione (`retry:`).
+  - `HeartbeatSeconds` (`number`, default `25`, fra 1 e 300): Frequenza in secondi dei frame keep-alive di `EngineNotificationStreamController`, per impedire il drop della connessione da parte del CDN/reverse proxy.
+  - `ReconnectDelaySeconds` (`number`, default `5`, fra 1 e 300): Tempo suggerito al browser per la riconnessione (`retry:`).
+  - Un valore oltre 300 ferma l'avvio, come quelli sotto 1.
 
 ### Sezione `Custom` (Configurazione Libera)
 
@@ -1240,10 +1241,10 @@ Lo slug resta immutabile anche per `ReplaceAsync`: il contenuto esistente non si
 
 `EngineBlobController` (`Engine/Controllers/EngineBlobController.cs`) è `sealed` ed espone `GET {slug}`, `POST up`, `PUT {slug}`, `DELETE {slug}` su `/blob`. Nessun controller di dominio da scrivere né sottoclasse: il punto di contatto col dominio è `FileBlobStore`/`AppBlobStore`; la parte HTTP (verbo, pulizia dei metadati, resize on-demand, difesa XSS, ETag, limite di dimensione) resta nel controller.
 
-**`GET /blob/{slug}[?webopt=true[&size=N]]`** esige la API key, nessun login. Senza `webopt` serve l'originale. Con `webopt=true` un'immagine raster viene ridimensionata (lato più lungo = `size`) e convertita in WebP; gli altri tipi tornano invariati. `size` è una delle larghezze di `AllowedWebOptSizes` (da 125 a 1920); assente o fuori lista vale la mediana (1024), e un valore fuori lista lascia un avviso nel log.
+**`GET /blob/{slug}[?webopt=true[&size=N]]`** esige la API key, nessun login. Senza `webopt` serve l'originale. Con `webopt=true` un'immagine raster (JPEG, PNG, WebP, BMP) viene ridimensionata (lato più lungo = `size`), raddrizzata secondo l'orientamento EXIF (le foto da telefono sono salvate ruotate) e convertita in WebP; un AVIF si serve originale (le librerie native di SkiaSharp non lo decodificano), e gli altri tipi tornano invariati. `size` è una delle larghezze di `AllowedWebOptSizes` (da 125 a 1920); assente o fuori lista vale la mediana (1024), e un valore fuori lista lascia un avviso nel log.
 
 - **Tetto di decodifica**: `?webopt=true` rifiuta con 422 un'immagine oltre 40 megapixel (`MaxDecodePixels`, guardia "decompression bomb" prima di allocare il raster). Il tetto è indipendente da `MaxUploadSizeBytes`: un PNG di pochi MB o uno scan lo superano in risoluzione, l'upload riesce ma ogni `?webopt=true` su quello slug fallisce. Il ripiego sull'originale (senza `webopt`) spetta al chiamante. Le decodifiche in corso sono al massimo una per core (`SemaphoreSlim`): il tetto sui megapixel protegge la singola richiesta, questo la somma, perché ogni raster costa ~4 byte/pixel e chiunque passi dal proxy SSR può chiederne molti in parallelo.
-- **Cache HTTP**: lo slug è immutabile (ogni upload conia un GUID nuovo), la risposta porta `Cache-Control: public, max-age=31536000, immutable` e un ETag da `mtime`+`size`+variante (`r` per l'originale, `w<size>` per ogni larghezza ottimizzata). Con un `If-None-Match` corrispondente la GET risponde 304 senza rileggere né ridecodificare il file. `immutable` regge finché lo slug non si sovrascrive: è l'invariante che `ReplaceAsync` rispetta.
+- **Cache HTTP**: lo slug è immutabile (ogni upload conia un GUID nuovo), la risposta porta `Cache-Control: public, max-age=31536000, immutable` e un ETag da `mtime`+`size`+variante (`r` per l'originale, `w<size>o` per ogni larghezza ottimizzata e raddrizzata: le copie di prima, non raddrizzate, avevano `w<size>` e le cache le riscaricano). Con un `If-None-Match` corrispondente la GET risponde 304 senza rileggere né ridecodificare il file. `immutable` regge finché lo slug non si sovrascrive: è l'invariante che `ReplaceAsync` rispetta.
 - **Cache server-side del resize** (`BoundedByteCache`, `Engine/BoundedByteCache.cs`): l'ETag risparmia il resize a un client che ha già visto quel blob; il primo visitatore, e ogni client dietro una cache condivisa che ignora `Cache-Control`, farebbero scattare un decode+resize+encode SkiaSharp completo. Per questo `?webopt=true` tiene una `MemoryCache` dedicata in-process, chiave `slug:size`, popolata al primo miss. È separata dalla `IMemoryCache` condivisa (JSON di config) e ha un proprio `SizeLimit` (`BLOB_WEBOPT_CACHE_MAX_MB`, default 500 MB, vedi [DOCKER_README.md](../DOCKER_README.md)): oltre il tetto `MemoryCache` fa eviction da sé. Chiamate concorrenti sullo stesso `slug:size` condividono un unico resize (un `Lazy<Task<byte[]>>` per chiave).
 - **Difesa XSS (Stored)**: vanno inline le immagini raster di una whitelist propria (jpeg/png/webp/bmp/avif, verificata sul content-type restituito da `FileBlobStore`). Ogni altro formato, compresi HTML, SVG o XML caricati dagli utenti, è forzato al download (`Content-Disposition: attachment`, `application/octet-stream`): nessuno script gira sull'origin dell'API, e `nosniff` resta attivo dagli header di sicurezza. Lato client quei file si leggono come dati grezzi con `fetch`.
 - **Range**: il file è servito con `enableRangeProcessing: true` (header `Range` per streaming video/audio e download riprendibili).
