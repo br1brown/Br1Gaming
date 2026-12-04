@@ -12,6 +12,7 @@
 #   ./deploy.sh --frontend           Pubblica solo il frontend
 #   ./deploy.sh --backend            Pubblica solo il backend (privato o pubblico secondo config)
 #   ./deploy.sh --no-cache           Forza la build Docker ignorando la cache
+#   ./deploy.sh --no-backup          Pubblica anche se il backup prima del rilascio non riesce
 #   ./deploy.sh --help               Mostra questo messaggio
 #
 # Modello: leggi la config, controlla i segreti, poi un preflight isolato (build +
@@ -51,6 +52,7 @@ while [[ $# -gt 0 ]]; do
         --frontend) DEPLOY_FRONTEND=true; shift ;;
         --backend)  DEPLOY_BACKEND=true; shift ;;
         --no-cache) NO_CACHE=true; shift ;;
+        --no-backup) export BR1_BACKUP_OPTIONAL=true; shift ;;
         *) echo "  WARN opzione sconosciuta ignorata: $1" >&2; shift ;;
     esac
 done
@@ -222,6 +224,8 @@ info "Avvio isolato delle nuove immagini e attesa che siano sane..."
 if preflight up -d --wait --wait-timeout 120 "${services[@]}"; then
     ok "Nuova build sana (verificata in isolamento)"
     preflight down -v >/dev/null 2>&1 || true
+    # Backup prima di toccare la configurazione o i container: se fallisce, la produzione resta com'è.
+    if [[ "$DEPLOY_BACKEND" == true ]]; then br1_backup_before_deploy || exit 1; fi
     br1_promote_config || { echo -e "  ${RED}ERR${RESET} Configurazione verificata ma non sostituibile (${BR1_SETTINGS_FILE}): la produzione NON è stata toccata" >&2; exit 1; }
 else
     fail "La nuova build non è sana: la produzione NON è stata toccata"
@@ -229,9 +233,6 @@ else
     preflight down -v >/dev/null 2>&1 || true
     exit 1
 fi
-
-# ── BACKUP (solo se `Backup` è dichiarato in global-settings; i dati sono del backend) ──
-if [[ "$DEPLOY_BACKEND" == true ]]; then br1_backup_before_deploy; fi
 
 # ── PUBBLICAZIONE (swap) ─────────────────────────────────────────────────────
 # Il preflight ha buildato sotto il progetto "-pf", quindi le immagini di produzione

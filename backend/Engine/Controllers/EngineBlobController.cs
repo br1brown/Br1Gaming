@@ -100,8 +100,9 @@ public sealed class EngineBlobController : EngineApiController
 
         Logger.LogDebug("Blob richiesto: {Slug}", slug);
 
-        // Cache HTTP: lo slug è immutabile (ogni upload conia un GUID nuovo), la risposta è cacheabile
-        // a lungo. L'ETag (mtime+size+variante) copre le cache condivise; la variante r/w distingue
+        // Cache HTTP: lo slug non cambia mai contenuto (ogni upload conia un GUID nuovo), ma può sparire: niente
+        // `immutable`, il client rivalida a ogni vista e un blob cancellato risponde 404 anche a chi l'aveva già.
+        // Il costo è un 304 senza corpo. L'ETag (mtime+size+variante) copre le cache condivise; la variante r/w distingue
         // l'originale dalla versione ottimizzata (corpo diverso), e per "w" include la dimensione
         // risolta — dimensioni diverse sono corpi diversi, un client che passa da un size all'altro
         // non deve mai ricevere un 304 sul body sbagliato. Il suffisso "o" marca le versioni con
@@ -109,7 +110,7 @@ public sealed class EngineBlobController : EngineApiController
         var variant = resize ? $"w{resolvedSize}o" : "r";
         var etag = $"\"{info.LastModified.ToUnixTimeSeconds():x}-{info.Length:x}-{variant}\"";
         Response.Headers.ETag = etag;
-        Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+        Response.Headers.CacheControl = "no-cache";
         // Aperto come documento (una scheda sul link del blob) il file non carica nulla e non esegue script: un'immagine
         // si vede comunque, un contenuto attivo sfuggito ai controlli dell'upload resta inerte. Anche sul 304, che
         // aggiorna gli header della copia in cache.
@@ -223,8 +224,8 @@ public sealed class EngineBlobController : EngineApiController
 
     /// <summary>
     /// Sostituisce il contenuto dello <c>slug</c> e restituisce il NUOVO slug univoco. Lo slug
-    /// originale resta immutabile (invariato il presupposto dietro <c>Cache-Control: immutable</c>
-    /// sulla <c>GET</c>): questo non sovrascrive il file, salva il rimpiazzo come blob a sé e
+    /// originale non cambia mai contenuto (un client che ne ha l'ETag non riceve mai un corpo diverso
+    /// sotto lo stesso slug): questo non sovrascrive il file, salva il rimpiazzo come blob a sé e
     /// cancella il vecchio — <see cref="FileBlobStore.ReplaceAsync"/>. Richiede API key + JWT.
     /// </summary>
     [HttpPut("{slug}")]

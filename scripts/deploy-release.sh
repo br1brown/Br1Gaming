@@ -16,6 +16,7 @@
 #   ./deploy-release.sh --from-files        Carica le immagini dai .tar.gz (docker load), non da GHCR
 #   ./deploy-release.sh --from-ghcr         Forza il pull da GHCR anche se ci sono i .tar.gz
 #   ./deploy-release.sh --images-dir DIR    Cartella dei .tar.gz delle immagini (default: qui)
+#   ./deploy-release.sh --no-backup         Pubblica anche se il backup prima del rilascio non riesce
 #   ./deploy-release.sh --help              Mostra questo messaggio
 #
 # Come arrivano le immagini (due modi, entrambi ok):
@@ -67,6 +68,7 @@ while [[ $# -gt 0 ]]; do
         --from-files) SOURCE_MODE=files; shift ;;
         --from-ghcr)  SOURCE_MODE=ghcr; shift ;;
         --images-dir) IMAGES_DIR="${2:?--images-dir richiede un percorso}"; shift 2 ;;
+        --no-backup)  export BR1_BACKUP_OPTIONAL=true; shift ;;
         *) echo "  WARN opzione sconosciuta ignorata: $1" >&2; shift ;;
     esac
 done
@@ -319,6 +321,8 @@ info "Avvio isolato delle nuove immagini e attesa che siano sane..."
 if preflight up -d --wait --wait-timeout 120 "${services[@]}"; then
     ok "Nuove immagini sane (verificate in isolamento)"
     preflight down -v >/dev/null 2>&1 || true
+    # Backup prima di toccare la configurazione o i container: se fallisce, la produzione resta com'è.
+    if [[ "$DEPLOY_BACKEND" == true ]]; then br1_backup_before_deploy || exit 1; fi
     br1_promote_config || { echo -e "  ${RED}ERR${RESET} Configurazione verificata ma non sostituibile (${BR1_SETTINGS_FILE}): la produzione NON è stata toccata" >&2; exit 1; }
 else
     fail "Le nuove immagini non sono sane: la produzione NON è stata toccata"
@@ -326,9 +330,6 @@ else
     preflight down -v >/dev/null 2>&1 || true
     exit 1
 fi
-
-# ── BACKUP (solo se `Backup` è dichiarato in global-settings; i dati sono del backend) ──
-if [[ "$DEPLOY_BACKEND" == true ]]; then br1_backup_before_deploy; fi
 
 # ── PUBBLICAZIONE (swap) ─────────────────────────────────────────────────────
 echo

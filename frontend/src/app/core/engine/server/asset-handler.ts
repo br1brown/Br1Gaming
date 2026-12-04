@@ -16,7 +16,6 @@ const ASCII_FILENAME_CHAR = /^[\x20\x21\x23-\x5b\x5d-\x7e]$/;
 /** Nome di file innocuo in un header: solo l'ultimo segmento di percorso, senza caratteri di controllo né
  *  spazi ai bordi, al più 150 caratteri. Vuoto se non resta niente. */
 export function cleanFileName(name: string): string {
-    // eslint-disable-next-line no-control-regex
     return (name.split(/[\\/]/).pop() ?? '').replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 150);
 }
 
@@ -44,24 +43,24 @@ export class AssetHandler {
         return false;
     }
 
-    /** Intestazioni di cache comuni a immagini e file: cache di un anno (`immutable`) solo quando
-     *  l'URL identifica quel contenuto (slug di un blob, che non cambia contenuto); altrimenti
-     *  `no-cache`, il browser rivalida e riceve 304 finché l'ETag resta. */
-    private static setCacheHeaders(res: Response, etag: string, immutable: boolean): void {
-        res.setHeader('Cache-Control', immutable ? 'public, max-age=31536000, immutable' : 'no-cache');
+    /** Intestazioni di cache comuni a immagini e file: `no-cache`, il browser rivalida a ogni vista e riceve
+     *  304 finché l'ETag resta. Mai `immutable`, nemmeno per lo slug di un blob: un blob cancellato deve
+     *  smettere di vedersi anche dove era già stato scaricato. */
+    private static setCacheHeaders(res: Response, etag: string): void {
+        res.setHeader('Cache-Control', 'no-cache');
         res.setHeader('ETag', `"${etag}"`);
     }
 
     /** Spedisce l'immagine al browser deducendo il Content-Type dall'estensione (WebP, AVIF, PNG,
      *  JPEG, ...). `etag` è il nome della copia in cache, che porta già l'impronta del sorgente.
      *  `fileName`, se c'è, è il nome con cui il browser la mostra o la salva (sempre `inline`). */
-    static serveImage(res: Response, path: string, etag: string, immutable: boolean, fileName?: string): void {
+    static serveImage(res: Response, path: string, etag: string, fileName?: string): void {
         // Rinfresca mtime (fire-and-forget) per la politica LRU dello sweep: un hit
         // marca il file come "caldo" e lo protegge dall'eviction. L'errore è ininfluente.
         const now = new Date();
         utimes(path, now, now, () => { /* best-effort */ });
         res.setHeader('Content-Type', mimeLookup(path) || 'image/webp');
-        AssetHandler.setCacheHeaders(res, etag, immutable);
+        AssetHandler.setCacheHeaders(res, etag);
         if (fileName) res.setHeader('Content-Disposition', inlineContentDisposition(fileName));
         // Niente Last-Modified: l'mtime della copia cambia a ogni hit (LRU sopra) e farebbe
         // sembrare nuova la risposta a ogni rivalidazione. Decide l'ETag.
@@ -69,8 +68,8 @@ export class AssetHandler {
     }
 
     /** Spedisce un file non-immagine (PDF, ecc) mantenendo il formato originale, col nome `fileName` (`inline`). */
-    static serveFile(res: Response, path: string, etag: string, immutable: boolean, fileName?: string): void {
-        AssetHandler.setCacheHeaders(res, etag, immutable);
+    static serveFile(res: Response, path: string, etag: string, fileName?: string): void {
+        AssetHandler.setCacheHeaders(res, etag);
         if (fileName) res.setHeader('Content-Disposition', inlineContentDisposition(fileName));
         res.sendFile(path);
     }

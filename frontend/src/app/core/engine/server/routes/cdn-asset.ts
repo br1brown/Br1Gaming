@@ -7,8 +7,8 @@ import { ALLOWED_WIDTHS } from '../../asset-config';
 import { cacheDir } from '../server-paths';
 import { resolveAssetPath } from '../asset-mapping';
 import { AssetHandler, cleanFileName, withExtension } from '../asset-handler';
-import { defaultBlobUrl, defaultBlobUrlRaw, fetchBackendImage } from '../backend-blob';
-import { ensureCachedImage } from '../image-cache';
+import { backendBlobStillPresent, defaultBlobUrl, defaultBlobUrlRaw, fetchBackendImage } from '../backend-blob';
+import { dropCachedImages, ensureCachedImage } from '../image-cache';
 import { contentFingerprint, fileFingerprint } from '../asset-fingerprint';
 import { fileExists } from '../fs-utils';
 
@@ -80,7 +80,7 @@ class BlobNotFound extends Error { }
  *  Per un file locale l'impronta del contenuto entra nella cache key (un file cambiato genera una
  *  copia nuova; la vecchia, non più chiesta, è la prima che lo sweep LRU scarta) ed è l'ETag con cui
  *  il browser rivalida. Un blob ha uno slug immutabile: chiave ed ETag vengono dal suo indirizzo, e
- *  il backend si chiama solo se la copia non c'è. La risposta porta `Content-Disposition: inline`
+ *  con la copia già in cache il backend conferma solo che c'è ancora (al più una volta al minuto). La risposta porta `Content-Disposition: inline`
  *  con l'id (per un blob lo slug) e l'estensione del formato servito. */
 export async function cdnAssetHandler(req: Request, res: Response): Promise<void> {
     try {
@@ -105,7 +105,7 @@ export async function cdnAssetHandler(req: Request, res: Response): Promise<void
         // File locale non-immagine: serve diretto senza elaborazione, con la sua estensione. Un blob del backend
         // non ha un path fisico da servire tal quale — si tenta sempre la rasterizzazione sharp.
         if (absolutePath && !AssetHandler.isSharpCompatible(absolutePath)) {
-            AssetHandler.serveFile(res, absolutePath, await fileFingerprint(absolutePath), false, assetFileName(id) + extname(absolutePath));
+            AssetHandler.serveFile(res, absolutePath, await fileFingerprint(absolutePath), assetFileName(id) + extname(absolutePath));
             return;
         }
 
@@ -124,9 +124,10 @@ export async function cdnAssetHandler(req: Request, res: Response): Promise<void
             finalWidth = Math.min(originalWidth, requestedWidth);
         }
 
-        // Impronta: del contenuto per un file locale (si sostituisce sotto lo stesso id, il browser
-        // rivalida con `no-cache`), dell'indirizzo per un blob (EngineBlobController dà uno slug nuovo
-        // a ogni sostituzione, lo slug non cambia mai contenuto e può restare in cache per un anno).
+        // Impronta: del contenuto per un file locale (si sostituisce sotto lo stesso id), dell'indirizzo
+        // per un blob (EngineBlobController dà uno slug nuovo a ogni sostituzione, lo slug non cambia mai
+        // contenuto). Il browser rivalida comunque a ogni vista (`no-cache`): un blob cancellato non resta
+        // nella sua cache.
         const fingerprint = absolutePath ? await fileFingerprint(absolutePath) : contentFingerprint(Buffer.from(url!));
 
         /** Chiave cache basata su ID, dimensione e impronta del sorgente: identifica univocamente la
@@ -139,8 +140,17 @@ export async function cdnAssetHandler(req: Request, res: Response): Promise<void
         if (!resolve(cacheFile).startsWith(resolve(cacheDir) + sep)) { res.status(400).send('Invalid id'); return; }
 
         // Blob senza copia in cache: si scarica qui, fuori dagli slot dei job sharp, e un blob assente è un 404.
+        // Con la copia in cache si chiede al backend se il blob c'è ancora: uno cancellato smette di uscire
+        // (404) e le sue copie lasciano il disco.
         let source: string | Buffer | null = absolutePath;
-        if (url && !(await fileExists(cacheFile))) {
+        if (url && await fileExists(cacheFile)) {
+            if (!(await backendBlobStillPresent(url, req.ip))) {
+                rememberMissing(id);
+                await dropCachedImages(`${safeId}_v`);
+                res.status(404).send('Asset not found');
+                return;
+            }
+        } else if (url) {
             source = await fetchBlobSource(id, url, req.ip);
             if (!source) { res.status(404).send('Asset not found'); return; }
         }
@@ -166,7 +176,7 @@ export async function cdnAssetHandler(req: Request, res: Response): Promise<void
 
         // Lo slug di un blob può avere già un'estensione (quella originale): la sostituisce quella servita.
         const name = absolutePath ? `${assetFileName(id)}.${format}` : withExtension(assetFileName(id), format);
-        AssetHandler.serveImage(res, cacheFile, cacheKey, !absolutePath, name);
+        AssetHandler.serveImage(res, cacheFile, cacheKey, name);
     } catch (err) {
         console.error('[Asset Error]:', err);
         res.status(500).send('Error processing asset');

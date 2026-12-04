@@ -24,7 +24,7 @@ public class BlobOwnershipRegistry
     }
 
     /// <summary>Proprietario registrato di <paramref name="slug"/>, o <c>null</c>: uno slug senza proprietario
-    /// registrato non ha nessun proprietario noto, quindi nessun blocco.</summary>
+    /// registrato lo gestisce solo un admin (<c>AppBlobStore</c>).</summary>
     public async Task<string?> GetOwnerAsync(string slug, CancellationToken cancellationToken = default)
     {
         await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);

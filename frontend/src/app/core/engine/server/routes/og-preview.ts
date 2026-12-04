@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { join } from 'node:path';
-import { readFile } from 'node:fs/promises';
+import { readFile, unlink } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import sharp, { type OverlayOptions } from 'sharp';
 import { ContestoSito } from '../../../../site';
@@ -15,7 +15,7 @@ import { resolveAssetPath } from '../asset-mapping';
 import { AssetHandler } from '../asset-handler';
 import { fileExists } from '../fs-utils';
 import { slugify } from '../../utils/text-fold';
-import { defaultBlobUrl, defaultBlobUrlRaw, fetchBackendImage } from '../backend-blob';
+import { backendBlobStillPresent, defaultBlobUrl, defaultBlobUrlRaw, fetchBackendImage } from '../backend-blob';
 import { ensureCachedImage } from '../image-cache';
 import { contentFingerprint, fileFingerprint } from '../asset-fingerprint';
 
@@ -165,9 +165,8 @@ async function renderPreviewText(res: Response, title: string, subtitle: string,
         const raster = sharp(Buffer.from(svg, 'utf-8'));
         await (format === 'jpg' ? raster.jpeg({ quality: 90, mozjpeg: true }) : raster.png({ compressionLevel: 9 })).toFile(tmpFile);
     });
-    // Mai `immutable`: l'URL porta la versione del sito, non l'impronta della favicon.
     // Rivalidata con l'ETag, che è la chiave e quindi contiene anche quell'impronta.
-    AssetHandler.serveImage(res, cacheFile, cacheKey, false, previewFileName(title, format));
+    AssetHandler.serveImage(res, cacheFile, cacheKey, previewFileName(title, format));
 }
 
 /** Sorgente immagine risolta: un file locale (path su disco) oppure l'indirizzo di un blob del
@@ -234,8 +233,14 @@ async function renderPreviewWithImage(
     const cacheFile = join(cacheDir, cacheKey);
 
     // Blob senza anteprima in cache: si scarica qui, fuori dagli slot dei job sharp, e un blob assente è un 404.
+    // Con l'anteprima in cache il backend conferma che il blob c'è ancora: uno cancellato non resta in anteprima.
     let blobBuffer: Buffer | null = null;
-    if (source.kind === 'blob' && !(await fileExists(cacheFile))) {
+    if (source.kind === 'blob' && await fileExists(cacheFile)) {
+        if (!(await backendBlobStillPresent(source.url, clientIp))) {
+            await unlink(cacheFile).catch(() => { /* già tolto */ });
+            warnMissingSource(ref); res.status(404).send('Asset not found'); return;
+        }
+    } else if (source.kind === 'blob') {
         blobBuffer = await fetchBlob(source, clientIp);
         if (!blobBuffer) { warnMissingSource(ref); res.status(404).send('Asset not found'); return; }
     }
@@ -318,5 +323,5 @@ async function renderPreviewWithImage(
         await renderPreviewText(res, title, subtitle, font, 'jpg');
         return;
     }
-    AssetHandler.serveImage(res, cacheFile, cacheKey, false, previewFileName(title, 'jpg'));
+    AssetHandler.serveImage(res, cacheFile, cacheKey, previewFileName(title, 'jpg'));
 }

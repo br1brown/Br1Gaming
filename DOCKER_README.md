@@ -213,6 +213,7 @@ Il frontend si connette al backend tramite proxy. `npm run start` (come `dev`, `
 ./scripts/deploy.sh --frontend     # il frontend e basta
 ./scripts/deploy.sh --backend      # il backend e basta
 ./scripts/deploy.sh --no-cache     # rebuild immagini ignorando la cache Docker (combinabile coi flag sopra)
+./scripts/deploy.sh --no-backup    # pubblica anche se il backup prima del rilascio non riesce (vedi «Backup dei dati»)
 ```
 
 In produzione:
@@ -241,7 +242,7 @@ Il frontend gira su Node SSR: serve l'app Angular e proxya `/api/*` al backend s
 
 Come funziona `scripts/deploy.sh`, in breve:
 1. **Build + preflight isolato**: costruisce le nuove immagini (incluso `npm run lint`, con `--pull`: le immagini base `node` e `dotnet` si riscaricano invece di restare vecchie in cache) e le avvia in una **copia usa-e-getta su porte effimere** (`FRONTEND_PORT=0`/`BACKEND_PORT=0`: niente collisioni con la produzione), attendendo che diventino **sane** tramite gli HEALTHCHECK dei Dockerfile (`--wait`). Se la build non compila **o** non parte sana, ci si ferma qui e il sito attuale **resta intatto**.
-2. **Swap**: se il preflight è verde, e in nessun altro caso, `docker compose up -d --wait` sostituisce i container di produzione (immagini riusate dalla cache, ricontrollo salute sulle porte reali). È un blue/green leggero: zero-downtime se la nuova build parte male.
+2. **Swap**: se il preflight è verde, e in nessun altro caso, `docker compose up -d --wait` sostituisce i container di produzione (immagini riusate dalla cache, ricontrollo salute sulle porte reali). Se la nuova build parte male il sito resta quello di prima; lo scambio riuscito ricrea i container, con qualche secondo di interruzione e la chiusura degli stream di notifiche aperti.
 3. **Porte**: se una porta è occupata da un altro progetto, `scripts/deploy.sh` lo **segnala** soltanto e prosegue (è Docker a riportare l'eventuale errore di bind). Nessun container viene fermato automaticamente.
 
 La suite di qualità (lint, i18n, type checking, dipendenze circolari, accessibilità WCAG, Lighthouse) non è rieseguita da `scripts/deploy.sh`: gira in CI (push al branch di default del repo e a `fix/**`, pull request). In locale, on-demand: `./scripts/test/run-all.sh`.
@@ -342,7 +343,7 @@ RETENTION=30 ./scripts/backup.sh     # cambia quanti archivi tenere (è un conte
 BACKUP_DIR=/mnt/dati ./scripts/backup.sh
 ```
 
-Il numero di archivi sta in `global-settings.json`, blocco `Backup` (`"Backup": { "Retention": 14 }`), ed è la stessa fonte che la Privacy Policy usa per la sezione «Copie di sicurezza». **Dichiararlo attiva il backup nel deploy**: `deploy.sh` e `deploy-release.sh` lanciano `backup.sh` (con quel numero come `RETENTION`) prima di pubblicare il backend; un backup fallito avvisa ma non blocca il rilascio, e al primo deploy, senza ancora volumi, viene saltato. Nessun container in più. Senza il blocco il deploy non fa nessun backup e la policy non parla di backup; lanciare `backup.sh` a mano resta possibile e tiene 14 archivi. Per copie periodiche, oltre a quella di ogni rilascio, serve il cron qui sotto.
+Il numero di archivi sta in `global-settings.json`, blocco `Backup` (`"Backup": { "Retention": 14 }`), ed è la stessa fonte che la Privacy Policy usa per la sezione «Copie di sicurezza». **Dichiararlo attiva il backup nel deploy**: `deploy.sh` e `deploy-release.sh` lanciano `backup.sh` (con quel numero come `RETENTION`) prima di pubblicare il backend, dopo il preflight e prima di toccare configurazione e container; un backup fallito ferma il rilascio e la produzione resta com'è (`--no-backup` pubblica comunque, con un avviso), e al primo deploy, senza ancora volumi, viene saltato. Nessun container in più. Senza il blocco il deploy non fa nessun backup e la policy non parla di backup; lanciare `backup.sh` a mano resta possibile e tiene 14 archivi. Per copie periodiche, oltre a quella di ogni rilascio, serve il cron qui sotto.
 
 Pianificalo via cron (la cartella `backups/` è gitignorata; nel deploy bundle di una release lo script sta alla radice, `./backup.sh`):
 

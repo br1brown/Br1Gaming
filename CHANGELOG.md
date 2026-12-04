@@ -2,6 +2,20 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Blob cancellati non più serviti, upload senza posizione, backup che ferma il rilascio, corpo troppo grande come 413
+
+- Un blob cancellato smetteva di esistere nel backend ma restava servito: `/cdn-cgi/asset` e `/cdn-cgi/preview` con `blobGuid` lo davano dalla cache su disco del Node, e il browser lo teneva un anno (`immutable`). Ora con la copia in cache il Node chiede al backend se il blob c'è ancora (`If-None-Match: *`, un 304 senza corpo, al più una volta al minuto per blob); uno cancellato risponde 404 entro un minuto e le sue copie lasciano il disco. `GET /blob/{slug}` e `/cdn-cgi/asset` su un blob passano a `no-cache` + ETag: il browser rivalida a ogni vista e riceve 304 finché il blob c'è.
+- Upload: HEIC, HEIF, AVIF e TIFF escono da `FileBlobStore.AllowedExtensions` di serie. La pulizia della posizione vale per JPEG, PNG e WebP, e quei formati arrivavano col GPS. Un iPhone con `accept="image/*"` converte già le foto HEIC in JPEG prima dell'upload.
+- `AppBlobStore`: uno slug senza proprietario registrato (un file messo nel volume a mano, o caricato prima del registro) lo cancella o sostituisce solo un `admin`; prima poteva farlo qualunque utente loggato.
+- Deploy: con `Backup` dichiarato, un backup fallito ferma il rilascio del backend prima che configurazione e container cambino (prima avvisava e pubblicava lo stesso, migrazioni comprese). Il backup ora gira dopo il preflight e prima di promuovere la configurazione. `--no-backup` (su `deploy.sh` e `deploy-release.sh`) pubblica comunque, con un avviso.
+- Un corpo oltre `[RequestSizeLimit]` (es. più di 64 KB su `POST /diagnostics/ui-fault`) o illeggibile rispondeva 500 e mandava una segnalazione d'errore: l'eccezione di Kestrel non era un'`ApiException`. Ora `ApiExceptionHandler` la traduce in 413 o 400, con ProblemDetails localizzato e senza segnalazione.
+- `backup.sh` da Git Bash su Windows non montava la cartella dei backup (la conversione dei percorsi di MSYS riscriveva `<cartella>:/backup`) e il backup falliva, fermando il deploy. Ora la cartella passa in forma Windows e senza conversione; su Linux e macOS non cambia niente.
+
+Al merge
+- Un progetto che accetta HEIC, AVIF o TIFF li riaggiunge in `AppBlobStore.AllowedExtensions`, sapendo che arrivano con la posizione.
+- `AppBlobStore.cs` è di Dominio: chi ne ha una versione propria porta a mano il cambio di `EnsureAuthorizedAsync` (`ownerId is not null && ownerId == session?.UserId`).
+- `AssetHandler.serveImage`/`serveFile` non hanno più il parametro `immutable`.
+
 ### Confronto con gli standard: header, accessibilità, SEO, upload, deploy
 
 Backend

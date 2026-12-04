@@ -131,10 +131,12 @@ tar czf "/backup/$1" -C /snap .
     # script di backup gira spesso da cron, senza controllo umano — una breaking change silenziosa
     # nell'immagine "latest" (es. comportamento di tar/busybox) romperebbe i backup notturni
     # senza che nessuno se ne accorga fino al giorno del ripristino, il momento peggiore possibile.
-    if docker run --rm \
+    # Da Git Bash su Windows: cartella in forma Windows (`pwd -W`) e niente conversione MSYS degli argomenti,
+    # che riscriverebbe `<host>:/backup` in un elenco di percorsi e il volume non si monterebbe.
+    if MSYS_NO_PATHCONV=1 docker run --rm \
         -e HOST_UID="$HOST_UID" -e HOST_GID="$HOST_GID" \
         -v "$mount" \
-        -v "$(cd "$BACKUP_DIR" && pwd):/backup" \
+        -v "$(cd "$BACKUP_DIR" && { pwd -W 2>/dev/null || pwd; }):/backup" \
         alpine:3.22 sh -c "$snapshot" backup "$(basename "$archive")" ; then
         ok "Creato $(basename "$archive") ($(du -h "$archive" 2>/dev/null | cut -f1))"
         backed_up=$((backed_up + 1))

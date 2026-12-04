@@ -37,7 +37,7 @@ public class AppBlobStore : FileBlobStore
         return slug;
     }
 
-    /// <summary>Cancella il blob solo se chi chiama è il proprietario registrato o un admin; uno slug senza proprietario noto non blocca nessuno (non orfanizza i file pre-esistenti).</summary>
+    /// <summary>Cancella il blob solo se chi chiama è il proprietario registrato o un admin; uno slug senza proprietario noto lo cancella solo un admin.</summary>
     public override async Task<bool> DeleteAsync(string slug, CancellationToken cancellationToken = default)
     {
         await EnsureAuthorizedAsync(slug, cancellationToken);
@@ -47,7 +47,7 @@ public class AppBlobStore : FileBlobStore
     /// <summary>Non delega a <see cref="FileBlobStore.ReplaceAsync"/>: quella salva PRIMA di cancellare, quindi il controllo di proprietà va anticipato qui sul vecchio slug — altrimenti un tentativo non autorizzato lascerebbe comunque un nuovo blob orfano salvato prima del 403.</summary>
     public override async Task<string> ReplaceAsync(string oldSlug, Stream content, string extension, CancellationToken cancellationToken = default)
     {
-        // Slug inesistente: 404, non un blob nuovo con un 200 (EnsureAuthorized passerebbe: nessun proprietario).
+        // Slug inesistente: 404, non un blob nuovo con un 200 (né un 403 che ne confermerebbe l'assenza come un permesso).
         if (await GetInfoAsync(oldSlug, cancellationToken) is null)
             throw new NotFoundException("blob");
         await EnsureAuthorizedAsync(oldSlug, cancellationToken);
@@ -56,12 +56,13 @@ public class AppBlobStore : FileBlobStore
         return newSlug;
     }
 
-    /// <summary>Verifica che chi chiama possa cancellare/sostituire lo slug (proprietario o admin); nessun effetto collaterale, solo il 403.</summary>
+    /// <summary>Verifica che chi chiama possa cancellare/sostituire lo slug (proprietario o admin); nessun effetto collaterale, solo il 403.
+    /// Uno slug senza proprietario registrato (un file messo nel volume a mano, o caricato prima del registro) lo tocca solo un admin.</summary>
     private async Task EnsureAuthorizedAsync(string slug, CancellationToken cancellationToken)
     {
         var session = CurrentSession();
         var ownerId = await _ownership.GetOwnerAsync(slug, cancellationToken);
-        var isOwner = ownerId is null || ownerId == session?.UserId;
+        var isOwner = ownerId is not null && ownerId == session?.UserId;
         var isAdmin = session?.Roles.Contains("admin") ?? false;
         if (!isOwner && !isAdmin)
             throw new ForbiddenException();

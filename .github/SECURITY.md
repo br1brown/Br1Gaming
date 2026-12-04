@@ -20,12 +20,12 @@ Il template include una pipeline di sicurezza pre-cablata. I progetti che deriva
 
 ### Backend
 
-- **API Key** obbligatoria su tutti gli endpoint tranne `/health`
+- **API Key** obbligatoria su tutti gli endpoint tranne `/health`: identifica il sito, non il visitatore. Il proxy SSR la aggiunge a ogni chiamata del browser, quindi un endpoint senza login è pubblico
 - **JWT** opzionale: attivato da `Features.Login`/`PublicLogin` in `global-settings.json`, con `Security.Token.SecretKey` come requisito; login spento, nessun middleware viene caricato. Le credenziali demo di `AccountService` sono rifiutate in ogni ambiente diverso da Development
 - **CORS** con origini configurabili
 - **Rate limiting** (default, configurabile in `Security.ApiConfig.RateLimiting`): 500 chiamate/min globali per IP, 5/min sull'endpoint di login
 - **Gestione errori strutturata**: le eccezioni escono come ProblemDetails RFC 9457, senza stack trace
-- **Upload senza posizione**: `POST /blob/up` e `PUT /blob/{slug}` tolgono da JPEG, PNG e WebP i metadati di posizione (GPS dell'EXIF, XMP, IPTC, dati in coda al file) senza ricodificare i pixel; un file di quei formati con struttura illeggibile è rifiutato (400) e non viene salvato. Il resto dell'EXIF (seriale del dispositivo, data di scatto) resta; HEIC, AVIF, TIFF e gli altri formati passano invariati
+- **Upload senza posizione**: `POST /blob/up` e `PUT /blob/{slug}` tolgono da JPEG, PNG e WebP i metadati di posizione (GPS dell'EXIF, XMP, IPTC, dati in coda al file) senza ricodificare i pixel; un file di quei formati con struttura illeggibile è rifiutato (400) e non viene salvato. Il resto dell'EXIF (seriale del dispositivo, data di scatto) resta. HEIC, AVIF e TIFF non sono fra le estensioni ammesse di serie (arriverebbero con la posizione); documenti, audio e video passano invariati, metadati compresi
 - **Security headers** applicati anche dal backend quando esposto (`backend.public`): legge gli stessi header del frontend (da `security-headers.json`) e li applica a tutte le risposte, così l'esposizione diretta è sicura a prescindere dal reverse proxy. Salta `Content-Security-Policy` (serve JSON e nient'altro, e sul JSON la CSP non ha effetto nel browser)
 
 > Gli header di sicurezza rivolti al browser sono definiti **una volta** in `security-headers.json` (file del template, uguale per ogni progetto, che il figlio non gestisce) e condivisi dai due layer. Nel default il backend è interno alla rete Docker e parla col Node SSR e con nessun altro: è il frontend a proteggere il browser; ma se esponi il backend, anche lui applica gli stessi header.
@@ -35,7 +35,7 @@ Il template include una pipeline di sicurezza pre-cablata. I progetti che deriva
 - **Security headers** applicati dal Node SSR su ogni risposta (è il layer rivolto al browser), letti da `security-headers.json`: `X-Frame-Options`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` restrittiva e **CSP con nonce per-request** sull'HTML in produzione (il placeholder `{NONCE_PLACEHOLDER}` viene sostituito a ogni risposta in `script-src` e `style-src-elem`; `style-src-attr` resta su `'unsafe-inline'`, necessario ai binding `[style.x]` di Angular). Il Node SSR verifica lo sha256 di `security-headers.json` all'avvio e non parte se il file è stato modificato a mano; le estensioni passano da `security-headers.override.json`
 - **XSS nel Markdown**: qualsiasi HTML raw nel sorgente viene ignorato dal renderer
 - **Path traversal** bloccato nel serving dei file (`/api/blob/{slug}`, `/assets/legal/*`)
-- **JSON-LD**: i dati strutturati sono generati lato server da campi controllati — nessun input utente raggiunge il blocco `<script>`
+- **JSON-LD**: i dati strutturati sono generati lato server e serializzati con l'escape di `<`, `>` e `&`: anche un testo che arriva dal backend o da un CMS non chiude il blocco `<script>`
 - **Tag lingua**: `Localization` in `global-settings.json` è normalizzata al build con `Intl.Locale`: un tag malformato viene scartato, e senza tag validi resta la lingua di default
 
 ---
@@ -65,7 +65,7 @@ Prima di esporre un progetto derivato da questo template:
 ## Dipendenze principali
 
 - **Angular 22** — aggiornato regolarmente
-- **ASP.NET Core 9** — supporto LTS
+- **ASP.NET Core 9** — versione STS
 - **Bootstrap 5** — stabile
 
 Le versioni esatte si trovano in `package.json` e nel file `.csproj` del backend.

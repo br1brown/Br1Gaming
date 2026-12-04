@@ -370,7 +370,8 @@ br1_cleanup_old_release_images() {
 # Backup dei dati prima della pubblicazione: solo se global-settings dichiara `Backup` (la stessa chiave che la Privacy Policy
 # scrive nella sezione «Copie di sicurezza»). Niente `Backup` = niente backup e niente frase: la policy non dichiara ciò che il deploy
 # non fa. Nessun container: si lancia scripts/backup.sh (nel bundle di release sta alla radice) con `Retention` come numero di copie.
-# Un backup fallito avvisa ma non blocca il rilascio; al primo deploy i volumi non esistono ancora e lo script li salta.
+# Un backup fallito ferma il rilascio (ritorna 1) prima che la produzione cambi, salvo --no-backup (BR1_BACKUP_OPTIONAL);
+# al primo deploy i volumi non esistono ancora e lo script li salta.
 # Usa info/ok/warn e ROOT dello script chiamante.
 br1_backup_before_deploy() {
     [[ -n "${BR1_BACKUP_RETENTION:-}" ]] || return 0
@@ -386,8 +387,11 @@ br1_backup_before_deploy() {
     info "Backup dei dati prima della pubblicazione (Backup.Retention=${BR1_BACKUP_RETENTION})"
     if ( cd "$ROOT" && RETENTION="$BR1_BACKUP_RETENTION" bash "$script" ); then
         ok "Backup fatto"
+    elif [[ "${BR1_BACKUP_OPTIONAL:-}" == true ]]; then
+        warn "Backup non riuscito: la pubblicazione prosegue per --no-backup."
     else
-        warn "Backup non riuscito: la pubblicazione prosegue (controlla spazio e permessi, poi rilancia scripts/backup.sh)."
+        echo -e "  ${RED}ERR${RESET} Backup non riuscito: la produzione NON è stata toccata. Controlla spazio e permessi e rilancia; per pubblicare comunque, --no-backup." >&2
+        return 1
     fi
 }
 

@@ -39,13 +39,15 @@ public class FileBlobStore
     public virtual long MaxUploadSizeBytes => 10 * 1024 * 1024;
 
     /// <summary>Estensioni ammesse all'upload, minuscole e senza punto. Di serie immagini raster, documenti, archivi zip e
-    /// audio/video: niente che il browser esegua o interpreti come pagina (html, svg, xml, js). Virtual come
+    /// audio/video: niente che il browser esegua o interpreti come pagina (html, svg, xml, js). Fra le immagini solo i formati
+    /// a cui <see cref="ImageLocationScrubber"/> toglie la posizione (o che non la portano: gif, bmp); HEIC, AVIF e TIFF
+    /// restano fuori, la foto di un telefono arriverebbe col GPS. Virtual come
     /// <see cref="MaxUploadSizeBytes"/>: un progetto la allarga o la stringe sovrascrivendola.</summary>
     public virtual IReadOnlySet<string> AllowedExtensions => DefaultAllowedExtensions;
 
     private static readonly IReadOnlySet<string> DefaultAllowedExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "jpg", "jpeg", "png", "gif", "webp", "avif", "bmp", "heic", "heif", "tif", "tiff",
+        "jpg", "jpeg", "png", "gif", "webp", "bmp",
         "pdf", "txt", "csv", "md",
         "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf",
         "zip", "7z", "rar",

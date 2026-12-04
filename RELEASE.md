@@ -124,7 +124,7 @@ resta dov'è. Se i file di orchestrazione non sono cambiati ti basta forzare il 
 ./deploy-release.sh --tag 1.3.0
 ```
 
-Opzioni utili: `./deploy-release.sh --frontend` / `--backend` (deploy parziale),
+Opzioni utili: `./deploy-release.sh --frontend` / `--backend` (deploy parziale), `--no-backup` (pubblica anche se il backup prima del rilascio non riesce),
 `./deploy-release.sh --help`.
 
 In un deploy parziale il lato non pubblicato resta alla versione in esecuzione: lo script legge

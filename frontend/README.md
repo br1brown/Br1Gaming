@@ -667,7 +667,7 @@ Gli overlay CDK (menu contestuale, lightbox, dropdown montati in `.cdk-overlay-c
 
 ### Colori
 
-Il gruppo `colori` ha tre campi.
+Il gruppo `colori` ha sei campi: `brand`, `superfici`, `sfondo`, `campioni`, `palette` e `testo`.
 
 **`colori.superfici`** decide insieme quanto le superfici si avvicinano al colore del brand (la vividezza) e se c'è il pannello contenuti. Le due scelte sono legate: ogni valore è una combinazione sensata, e quella senza senso (tinta piena con un foglio sopra) non è rappresentabile.
 
@@ -1208,7 +1208,7 @@ La whitelist è anche il tetto anti-4k (max 1920) e il limite alla cardinalità 
 
 Negoziazione formato: il server sceglie il formato dall'header `Accept`: un browser che dichiara `image/avif` riceve AVIF (compressione migliore a parità di qualità), gli altri WebP. Il formato fa parte della cache key e la risposta porta `Vary: Accept`, così cache/CDN intermedie non servono il formato sbagliato a un client diverso. Trasparente per il client: la directive `appAsset` non cambia.
 Formati non-raster (video, PDF, SVG) sono serviti senza modifica.
-Una `w` fuori whitelist risponde 400 prima di cercare la sorgente (nessuna chiamata al backend). Ogni risposta porta `Content-Disposition: inline` col nome `<id>.<estensione servita>` (per un blob lo slug, con l'estensione del formato davvero servito): chi apre l'immagine in una scheda e la salva ha un nome sensato. Per un blob chiave della cache ed ETag vengono dall'indirizzo, non dal contenuto: lo slug non cambia mai contenuto, e il backend si chiama quando la copia non c'è.
+Una `w` fuori whitelist risponde 400 prima di cercare la sorgente (nessuna chiamata al backend). Ogni risposta porta `Content-Disposition: inline` col nome `<id>.<estensione servita>` (per un blob lo slug, con l'estensione del formato davvero servito): chi apre l'immagine in una scheda e la salva ha un nome sensato. Per un blob chiave della cache ed ETag vengono dall'indirizzo, non dal contenuto: lo slug non cambia mai contenuto. Il backend dà i byte quando la copia non c'è; quando c'è, conferma soltanto che il blob esiste ancora (al più una volta al minuto per blob, con un 304 senza corpo). Un blob cancellato risponde 404 entro un minuto, e le sue copie lasciano il disco. Lo stesso vale per un'anteprima `/cdn-cgi/preview` con `blobGuid`.
 
 ### Directive `appAsset` / `appAssetHref`
 
@@ -1444,7 +1444,7 @@ Per mostrare o linkare un file che vive sul server (immagine, PDF, allegato) la 
 
 ```typescript
 const blob = await this.api.getBlob(slug);
-const { angularUrl } = this.asset.getUrlFromBlob(blob); // SafeUrl; revocato in automatico al cambio pagina
+const { angularUrl, rawUrl } = this.asset.getUrlFromBlob(blob); // SafeUrl; da rilasciare con this.asset.revoke(rawUrl)
 // <img [src]="angularUrl">
 ```
 
@@ -1486,7 +1486,7 @@ async onFilesConfirmed(files: File[]): Promise<void> {
 
 `labels` (`input<UploadFormLabels>`, opzionale) sovrascrive i testi del form campo per campo (dropzone, bottone, errori); un campo non passato ricade sulla chiave i18n di default: un wording diverso dal generico del sito senza toccare i cataloghi i18n.
 
-> Nota: `uploadBlob`/`uploadBlobs` vogliono un JWT valido (utente loggato). Anche le GET (`getBlobUrl`, `getBlob`) passano dall'API key: l'endpoint `/blob/{slug}` non è anonimo, e i file non sono una risorsa pubblica raggiungibile dal backend in modo diretto (es. da un crawler) come gli asset statici. Nel browser la chiave non va gestita: la inietta il proxy SSR `/api`.
+> Nota: `uploadBlob`/`uploadBlobs` vogliono un JWT valido (utente loggato). Le GET (`getBlobUrl`, `getBlob`) passano dall'API key, che però identifica il sito e non chi chiama: la inietta il proxy SSR `/api` per ogni visitatore, quindi un file è leggibile da chiunque ne conosca lo slug. Non è un controllo d'accesso: un file riservato va servito da un endpoint di progetto protetto da login.
 
 Pattern one-shot (dati statici, caricati una volta):
 ```typescript
@@ -3167,7 +3167,7 @@ Il valore viene da `security-headers.json`, ma il Node lo emette soltanto su una
 | Traduzioni, icone, altri statici | `no-cache` | Rivalidati a ogni accesso |
 | Pagine SSR | `no-cache` | Contenuto dinamico per risposta |
 | `/cdn-cgi/asset` su un asset di `mapping.json`, `/cdn-cgi/preview` | `no-cache` + ETag | Il file può cambiare sotto lo stesso URL: rivalidati a ogni accesso, 304 finché il contenuto resta quello |
-| `/cdn-cgi/asset` su un blob | `public, max-age=31536000, immutable` + ETag | Lo slug identifica quel contenuto: un blob sostituito prende uno slug nuovo |
+| `/cdn-cgi/asset` su un blob | `no-cache` + ETag | Lo slug non cambia contenuto ma può essere cancellato: rivalidato a ogni accesso, 304 finché il blob c'è, 404 entro un minuto dalla cancellazione |
 
 ### Protezione Path Traversal (`/assets/legal`)
 

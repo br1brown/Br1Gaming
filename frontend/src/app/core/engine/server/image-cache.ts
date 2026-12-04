@@ -125,3 +125,14 @@ export async function pruneImageCache(): Promise<void> {
         console.error('[cache-prune]', err);
     }
 }
+
+/** Toglie dalla cache le copie i cui nomi iniziano con `prefix` (le miniature di un blob cancellato):
+ *  un contenuto tolto dal backend non resta sul disco del Node fino allo sweep. */
+export async function dropCachedImages(prefix: string): Promise<void> {
+    try {
+        const names = (await readdir(cacheDir)).filter(name => name.startsWith(prefix));
+        await Promise.all(names.map(name => unlink(join(cacheDir, name)).catch(() => { /* già tolto */ })));
+    } catch (err) {
+        console.error('[cache-drop]', err);
+    }
+}

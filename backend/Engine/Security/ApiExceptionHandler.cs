@@ -54,6 +54,14 @@ public class ApiExceptionHandler : IExceptionHandler
         Exception exception,
         CancellationToken cancellationToken)
     {
+        // Un corpo che il server rifiuta mentre lo legge (oltre [RequestSizeLimit], malformato, troppo lento) è un errore
+        // del client, non un bug: 413 o 400 come le eccezioni applicative, e nessuna segnalazione. Senza, chiunque
+        // otterrebbe un 500 e un alert mandando un corpo troppo grande.
+        if (exception is BadHttpRequestException badRequest)
+            exception = badRequest.StatusCode == StatusCodes.Status413PayloadTooLarge
+                ? new PayloadTooLargeException()
+                : new InvalidParametersException();
+
         // PRIMA del filtro "solo ApiException" sotto, perché deve vedere anche i bug veri. Lo
         // snapshot si costruisce QUI, sincrono: la HttpContext live non è sicura da leggere in background.
         if (_reportingEnabled && ShouldReport(exception))

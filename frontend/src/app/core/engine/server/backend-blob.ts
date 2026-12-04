@@ -46,3 +46,37 @@ export async function fetchBackendImage(path: string, clientIp?: string): Promis
         return { buffer: null, missing: false };
     }
 }
+
+/** Blob confermati presenti dal backend da poco: per un minuto una copia già in cache si serve senza
+ *  richiederglielo. È il ritardo massimo con cui un blob cancellato smette di uscire dalla cache del Node.
+ *  Limitata (le voci più vecchie escono per prime). */
+const PRESENT_TTL_MS = 60_000;
+const PRESENT_MAX = 5000;
+const PROBE_TIMEOUT_MS = 3000;
+const presentBlobs = new Map<string, number>();
+
+/** Il blob all'indirizzo `path` c'è ancora? Si chiede al backend con `If-None-Match: *`, che risponde
+ *  304 senza corpo se c'è e 404 se è stato cancellato. Solo un «non c'è» del backend dà `false`: con il
+ *  backend irraggiungibile o in errore la copia già fatta resta servibile. */
+export async function backendBlobStillPresent(path: string, clientIp?: string): Promise<boolean> {
+    const expiresAt = presentBlobs.get(path);
+    if (expiresAt !== undefined && expiresAt > Date.now()) return true;
+    try {
+        const url = `${serverEnv.backend.origin}${path.startsWith('/') ? path : `/${path}`}`;
+        const headers: Record<string, string> = { 'x-api-key': serverEnv.backend.apiKey, 'if-none-match': '*' };
+        if (clientIp) headers['x-forwarded-for'] = clientIp;
+        // Tetto breve: con il backend lento la copia in cache esce comunque, invece di aspettare tutto il timeout del proxy.
+        const response = await fetch(url, { headers, signal: AbortSignal.timeout(Math.min(serverEnv.server.proxyTimeout, PROBE_TIMEOUT_MS)) });
+        await response.body?.cancel();
+        const missing = response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429;
+        if (missing) { presentBlobs.delete(path); return false; }
+        if (response.status === 304 || response.ok) {
+            presentBlobs.delete(path);
+            presentBlobs.set(path, Date.now() + PRESENT_TTL_MS);
+            if (presentBlobs.size > PRESENT_MAX) presentBlobs.delete(presentBlobs.keys().next().value!);
+        }
+        return true;
+    } catch {
+        return true;
+    }
+}
