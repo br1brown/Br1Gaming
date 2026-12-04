@@ -5,7 +5,7 @@ Ci sono due modi di pubblicare, e convivono. Riassunto:
 | | `./deploy-release.sh` (artifact-based) | `./scripts/deploy.sh` (source-based) |
 |---|---|---|
 | **Quando usarlo** | **produzione** (consigliato) | **test / sviluppo**, o VPS senza CI |
-| Cosa serve sulla VPS | il *deploy bundle* + i tuoi segreti, nient'altro | tutto il sorgente (`git pull`) |
+| Cosa serve sulla VPS | Docker con compose, Node.js (gli script leggono la configurazione con `node`), il *deploy bundle* + i tuoi segreti | Docker con compose, Node.js, tutto il sorgente (`git pull`) |
 | Chi compila | la CI (GitHub Actions), una volta per tag | la VPS, a ogni deploy |
 | Unità di deploy | immagini Docker versionate (GHCR **o** file allegati alla Release) | codice sorgente |
 | Riproducibilità | l'immagine testata è quella che gira | dipende dalla macchina |
@@ -21,8 +21,11 @@ Il resto di questo documento riguarda il primo: fai una release, la produzione l
 1. Tagghi una versione → GitHub Actions builda le immagini `frontend` e `backend` e le rende
    disponibili in due forme sulla stessa Release: pubblicate su GHCR
    (`ghcr.io/<owner>/<repo>-frontend|-backend`) e allegate come file `.tar.gz`
-   (`<svc>-image-<tag>.tar.gz`). Alla Release è allegato anche un piccolo deploy bundle (i file
-   di orchestrazione, più la cartella `fonts/` del progetto se c'è).
+   (`<svc>-image-<tag>.tar.gz`). Alla Release è allegato anche un piccolo deploy bundle: i file
+   compose, `global-settings.json` e l'esempio del `.local`, `security-headers.json` e
+   `security-headers.override.json`, `deploy-release.sh` e `backup.sh` alla radice con
+   `scripts/lib/br1-config.sh`, `hosting-info.example.json`, `release.env` col tag, e la cartella
+   `fonts/` del progetto se c'è.
 2. Sulla VPS lanci `./deploy-release.sh`: prende le immagini (da GHCR con `pull`, oppure dai
    `.tar.gz` con `docker load` se li trova accanto a sé), le prova in isolamento (preflight con
    healthcheck) e, se sane, fa lo swap; altrimenti si ferma e la produzione resta com'è.
@@ -71,6 +74,8 @@ Il workflow Release di Produzione parte da sé, builda, pubblica su GHCR e prepa
 `v1.2.3` con allegati: `deploy-bundle-1.2.3.tar.gz` (orchestrazione) e
 `frontend-image-1.2.3.tar.gz` / `backend-image-1.2.3.tar.gz` (immagini per il Modo B).
 (In alternativa: Actions → Release di Produzione → Run workflow, passando un tag già esistente.)
+
+Il workflow si ferma subito se sul commit del tag non c'è un run verde di «Controlli Automatici di Tutto» partito da un push sul branch di default: il run che parte dal push del tag non conta, lì i job sono tutti saltati. Si tagga un commit del branch di default già verificato, o si aspetta che la CI finisca.
 
 ## Pubblicare sulla VPS
 

@@ -39,7 +39,7 @@ Cosa fa l'Engine: `app-style-guide` (`core/engine/components/style-guide/`) è u
 
 ## 🗺️ Mappa del territorio: cosa è tuo, cosa è dell'Engine
 
-Prima di scrivere una riga, tieni a mente una linea di confine. Ciò che vive sotto `src/app/core/engine/**` è l'Engine: lo consumi, non lo tocchi (così il motore si aggiorna dal template senza rimergiare a mano le tue modifiche). Il resto è del progetto figlio, con tre eccezioni: i preset condivisi di design system (`components/shared/design-systems/engine/`), gli stili `styles/engine/` e i cataloghi i18n `assets/i18n/basic.*.json`.
+Prima di scrivere una riga, tieni a mente una linea di confine. Ciò che vive sotto `src/app/core/engine/**` è l'Engine: lo consumi, non lo tocchi (così il motore si aggiorna dal template senza rimergiare a mano le tue modifiche). Il resto è del progetto figlio, con queste eccezioni: i preset condivisi di design system (`components/shared/design-systems/engine/`), gli stili `styles/engine/`, i cataloghi i18n `assets/i18n/basic.*.json` e i file di scaffold del template (il guscio `app.component.ts`/`.html`, `main.ts`, `app.config*.ts`: elenco completo nella tabella «Template vivo» di [AGENTS.md](../AGENTS.md)), dove al merge vince il template.
 
 | Area | Di chi è | Cosa ci fai |
 | :--- | :--- | :--- |
@@ -47,7 +47,7 @@ Prima di scrivere una riga, tieni a mente una linea di confine. Ciò che vive so
 | `components/shared/design-systems/engine/` | **Engine** (al merge vince il template) | Gli 8 preset condivisi di design system, pronti all'uso: si estendono con `extendDesignSystem` o si copiano in un file di progetto, senza modificarli (vedi «Preset di Design System: scegliere ed estendere») |
 | `site.ts` | Tuo | Il DSL del sito: assembla `PageType` dai file di area (`pages/*.pages.ts`), pagine, shell, design system attivo. È il primo file da guardare |
 | `nav.ts` | Tuo | Le voci di menu (navbar/footer), risolte a runtime da `ShellNavService` (Engine) tramite l'injection token `SHELL_NAV_RESOLVER`: lo implementi tu, l'Engine lo consuma |
-| `app.component.ts` / `.html` | Tuo (la **shell**) | Monta navbar, footer, cookie banner, back-to-top e smoke, e avvia `VersionCheckService.init()`. È il posto naturale per iniettare un servizio sempre attivo (es. `NotificationStreamService`). `<app-navbar>` resta figlio diretto di `app-root`: è l'host ad agganciarsi in cima con `navbar.fissa` |
+| `app.component.ts` / `.html` | **Template** (scaffold: la **shell**, al merge vince il template) | Monta navbar, footer, cookie banner, fascia offline, back-to-top, pausa e smoke, e avvia `VersionCheckService.init()`. Non si modifica: un servizio sempre attivo di progetto (es. un handler di `NotificationStreamService`) va in un componente o servizio tuo. `<app-navbar>` resta figlio diretto di `app-root`: è l'host ad agganciarsi in cima con `navbar.fissa` |
 | `components/shared/**` (tranne `design-systems/engine/`) | Tuo | I TUOI componenti riusabili, legati al dominio del progetto (una card di prodotto, un widget specifico), o un bottone/canale in più che estende una base dell'Engine. Esempi vivi: `login-form/` estende `BaseLoginFormComponent` (Engine) con uno username visibile, vedi «Personalizzare il Login»; `user-nav/` è Dominio a contratto fisso (`navbar.component.ts` lo importa per path e nome, il corpo è libero), vedi «Componenti Pronti all'Uso»; `design-systems/example.design-system.ts` estende il preset `muro` con `extendDesignSystem` e una palette propria, vedi «Preset di Design System: scegliere ed estendere» |
 | `core/services/**` | Tuo | `api.service.ts` (il client API che estendi con i tuoi endpoint), `auth.service.ts`, `cookie-registry.ts` (`COOKIE_MAP`) |
 | `core/dto/**` | Tuo | I contratti dati (`session.dto.ts`, `auth.dto.ts`) allineati a mano ai record C# |
@@ -56,7 +56,7 @@ Prima di scrivere una riga, tieni a mente una linea di confine. Ciò che vive so
 
 `frontend/public/` non compare in tabella: è output di build (gitignored), rigenerato da `generate:statics` e dal build, mai scritto a mano.
 
-Il confine non è arbitrario: `app.component.ts` (tuo) importa `FooterComponent` da `./core/engine/components/footer/...`, legge `ContestoSito.config.aspetto.smoke` e chiama `VersionCheckService`, cioè orchestra i pezzi dell'Engine montandoli nella shell, senza farne parte. Gli oggetti sotto `core/engine/**` non si modificano, si consumano (un `inject(...)`, una direttiva, un signal); il resto è codice di progetto da adattare al dominio. Quando un capitolo qui sotto dice "estendi" o "aggiungi un metodo", parla di file fuori da `core/engine/**`; quando dice "consuma" o "leggi il signal", parla dell'Engine.
+Il confine non è arbitrario: `app.component.ts` (scaffold, fuori da `core/engine/**`) importa `FooterComponent` da `./core/engine/components/footer/...`, legge `ContestoSito.config.aspetto.smoke` e chiama `VersionCheckService`, cioè orchestra i pezzi dell'Engine montandoli nella shell, senza farne parte. Gli oggetti sotto `core/engine/**` non si modificano, si consumano (un `inject(...)`, una direttiva, un signal); il resto è codice di progetto da adattare al dominio. Quando un capitolo qui sotto dice "estendi" o "aggiungi un metodo", parla di file fuori da `core/engine/**`; quando dice "consuma" o "leggi il signal", parla dell'Engine.
 
 ---
 
@@ -82,7 +82,7 @@ pages: () => [...appPagesDecl, ...blogPagesDecl],
 Una nuova area è un file più una riga di spread; una pagina in un'area esistente è un nuovo identificatore nell'oggetto dell'area più la sua dichiarazione.
 
 ### 2. Componenti Pagina vs Componenti UI
-- **`pages/`**: le schermate. Ereditano da `PageBaseComponent` per avere API, logger e traduttore senza iniezioni ridondanti.
+- **`pages/`**: le schermate. Ereditano da `PageBaseComponent` per avere API, traduttore, asset e notifiche senza iniezioni ridondanti.
 - **`components/`**: pezzi di UI isolati. Ricevono dati tramite input.
 
 ### 3. Manipola il DOM in modo dichiarativo (compatibile con l'idratazione)
@@ -108,7 +108,7 @@ Comportamento:
 
 La pagina demo `che-faccio` lo applica alle sezioni QR, Notifiche e Sistema.
 
-Transizioni di pagina: i cambi pagina usano la View Transitions API del browser (`withViewTransitions()` nel router) come progressive enhancement: dissolvenza incrociata, con le parti uguali fra le due pagine (navbar, sfondo) ferme. Ogni pagina che estende `PageBaseComponent` riceve anche un fade-in d'ingresso del contenuto (`.page-fade`). Entrambe le decide il design system con `movimento` (§«Chrome del sito»): `'fermo'` le spegne tutte e due, e nessun ruolo di pagina riaccende il fade. Sotto `prefers-reduced-motion` non c'è animazione (`engine/base/_a11y.scss`); i browser senza supporto cambiano pagina senza transizione.
+Transizioni di pagina: i cambi pagina usano la View Transitions API del browser (`withViewTransitions()` nel router) come progressive enhancement: dissolvenza incrociata, con le parti uguali fra le due pagine (navbar, sfondo) ferme. Ogni pagina che estende `PageBaseComponent` riceve anche un fade-in d'ingresso del contenuto (`.page-fade`). Entrambe le decide il design system con `movimento` (§«Chrome del sito»): `'fermo'` le spegne tutte e due, e nessun ruolo di pagina riaccende il fade. Sotto `prefers-reduced-motion` non c'è animazione (`engine/base/_a11y.scss`, `_motion.scss`); i browser senza supporto cambiano pagina senza transizione.
 
 ### 4. CSS: Bootstrap First, Custom Se Necessario
 Il progetto usa Bootstrap 5.3 come sistema di design principale: per layout, tipografia, form e componenti parti dalle classi Bootstrap, e tieni il CSS custom per ciò che Bootstrap non copre.
@@ -281,13 +281,14 @@ loginPage: PageType.Login,
 
 In `pages`, imposta `requiresAuth: true` sulla pagina da proteggere. L'Engine aggiunge `renderMode: 'client'` (niente SSR per quella pagina) e attiva l'auth guard. Finché il browser non ha l'app si vede la rotella che `index.html` tiene dentro `<app-root>`, nei colori del tema.
 
-Cosa fa il guard con un utente non loggato (`authGuard` in `core/engine/route-guards.ts`): se in `site.ts` c'è una `loginPage`, redirige lì con i query param `returnPageType` (la pagina di partenza, per tornarci dopo il login) e `reason=auth` (la pagina di login mostra un avviso inline invece di una modale). Senza `loginPage`, resta sulla pagina corrente e mostra la modale di errore 401.
+Cosa fa il guard con un utente non loggato (`authGuard` in `core/engine/route-guards.ts`): se in `site.ts` c'è una `loginPage`, redirige lì (nella lingua della pagina chiesta) con i query param `returnUrl` (l'indirizzo chiesto, vedi «Ritorno dopo il login»), `returnPageType` (la pagina di partenza, ripiego) e `reason=auth` (la pagina di login mostra un avviso inline invece di una modale). Senza `loginPage`, resta sulla pagina corrente e mostra la modale di errore 401.
 
 ```typescript
 pages: (ctx) => [
     {
         path: 'area-riservata',
         pageType: PageType.AreaRiservata,
+        title: 'areaRiservataNav',
         requiresAuth: true,
         component: () => import('./area-riservata/area-riservata.component').then(m => m.AreaRiservataComponent)
     }
@@ -427,7 +428,7 @@ L'Engine tiene separati due tipi di errore, con messaggi diversi di proposito:
 | Quando | L'utente va su una rotta inesistente o protetta | Una chiamata API fallisce |
 | Chi lo gestisce | `ErrorComponent` | `apiErrorInterceptor` → `NotificationService.handleApiError()` |
 | Esempio 404 | "Pagina non trovata" | "Risorsa non trovata" |
-| Esempio 403 | "Accesso vietato alla pagina" | "Non hai privilegi su questo elemento" |
+| Esempio 403 | "Accesso vietato" (`errore403Titolo`) | "Accesso negato" (`risorsa403Titolo`) |
 
 Un 404 di pagina e un 404 di una `GET` falliscono con parole adatte al contesto, non con lo stesso testo generico.
 
@@ -515,7 +516,7 @@ this.consent.reject();
 - L'avviso nel banner compare per le categorie che il segnale tiene spente e nomina quelle presenti nel sito (chiavi `gpcRilevatoAnalyticsBannerCookie`, `gpcRilevatoProfilazioneBannerCookie`, `gpcRilevatoBannerCookie` per entrambe).
 
 ### Dichiarazione Cookie in Policy
-La Cookie Policy mostra, dopo la sua `intro` (dopo il testo, con uno slot `markdown`), l'elenco per categorie che unisce i cookie dell'Engine (`consent_log`, e `bearerToken` quando il login è acceso, anche riservato) e quelli di `COOKIE_MAP`. Le parti di testo legate a una funzione (`login`, `form`, `analytics`…) sono in «Pagine legali (`legal`)».
+La Cookie Policy mostra, dopo la sua `intro` (dopo il testo, con uno slot `markdown`), l'elenco per categorie che unisce le voci dell'Engine che il sito usa davvero (i cookie che ricordano il consenso e `consent_log` quando c'è una categoria da accettare, `ngsw-worker.js` con `isWebApp`, `bearerToken` quando il login è acceso, anche riservato, `smokePaused` con lo smoke acceso) e quelle di `COOKIE_MAP`. Le parti di testo legate a una funzione (`login`, `form`, `analytics`…) sono in «Pagine legali (`legal`)».
 
 ### Google Consent Mode v2
 Con GA4 o Ads:
@@ -544,7 +545,7 @@ La divisione dei compiti:
 - **L'Engine calcola gli input** che Bootstrap si aspetta già validi, per tono chiaro e scuro: primary (fill e testo), secondario, link, testo, titoli, testo secondario, superfici (pagina, card, hover, muted, tertiary), bordo, navbar. Ognuno è tarato WCAG sulle superfici reali del tono.
 - **Bootstrap deriva il resto** con le sue funzioni: varianti subtle/emphasis, hover/active dei bottoni (percentuali fisse 12/16/18/22%, un filo più morbide dei default di Bootstrap), testo sopra i fill (`color-contrast`), anelli di focus, stati attivi (checkbox, switch, range, dropdown, pills, paginazione, progress), tabelle, link.
 
-A runtime non si scrive CSS di colore: il tono lo porta l'attributo `data-bs-theme` (§«Tono»). warning, success e danger restano quelli di Bootstrap, con le sue varianti chiare e scure: il loro significato è universale e nessun design system li cambia.
+A runtime non si scrive CSS di colore: il tono lo porta l'attributo `data-bs-theme` (§«Tono»). warning, success e danger restano quelli di Bootstrap, con le sue varianti chiare e scure, finché il design system non li sostituisce in `colori.palette` (§«Colori»).
 
 > Il tema si compila all'avvio. Con `ng serve` acceso, cambiare il design system (colori compresi) non aggiorna i colori: riavvia `npm run dev` (o rilancia `npm run generate:statics`). `AppearanceService`, che serve QR e og:image, vede subito la palette nuova, il CSS no.
 
@@ -575,7 +576,7 @@ buildSite({ shell: { designSystem: clienteX } });
 
 Contratto:
 - **Tipi.** Un nome di campo sbagliato o un valore fuori elenco è un errore di `tsc`, con la patch-oggetto come con la patch-funzione (radice, gruppi, ruoli).
-- **Validazione.** `validateDesignSystemPreset` gira a ogni risoluzione (in `buildSite` e in `generate:statics`) e ferma tutto con un messaggio in italiano su: valore fuori elenco (con l'elenco ammesso), booleano che non è booleano, `og.testo` che non è una funzione, `smoke.opacity` non finita o fuori da 0–1, `font.scala` non numerica o fuori da 0.875–1.5, un colore fuori da `colori.campioni` quando c'è (§«Campionario»), campo sconosciuto (radice, gruppo, ruolo), `ruoloPagina.naked`, nome di palette non ammesso (§«Colori»), font non valido (§«Font: `SystemFont` + `font.aggiuntivi`»), hex non validi. Un design system nuovo non vuole uno spec dedicato: la struttura la garantisce questa validazione, e il contrasto di una palette specifica è contenuto che il progetto cambia a piacere.
+- **Validazione.** `validateDesignSystemPreset` gira a ogni risoluzione (in `buildSite` e in `generate:statics`) e ferma tutto con un messaggio in italiano su: valore fuori elenco (con l'elenco ammesso), booleano che non è booleano, `og.testo` che non è una funzione, `smoke.opacity` non finita o fuori da 0–1, `font.scala` non numerica o fuori da 0.875–1.5, `breadcrumb.maxVoci` che non è un intero ≥ 3 né `'none'`, un colore fuori da `colori.campioni` quando c'è (§«Campionario»), campo sconosciuto (radice, gruppo, ruolo), `ruoloPagina.naked`, nome di palette non ammesso (§«Colori»), font non valido (§«Font: `SystemFont` + `font.aggiuntivi`»), hex non validi. Un design system nuovo non vuole uno spec dedicato: la struttura la garantisce questa validazione, e il contrasto di una palette specifica è contenuto che il progetto cambia a piacere.
 
 **Gli 8 preset condivisi** (`components/shared/design-systems/engine/`, Engine: al merge vince il template) sono pappa pronta: si estendono con `extendDesignSystem`, o si copiano in un file di progetto in `components/shared/design-systems/` per farne un design system tuo. Non si modificano sul posto.
 
@@ -814,9 +815,9 @@ export const mioDesign = extendDesignSystem(cartaDesignSystem, {
 ```
 ```typescript
 // pages/*.pages.ts — la pagina dichiara cosa è, non come appare
-{ path: 'chi-siamo', pageType: PageType.About, component: () => import('./about.component').then(m => m.AboutComponent) },               // 'default'
-{ path: 'landing', pageType: PageType.Landing, layout: { role: 'naked' }, component: () => import('./landing.component').then(m => m.LandingComponent) },
-{ path: 'mappa', pageType: PageType.Mappa, layout: { role: 'mappa' }, component: () => import('./mappa.component').then(m => m.MappaComponent) },
+{ path: 'chi-siamo', pageType: PageType.About, title: 'chiSiamoNav', component: () => import('./about.component').then(m => m.AboutComponent) },               // 'default'
+{ path: 'landing', pageType: PageType.Landing, title: 'landingNav', layout: { role: 'naked' }, component: () => import('./landing.component').then(m => m.LandingComponent) },
+{ path: 'mappa', pageType: PageType.Mappa, title: 'mappaNav', layout: { role: 'mappa' }, component: () => import('./mappa.component').then(m => m.MappaComponent) },
 ```
 
 #### Vista a tutto schermo: `fitViewport`
@@ -904,7 +905,7 @@ Perché esiste: un'anteprima social disegnata a mano per ogni pagina non scala, 
 - **card testuale**, senza immagine di sfondo: favicon (senza nome app accanto: i social lo mostrano già), titolo grande a sinistra, sottotitolo opzionale su una riga con ellissi. Lo sfondo è il colore di brand nudo (`colorTema`), non toccato da palette o superfici; il testo è nero o bianco, quello col contrasto migliore (`ImgBuilderService.getReadableTextColor`);
 - **con immagine**, quando il payload porta un asset: sfondo sfocato, immagine in primo piano e (salvo il solo sfondo, vedi «`OgImageRef`») favicon e badge con titolo e sottotitolo.
 
-Il risultato si cacha su disco (WebP) come le miniature di `/cdn-cgi/asset`. I parametri (`title`, `subtitle`, `id`, `plain`) viaggiano nel query param `?p=` come blob AES-GCM di `PreviewCrypto` (`server/preview-crypto.server.ts`): una manomissione fa fallire la decifrazione, 403. La chiave deriva, in ordine, da `PREVIEW_CRYPTO_SECRET`, dalla API key server-side (`Security.ApiConfig.Keys[0]`) e infine da `appName:version`, pubblici entrambi: senza segreto né API key i blob sono forgiabili, e il server lo segnala nel log. L'IV è deterministico (SHA-256 del payload): lo stesso payload dà lo stesso URL, stabile e cacheable.
+Il risultato si cacha su disco come le miniature di `/cdn-cgi/asset`: PNG la card testuale (bordi netti), JPEG quella con immagine. I parametri (`title`, `subtitle`, `id`, `blobGuid`, `plain`) viaggiano nel query param `?p=` come blob AES-GCM di `PreviewCrypto` (`server/preview-crypto.server.ts`): una manomissione fa fallire la decifrazione, 403. La chiave deriva, in ordine, da `PREVIEW_CRYPTO_SECRET`, dalla API key server-side (`Security.ApiConfig.Keys[0]`) e infine da `appName:version`, pubblici entrambi: senza segreto né API key i blob sono forgiabili, e il server lo segnala nel log. L'IV è deterministico (SHA-256 del payload): lo stesso payload dà lo stesso URL, stabile e cacheable.
 
 **Misura del testo.** Per andare a capo e dimensionare il badge, le larghezze dei caratteri si leggono dal font che disegna il testo, compreso quello di `og.testo`: ogni font di sistema e ogni font custom del catalogo, in TTF, OTF, WOFF e WOFF2 (cmap formato 4 o 12), per ASCII, Latin-1, Latin Extended-A e `– — ‘ ’ ‚ “ ” „ • … €`.
 - Il testo si misura e si disegna in NFC. I caratteri invisibili contano zero (zero-width, marcatori di direzione, BOM, selettori di variante, accenti combinanti isolati); un carattere fuori tabella conta come la sua lettera base (`ǎ` come `a`), altrimenti un em pieno: nel dubbio la stima eccede, e il testo va a capo invece di uscire dal badge.
@@ -1040,8 +1041,10 @@ Il tono giusto è in pagina prima che Angular parta, senza lampi al primo carica
 
 | Metodo | Quando usarlo |
 | :--- | :--- |
-| `toast(msg, icon?, opts?)` | Notifica rapida (di serie in alto a destra, 3 s, non bloccante). `icon`: `'success'` \| `'error'` \| `'info'` \| `'warning'`. `opts.position`: `'top'` \| `'top-left'` \| `'top-right'` \| `'center'` \| `'center-left'` \| `'center-right'` \| `'bottom'` \| `'bottom-left'` \| `'bottom-right'`; `opts.durationMs`: millisecondi, `null` = resta finché non lo chiudi; `opts.action`: pulsante d'azione |
+| `toast(msg, icon?, opts?)` | Notifica rapida (di serie in alto a destra, 3 s, non bloccante). `icon`: `'success'` \| `'error'` \| `'info'` \| `'warning'`. `opts.position`: `'top'` \| `'top-left'` \| `'top-right'` \| `'center'` \| `'center-left'` \| `'center-right'` \| `'bottom'` \| `'bottom-left'` \| `'bottom-right'`; `opts.durationMs`: millisecondi, `null` = resta finché non lo chiudi; `opts.action`: pulsante d'azione (`{ text, run, keepOpen? }`) |
+| `toastOnce(key, msg, icon?, opts?)` | Come `toast`, al più una volta per sessione per `key`: avvisi che non devono ripetersi |
 | `success(msg, onClose?)` | Popup di conferma operazione riuscita |
+| `alert(title, text?, opts?)` | Popup informativo con un solo pulsante → `Promise<void>` |
 | `error(title, msg)` | Popup di errore con titolo esplicito |
 | `confirm(title, text, opts?)` | Modale Sì/No → restituisce `Promise<boolean>` |
 | `choose(title, text, opts?)` | Modale a 3 vie Sì/No/Annulla (rifiuto ≠ annullamento) → restituisce `Promise<'confirm' \| 'deny' \| 'cancel'>` |
@@ -1049,7 +1052,8 @@ Il tono giusto è in pagina prima che Angular parta, senza lampi al primo carica
 | `openLoading(msg?)` / `closeLoading()` | Spinner bloccante (es. durante un upload) |
 | `promise(work, cfg?)` | Esegue un lavoro async con spinner + toast di esito; **rilancia in ogni caso** l'eccezione → `Promise<T>` |
 | `validationErrors(title, errors)` | Popup con lista di errori di validazione |
-| `handleApiError(status, problem, ...)` | Legge il `ProblemDetails` del backend e mostra il messaggio corretto; per i codici HTTP standard ricade sulle chiavi i18n `errore{status}Titolo` / `errore{status}Descrizione` di `basic.{lang}.json`, presenti per 400, 401, 403, 404, 405, 406, 408, 409, 410, 422, 429, 500, 501, 502, 503, 504 |
+| `modal(componente \| ng-template, opts?)` | Modale di contenuto (Modal di Bootstrap) → `ModalRef` con `afterClosed`; opzioni `title`, `actions`, `canClose`, `key`, `owner`, `scrollable`… (vedi «Servizi & componenti» sopra e «Overlay/modali custom» in [AGENTS.md](../AGENTS.md)) |
+| `handleApiError(status, problem, overrideKeys?)` | Legge il `ProblemDetails` del backend e mostra il messaggio corretto; per i codici HTTP standard ricade sulle chiavi i18n `errore{status}Titolo` / `errore{status}Descrizione` di `basic.{lang}.json`, presenti per 400, 401, 403, 404, 405, 406, 408, 409, 410, 422, 429, 500, 501, 502, 503, 504. Un 401 usa `sessioneScaduta*`; per le chiamate API `apiErrorInterceptor` passa `risorsa{401,403,404}*` come `overrideKeys` |
 
 ```typescript
 // Toast di successo
@@ -1079,7 +1083,7 @@ try { ... } catch (err) {
 
 ## 📡 NotificationStreamService: Notifiche Realtime
 
-`NotificationStreamService` (`providedIn: 'root'`) estende per composizione il `NotificationService`: si occupa del trasporto realtime (un `EventSource` verso l'endpoint SSE dell'Engine, `/api/notifications/stream`) e per mostrare riusa ciò che `NotificationService` espone già (`toast`), senza reimplementare la UI. È il lato browser di `INotificationStream` (vedi [backend/README.md](../backend/README.md)).
+`NotificationStreamService` (`providedIn: 'root'`) estende per composizione il `NotificationService`: si occupa del trasporto realtime (un `EventSource` verso l'endpoint SSE dell'Engine, `/api/notifications/stream`, con il prefisso di `Api.Prefix`, di serie `/api`) e per mostrare riusa ciò che `NotificationService` espone già (`toast`), senza reimplementare la UI. È il lato browser di `INotificationStream` (vedi [backend/README.md](../backend/README.md)).
 
 Tre vincoli dello stack, rispettati by design:
 - **Browser e basta**: in SSR non si connette. Si attiva quando viene iniettato in un contesto browser e **non** è auto-iniettato globalmente, così un sito avvia lo stream se gli serve. In pratica lo inietta il **campanellino**: montarlo (`shell.showNotifications: true`) avvia lo stream; senza campanellino nessuna SSE parte.
@@ -1102,7 +1106,7 @@ Tre vincoli dello stack, rispettati by design:
 Notifiche non soltanto testuali: ogni notifica è `{ id, type, payload, timestamp }` con `payload` libero. Il `type` sceglie la reazione: senza handler registrato si ricade sul toast di default; con `on(type, ...)` la reazione è libera: un modale ricco (`notify.modal`), un'immagine, un link, un tuo componente pilotato da `notifications()`. Per il toast di default il payload segue il contratto i18n: `{ messageKey, messageParams?, icon }` (chiave tradotta lato client nella lingua corrente) oppure `{ message, icon }` per testo letterale. La risoluzione vive in un punto, `resolveText(notification)`, riusato anche dal campanellino.
 
 ```typescript
-// In un componente sempre attivo (es. AppComponent): iniettarlo attiva lo stream.
+// In un componente o servizio di progetto sempre attivo (non AppComponent: è del template): iniettarlo attiva lo stream.
 private stream = inject(NotificationStreamService);
 
 ngOnInit() {
@@ -1125,7 +1129,7 @@ await this.api.caricaFile(body); // metodo di ApiService che fa la POST
 
 L'holder è inerte di proposito: leggerlo (lato `BaseApiService`) NON inietta il `NotificationStreamService` e non avvia alcuna SSE. Lo popola lo stream quando si connette e lo azzera quando cade. Finché nessuno avvia lo stream (campanellino non montato) resta `null`: nessun header, e il backend riceve un `connectionId` nullo e gestisce il caso (broadcast / nessun target). Lo stream resta pigro: nessuna connessione SSE non voluta, ma l'header c'è appena serve.
 
-Le risposte sono POST, non SSE: il canale è unidirezionale (server → client), e l'utente "risponde" con una normale chiamata API (`api.post`), come nell'esempio sopra. Il giro completo è notifica ricca (SSE) → azione utente → POST → eventuale esito (SSE). Un canale bidirezionale (chat, presence) vorrebbe WebSocket/SignalR, fuori scopo qui.
+Le risposte sono POST, non SSE: il canale è unidirezionale (server → client), e l'utente "risponde" con una normale chiamata API (un metodo di `ApiService` che usa `api_post`), come nell'esempio sopra. Il giro completo è notifica ricca (SSE) → azione utente → POST → eventuale esito (SSE). Un canale bidirezionale (chat, presence) vorrebbe WebSocket/SignalR, fuori scopo qui.
 
 Campanellino in navbar e storico: `shell.showNotifications` è opt-in (default `false`): un campanellino visibile ma mai alimentato è rumore, e si attiva (`shell: { showNotifications: true }`) quando il sito spinge notizie. Acceso, l'Engine mostra in navbar un campanellino (`NotificationBellComponent`) con badge delle non lette (`badgeNotifiche` del design system: conteggio o puntino) e pannello dello storico, alimentato dal signal `notifications()`. La sua presenza attiva lo stream (il componente inietta il servizio): di default un sito non avvia alcuna connessione SSE.
 
@@ -1149,7 +1153,7 @@ const { angularUrl } = this.asset.getUrlFromBlob(blob);
 // angularUrl è un SafeUrl già sanitizzato per Angular
 ```
 
-I Blob URL vengono revocati a ogni cambio pagina, e la memoria si libera da sé.
+Un Blob URL è di chi lo crea: lo rilascia con `this.asset.revoke(rawUrl)` quando lo sostituisce e quando il componente viene distrutto: un cambio pagina non lo revoca. Le direttive dell'Engine che ne creano uno (QR, lightbox) lo rilasciano da sé.
 
 ### Due pipeline immagini: `asset.getUrl(id)` vs `api.getBlobUrl(slug)`
 
@@ -1229,7 +1233,7 @@ Non soltanto `<img>` e `<a>`: `appAsset` accetta i tag con `src` (`img`, `video`
 Lightbox su `<img appAsset>`: `[appAssetLightbox]="true"` mostra l'immagine ingrandita in un overlay (CDK Overlay, dialog ARIA-compliant, chiusura su Escape/backdrop/focus-trap) invece di portarci sopra la pagina o una nuova tab. Angoli arrotondati o no li decide `lightboxArrotondato` del design system.
 
 ```html
-<img appAsset="galleria-1" appAssetWidth="640" [appAssetLightbox]="true" alt="...">
+<img appAsset="galleria-1" [appAssetWidth]="640" [appAssetLightbox]="true" alt="...">
 ```
 
 Per un'immagine non gestita da `AssetService` (es. un `Blob` locale, canvas/anteprima) usa `LightboxDirective` (`[appLightbox]`): l'opt-in è la presenza del `Blob`, niente flag booleano separato.
@@ -1283,7 +1287,7 @@ Con più di una lingua configurata, ogni pagina interna ha un URL per lingua: la
 
 - **Nessun redirect automatico su Accept-Language.** Un URL non prefissato (`/`) serve in ogni caso la lingua di default, a chiunque, utente o bot. Scelta allineata alla raccomandazione di Google (*Managing Multi-Regional and Multilingual Sites*): un redirect basato sulla lingua percepita rischia di impedire a Googlebot, che di norma non invia un `Accept-Language` significativo, di scoprire e indicizzare le varianti. È anche ciò che rende affidabili le anteprime social (Telegram, WhatsApp, ecc.), che cachano l'anteprima per URL una volta. Il cambio lingua è una scelta esplicita dell'utente, dal selettore in navbar.
 - **Link interni** (`[appPage]`, switch da navbar): risolvono il path nella lingua corrente; `ContestoSito.getPath(type, lang)` e `getPageInfo(type, lang)` accettano un secondo parametro lingua opzionale (default: lingua di default del sito). Il `path` dichiarato è anche per-lingua (`{ it: 'chi-siamo', en: 'about-us' }`): lo switch lingua porta sul path TRADOTTO della pagina corrente (vedi «Pagine & rotte»).
-- **Cambio pagina tra lingue diverse**: la lingua la imposta il router, prima che la pagina si mostri (`languageResolver`, sul nodo di ogni lingua): è il punto unico "URL → stato lingua", non va replicato altrove. Un `contentLoader` trova `currentLang()` già giusta; un guard, che gira prima, legge `route.data.lang`. Il 404 è nella lingua del prefisso; `/error/<codice>` è una rotta sola, nella lingua di default.
+- **Cambio pagina tra lingue diverse**: la lingua la imposta il router, prima che la pagina si mostri (`languageResolver`, sul nodo di ogni lingua): è il punto unico "URL → stato lingua", non va replicato altrove. Un `contentLoader` trova `currentLang()` già giusta; un guard, che gira prima, legge `route.data.lang`. Il 404 è nella lingua del prefisso; `/error/<codice>` è una rotta sola, senza prefisso, che tiene la lingua in cui si stava navigando (la lingua di default su un caricamento diretto).
 - **Pagine legali**: `/policy/<segmento>` col prefisso lingua (`/en/policy/...`) e un segmento per lingua (vedi «Pagine legali (`legal`)»).
 
 `hreflang`: con più lingue, ogni pagina emette `<link rel="alternate" hreflang="...">` per ciascuna variante + `x-default` (verso la lingua default), e la sitemap porta gli stessi riferimenti incrociati (`<xhtml:link>`) per URL, pratica raccomandata per siti multilingua URL-based. Con una lingua: nessun tag emesso, basta il `canonical`.
@@ -1291,7 +1295,7 @@ Con più di una lingua configurata, ogni pagina interna ha un URL per lingua: la
 RTL e accessibilità: `TranslateService` imposta `<html dir="rtl|ltr">` insieme a `lang` (lista statica di codici RTL: arabo, ebraico, persiano, urdu, ecc.; `Intl.Locale.getTextInfo()` non è baseline, Firefox non lo supporta). Il language picker in navbar marca ogni voce con `[attr.lang]` sul proprio codice (WCAG 3.1.2 «Language of Parts»): uno screen reader pronuncia il nome di ogni lingua nella lingua corretta.
 
 Limiti noti:
-- I codici in `SupportedLanguages` sono sottotag lingua base: `TranslateService.normalizeBcp47()` riconduce `en-US`/`en-GB` entrambi a `en`, e due varianti regionali della stessa lingua come voci **distinte** collidono. Una singola lingua con regione (es. `pt-BR` e basta) funziona.
+- I codici in `SupportedLanguages` sono sottotag lingua base: `TranslateService.normalizeBcp47()` riconduce `en-US`/`en-GB` entrambi a `en`, e due varianti regionali della stessa lingua come voci **distinte** si fondono in una voce sola. Una singola lingua con regione (es. `pt-BR` e basta) funziona, come `pt`: cataloghi `basic.pt.json`/`addon.pt.json`, prefisso `/pt`.
 
 **Usare le traduzioni nel codice:**
 ```typescript
@@ -1368,7 +1372,7 @@ readonly trad = computed(() => this.translate.translate('chiave'));
 
 ### Pipe `markdown`
 
-Converte Markdown in HTML nel template, con sanitizzazione XSS rigorosa: l'HTML grezzo è bloccato e gli URL non sicuri neutralizzati. Nei link sono ammessi gli schemi `http`/`https`/`mailto`/`tel` (bloccati `javascript:`, `data:`, `vbscript:` e i protocol-relative `//`); nelle immagini `http`/`https` e i data URI `data:image/` (gli altri schemi vengono scartati).
+Converte Markdown in HTML nel template, con sanitizzazione XSS rigorosa: l'HTML grezzo è bloccato e gli URL non sicuri neutralizzati. Nei link sono ammessi gli schemi `http`/`https`/`mailto`/`tel`, i percorsi relativi e le àncore (bloccati `javascript:`, `data:`, `vbscript:` e i protocol-relative `//`); nelle immagini `http`/`https` e i data URI `data:image/` (gli altri schemi vengono scartati).
 ```html
 <div [innerHTML]="testo | markdown"></div>
 ```
@@ -1381,6 +1385,8 @@ const html = MarkdownPipe.render('**Grassetto** e [link](https://example.com)');
 
 La usano `PolicyComponent` per le pagine legali e `app-markdown-editor` per l'anteprima (vedi «Editor Markdown»); vale in qualsiasi componente per contenuto rich text.
 
+Per una stringa con un link e un grassetto e nient'altro (es. un testo i18n in un componente montato a ogni pagina) c'è la pipe `markdownLite` (`MarkdownLitePipe`): riconosce soltanto `[testo](url)` e `**grassetto**`, con gli stessi controlli sui link, e fa l'escape del resto. Non porta `marked` nel bundle iniziale.
+
 ---
 
 ## 🌐 ApiService: Chiamare il Backend
@@ -1390,11 +1396,12 @@ La usano `PolicyComponent` per le pagine legali e `app-markdown-editor` per l'an
 | Metodo | Tipo di ritorno | Quando usarlo |
 | :--- | :--- | :--- |
 | `getSocial(nomi?)` *(demo)* | `Promise<Record<string, string>>` | Galleria social demo; `nomi` opzionale filtra (es. `['facebook','instagram']`) con query a chiavi ripetute (`?nomi=facebook&nomi=instagram`). **Esempio: il `setup.mjs` lo rimuove dal progetto figlio (con l'endpoint `/social`).** |
-| `getBlobUrl(slug, webopt?)` | `string` | URL relativo del file (`/api/blob/{slug}`) per `<img src>` / `<a href>`, senza download in memoria. Anche in GET passa dal proxy `/api` protetto da API key |
+| `getBlobUrl(slug, webopt?, size?)` | `string` | URL relativo del file (`/api/blob/{slug}`) per `<img src>` / `<a href>`, senza download in memoria. Anche in GET passa dal proxy `/api` protetto da API key |
 | `getBlob(slug)` | `Promise<Blob>` | File scaricato in memoria (anteprima locale, download forzato) |
 | `uploadBlob(file)` | `Promise<{ slug }>` | Carica un file nel volume uploads (vuole il JWT) |
 | `uploadBlobs(files)` | `Promise<string[]>` | Carica più file in sequenza, stesso ordine di `files`; un fallimento a metà propaga l'errore senza rollback dei file già caricati |
 | `login(username, password)` | `Promise<LoginResult>` | Autenticazione utente (con il login acceso in `Features`) |
+| `getHealth()` | `Promise<void>` | Raggiungibilità del backend (`GET /health`), ereditato da `BaseApiService` |
 
 > L'identità del sito non sta in `ApiService`. Footer, pagine legali e SEO la leggono dalla risorsa condivisa dell'Engine `IdentityService` (`identity()` signal, `GET /identity`, una fetch per lingua). Vedi «IdentityService».
 
@@ -1426,7 +1433,7 @@ const { angularUrl } = this.asset.getUrlFromBlob(blob); // SafeUrl; revocato in 
 
 > Regola pratica: un file che sta sul server e va mostrato/linkato → `getBlobUrl`. Un `Blob` già in memoria → `getUrlFromBlob`.
 
-> Default `webopt = true`: chiede al backend la versione ottimizzata per il web del file, qualunque essa sia, un flag non legato alle immagini per definizione. L'ottimizzazione implementata è quella per le immagini (lato più lungo max 1920 px, conversione in WebP); i contenuti senza una pipeline (PDF, video…) sono serviti tali e quali, e il flag resta il punto di aggancio per altri tipi. Per il file originale, così com'è stato caricato (es. download a piena risoluzione), passa `getBlobUrl(slug, false)`.
+> Default `webopt = true`: chiede al backend la versione ottimizzata per il web del file, qualunque essa sia, un flag non legato alle immagini per definizione. L'ottimizzazione implementata è quella per le immagini (ridimensionamento del lato lungo e conversione in WebP): il terzo argomento `size` sceglie la larghezza fra le `ALLOWED_WIDTHS` di `asset-config.ts` (da 125 a 1920 px); assente o fuori elenco vale la dimensione intermedia, 768 px; i contenuti senza una pipeline (PDF, video…) sono serviti tali e quali, e il flag resta il punto di aggancio per altri tipi. Per il file originale, così com'è stato caricato (es. download a piena risoluzione), passa `getBlobUrl(slug, false)`.
 
 #### Caricare uno o più file (`uploadBlob`/`uploadBlobs`)
 
@@ -1559,7 +1566,9 @@ const incollato = await this.share.readText();
 
 Esito (`ShareResult`): `shared` (foglio nativo) · `copied` (fallback appunti) · `downloaded` (fallback download) · `cancelled` (annullato) · `error`. L'helper puro `shareResultNotice(result)` decide il toast appropriato (o `null`); il componente lo mostra.
 
-Catena di fallback: Web Share API disponibile → condivisione nativa; non disponibile / errore → download o copia.
+Per condividere un file ci sono `shareFile(file, title?)`, `shareBlob(blob, filename, title?)` e `shareCanvas(canvas, filename?, title?)` (PNG), con lo stesso `ShareResult`.
+
+Catena di fallback: Web Share API disponibile → condivisione nativa; non disponibile / errore → copia negli appunti per un testo (`shareText`), download per un file (`shareFile`/`shareBlob`/`shareCanvas`). L'annullamento dal foglio nativo dà `cancelled`, senza fallback.
 
 ---
 
@@ -1583,7 +1592,7 @@ readAloud(text: string) {
 ```
 
 - Voce scelta in base alla lingua corrente (si aggiorna al cambio lingua)
-- `rate`: velocità 0.1–10 (default 1); `pitch`: tono 0–2 (default 1)
+- `rate`: velocità 0.1–10 (default 1); `pitch`: tono 0–2 (default 1); `lang` (tag BCP-47, es. `es-ES`): legge un testo in una lingua diversa da quella del sito con una voce di quella lingua
 - `speech.isSpeaking()`: Signal reattivo
 - `speech.stop()`: interrompe la lettura e azzera lo stato (lo chiama anche `speak()` prima di una nuova lettura, per evitare sovrapposizioni)
 - `speech.currentVoice()`: `Signal<SpeechSynthesisVoice | null>`, la voce di sistema selezionata per la lingua
@@ -1616,7 +1625,7 @@ Ritorna `{ success: true, blob: Blob }` oppure `{ success: false, error: QrError
 
 Caching: cache LRU (max 32 QR), QR identici con gli stessi colori escono dalla memoria senza ricalcolo.
 
-Varianti utili: `toSVG(config)` restituisce il QR come stringa SVG (vettoriale, scalabile) invece del Blob PNG; `createWithColors(config, fg, bg)` genera il QR con colori espliciti invece di leggerli dal tema (`create` è la scorciatoia che passa `colorTemaText` / `colorTema`, il brand).
+Varianti utili: `toSVG(config)` restituisce il QR come stringa SVG (vettoriale, scalabile; `null` in caso d'errore) invece del Blob PNG, `toSVGWithColors(config, fg, bg)` lo stesso con colori espliciti; `createWithColors(config, fg, bg)` genera il QR con colori espliciti invece di leggerli dal tema (`create` è la scorciatoia che passa `colorTemaText` / `colorTema`, il brand).
 
 ---
 
@@ -1624,7 +1633,7 @@ Varianti utili: `toSVG(config)` restituisce il QR come stringa SVG (vettoriale, 
 
 `ImgBuilderService` genera immagini WebP da testo (o da testo sovrapposto a un'immagine) con SVG come formato intermedio. Un punto d'ingresso per formato di output (`buildCanvas`/`buildBlob`/`buildFile`), che riceve uno `spec` con `style` a scegliere l'implementazione.
 
-**`style: 'plain'`**: testo su sfondo pieno, senza immagine di base. Tre modalità di layout:
+**`style: 'plain'`**: testo su sfondo pieno, senza immagine di base. Quattro modalità di layout (default `'wrap'`):
 
 ```typescript
 // exactInLine: nessun wrap, dimensioni guidate dal contenuto
@@ -1635,6 +1644,9 @@ Varianti utili: `toSVG(config)` restituisce il QR come stringa SVG (vettoriale, 
 
 // fixedRatio: aspetto ratio fisso, dimensioni si adattano
 { renderMode: 'fixedRatio', ratio: '16:9' }
+
+// fit: riquadro fisso (maxWidth × ratio), il font si rimpicciolisce fino a minFontScale, poi ellissi oltre maxLines
+{ renderMode: 'fit', ratio: '1:1', minFontScale: 0.5, maxLines: 6 }
 ```
 
 ```typescript
@@ -1646,11 +1658,11 @@ const canvas = await this.img.buildCanvas({
 });
 
 // Blob WebP per download o condivisione
-const blob = await this.img.buildBlob({ style: 'plain', text: 'Titolo', opts });
-await this.share.downloadBlob(blob, 'social.png');
+const blob = await this.img.buildBlob({ style: 'plain', text: 'Titolo', opts });   // null se il canvas non si genera
+if (blob) this.share.downloadBlob(blob, 'social.webp');
 ```
 
-Senza `bgColor`/`textColor` i colori vengono dai signal del tema corrente (WCAG-conformi). Oltre alle opzioni di layout ci sono `fontFamily` (una voce di `SystemFont`, risolta nello stack CSS reale; default: il font del sito, `font.principale`) e `lineHeight` (moltiplicatore d'interlinea, default `1.4`).
+Senza `bgColor`/`textColor` i colori vengono dai signal del tema corrente (WCAG-conformi): sfondo il brand, o il colore del bottone con `colorRole: 'primary' | 'secondary'`. Default di layout: `ratio` `'4:3'`, `maxWidth` 1000, `fontSize` 40. Oltre alle opzioni di layout ci sono `fontFamily` (una voce di `SystemFont`, risolta nello stack CSS reale; default: il font del sito, `font.principale`) e `lineHeight` (moltiplicatore d'interlinea, default `1.4`).
 
 **`style: 'pill'`**: badge/chip di testo ancorato a un angolo sopra un'immagine esistente (`imageSrc`, URL o `Blob`): `pillOpts.text`/`subtitle`, `corner`, `margin`. **`style: 'caption'`**: fascia scrim (in alto/al centro/in basso) con titolo e sottotitolo sopra un'immagine: `captionOpts.text`/`subtitle`/`position`. Entrambe troncano con ellissi oltre `maxLines` (3 e 4 di default).
 
@@ -1667,7 +1679,7 @@ const canvas = await this.img.buildCanvas({
 
 Per allegare l'immagine a un `FormData`/upload c'è `buildFile(spec, filename?)`, che restituisce un `File` WebP pronto (è `buildBlob` avvolto in un `new File([...])`).
 
-SSR-safe: il metodo statico `ImgBuilderService.buildSvg()` non tocca DOM né Angular, ed è usabile in Node.js per le preview server-side.
+SSR-safe: i metodi statici (`ImgBuilderService.buildSvg()`, `buildPill()`, `buildCaption()`, `wrapText()`…) non toccano DOM né Angular e girano in Node.js: il server li usa per comporre le og:image.
 
 Due limiti impliciti, nessuno dei due segnalato al chiamante:
 - **Clamp dimensionale silenzioso**: canvas finale fra 125 e 8000 px per lato (`DIMENSIONE_MIN_PX`/`DIMENSIONE_MAX_PX`). Un testo lunghissimo o un `ratio` estremo oltre il tetto viene riportato al valore massimo/minimo senza errore né warning: un layout inatteso, non un'eccezione.
@@ -1758,7 +1770,7 @@ Il modello i18n è a URL per lingua (vedi «Internazionalizzazione (i18n)» → 
 > Anteprime ricche: il `<meta name="robots">` di base include `max-image-preview:large, max-snippet:-1, max-video-preview:-1`, e autorizza Google a mostrare l'anteprima immagine grande (l'OG 1200×630 generata dall'Engine) e snippet/video senza limiti nei risultati. La description di pagina, se omessa, ricade sulla `site.description` di default (localizzata) invece di restare quella della pagina precedente.
 
 ### Formattazione del Titolo Pagina (`<title>`)
-Il tag `<title>` (e `og:title`) segue di default il formato `Titolo Pagina | Nome App` (o `Titolo Pagina` e basta se uguale al nome app). Lo schema si cambia con `configSEO.formatBrowserTitle` in `site.ts` (es. per invertire l'ordine o cambiare il separatore: `` configSEO: { formatBrowserTitle: (pageTitle, appName) => `${pageTitle} — ${appName}` } ``).
+Il tag `<title>` (e `og:title`) segue di default il formato `Titolo Pagina | Nome App` (il nome app e basta se la pagina non ha titolo). Lo schema si cambia con `configSEO.formatBrowserTitle` in `site.ts` (es. per invertire l'ordine o cambiare il separatore: `` configSEO: { formatBrowserTitle: (pageTitle, appName) => `${pageTitle} — ${appName}` } ``).
 
 ---
 
@@ -1784,7 +1796,7 @@ PWA / tab con SW attivo: il SW serve `index.html` dalla cache (versione stabile 
 Di default la notifica è un dialog di conferma bloccante (`NotificationService.confirm`) seguito da un ricaricamento forzato (`window.location.reload()`), che interromperebbe un utente a metà di un form lungo o di una partita.
 In `site.ts` `onVersionUpdateAvailable(apply: () => void)` devia questo comportamento: l'Engine consegna la callback `apply` (che incapsula attivazione SW e ricaricamento) e **il progetto decide come e quando** invocarla (es. una snackbar non bloccante "Aggiorna ora"). Se l'hook fallisce, interviene il dialog di default, e l'aggiornamento non va perso. Esempi d'uso in `AGENTS.md`.
 
-Prerequisito (consenso TechnicalOptional): se il sito ha un consenso TechnicalOptional (di norma il caso PWA; i cookie Technical necessari sono esenti per legge, mai a consenso) il controllo versione resta spento finché l'utente non lo accetta, e parte dal reload successivo. Senza consenso TechnicalOptional (non-PWA) non c'è nulla da accettare e il polling parte in ogni caso: legge il meta `app-version` via `fetch`, senza scrivere cookie. Senza questa distinzione un sito con `isWebApp:false` resterebbe senza controllo versione per sempre.
+Consenso TechnicalOptional (PWA): il polling parte in ogni caso, anche prima del consenso, perché legge il meta `app-version` via `fetch` senza scrivere niente nel browser. Il consenso decide il Service Worker: senza, non è registrato e il polling è l'unica fonte; accettato, il SW si registra dal caricamento successivo e da lì decide SwUpdate.
 
 ---
 
@@ -1795,9 +1807,11 @@ L'app misura le Core Web Vitals reali (LCP, INP, CLS, più FCP/TTFB) di chi visi
 Deliberatamente senza destinazione di default: l'Engine raccoglie, non decide dove mandare i dati (un endpoint proprio, GA4, un altro RUM), che è una scelta di progetto. Zero chiamate di rete aggiunte: `metrics()` è un signal da osservare con un `effect()` (di norma in `app.component.ts`, accanto a `VersionCheckService`) e spedire dove preferisci:
 
 ```typescript
+private readonly vitals = inject(WebVitalsService);
+
 constructor() {
     effect(() => {
-        const m = inject(WebVitalsService).metrics();
+        const m = this.vitals.metrics();   // cronologia: l'ultima metrica arrivata è in coda
         if (m.length) this.api.inviaVitals(m.at(-1)!); // metodo di ApiService che fa la POST
     });
 }
@@ -1814,6 +1828,8 @@ Con `Features.ErrorReporting` acceso, `app.config.ts` registra `ClientErrorRepor
 Copertura: gli errori che Angular già traccia (template, `effect`, `HttpClient`) e, per un'app **zoneless** come questa, dove un `ErrorHandler` non vedrebbe da sé ciò che accade fuori da Angular, anche quelli fuori contesto (un `setTimeout` nudo, un listener DOM aggiunto a mano, uno script di terze parti), coperti con `window.addEventListener('error'/'unhandledrejection', ...)`.
 
 Spento in sviluppo (`isDevMode()`): un errore mentre iteri in locale finisce in console (mai silenziato) ma nessuna chiamata di rete parte.
+
+Ogni segnalazione porta messaggio, tipo dell'eccezione, path della pagina e stack. Gli `Script error.` anonimi (script di terze parti senza CORS, senza stack) non partono: nel webhook non direbbero niente.
 
 Nessun throttling né deduplica: un errore che si ripete (loop, script di terze parti) genera una `POST` per occorrenza, ognuna inoltrata al webhook senza limite di frequenza; vedi [backend/README.md](../backend/README.md) §10 per il dettaglio (comune col lato server) e la sua interazione con `BackgroundQueue`.
 
@@ -1841,13 +1857,22 @@ Oltre a `path`, `title` e `description`, ogni dichiarazione di pagina (nei file 
         structuredData: { kind: 'article' },  // JSON-LD: stringa (@type), oggetto {kind,…} o lista. Vedi «JSON-LD Strutturato»
         noindex: false,       // true = pagina pubblica/SSR ma esclusa dall'indice (X-Robots-Tag + fuori sitemap). Default false
     },
+
+    // Tiene l'istanza del componente quando cambiano solo i parametri di percorso (es. un player). Default false
+    keepOldInstance: false,
+    // Nella Mappa del sito in HTML. Default true per ogni pagina pubblica senza `:param`; false per un «grazie»
+    inSiteMap: true,
+    // Come la aprono gli audit live (Pa11y/Lighthouse): `{ query: { … } }` per una pagina che senza query risponde 404, `false` per toglierla
+    liveAudit: { query: { dati: 'esempio' } },
+    // Dati arbitrari in route.data: arrivano al componente come input (vedi «Component Input Binding»)
+    data: { sezione: 'catalogo' },
 }
 ```
 
 A livello top di `site.ts` (oltre a `pages`) si dichiarano struttura e comportamento del sito. Ogni campo ha un default: si dichiarano quelli da cambiare. Il menu di header/footer è un dato risolto a runtime in `nav.ts`, vedi «Navigazione Multilivello».
 ```typescript
 // site.ts
-homePage: PageType.Home,           // pagina del brand/logo nella navbar (se omessa, il brand non è un link)
+homePage: PageType.Home,           // pagina del brand/logo nella navbar (se omessa, niente brand in navbar)
 loginPage: PageType.Login,         // dove mandare gli utenti non autenticati (se omessa: resta sulla pagina con la modale 401); esistenza e link in navbar da Features
 
 shell: {
@@ -1913,7 +1938,7 @@ pages: (ctx) => [
 
 Il menu di header/footer vive in `frontend/src/app/nav.ts`, un `ShellNavResolver` (tipo esportato da `core/engine/shell-nav.ts`) fornito a `SHELL_NAV_RESOLVER` in `app.config.ts`: quali destinazioni mostrare, in che ordine, con che etichetta, è un **dato** risolto a runtime (anche da un'API, anche diverso per utente loggato), mentre `ContestoSito`/`buildSite()` (`site.ts`) sono build-time (Angular vuole `routes` statico al bootstrap). `ShellNavService` (Engine) lo risolve una volta, condiviso da navbar e footer (non un fetch a testa), prima che qualunque componente si costruisca, e lo ri-risolve quando cambiano lingua, login o identità. Una voce che viene da un'API (es. un gruppo «Servizi» letto dal backend) arriva aggiornata a ogni caricamento di pagina; nella scheda di chi l'ha appena cambiata, dopo il salvataggio, `inject(ShellNavService).refresh()` ricompone il menu senza ricaricare.
 
-`header`/`footer` sono **callback** che ricevono un builder, non array: sincrone (`void`) per una dichiarazione statica, o `async` se dipendono da un'API (stesso builder, cambia soltanto se la callback aspetta qualcosa prima di chiamarlo). Il builder espone tre azioni: `addPage(PageType, { label? })` (voce singola, con etichetta custom opzionale al posto del titolo della pagina), `addLink('chiaveLabel', 'https://…')` (URL esterno; per una pagina interna usa `addPage`), `addGroup('chiaveLabel', b => …)` (gruppo/dropdown), e i gruppi sono annidabili. Ogni voce accetta anche un `itemClass?: string` nelle options: una classe in più sul contenitore di QUELLA voce, che si aggiunge allo stile di default senza sostituirlo (header e footer, stesso campo).
+`header`/`footer` sono **callback** che ricevono un builder, non array: sincrone (`void`) per una dichiarazione statica, o `async` se dipendono da un'API (stesso builder, cambia soltanto se la callback aspetta qualcosa prima di chiamarlo). Il builder espone tre azioni: `addPage(PageType, { label? })` (voce singola, con etichetta custom opzionale al posto del titolo della pagina), `addLink('chiaveLabel', 'https://…')` (URL esterno; per una pagina interna usa `addPage`), `addGroup('chiaveLabel', b => …)` (gruppo/dropdown), e i gruppi sono annidabili. Le options (`NavItemOptions`) sono `label`, `params` e `queryParams` (valori per i `:param` del path e query string, mai concatenati a mano), `authOnly` (sotto) e `itemClass?: string`: una classe in più sul contenitore di QUELLA voce, che si aggiunge allo stile di default senza sostituirlo (header e footer, stesso campo).
 
 ```typescript
 // nav.ts
@@ -1949,7 +1974,7 @@ L'Engine elabora i gruppi da sé:
 
 Limiti di profondità: oltre i 3 livelli, in sviluppo, un avviso di usabilità in console (`NAV_DEPTH_WARN`); oltre i 5 un errore bloccante (`NAV_DEPTH_MAX`).
 
-Limite di voci di primo livello (Navbar Desktop): oltre le 6 voci dirette in `header` (la stessa soglia dell'avviso in console), la navbar desktop raccoglie le voci in eccesso in un dropdown finale "Altro", senza configurazione: l'Engine misura lo spazio disponibile a runtime (`ResizeObserver`) e sposta lì ciò che non entra nella riga. Sotto la soglia, o su mobile (dove il menu è impilato), nulla cambia.
+Voci di primo livello (Navbar Desktop): le voci che non entrano nella riga finiscono in un dropdown finale "Altro", senza configurazione. L'Engine misura lo spazio disponibile a runtime (`ResizeObserver`, ricalcolo anche dopo il caricamento dei font e al cambio di lingua o login), qualunque sia il numero di voci: un'etichetta lunga a volte non entra anche con poche voci. Oltre le 6 voci dirette in `header` resta un avviso in console, in sviluppo. Su mobile (dove il menu è impilato) nulla cambia.
 
 Tastiera e screen reader, senza configurazione: ogni dropdown e sottomenu dichiara il pannello che apre (`aria-controls`), Escape chiude **solo il livello aperto più di recente** e ridà il focus al suo bottone (dropdown dentro il menu mobile: prima il dropdown, poi il menu), il click fuori dalla navbar chiude i dropdown e richiude anche i sottomenu annidati. Il menu mobile è un pannello a tutto schermo: aprendolo il focus entra nella prima voce e il resto della pagina diventa `inert` (fuori da Tab e screen reader) finché non si chiude; allargando la finestra oltre md si chiude da solo. Lo stesso comportamento di chiusura (Escape a pila, click fuori, focus di ritorno) è disponibile per un pannello tuo con `injectDismiss({ open, close, returnFocus })` da `core/engine/utils/dismiss.ts`; i pannelli su CDK Overlay (menu contestuale, lightbox) usano già quello di CDK.
 
@@ -1995,9 +2020,9 @@ export const navResolver: ShellNavResolver = {
 - **`addCustom(component, { inputs?, itemClass?, authOnly?, key? })`**: via di fuga per contenuto arbitrario, reso via `NgComponentOutlet`, stesso ruolo di `kind: 'raw'` in `structured-data.ts`: quando le altre forme non bastano.
 - **`FooterSectionBuilder.hideLegalStrip()`** (a livello di `footer`, non di gruppo): spegne la fascia automatica delle pagine legali, per chi le inserisce a mano in un gruppo.
 
-Senza `footer` in `nav.ts` vale il footer di serie dell'Engine (`defaultFooterResolver` in `shell-nav.ts`): dati societari, dati legali, contatti e, se l'identità li ha, i social. Un `footer` di progetto lo sostituisce per intero; per aggiungere una colonna e tenere il resto, il `footer` chiama prima `defaultFooterResolver(f, ctx)` e poi aggiunge i suoi gruppi. La riga "small print" in fondo si cambia con `footerCopyright` (default: `© anno appName | diritti riservati`).
+Senza `footer` in `nav.ts` vale il footer di serie dell'Engine (`defaultFooterResolver` in `shell-nav.ts`): dati societari, dati legali, contatti e, se l'identità li ha, i social. Un `footer` di progetto lo sostituisce per intero; per aggiungere una colonna e tenere il resto, il `footer` chiama prima `defaultFooterResolver(f, ctx)` e poi aggiunge i suoi gruppi. La riga "small print" in fondo si cambia con `footerCopyright: (ctx) => string` (sincrona o `async`), un campo di `ShellNavResolver` accanto a `header`/`footer`; il testo passa da `markdownLite` (`[testo](url)` e `**grassetto**`). Default: `defaultFooterCopyright` (`© anno **appName** | diritti riservati`).
 
-`ctx` nel resolver del footer include `identity: Identity | null` (oltre a lingua e login), risolto una volta insieme al resto: serve a filtrare `identity.social` come nell'esempio sopra, senza una seconda chiamata API.
+`ctx` (`ShellNavContext`, lo stesso per header e footer) porta `lang`, `getPath(type, lang)` e `identity: Identity | null`, risolta una volta insieme al resto; lo stato di login si legge da `TokenService`/`AuthService`. `identity` serve a filtrare `identity.social` come nell'esempio sopra, senza una seconda chiamata API.
 
 Icona di brand nella navbar (`brandIcon`): campo opzionale di `ShellNavResolver`, sincrono o `async` come `header`/`footer`, risolto una volta insieme a loro. Restituisce una stringa: assente → `favIcon`, altrimenti lo stesso valore che passeresti ad `[appAsset]` (chiave di `mapping.json` o slug di un blob), per un'icona diversa dal favicon nell'header. È un dato risolto a runtime e dipende anche da un'API. Questo campo decide QUALE icona; SE comparire lo decide `showBrandIcon` del ruolo, o `marchio.icona` del design system se il ruolo non lo nomina (vedi «Ruoli di Pagina (`layout.role`)»).
 
@@ -2030,6 +2055,7 @@ legal: {
   },
   extra: [{ page: PageType.WithdrawalPolicy, path: { it: 'recesso', en: 'withdrawal' }, titleKey: 'recessoPolicyMenu',
             descriptionKey: 'recessoPolicyDescrizione', markdown: 'recesso', updated: new Date('2026-09-22') }],  // assets/legal/recesso.<lingua>.md
+  siteMap: false,                         // facoltativo: spegne la Mappa del sito (accesa di serie)
 },
 ```
 - **Slot**: il `PageType` nudo basta; `{ page, updated }` aggiunge la data di aggiornamento, formattata in UTC e mostrata sotto il titolo, che finisce anche in `og:updated_time` e nel `dateModified` del JSON-LD. La data sta in `site.ts`, mai nel Markdown. Slot assente = pagina non generata.
@@ -2040,6 +2066,7 @@ legal: {
 - **Path**: `/policy/<segmento>` col prefisso lingua (`/en/policy/...`), un segmento per lingua come il `path` delle pagine. Di serie: `privacy`, `cookie`, `legal` uguali in ogni lingua; `termini`/`terms`, `accessibilita`/`accessibility`. La forma oggetto dello slot accetta `path` (stringa unica o `{ lingua: segmento }`), che si fonde sopra quello dell'Engine; una lingua che nessuno dei due nomina (es. `fr`) usa il segmento inglese. Il `path` di una voce `extra` ha la stessa forma ma nessun segmento dell'Engine sotto: una lingua senza chiave usa quello della lingua di default, come nelle pagine.
 - **Override**: una pagina dichiarata a mano in `pages` con lo stesso `PageType` vince (rotta dedicata, contenuto da API): l'Engine non la genera e non ne carica i testi. Le altre policy restano automatiche.
 - **Footer**: le pagine attive compaiono da sé nella fascia legale a chiusura pagina (lo stesso schema dei footer PA/Designers Italia: link istituzionali separati dal menu, in una riga compatta), e una pagina spenta sparisce. Non vanno aggiunte nei resolver `header`/`footer` di `nav.ts`: comparirebbero due volte (per inserirle a mano in un gruppo c'è `hideLegalStrip()`).
+- **`siteMap`**: la Mappa del sito in HTML (WCAG 2.4.5) è accesa di serie, con rotta (`/mappa-del-sito`, `/en/site-map`) e link nella stessa fascia del footer; non è una pagina legale, ne condivide solo la fascia. `siteMap: false` spegne pagina, rotta e link.
 - `setup.mjs` fa nascere un figlio con `legal: { privacy }` e il footer di serie.
 
 #### Testi e ordine della pagina
@@ -2160,7 +2187,7 @@ readonly q        = input<string>();         // dalla query `?q=...`
 
 4. Il resolver è già cablato: ogni pagina foglia ha `route.resolve = { contentByResolve: … }`, l'Engine risolve il contenuto della pagina (il `contentLoader` dichiarato, eseguito dal `ContentResolver` dell'Engine) e lo consegna nell'input `contentByResolve`, che `PageBaseComponent` legge già (`input<ResolvedPage<T> | null>()`). Estendendo la base hai il contenuto risolto senza scrivere nulla; i tuoi `input()` servono per i canali 1-3.
 
-> Chiavi riservate in `route.data`: il router fonde il tuo `data` con chiavi dell'Engine (`pageType`, `lang`, `pageFade`, `engineChrome`, più `contentByResolve` dal resolver), e le sue vincono sulle omonime nel tuo `data`. Non riusare quei nomi. `pageType` e `lang` arrivano a `PageBaseComponent` come input. Fra i canali usa nomi distinti: a parità di nome la pagina riceve un valore.
+> Chiavi riservate in `route.data`: il router fonde il tuo `data` con chiavi dell'Engine (`pageType`, `lang`, `requiresAuth`, `requiresRole`, `pageFade`, `keepOldInstance`, `engineChrome`, più `contentByResolve` dal resolver), e le sue vincono sulle omonime nel tuo `data`. Non riusare quei nomi. `pageType` e `lang` arrivano a `PageBaseComponent` come input. Fra i canali usa nomi distinti: a parità di nome la pagina riceve un valore.
 
 `withInMemoryScrolling()` gestisce la posizione di scroll: il ritorno alla pagina precedente ripristina la posizione; i link con `#section` scorrono fino all'ancora.
 
@@ -2178,7 +2205,8 @@ readonly q        = input<string>();         // dalla query `?q=...`
 import { APP_CUSTOM } from './core/engine/app-custom';
 
 const custom = inject(APP_CUSTOM);
-const trackingId = custom['Analytics']?.['TrackingId'] as string | undefined;
+// AppCustom = Record<string, unknown>: un valore annidato si tipizza prima di leggerlo
+const trackingId = (custom['Analytics'] as { TrackingId?: string } | undefined)?.TrackingId;
 ```
 
 > `Custom` è committabile ed esposto al client: è il posto dei valori pubblici (feature flag, limiti, ID analytics); i segreti vivono in `global-settings.local.json`.
@@ -2199,7 +2227,7 @@ L'URL canonico del sito è `FRONTEND_BASE_URL` (env var: in locale la passa `scr
 FRONTEND_BASE_URL=https://tuodominio.it
 ```
 
-Nel browser, senza il token, si ricade su `document.location.origin`. Conta nei deployment multi-dominio, dove SSR e browser vedono origini diverse.
+Senza `FRONTEND_BASE_URL` il server usa `https://<frontend.hostname>` di `global-settings(.local).json`. Nel browser, dove il server non passa la sua origine, si ricade su `document.location.origin`. Conta nei deployment multi-dominio, dove SSR e browser vedono origini diverse.
 
 ---
 
@@ -2217,12 +2245,15 @@ La directive `PageDirective` traduce un `PageType` nel path corrispondente e lo 
 | Caratteristica | Dettaglio |
 | :--- | :--- |
 | Comportamento | Identico a `[routerLink]`: cambio pagina SPA, tastiera, clic destro "Apri in nuova scheda" |
+| Lingua | Il path è quello della lingua corrente, e segue il cambio lingua |
+| `appPageParams` / `appPageQueryParams` | Valori per i segmenti `:param` del path (`[appPageParams]="{ slug: art.slug }"`) e query string, passata a RouterLink, mai concatenata al path |
+| Pagina esterna | Con un `PageType` dichiarato con `externalUrl`: `href` all'URL, nuova scheda (salvo un `target` esplicito), `rel="noopener noreferrer"`; il click lo gestisce il browser |
 | `target` | Come su `[routerLink]`: `target="_blank"` apre in una nuova scheda invece di navigare in-app (è l'input di RouterLink, esposto dalla directive; senza, l'attributo veniva cancellato e il click intercettato) |
 | Fallback | Un `PageType` non registrato in `site.ts` porta a `/` con un avviso in console (in dev-mode; nessun errore a runtime né a compile-time: il `PageType` è un identificatore valido, manca la rotta). Un link che porta alla home senza motivo apparente di solito è un `PageType` dichiarato ma mai aggiunto a `pages`. |
 | `href` | Bindato esplicitamente: RouterLink come `hostDirective` non aggiorna il proprio `@HostBinding` via effect, e senza questo binding l'elemento avrebbe `href=null` e cursore testo invece di cursore link |
 | Tipo | `input.required<PageType>()`: errore TypeScript a compile-time se mancante |
 
-Regola pratica: `[appPage]` per tutti i link interni. Per un cambio pagina da codice dopo operazioni asincrone (es. redirect post-login, post-form) inietta `Router` e chiama `router.navigate([ContestoSito.getPath(PageType.X) ?? '/'])`.
+Regola pratica: `[appPage]` per tutti i link interni. Per un cambio pagina da codice dopo operazioni asincrone (es. redirect post-login, post-form) inietta `Router` e chiama `router.navigateByUrl(ContestoSito.getPath(PageType.X, this.translate.currentLang()) ?? '/')`: senza la lingua, `getPath` restituisce il path della lingua di default.
 
 ---
 
@@ -2309,7 +2340,7 @@ La directive `ContextMenuDirective` aggiunge un menu contestuale a qualsiasi ele
 readonly menuOptions: ContextMenuOption[] = [
     { label: 'Copia link',  icon: 'fa-solid fa-copy',        action: () => this.copyLink() },
     { label: 'Condividi',   icon: 'fa-solid fa-share-nodes',  action: () => this.shareItem() },
-    { separator: true },
+    { label: 'sep-1', separator: true },   // divisore: label obbligatoria e unica (fa da chiave del @for), non mostrata
     { label: 'Elimina',     icon: 'fa-solid fa-trash',        action: () => this.deleteItem() },
 ];
 ```
@@ -2322,7 +2353,7 @@ readonly menuOptions: ContextMenuOption[] = [
 | `action` | `() => void` | Callback al click (opzionale) |
 | `icon` | `string` | Classe FontAwesome (es. `'fa-solid fa-copy'`) |
 | `disabled` | `boolean` | Voce disabilitata (mostrata ma non cliccabile) |
-| `separator` | `boolean` | Inserisce un divisore visivo sopra questa voce |
+| `separator` | `boolean` | La voce è un divisore visivo al posto di un bottone (`action`, `icon` e testo non usati) |
 
 ### Comportamento Adattivo
 
@@ -2342,7 +2373,7 @@ Tasto destro e pressione lunga non si scoprono da soli: per le azioni di una sch
 <app-action-menu [options]="voci" [label]="'Azioni su ' + nome" />
 ```
 
-Le etichette di `options` sono già tradotte; `label` è il nome accessibile del bottone (senza, il generico `actionMenuLabel`). Un secondo clic sul bottone mentre il menu è aperto lo chiude. Con **una sola azione** per riga un pulsante dedicato (anche solo con l'icona) resta meglio: il menu aggiunge un clic.
+Le etichette di `options` sono già tradotte; `label` è il nome accessibile del bottone (senza, il generico `actionMenuLabel`); `[disabled]` lo spegne. Un secondo clic sul bottone mentre il menu è aperto lo chiude. Con **una sola azione** per riga un pulsante dedicato (anche solo con l'icona) resta meglio: il menu aggiunge un clic.
 
 Per aprire il menu da un elemento tuo, senza il componente: `[appContextMenu]` espone `exportAs: 'appContextMenu'` e il metodo `openFromElement(elemento?)`.
 
@@ -2415,6 +2446,9 @@ Glifo FontAwesome in pastiglia con forma e animazione hover configurabili. Valor
 | `color` | `string \| null` | Hex / CSS color, `null` = tema | `null` |
 | `shape` | `string` | `'circle'` \| `'rounded'` \| `'square'` | `'circle'` |
 | `animation` | `string` | `'lift'` \| `'shake'` \| `'none'` | `'none'` |
+| `glyphColor` | `string \| null` | Colore del glifo prescritto dal brand; `null` = nero o bianco per contrasto | `null` |
+| `mode` | `string` | `'glyph'` \| `'disc'` (glifo che è già un disco col marchio ritagliato) | `'glyph'` |
+| `image` | `string \| null` | Logo a colori (URL/data URI) al posto del glifo | `null` |
 
 ### `app-social-link`: Pulsante Social con Branding
 
@@ -2433,6 +2467,8 @@ Pulsante social con icona e colore del network. Deduce il network dall'URL (rege
 | `type` | `string` (opzionale) | Override del network; se omesso è dedotto dall'URL |
 | `label` | `string` | Etichetta custom (default: nome network dedotto, o hostname) |
 | `showLabel` | `boolean` | Mostra testo accanto all'icona (default: `false`) |
+| `showValue` | `boolean` | Mostra l'URL/handle invece dell'etichetta; con `showLabel` «Etichetta: valore» (default `false`) |
+| `fullWidth`, `truncate`, `action` | | Come in `app-link-badge` (sotto); ereditati da `BaseLinkComponent`, comuni ai componenti di contatto |
 
 Network con branding integrato (30+): `facebook`, `instagram`, `twitter` (X), `linkedin`, `youtube`, `whatsapp`, `telegram`, `tiktok`, `spotify`, `spreaker`, `discord`, `github`, `reddit`, `threads`, `google`, `snapchat`, `pinterest`, `tumblr`, `twitch`, `soundcloud`, `deezer`, `vimeo`, `dribbble`, `mastodon`, `applemusic`, `btc`, `amazon`, `airbnb`, `apple`, `android`, `playstation`, `yahoo`, `audible`, `quora`, `tipeee`, `chrome`, `chromecast` (Google Cast); `skype`, `foursquare` e `itunes` restano per i link vecchi (servizi chiusi o rinominati).
 
@@ -2467,7 +2503,7 @@ Componente presentazionale di basso livello: un `<a>` (in nuova scheda se è un 
 | `ariaLabel` | `string` | Etichetta per `title`/`aria-label`, distinta dal testo |
 | `fullWidth` | `boolean` | `true` → host `display: block` a tutta larghezza (default `false`, inline-block) |
 | `truncate` | `boolean` | `true` → testo su una riga, tagliato con «…» se non ci sta (intero nel `title`), allineato a sinistra; vale anche per i contatti e `app-social-link` (default `false`, va a capo) |
-| `layout` | `'responsive' \| 'row'` | Disposizione icona/testo: `'responsive'` (colonna su mobile, riga su sm+) o `'row'` (riga in ogni caso) |
+| `layout` | `'responsive' \| 'row'` | Disposizione icona/testo: `'responsive'` (colonna su mobile, riga su sm+) o `'row'` (riga in ogni caso, default) |
 | `action` | `() => void \| Promise<void>` | Override opzionale: se presente, al click sostituisce il link |
 
 ### Liste a pagine: `app-paged-list` e `app-pagination`
@@ -2505,7 +2541,8 @@ Il binding `[appPagedItems]="carica"` serve solo a far dedurre al template il ti
 | `pagination` (`'bottom'`) | `'top'` \| `'both'` \| `'none'`. Con `none` la disegni tu con `goTo(page)` e `state.pages` del template. |
 | `scrollOnPageChange` (true) | Cambiando pagina porta in cima alla lista, a dati arrivati e disegnati. Spegnilo se la lista sta già in cima alla pagina. |
 | `ariaLabel` | Se c'è, la lista è una regione con questo nome per i lettori di schermo. |
-| `reload()` | (da `viewChild`) ricarica la pagina corrente, dopo una modifica che cambia l'elenco. |
+| `reload()`, `goTo(page)` | (da `viewChild`) ricarica la pagina corrente, dopo una modifica che cambia l'elenco; va a una pagina. |
+| Contesto di `appPagedItems` | `let-items` (gli elementi della pagina), `state` (`page`, `pages`, `total`…), `goTo`, `reload`. `appPagedError` riceve `retry`. |
 
 Cosa fa da sé: chiama `load` a ogni cambio di pagina; scarta le risposte arrivate in ritardo; durante il caricamento mostra lo spinner dell'Engine (`app-loading`), come ogni altra attesa del sito; mostra l'errore con «Riprova» (se un caricamento successivo fallisce, i dati di prima restano e compare l'avviso); mostra lo stato vuoto; disegna la paginazione; se la pagina richiesta non esiste più torna all'ultima; sul server attende il caricamento prima di serializzare la pagina. Una risposta senza `items` è un errore, non un elenco vuoto.
 
@@ -2576,7 +2613,7 @@ Quasi tutti vogliono anche `action` (required), funzione sincrona o asincrona ch
 Copia negli appunti il testo restituito da `action`, tramite `ShareService`. (`action` restituisce `string | Promise<string>`.)
 
 #### `app-share-action`
-Condivide il contenuto tramite Web Share API (con fallback a copia sui browser che non la supportano). `action` restituisce `string`, `Blob` o `HTMLCanvasElement`: il componente sceglie da sé il canale.
+Condivide il contenuto tramite Web Share API; dove non c'è, un testo si copia negli appunti e un file si scarica. `action` restituisce `string`, `Blob` o `HTMLCanvasElement` (PNG): il componente sceglie da sé il canale e mostra il toast dell'esito.
 
 | Input aggiuntivo | Tipo | Descrizione |
 | :--- | :--- | :--- |
@@ -2589,6 +2626,7 @@ Legge il testo ad alta voce tramite `SpeechService`. Bottone toggle: in riproduz
 | Input aggiuntivo | Tipo | Descrizione |
 | :--- | :--- | :--- |
 | `labelStop` | `string` | Chiave i18n per l'etichetta in riproduzione (default `'speechStop'`) |
+| `lang` | `string \| null` | Lingua del testo (BCP-47, es. `es-ES`) quando non è quella del sito; assente = lingua corrente |
 
 #### `app-download-action`
 Scarica il `Blob` restituito da `action` col nome file indicato. (`action` restituisce `Blob | Promise<Blob>`.)
@@ -2633,36 +2671,45 @@ protected readonly alterna = (prossimo: boolean): void | boolean | Promise<void 
 | `variant` | tutti | `'icon'` (solo glifo, contorno da spento e pieno da acceso: di serie per il preferito) o `'button'` (`btn-outline-secondary`, da acceso `.active`, con `showLabel` la label: di serie per il like). |
 | `tone` | tutti | Il colore dell'icona accesa (variante `icon`): `warning` (stella), `danger` (cuore), `primary`, `success`, `info`, `secondary`. |
 | `label`, `activeLabel` | tutti | Nome accessibile da spento e da acceso (chiave i18n o testo già tradotto). Per un nome per riga («Aggiungi ai preferiti: Casa X») passa il testo tradotto. Di serie: «Mi piace» / «Togli il mi piace» (permanente: «Ti piace»), «Aggiungi ai preferiti» / «Togli dai preferiti» (permanente: «Nei preferiti»). |
-| `showLabel`, `fullWidth`, `disabled`, `loading` | tutti | Come le altre azioni. Durante `action` asincrona c'è lo spinner e un secondo click non parte. |
+| `showLabel`, `fullWidth`, `disabled` | tutti | Come le altre azioni. Durante `action` asincrona c'è lo spinner e un secondo click non parte. |
+| `active`, `loading`, `(toggle)` | toggle-icon | Lo stato, lo spinner (li governa chi lo usa) e l'evento col nuovo stato richiesto. |
 | `tabbable` (true) | tutti | `false` negli elenchi: un solo Tab per riga. |
 
 Il «mi piace» conferma con un toast quando si accende; il preferito, di serie, no. L'area di tocco è di almeno 44 px. Nel DOM il `<button>` di `app-like-action` sta dentro `app-toggle-icon`: un selettore `app-like-action > button` va scritto `app-like-action button`.
 
 ### Componenti di Contatto
 
-Famiglia di link (`<a>` con l'aspetto di bottoni) per contattare attraverso canali esterni senza logica in Angular, con i link in nuove tab e indicizzazione SEO corretta.
+Famiglia di link (`<a>` con l'aspetto di bottoni, su `app-link-badge`) per contattare attraverso canali esterni senza logica in Angular: i link web (WhatsApp, Telegram) si aprono in una nuova scheda, `mailto:` e `tel:` no.
 
-I componenti condividono le configurazioni standard:
-- `config` (required): oggetto con i parametri del canale
-- `label`: chiave i18n
+Il dato del canale è un input proprio di ogni componente (sotto). In comune, da `BaseLinkComponent`:
+- `label`: chiave i18n (ogni componente ha la sua di default)
 - `showLabel`: `false` icona senza testo (default)
+- `showValue`: mostra il recapito (l'indirizzo, il numero) invece dell'etichetta; con `showLabel` «Etichetta: valore»
+- `fullWidth`, `truncate`, `action`: come in `app-link-badge`
 
 ```html
 <app-mail-contact [config]="{ to: 'info@example.com', subject: 'Contatto' }" [showLabel]="true" />
 <app-whatsapp-contact [config]="{ phone: '+393331234567', text: 'Ciao!' }" />
+<app-phone-contact number="+390211223344" [showValue]="true" />
 ```
 
 #### `app-mail-contact`
-Genera un link `mailto:` precompilato.
+Genera un link `mailto:` precompilato. `config`: `{ to, subject?, body? }`.
+
+#### `app-pec-contact`
+Come `app-mail-contact` (stesso `config`), con icona ed etichetta della PEC.
 
 #### `app-phone-contact`
-Genera un link `tel:` per chiamate dirette dal dialer.
+Genera un link `tel:` per chiamate dirette dal dialer. `number`: il numero, con l'eventuale prefisso internazionale.
 
 #### `app-whatsapp-contact`
-Genera un link `wa.me` per una chat WhatsApp con testo precompilato.
+Genera un link `wa.me` per una chat WhatsApp con testo precompilato. `config`: `{ phone, text? }`.
 
 #### `app-telegram-contact`
-Genera un link `t.me` per una chat Telegram.
+Genera un link `t.me` per una chat Telegram. `handle`: lo username, con o senza `@`.
+
+#### `app-opening-hours`
+Gli orari di `Identity.openingHours` in una tabella settimanale (lunedì → domenica, nomi dei giorni nella lingua corrente, più fasce = pausa, giorno senza fasce = chiuso, oggi in grassetto, deciso nel browser): è il componente del `FooterField.OpeningHours`. Input: `hours` (gli orari), `label` (intestazione già tradotta; vuota = nessuna), `accordion` (`true`: chiusi in un `<details>` con lo stato di oggi, come nel footer; di serie la tabella piena).
 
 ### Aggiungere un componente d'azione (o di contatto)
 
@@ -2694,7 +2741,7 @@ export class ArchiveActionComponent extends BaseActionComponent {
 }
 ```
 
-Nel template chiami `onClick()` sul bottone, leggi `displayLabel()` per il testo e `loading()` per lo spinner, come fanno `app-copy-action` o `app-pdf-action` (quest'ultimo estende la base e sovrascrive `displayLabel` per cambiare etichetta secondo `openInTab`). I componenti di contatto seguono lo stesso principio su una base diversa, `BaseContactComponent` (`core/engine/components/base/base-contact.component.ts`, Engine): sono link e non azioni, e specializzano `BaseLinkComponent` invece di gestire `run()`; ogni canale concreto dichiara `defaultLabelKey`, `glyph`, `color` e l'`href` derivato dalla `config`.
+Nel template chiami `onClick()` sul bottone, leggi `displayLabel()` per il testo e `loading()` per lo spinner, come fanno `app-copy-action` o `app-pdf-action` (quest'ultimo estende la base e sovrascrive `displayLabel` per cambiare etichetta secondo `openInTab`). I componenti di contatto seguono lo stesso principio su una base diversa, `BaseContactComponent` (`core/engine/components/base/base-contact.component.ts`, Engine): sono link e non azioni, e specializzano `BaseLinkComponent` invece di gestire `run()`; ogni canale concreto dichiara `defaultLabelKey`, `glyph`, `color`, `content` (il recapito leggibile) e l'`href` derivato dal suo input.
 
 ---
 
@@ -2840,7 +2887,7 @@ npm run generate:statics
 | `public/robots.txt` | `Allow: /` + URL sitemap. Le pagine protette **non** sono elencate (un robots.txt è pubblico e ne rivelerebbe i path): la loro non-indicizzazione la gestisce il server SSR con `X-Robots-Tag: noindex` |
 | `public/theme-init.js` | Script anti-flash del tema (vedi «Anti-flash e build»): sincrono nel `<head>`, imposta `data-bs-theme` prima che si carichino gli stili |
 | `src/styles/engine/generated/_theme.scss` | Il design system attivo come dati Sass: colori per tono, colori di palette, movimento, elevazione, alone, font. Lo compilano `styles/engine/bootstrap.scss` e `base.scss` |
-| `src/environments/environment.ts` | `defaultLang`, `availableLanguages`, `features`, `configFingerprint`, `legalFiles`: **file generato, non modificarlo a mano** |
+| `src/environments/environment.ts` | `appName`, `version`, `defaultLang`, `availableLanguages`, `config` (la descrizione del sito), `features`, `apiPrefix`, `configFingerprint`, `legalFiles`: **file generato, non modificarlo a mano** |
 
 > `sitemap.xml`, `llms.txt` e `security.txt` non sono file di questo script: sono endpoint runtime (`GET /sitemap.xml`, vedi «sitemap.xml: endpoint runtime, non file statico»; `GET /llms.txt`; `GET /.well-known/security.txt`, con `Expires` a un anno da ogni richiesta e 404 se l'identità non ha un contatto).
 
@@ -2864,7 +2911,7 @@ dynamicParams: async (ctx) => {
 
 ### Icone del sito automatiche (`generate-icons.ts`)
 
-Un secondo script, `generate-icons.ts`, deriva **quattro** file da un asset, `favIcon` dichiarato in `mapping.json` (ridimensiona con `sharp`, con fallback a copia semplice se `sharp` manca):
+Un secondo script, `generate-icons.ts`, deriva **quattro** file da un asset, `favIcon` dichiarato in `mapping.json` (ridimensiona con `sharp`, dipendenza di produzione: un suo errore ferma il build, senza ripiegare su copie del favicon):
 
 | File | Uso | Trattamento |
 | :--- | :--- | :--- |
@@ -2883,7 +2930,7 @@ Lo script gira negli stessi pre-hook di `generate-statics` e non va lanciato a m
 
 | Variabile | Descrizione | Fallback |
 | :--- | :--- | :--- |
-| `FRONTEND_BASE_URL` | URL canonico del sito (es. `https://tuodominio.it`), per gli URL assoluti `og:image` | `https://example.com` con warning |
+| `FRONTEND_BASE_URL` | URL canonico del sito (es. `https://tuodominio.it`), per gli URL assoluti scritti in `index.html` (`og:url`, `og:image` di base) e il `Sitemap:` di `robots.txt` | `https://example.com`, senza avviso |
 
 Lingua di default e lingue supportate non sono variabili d'ambiente: lo script le ricava dalla sezione `Localization` del progetto (codici a 2 lettere). Su host/CI legge `global-settings.json`; nelle immagini Docker (dove il file non è nel build context) legge gli stessi dati da `BR1_PROJECT_JSON`, il JSON di progetto che `scripts/deploy.sh` (build locale) o la CI di release passa come build-arg. È il seed di build; nomi nativi e primitivi di cultura li deriva il frontend via `Intl` (`LocalizationService`).
 
@@ -2896,7 +2943,7 @@ Lingua di default e lingue supportate non sono variabili d'ambiente: lo script l
 | `requiresAuth: true` | Esclusa dalla sitemap **e** marcata `noindex` dal server SSR (`X-Robots-Tag: noindex, nofollow`), senza comparire in robots.txt. Forza anche il client-render |
 | `otherSEO: { noindex: true }` | Esclusa dalla sitemap **e** marcata `noindex` dal server SSR (`X-Robots-Tag: noindex, nofollow`). A differenza di `requiresAuth` la pagina resta **pubblica e SSR**, non indicizzabile (es. landing duplicate, thank-you) |
 
-Le pagine legali (`legal/legal-pages.ts`, `extra` comprese) e la pagina di login hanno `otherSEO: { noindex: true }` di default: pagine di servizio, niente crawl budget speso su contenuti che non portano traffico. Per indicizzarle, la pagina si dichiara a mano con `otherSEO.noindex: false` (override standard).
+Le pagine legali (`legal/legal-pages.ts`, `extra` comprese), la Mappa del sito e la pagina di login hanno `otherSEO: { noindex: true }` di default: pagine di servizio, niente crawl budget speso su contenuti che non portano traffico. Per indicizzarle, la pagina si dichiara a mano con `otherSEO.noindex: false` (override standard).
 
 > Deploy non indicizzabile (staging): per un'anteprima/staging dietro lo stesso reverse proxy della produzione, imposta l'env var `SEO_NOINDEX=true` sul container Node SSR: il server emette `X-Robots-Tag: noindex, nofollow` su ogni risposta e serve un `robots.txt` dinamico `Disallow: /`. Default off: in produzione il sito resta indicizzabile. Vedi [DOCKER_README.md](../DOCKER_README.md).
 
@@ -2908,7 +2955,7 @@ Niente `<lastmod>` generico per le pagine STATICHE: una data identica su ogni UR
 
 ### `og:updated_time`
 
-Vale `project.lastModified` di `global-settings.json` (formato italiano `GG/MM/AAAA`, convertito in `YYYY-MM-DD`), da aggiornare a mano quando i contenuti cambiano. Fallback alla data corrente se il campo è assente o non valido. Una pagina legale con `updated` usa la propria data. Riguarda il tag Open Graph e il `dateModified` del JSON-LD, non il `<lastmod>` della sitemap (vedi sopra).
+Vale `project.lastModified` di `global-settings.json` (formato italiano `GG/MM/AAAA`, convertito in `YYYY-MM-DD`), da aggiornare a mano quando i contenuti cambiano. Fallback alla data corrente se il campo è assente o non valido (con un avviso al build). Una pagina legale con `updated` usa la propria data, una pagina col `contentLoader` quella di `info.updatedOn` (vedi «Data di ultimo aggiornamento della pagina»). Riguarda il tag Open Graph e il `dateModified` del JSON-LD, non il `<lastmod>` della sitemap (vedi sopra).
 
 ### `og:locale`
 
@@ -2978,6 +3025,7 @@ Il server imposta lo status code HTTP reale in base al path, confrontandolo con 
 | Path non corrispondente a nessuna pagina | `404 Not Found` |
 | `/error/{codice}` (es. `/error/403`) | Il codice indicato (`403`) |
 | `/error` | `500` |
+| `/error/offline` | `503` (la pagina «sei offline» chiesta al server: la rotta esiste, ma adesso non risponde) |
 
 Il body resta quello reso da Angular (la pagina di errore del sito); cambia lo status code della risposta, e i motori di ricerca de-indicizzano gli URL inesistenti.
 
@@ -2989,7 +3037,11 @@ Gli host non autorizzati ricevono `HTTP 421 Misdirected Request` prima di raggiu
 NG_ALLOWED_HOSTS=tuodominio.it,www.tuodominio.it
 ```
 
-Default (nessuna variabile impostata): `localhost`, `127.0.0.1`, `[::1]`, per lo sviluppo locale senza configurazione aggiuntiva.
+Senza `NG_ALLOWED_HOSTS` vale `frontend.hostname`; senza nemmeno quello, `localhost`, `127.0.0.1`, `[::1]`, per lo sviluppo locale senza configurazione aggiuntiva. L'host di `FRONTEND_BASE_URL` entra sempre nella lista. `/health` e `/internal/revalidate-sitemap` sono esenti (probe e notifica dal backend). Un host rifiutato finisce nel log una volta sola, col suggerimento di impostare `frontend.hostname`.
+
+### Redirect 301: host canonico e slash finale
+
+Su `GET`/`HEAD` (non `/health`) il server risponde `301` verso l'URL canonico quando l'host ammesso non è quello di `FRONTEND_BASE_URL` (es. `www.` durante una migrazione DNS) o il path finisce con `/` (`/chi-siamo/` → `/chi-siamo`), query string compresa. Così la variante non viene proprio servita, invece di affidarsi al solo `<link rel="canonical">`.
 
 > Nota: `@angular/ssr` non riconosce `*` come wildcard globale (lo tratta come match letterale, con `400 Bad Request` per qualsiasi host reale). Per più host, elencali separati da virgola in `NG_ALLOWED_HOSTS` (env var che ha la precedenza), oppure valorizza `frontend.hostname` in `global-settings.local.json`.
 
@@ -3076,6 +3128,8 @@ Ogni risposta porta un `X-Request-Id` (riusato dal reverse proxy a monte se pres
 ### Trusted Proxy Headers
 
 Il server dichiara una lista esplicita di header proxy fidati, incluso `x-forwarded-scheme` (non standard, inviato da Nginx Proxy Manager). Senza questa configurazione Angular SSR, davanti a un `X-Forwarded-*` non dichiarato, degrada in silenzio a CSR (`index.csr.html`) invece di rendere lato server.
+
+Di quali proxy fidarsi lo decide `TRUST_PROXY` (default `loopback, linklocal, uniquelocal`: le reti private): `true`/`false`, un numero di hop o una lista di reti, vedi [DOCKER_README.md](../DOCKER_README.md).
 
 ### Cache Strategy per Tipo di File Statico
 

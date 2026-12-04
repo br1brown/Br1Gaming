@@ -23,7 +23,7 @@ Il confine in pratica, ovvero chi possiede cosa: ecco cosa significano "Engine e
 | Proprietà | Path | Al merge |
 | :--- | :--- | :--- |
 | **Engine** | `backend/Engine/`, `frontend/src/app/core/engine/`, `frontend/src/styles/engine/`, `frontend/src/assets/i18n/basic.*.json`, `frontend/src/app/components/shared/design-systems/engine/` (i preset di design system pronti: si estendono con `extendDesignSystem` o si copiano in un file di progetto, non si modificano) | vince il template |
-| **Scaffold** (infrastruttura e documentazione del template fuori dall'Engine) | `scripts/` (inclusi `deploy.sh`, `deploy-release.sh`, `backup.sh`), `docker-compose*.yml`, `global-settings.local.example.json`, `hosting-info.example.json`, `.github/workflows/`, `.nvmrc`, `global.json`, `setup.mjs`, `global-settings.schema.json`, `security-headers.json`, `CHANGELOG.md`, `QUICKSTART.md`, `RELEASE.md`, `DOCKER_README.md`, `AGENTS.md`, `ENGINE.md`, `backend/README.md`, `frontend/README.md`, `backend/backend.csproj`, i due `Dockerfile`, `frontend/proxy*.cjs`, `frontend/tsconfig.json`, `frontend/eslint.config.mjs`, `main.ts`/`main.server.ts`, `app.config.ts`/`app.config.server.ts`, `app.component.ts`/`app.component.html` (il guscio dell'app: navbar, footer, pannello, banner) | vince il template |
+| **Scaffold** (infrastruttura e documentazione del template fuori dall'Engine) | `scripts/` (inclusi `deploy.sh`, `deploy-release.sh`, `backup.sh`), `docker-compose*.yml`, `global-settings.local.example.json`, `hosting-info.example.json`, `.github/workflows/`, `.nvmrc`, `global.json`, `setup.mjs`, `global-settings.schema.json`, `security-headers.json`, `CHANGELOG.md`, `QUICKSTART.md`, `RELEASE.md`, `DOCKER_README.md`, `AGENTS.md`, `ENGINE.md`, `backend/README.md`, `frontend/README.md`, `backend/backend.csproj`, i due `Dockerfile`, `frontend/docker-entrypoint.sh`, `frontend/.npmrc`, `docker/` (nginx del test pubblico), `.gitleaks.toml`, `frontend/proxy*.cjs`, `frontend/tsconfig.json`, `frontend/eslint.config.mjs`, `main.ts`/`main.server.ts`, `app.config.ts`/`app.config.server.ts`, `app.component.ts`/`app.component.html` (il guscio dell'app: navbar, footer, pannello, banner) | vince il template |
 | **Condivisi con punti di contatto** (il template li evolve; il figlio tocca soltanto i punti indicati) | `backend/Program.cs` (soltanto il blocco "SERVIZI APPLICATIVI"), `frontend/angular.json` (assets/styles del progetto, budget, `allowedCommonJsDependencies`), `frontend/package.json` (dipendenze del progetto), `backend/Resources/*.resx` (chiavi aggiunte), `.gitignore`/`.dockerignore` (righe aggiunte) | si fondono riga per riga |
 | **Dominio** (la demo riusata + il codice del progetto) | `backend/Controllers|Services|Models|Store|Validation|data`, `backend/Properties/launchSettings.json` (porta dev locale), `site.ts`, `nav.ts`, `pages/`, `components/`, `core/services` e `core/dto`, `assets/` (i18n `addon`, legal, files), `styles.scss` + `styles/app/` (gli stili del progetto, non `styles/engine/`), `global-settings.json`, `security-headers.override.json`, la `.sln` rinominata | vince il figlio |
 
@@ -45,7 +45,7 @@ Documenti: nel figlio sparisce un file e uno soltanto, questo README, perché è
 ## Build, run, test
 
 - **Frontend:** `cd frontend && npm install && npm run start` — **Backend:** `cd backend && dotnet run` (`/health` anonimo; senza `Security.ApiConfig.Keys` nel `.local`, ogni chiamata risponde `401`). Il template ha `Features.PublicLogin` acceso per la demo, che vuole la `SecretKey` nel `.local`: se il file manca, lo crea con chiavi generate il primo che parte fra `generate:statics` e il backend (solo Development), come `node setup.mjs`.
-- **Tema e file generati:** `start`, `dev`, `build` e `watch` eseguono prima `npm run generate:statics`, che compila il tema (`src/styles/engine/generated/_theme.scss`) e l'elenco dei testi legali. `ng serve` lanciato a mano vuole prima `npm run generate:statics`. Il tema si compila all'avvio: dopo aver cambiato design system (colori compresi) o i file in `src/assets/legal/` con il dev server acceso, riavvialo.
+- **Tema e file generati:** `start`, `dev`, `build` e `watch` eseguono prima `npm run generate:statics` (e `generate:icons`, le icone dell'app), che compila il tema (`src/styles/engine/generated/_theme.scss`) e l'elenco dei testi legali. `ng serve` lanciato a mano vuole prima `npm run generate:statics`. Il tema si compila all'avvio: dopo aver cambiato design system (colori compresi) o i file in `src/assets/legal/` con il dev server acceso, riavvialo.
 - **Nuovo progetto figlio:** `node setup.mjs "Nome Progetto"`.
 - **Qualità (gate = CI, GitHub Actions):** lint, i18n, tsc, dipendenze circolari, endpoint system-font (`system-font-check.sh`), invarianti SiteBuilder, audit live Pa11y+Lighthouse, **accessibilità live** (`a11y-check.sh`: `axe` in tema chiaro e scuro, contrasto del focus da tastiera ≥ 3:1 e dialoghi con nome, X e Escape), `npm audit`, vulnerabilità NuGet, gitleaks, CodeQL. In locale on-demand: `./scripts/test/run-all.sh`. Niente hook pre-push: non re-introdurlo. I test unitari sono privati di ogni progetto.
 
@@ -80,7 +80,9 @@ export class NuovaComponent extends PageBaseComponent<void> { }
 ```
 ```html
 <a [appPage]="PageType.NuovaPagina">Vai</a>   <!-- mai URL grezzi -->
+<a [appPage]="PageType.Articolo" [appPageParams]="{ slug: a.slug }" [appPageQueryParams]="{ g: '1' }">…</a>   <!-- rotta con :param e query -->
 ```
+Su una pagina esterna (`externalUrl`) `[appPage]` apre l'URL in una nuova scheda (`target` per cambiarlo).
 `path` accetta anche un segmento diverso per lingua invece della stringa (`path: { it: 'nuova', en: 'new' }`, con più lingue configurate): lo switch lingua e la sitemap/hreflang seguono in automatico, nessun altro punto da toccare. Una lingua senza una propria chiave ricade sul segmento della lingua di default.
 
 #### ContentLoader con ApiService (withApi)
@@ -129,7 +131,7 @@ Ordine della pagina, slot per slot, controlli e fatti dell'installazione: [front
 #### Pagine per ruolo e ritorno dopo il login
 ```typescript
 // pages/*.pages.ts — un ruolo, o un elenco (basta uno): implica requiresAuth; senza il ruolo → /error/403
-{ path: 'admin', pageType: AppPages.Admin, requiresRole: 'admin', component: () => import('./admin/admin.component').then(m => m.AdminComponent) },
+{ path: 'admin', pageType: AppPages.Admin, title: 'admin', requiresRole: 'admin', component: () => import('./admin/admin.component').then(m => m.AdminComponent) },
 ```
 Il backend resta il vero controllo (`[Authorize(Roles = "admin")]`); `requiresRole` evita solo la pagina che le sue chiamate rifiuterebbero, e non nasconde la voce di menu (`authOnly`). La pagina di login di Dominio chiude con una riga, e `<a appLoginLink>` (anche la voce «Accedi» della navbar) porta al login chi non è loggato e ci torna:
 ```typescript
@@ -167,6 +169,8 @@ if (isSafeLinkUrl(link)) { /* href */ }                         // utils/url-saf
 const html = `<p>${escapeHtml(testoUtente)}</p>`;               // utils/html-escape.ts (escapeXml per sitemap e SVG)
 const elenco = joinList(lang, ['a', 'b', 'c']);                 // utils/list-format.ts: «a, b e c»
 behavior: prefersReducedMotion() ? 'auto' : 'smooth'            // utils/breakpoints.ts
+const lingua = normalizeLangTag('en-GB');                       // utils/lang-tag.ts: 'en', o null se il tag non è valido
+private readonly isActive = injectIsPathActive();               // utils/route-active.ts: isActive('/contatti') = pagina corrente
 ```
 In `utils/` vanno solo funzioni trasversali: niente stato, servizi o componenti, nessun import da `site.ts` o dal Dominio, un file per tema, funzioni esportate (mai una classe `Utils` di metodi statici né un file indice). Ciò che vive per una funzione sola resta accanto a lei. Un helper che scrivi nel progetto e che servirebbe anche a un altro figlio è un candidato per l'Engine: proponilo al template, non copiarlo.
 
@@ -230,9 +234,10 @@ Requisito: `Security.Token.SecretKey` nel `.local` (già generata da `setup.mjs`
 ```typescript
 // core/services/api.service.ts
 getArticolo(id: string): Promise<Articolo> {
-  return this.api_get<Articolo>(`articolo/${encodeURIComponent(id)}`);   // { silent: true } per UI d'errore tua
+  return this.api_get<Articolo>(`articolo/${encodeURIComponent(id)}`);   // terzo argomento { silent: true } per una UI d'errore tua
 }
 ```
+Per le scritture: `api_post`, `api_put`, `api_delete` (e `api_post_form` per un `FormData`), stessa pipeline di URL, header ed errori.
 
 #### Chiamare un'API pubblica gratuita, senza chiave
 Come "Chiamare un'API esterna" (ricette backend): quella riguarda un'integrazione con un segreto o un contratto col provider, questa un'API pubblica che non ne ha. In quel caso il criterio che decide dove scrivere il codice è uno solo, CORS — verificalo PRIMA di scrivere codice, non è deducibile dal fatto che l'API sia gratuita o senza chiave, e alcune la omettono pur essendo comode da terminale:
@@ -275,7 +280,7 @@ Non c'è un componente Engine per un form generico (troppo variabile da progetto
 <input id="email" class="form-control" formControlName="email" required appFieldError="email-error" />
 <app-field-error id="email-error" [control]="form.controls.email" />
 ```
-Due cose, non di più: un link diretto alla Privacy Policy vicino al modulo (chiave `formPrivacyNota` in `addon.<lang>.json`, es. "Inviando il modulo accetti il trattamento dei dati descritto nella"), e i campi obbligatori marcati (asterisco o etichetta esplicita) — coerenti con `privacy/form/it.md`, che dichiara già "necessario per rispondere alla tua richiesta: senza, non possiamo darle seguito". Se il modulo raccoglie dati oltre quelli strettamente necessari a rispondere (es. una preferenza di marketing), quello è un consenso a parte, non la base giuridica "esecuzione della richiesta" del testo di serie: serve una checkbox propria, non pre-spuntata (stesso principio della newsletter, sotto).
+Due cose, non di più: un link diretto alla Privacy Policy vicino al modulo (chiave `formPrivacyNota` in `addon.<lang>.json`, es. "Inviando il modulo accetti il trattamento dei dati descritto nella"), e i campi obbligatori marcati (asterisco o etichetta esplicita) — coerenti con `privacy/form/it.md`, che dichiara già che fornire i dati è necessario per ricevere una risposta e che senza la richiesta non si gestisce. Se il modulo raccoglie dati oltre quelli strettamente necessari a rispondere (es. una preferenza di marketing), quello è un consenso a parte, non la base giuridica "esecuzione della richiesta" del testo di serie: serve una checkbox propria, non pre-spuntata (stesso principio della newsletter, sotto).
 
 #### Colori nelle pagine: per ruolo, mai `light`/`dark`
 Una classe che nomina il tono (`.btn-light`, `.btn-dark`, `.bg-light`, `.bg-dark`, `.text-bg-dark`, `.text-light`, `.text-dark`, `.navbar-dark`, `.table-dark`, `data-bs-theme="dark"` su un blocco) è un colore fisso: non segue il tono del sito né il design system, e cambiando tema va riscritta ovunque. Si scrive per ruolo, che Bootstrap e l'Engine già adattano al tono:
@@ -346,11 +351,12 @@ Una lista che si pagina non si scrive a mano: pagina corrente, risposte arrivate
     <p>{{ state.total }} risultati</p>
     <ul>@for (s of items; track s.id) { <li>{{ s.nome }}</li> }</ul>
   </ng-template>
-  <ng-template appPagedEmpty><app-empty-state titleKey="nessunRisultato" /></ng-template>   <!-- facoltativo -->
+  <ng-template appPagedEmpty><app-empty-state titleKey="nessunRisultatoStato" /></ng-template>   <!-- facoltativo; appPagedError (let-retry="retry") per l'errore -->
 </app-paged-list>
 ```
 ```typescript
-// la funzione la decidi tu, qui: riceve { page, pageSize } e risponde { items, total }
+// la funzione la decidi tu, qui: riceve { page, pageSize, signal } e risponde { items, total }
+// signal (AbortSignal) si interrompe quando la risposta non serve più: passalo a fetch/HttpClient per chiudere la richiesta
 protected readonly carica = async ({ page, pageSize }: PageRequest): Promise<PageResult<Struttura>> => {
   const r = await this.api.cerca(this.testoCercato(), page, pageSize);
   return { items: r.risultati, total: r.totale };
@@ -483,7 +489,7 @@ Due regole da tenere a mente:
 
 Nessuno spec da scrivere: `validateDesignSystemPreset` gira a ogni resolve del design system attivo (in `buildSite` e in `generate:statics`) e rifiuta, con un messaggio in italiano, valori fuori elenco, campi sconosciuti, nomi di palette e font non validi. Il contrasto WCAG di una palette specifica non si testa qui: è contenuto che cambi a piacere, incluso quello degli 8 preset pronti. Il tema si compila in build: dopo un cambio al design system, riavvia il dev server.
 
-Il motore colore garantisce la leggibilità (≥4.5:1 su ogni superficie) spostando la luminosità dei primi piani; quando la tinta del brand non basta ripiega su nero o bianco, e `generate:statics` lo riassume in una riga di avviso ("N ripieghi di contrasto"). Un colore "duro" (`colori.palette`, `colori.testo`) non si corregge: sotto soglia il build lo nomina, una riga per avviso, e non è un ripiego. C'è un caso in cui rinuncia del tutto: superfici `fusione` (o `colori.sfondo`/`vividezza` alti) con un brand a luminanza media, dove le cinque superfici di un tono collassano su un colore solo e testo, link e bottone primario finirebbero tutti bianchi o tutti neri. Lì il build si ferma con un errore che nomina brand e superfici (`paletteDegenerata` in `scripts/build/theme-scss.ts`): non è un difetto del preset, è una combinazione senza soluzione. Si risolve con un brand più chiaro o più scuro, un altro `colori.sfondo`, o superfici diverse da `fusione`.
+Il motore colore garantisce la leggibilità (≥4.5:1 su ogni superficie) spostando la luminosità dei primi piani; quando la tinta del brand non basta ripiega su nero o bianco, e `generate:statics` lo riassume in una riga di avviso ("N ripieghi di contrasto"). Un colore "duro" (`colori.palette`, `colori.testo`) non si corregge: sotto soglia il build lo nomina, una riga per avviso, e non è un ripiego. C'è un caso in cui rinuncia del tutto: superfici `fusione` (quelle che prendono tutta la lucentezza del brand, o di `colori.sfondo`) con un brand a luminanza media, dove le cinque superfici di un tono collassano su un colore solo e testo, link e bottone primario finirebbero tutti bianchi o tutti neri. Lì il build si ferma con un errore che nomina brand e superfici (`paletteDegenerata` in `core/engine/scripts/build/theme-scss.ts`): non è un difetto del preset, è una combinazione senza soluzione. Si risolve con un brand più chiaro o più scuro, un altro `colori.sfondo`, o superfici diverse da `fusione`.
 
 Un testo in una tinta precisa (es. sabbia su bordeaux, non il quasi bianco calcolato) è `colori.testo`, non un override dei token di testo negli stili di progetto: è un colore "duro" come quelli di palette, e `generate:statics` avvisa se scende sotto 4.5:1 su una superficie. Caratteri più grandi in tutto il sito (un font con l'occhio piccolo) sono `font.scala`, non un `font-size` su `html` scritto a mano. Icone social nei colori del tema invece che in quelli delle reti: `iconeSocial: 'tema'`. Bottoni, campi e pannelli a spigolo vivo (o più tondi): `elevazione.angoli`, non un `border-radius` negli stili di progetto. I colori del brand si dichiarano una volta in `colori.campioni` con `campionario()` e si usano per riferimento (`testo: c.sabbia`), controllati da `tsc`; con un campionario la validazione rifiuta ogni colore del design system che non ne faccia parte, quindi una variante (un ocra scurito) è un campione a sé, non un hex in palette; `colori.palette` solo per i colori che servono come classi Bootstrap, perché ognuno ne genera una famiglia.
 
@@ -499,7 +505,7 @@ footer: (f, ctx) => {
     f.addGroup('footerAzienda', g => {
         g.addField(FooterField.PartitaIva);      // da Identity, auto-nascosto se non valorizzato
         g.addText('footerNote', 'Iscritta al REA di Milano'); // testo libero, mai tradotto
-        g.addSocialLink(ctx.identity?.social[0]?.url ?? '', 'LinkedIn'); // esplicito, mai dedotto in blocco
+        g.addSocialLink(ctx.identity?.social?.[0]?.url ?? '', 'LinkedIn'); // esplicito, mai dedotto in blocco
     });
 },
 ```
@@ -515,6 +521,7 @@ La sezione `Custom` di `global-settings.json` (committabile, `additionalProperti
 // Frontend — inject(APP_CUSTOM) (root README «Configurazione e segreti», frontend/README.md)
 readonly custom = inject(APP_CUSTOM);
 readonly heroVariant = this.custom['heroVariant'] ?? 'A';
+readonly trackingId = (this.custom['Analytics'] as { TrackingId?: string } | undefined)?.TrackingId;   // un valore annidato è unknown: serve il cast
 ```
 > ⚠️ `APP_CUSTOM` si popola su una rotta renderizzata dal server (TransferState dall'SSR), e su nessun'altra: su `renderMode: 'client'` (incluse le pagine `requiresAuth`) torna `{}` al caricamento diretto/refresh. Se la pagina che legge il flag deve restare client-side, passa il valore da un endpoint invece che da `APP_CUSTOM` (vedi sotto).
 ```csharp
@@ -522,13 +529,13 @@ readonly heroVariant = this.custom['heroVariant'] ?? 'A';
 public MioService(IConfiguration config) => _config = config;
 if (_config.GetValue<bool>("Custom:showPromoBanner")) { /* ... */ }
 ```
-Per un flag/variante che un CRO/SEM specialist deve poter cambiare senza toccare codice TypeScript/C#, il file è comunque lo stesso `global-settings.json`: la ricetta rimane "modifica il JSON, fai il deploy", nessuna dashboard — coerente con l'assenza di un sistema di A/B testing nel template (vedi root README, ruoli CRO/SEM).
+Per un flag/variante che un CRO/SEM specialist deve poter cambiare senza toccare codice TypeScript/C#, il file è comunque lo stesso `global-settings.json`: la ricetta rimane "modifica il JSON, fai il deploy", nessuna dashboard — coerente con l'assenza di un sistema di A/B testing nel template.
 
 #### SEO: escludere una pagina dall'indice
 ```typescript
 // pages/*.pages.ts — pagina pubblica e SSR ma fuori da sitemap e indice (X-Robots-Tag: noindex).
 // A differenza di requiresAuth NON forza il client-render. Default: noindex false.
-{ path: 'grazie', pageType: PageType.Grazie,
+{ path: 'grazie', pageType: PageType.Grazie, title: 'grazie',
   component: () => import('./grazie/grazie.component').then(m => m.GrazieComponent),
   otherSEO: { noindex: true },
   inSiteMap: false }   // facoltativo: una pagina fuori indice resta comunque nella Mappa del sito (è un posto dove andare); `false` per un «grazie» e simili
@@ -539,16 +546,15 @@ Una pagina che legge il contenuto da un query param e senza risponde 404 (un che
 Di default, quando il `VersionCheckService` (che unisce SwUpdate e il polling periodico) rileva un aggiornamento, mostra un dialog di conferma bloccante (lo stesso `NotificationService.confirm()` tematizzato di ogni altro dialog, non un `window.confirm` del browser): "Aggiorna" ricarica, "Annulla" rimanda.
 Se un progetto figlio ha form lunghi o stato che non deve andare perso all'improvviso, puoi intercettare questo evento e mostrare un avviso non invasivo, rinviando l'aggiornamento a un momento più opportuno.
 ```typescript
-// site.ts
-export const cfg = buildSite({
-    onVersionUpdateAvailable: (apply) => {
-        // Salva `apply` in uno store o mostralo in una snackbar non bloccante.
-        // Quando l'utente cliccherà "Aggiorna ora", chiama `apply()`.
-        // `apply()` attiva il nuovo SW e fa il reload.
-        toast.info("Nuova versione disponibile!", { action: () => apply() });
-    }
+// core/services/aggiornamento.ts (Dominio): un signal che un tuo componente legge per mostrare «Aggiorna ora»
+export const aggiornamentoPronto = signal<(() => void) | null>(null);
+
+// site.ts — la callback non gira in un injection context: niente inject() qui, si salva `apply` e basta
+export const ContestoSito = buildSite({
+    onVersionUpdateAvailable: (apply) => aggiornamentoPronto.set(apply),   // apply() attiva il nuovo SW e ricarica
 });
 ```
+Una callback che lancia (anche in modo asincrono) ricade sul dialog di serie.
 
 #### Comporre l'identità da una fonte diversa dal file
 Il caso base si riempie in `data/identity.json` (campi nello schema engine `Engine/Models/Identity/identity.schema.json`). Nome e un recapito del titolare stanno di norma nel file, e la Privacy Policy composta dall'Engine li mostra. Non sono un controllo di build: sono dato letto a runtime da `GET /identity`, quindi si possono anche togliere dal file e comporre qui sotto (senza dati la sezione identità della Privacy non compare; il pre-lancio di `deploy.sh` avvisa se mancano nel file, senza bloccare). Per prendere un pezzo da un DB/API si fa l'override del metodo dedicato, nient'altro: stesso tipo in ingresso e in uscita, arricchisci e ritorna. Dichiari col framework (`DayOfWeek`, `TimeOnly`, codici ISO), non stringhe magiche né nozioni di schema.org: l'Engine deriva resa e JSON-LD.
@@ -633,12 +639,12 @@ otherSEO: { structuredData: { kind: 'faq', questions: [{ question: 'Come?', answ
 // dell'Engine. `info` si fonde sopra il PageInfo statico di site.ts: usalo anche per il
 // titolo/descrizione e basta, senza structuredData, se ti serve quello (es. il titolo nel tab del browser).
 {
-  pageType: PageType.Articolo,
+  pageType: PageType.Articolo, /* path: 'articoli/:slug', title, component… */
   contentLoader: async (ctx) => {
     const art = await inject(ApiService).getArticolo(ctx.params['slug']);
     return {
       content: art,
-      info: art && { title: art.titolo, description: art.sommario, updatedOn: art.modificatoIl },   // updatedOn: og:updated_time + dateModified (Date o ISO); assente = data di build
+      info: art ? { title: art.titolo, description: art.sommario, updatedOn: art.modificatoIl } : undefined,   // updatedOn: og:updated_time + dateModified (Date o ISO); assente = data di build
       structuredData: art && { kind: 'article', headline: art.titolo, author: art.autore, publishedOn: art.data },
     };
   },
@@ -742,7 +748,7 @@ builder.Services.AddSingleton<ISessionRevocation>(sp => sp.GetRequiredService<Ac
 Dettagli (garanzie e limiti) in [backend/README.md](backend/README.md) §"Logout e revoca della sessione".
 
 #### Personalizzare il rate limiting
-Soglie in `Security.ApiConfig.RateLimiting` (nel `.local`, come il resto di `Security`): `Global.PermitLimit`/`WindowSeconds` per il limite generale per IP, `Login.PermitLimit`/`WindowSeconds` per `POST /auth/login`, `Enabled: false` per disattivarlo del tutto (le policy restano registrate, senza effetto — utile dietro un WAF/reverse proxy che applica già le proprie soglie). Per andare oltre i numeri (partizionare per utente invece che per IP, un algoritmo diverso, policy proprie per un endpoint di dominio), `AddTemplateSecurity` accetta un `Action<RateLimiterOptions>` opzionale invocato per ultimo — vince lui:
+Soglie in `Security.ApiConfig.RateLimiting` (nel `.local`, come il resto di `Security`): `Global.PermitLimit`/`WindowSeconds` per il limite generale per IP, `Login.PermitLimit`/`WindowSeconds` per `POST /auth/login`, `StreamConnections` per gli stream di notifiche aperti insieme da un IP (20 di serie, oltre 429), `Enabled: false` per disattivarlo del tutto (le policy restano registrate, senza effetto — utile dietro un WAF/reverse proxy che applica già le proprie soglie). Per andare oltre i numeri (partizionare per utente invece che per IP, un algoritmo diverso, policy proprie per un endpoint di dominio), `AddTemplateSecurity` accetta un `Action<RateLimiterOptions>` opzionale invocato per ultimo — vince lui:
 ```csharp
 // Program.cs
 builder.Services.AddTemplateSecurity(security, options =>
@@ -763,14 +769,15 @@ Notifications.Publish(NotificationTarget.Connection(ConnectionId!),
 
 #### Task lungo con notifica a fine lavoro (email o realtime)
 ```csharp
-BackgroundQueue.TryEnqueue(async (services, ct) => {
+var accodato = BackgroundQueue.TryEnqueue(async (services, ct) => {
     var store = services.GetRequiredService<IContentStore>();   // scope DI proprio
     await ImportAsync(store, ct);
     await services.GetRequiredService<IDeliveryService>().DeliverAsync(
         new DeliveryMessage { Target = target, Email = email, Body = "Import completato" },
         DeliveryChannel.Auto, ct);                              // Auto = realtime, fallback email se offline
 });
-return Accepted();                                             // 202 (503 se la coda è satura)
+if (!accodato) throw new ServiceUnavailableException();       // coda satura → 503
+return Accepted();                                             // 202
 ```
 
 #### Sostituire un servizio dell'Engine
@@ -782,10 +789,10 @@ builder.Services.AddSingleton<IIdentityStore, DbIdentityStore>();
 Sostituendo `IIdentityStore`: nessun controllo di build dipende più da `backend/data/identity.json` — l'identità è sempre e solo runtime, da `GET /identity`, qualunque sia lo store. Il file resta il default (`FileIdentityStore`), non un requisito del build.
 
 #### Un sito con molti dati (database, ricerca, test)
-Un sito dove il dato è il prodotto (un archivio, un catalogo, un elenco con filtri) sta nel database dell'Engine (EF Core + SQLite, `Migrations/` applicate all'avvio) e segue poche scelte che reggono la scala. Misurato su un figlio con circa mille schede indicizzabili e una ricerca a decine di filtri, il template non ha chiesto altro che il dominio.
+Un sito dove il dato è il prodotto (un archivio, un catalogo, un elenco con filtri) sta nel database del template (EF Core + SQLite: `Store/AppDbContext.cs`, già registrato in `Program.cs` con `AddDbContextFactory`, `Migrations/` applicate all'avvio) e segue poche scelte che reggono la scala. Misurato su un figlio con circa mille schede indicizzabili e una ricerca a decine di filtri, il template non ha chiesto altro che il dominio.
 ```csharp
-// Program.cs, blocco "── SERVIZI APPLICATIVI ──": un servizio singleton usa la FACTORY, mai un DbContext iniettato (captive dependency, vedi backend/README.md)
-builder.Services.AddDbContextFactory<AppDbContext>(o => o.UseSqlite($"Data Source={Path.Combine(dbDirectory, "app.db")}"));
+// Program.cs, blocco "── SERVIZI APPLICATIVI ──": AddDbContextFactory<AppDbContext> c'è già; un servizio singleton
+// riceve IDbContextFactory<AppDbContext>, mai un DbContext iniettato (captive dependency, vedi backend/README.md)
 builder.Services.AddSingleton<ArchivioService>();
 
 // La ricerca: una fotografia IMMUTABILE delle righe già risolte, caricata una volta e scartata a ogni scrittura
@@ -797,7 +804,7 @@ internal static readonly IReadOnlyDictionary<string, Func<Riga, object?>> Filtri
 ```
 - **Quanto regge la fotografia in memoria.** Misurato (Debug, `dotnet test`): 910 righe → 3,6 MB e circa 6 ms a ricerca (testo + regione). Estrapolato in modo lineare, **non misurato a quella scala**: circa 10.000 righe → 36 MB e 60 ms (va bene); circa 100.000 → 360 MB e 0,6 s (no: il filtro va spinto dentro SQL). La lista bianca e il test differenziale qui sotto rendono quello spostamento sicuro: gli stessi test confrontano i due modi.
 - **Lo storico non si sovrascrive.** Ogni modifica è una riga nuova datata e firmata (chi, quando); lo stato che si legge è **derivato** dall'ultima. Uno stato derivato si può ricalcolare: un test dice che «ricalcolare tutto non cambia niente» (idempotenza), e un servizio in background (`BackgroundService`) lo rifà quando cambia ciò da cui dipende (un anno, una soglia), scrivendo il segno del lavoro fatto **solo a ricalcolo riuscito**, così un arresto a metà si ripete.
-- **L'indirizzo leggibile è nome + codice breve**: `TextFold.Slugify(nome)` e i primi 8 caratteri del GUID (`pozzolo-di-bore-234cab22`). Conta solo il codice: un nome cambiato porta comunque alla scheda giusta. La sitemap porta la data vera dell'ultima modifica (`dynamicParams` → `lastModified`) e un catalogo grosso si scarica con `ctx.fetchBackendPages`.
+- **L'indirizzo leggibile è nome + codice breve**: `TextFold.Slugify(nome)` e i primi 8 caratteri del GUID (`pozzolo-di-bore-234cab22`). Conta solo il codice: un nome cambiato porta comunque alla scheda giusta. La sitemap porta la data vera dell'ultima modifica (`dynamicParams` → `lastModified`) e un catalogo grosso si scarica con `ctx.fetchBackendPages`; dopo una scrittura, `await SitemapNotifier.NotifyChangedAsync(ct)` nel controller (proprietà della base `EngineApiController`) la fa rigenerare subito.
 - **Il confronto di testi è `TextFold`/`foldText`**, mai `LIKE` ricostruito a mano: SQLite ignora le maiuscole solo per le lettere ASCII (`è` ≠ `È`) e `%`/`_` sono jolly anche se li scrive l'utente. Un test differenziale (sotto) l'ha scoperto prima degli utenti.
 - **Il backup di un `.db` acceso si fa con l'API di SQLite** (`sqlite3 app.db ".backup copia.db"`), mai con `cp`: perde le scritture ancora nel file `-wal`.
 
@@ -867,7 +874,7 @@ await _mailer.SendAsync(to: new[] { "destinatario@dominio.it" }, subject: "Ogget
 ```
 ```csharp
 // accodata — IEmailQueue iniettato nel costruttore, non blocca la chiamata HTTP
-_emailQueue.TryEnqueue(new EmailMessage { To = ["destinatario@dominio.it"], Subject = "...", Body = "...", IsHtml = false });   // record con proprietà required
+_emailQueue.TryEnqueue(new EmailMessage { To = ["destinatario@dominio.it"], Subject = "...", Body = "...", IsHtml = false });   // record con proprietà required; false = mail spenta o coda piena
 ```
 Serve `Features.Mail: true` in `global-settings.json` più `Mail.Host`/`FromAddress` nel `.local`; senza il flag `IsEnabled` è `false` e l'invio diretto lancia `MailNotConfiguredException` (503); flag acceso senza config = il backend non parte. Gate prima con `_mailer.IsEnabled`. Dettagli (SMTP, anti-spam, allegati) in [backend/README.md](backend/README.md) §5.
 
@@ -880,16 +887,18 @@ Serve `Features.Mail: true` in `global-settings.json` più `Mail.Host`/`FromAddr
 Il payload porta anche `project` (da `project.name`): più progetti sulla stessa VPS puntano allo **stesso** webhook e restano distinguibili. Dettagli in [backend/README.md](backend/README.md) §10.
 
 #### Caricare/servire un file
-`EngineBlobController` (Engine, `sealed`) è già pronto, nessun controller di progetto da scrivere né da estendere: `POST /blob/up` (richiede login) restituisce uno slug, `GET /blob/{slug}` lo riserve (con resize on-demand per immagini via `?webopt=true`), `PUT /blob/{slug}` (richiede login) ne sostituisce il contenuto e restituisce il NUOVO slug (l'originale resta immutabile), `DELETE /blob/{slug}` lo cancella (richiede login). L'unico punto di contatto col dominio è `FileBlobStore` (classe concreta, non interfaccia — un'interfaccia sarebbe cerimonia senza un secondo storage reale all'orizzonte): la ricetta sotto ("Sostituire un servizio dell'Engine") usa `IIdentityStore` come esempio ma vale identica qui, salvo che si estende/override invece di implementare da zero un'interfaccia.
+`EngineBlobController` (Engine, `sealed`) è già pronto, nessun controller di progetto da scrivere né da estendere: `POST /blob/up` (richiede login) restituisce uno slug, `GET /blob/{slug}` lo riserve (con resize on-demand per immagini via `?webopt=true`), `PUT /blob/{slug}` (richiede login) ne sostituisce il contenuto e restituisce il NUOVO slug (l'originale resta immutabile), `DELETE /blob/{slug}` lo cancella (richiede login). L'unico punto di contatto col dominio è `FileBlobStore` (classe concreta, non interfaccia — un'interfaccia sarebbe cerimonia senza un secondo storage reale all'orizzonte), esteso da `Store/AppBlobStore.cs` (Dominio, registrato in `Program.cs` come `FileBlobStore`): stesso principio di "Sostituire un servizio dell'Engine" (sopra), salvo che si estende/override invece di implementare da zero un'interfaccia.
 ```csharp
-// Store/AppBlobStore.cs — override mirati, il resto resta il default Engine
+// Store/AppBlobStore.cs — già nel progetto: registra il proprietario di ogni upload, e DeleteAsync/ReplaceAsync controllano
+// la proprietà (BlobOwnershipRegistry, EF Core/SQLite: chi ha caricato lo slug, o un admin) prima di toccare il file.
+// ReplaceAsync salva il nuovo e poi cancella il vecchio, mai overwrite in-place. Le modifiche tipiche:
 public override long MaxUploadSizeBytes => 50 * 1024 * 1024; // 50 MB invece del default 10 MB — o calcolalo (ruolo utente, piano...)
-public override Task<string> SaveAsync(Stream content, string extension, CancellationToken ct = default)
-    => base.SaveAsync(content, extension, ct); // antivirus/quota prima della base
-public override Task<bool> DeleteAsync(string slug, CancellationToken ct = default)
-    => base.DeleteAsync(slug, ct); // qui c'è già il controllo di proprietà (BlobOwnershipRegistry, EF Core/SQLite): cancella chi ha caricato lo slug, o un admin
-public override Task<string> ReplaceAsync(string oldSlug, Stream content, string extension, CancellationToken ct = default)
-    => base.ReplaceAsync(oldSlug, content, extension, ct); // "modifica" = salva il nuovo poi cancella il vecchio, mai overwrite in-place
+public override async Task<string> SaveAsync(Stream content, string extension, CancellationToken cancellationToken = default)
+{
+    // antivirus/quota qui, prima di base.SaveAsync; poi il resto del metodo com'è (registrazione del proprietario)
+    var slug = await base.SaveAsync(content, extension, cancellationToken);
+    /* … */
+}
 ```
 Dettagli (cache/ETag, difesa XSS sui content-type) in [backend/README.md](backend/README.md) §"EngineBlobController".
 

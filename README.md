@@ -38,7 +38,7 @@ Un file, un mestiere. Così sai dove guardare prima di mettere mano al codice.
 
 | Documento | A cosa serve |
 | :--- | :--- |
-| [QUICKSTART.md](QUICKSTART.md) | **Parti da qui se è la prima volta:** 3 comandi e sei in piedi, senza la teoria. |
+| [QUICKSTART.md](QUICKSTART.md) | **Parti da qui se è la prima volta:** innesto, battesimo, deploy, e sei in piedi, senza la teoria. |
 | **README.md** (questo) | Panoramica, architettura, **dove mettere le mani**, avvio rapido e la **vetrina della demo**: gli esempi del template vivono qui. |
 | [frontend/README.md](frontend/README.md) | **Direttive di implementazione** del frontend per i progetti figli: DSL `site.ts`, SSR, servizi (API, tema, i18n, cookie, share, QR…), directive Angular, SEO. |
 | [backend/README.md](backend/README.md) | **Direttive di implementazione** del backend per i progetti figli: Engine di sicurezza, eccezioni→`ProblemDetails`, `FileContentStore`, login JWT. |
@@ -156,7 +156,7 @@ Sul backend, un nuovo endpoint è un controller in `backend/Controllers/` che er
 
 Configurazione e segreti: tre file, uno per proprietario.
 - `global-settings.json` (**committabile, del progetto**): identità del sito (nome e versione, lingue, descrizione) e gli interruttori di `Features` (`Login` riservato, `PublicLogin`, `Mail`, `ErrorReporting`, `Forms`; chiave assente = spento). Il flag accende, la configurazione nel `.local` è il requisito: flag acceso senza configurazione e il backend non parte, configurazione senza flag e la funzione resta spenta. `Features` sta qui e da nessun'altra parte: nel `.local` ferma il build, in una variabile d'ambiente ferma il backend. Anche `project`, `Localization` e `site` stanno solo qui, perché il build Docker legge il solo file base: nel `.local` fermano build e deploy. Stessa regola per `Api.Prefix`, il primo segmento degli indirizzi delle API (`/api` se assente). Include la sezione `Custom` per valori liberi di progetto (varianti, ID analytics…), leggibili da backend, SSR e frontend.
-- `global-settings.local.json` (**gitignored**): pubblicazione e segreti del singolo ambiente — hostname e porte, chiavi API, origini CORS, chiave di firma JWT (almeno 32 byte, requisito del login), configurazione di `Mail` ed `ErrorReporting`, il percorso del file coi fatti del server per la Privacy Policy (`frontend.hostingInfo`). Se manca nella copia di sviluppo del repository, lo scrive con chiavi generate il primo che parte fra `generate:statics` e il backend in Development (`node setup.mjs` lo scrive comunque): nessun passo a mano; in Docker e negli altri ambienti non si crea mai.
+- `global-settings.local.json` (**gitignored**): pubblicazione e segreti del singolo ambiente — hostname e porte, chiavi API, origini CORS, chiave di firma JWT (almeno 32 byte, requisito del login), configurazione di `Mail` ed `ErrorReporting`, il percorso del file coi fatti del server per la Privacy Policy (`frontend.hostingInfo`). Se manca nella copia di sviluppo del repository, lo scrive con chiavi generate il primo che parte fra `generate:statics` e il backend in Development (`node setup.mjs` lo scrive comunque): nessun passo a mano. Al deploy lo scrivono gli script di pubblicazione, con le chiavi generate e `frontend.hostname` vuoto, e si fermano finché il dominio non c'è; dentro i container non si crea mai.
 - `security-headers.json` (**del template, non toccare**): header di sicurezza fissi. Il Node SSR ne verifica lo sha256 all'avvio e si rifiuta di partire se è stato modificato a mano — per estendere la CSP (es. domini extra per un servizio di mappe) si usa `security-headers.override.json` (**committabile, del progetto**, radice, mai toccato dal template), non questo file. Vedi [frontend/README.md](frontend/README.md) §"Estendere la CSP".
 
 Per il login e la sessione, la forma del payload si cambia in due posti speculari: `backend/Models/SessionInfo.cs` e `frontend/src/app/core/dto/session.dto.ts`. I cookie e le voci di Web Storage si registrano, con la stessa API gated dal consenso, in `frontend/src/app/core/services/cookie-registry.ts`.
@@ -169,15 +169,16 @@ Il Node SSR del frontend gestisce, oltre alle pagine Angular, anche alcune route
 
 | Route | Cosa fa |
 | :--- | :--- |
-| `/api/*` | Reverse proxy verso il backend (inietta l'API key lato server) |
+| `/api/*` | Reverse proxy verso il backend (inietta l'API key lato server). Il prefisso è `Api.Prefix` di `global-settings.json`, `/api` se assente |
 | `/cdn-cgi/asset` | Image processing con Sharp: resize, conversione formato, cache su disco |
 | `/cdn-cgi/preview` | Generazione og:image dinamica (preview OpenGraph cifrata, AES-GCM) |
+| `/cdn-cgi/font/:key/:index` | I file dei font di sistema del catalogo `SystemFont`, installati nel container |
 | `/api/blob/:slug` | Serve (via proxy `/api`) i file caricati dall'applicazione dal volume `/app/uploads` del backend |
-| `/assets/legal/*` | Serve i Markdown legali (privacy, cookie, termini) con guard anti path-traversal |
+| `/assets/legal/*` | Serve i Markdown legali (privacy, cookie, termini) come file statici del build, rivalidati a ogni richiesta |
 | `/assets/files/*` | **Bloccata** (404): i file sorgente degli asset si servono soltanto via `/cdn-cgi/asset` |
 | `/.well-known/security.txt` | Contatto di sicurezza RFC 9116, generato al volo dall'identità del sito (`GET /identity`) |
 
-> Il Node SSR applica anche, in automatico, la compressione gzip sulle risposte testuali (escluso lo stream di notifiche SSE, che resta non compresso così gli eventi arrivano subito al browser invece di restare nel buffer) e un graceful shutdown su SIGTERM/SIGINT che drena le connessioni prima di uscire. I file statici SEO (`robots.txt`) sono generati al build; `sitemap.xml`, `llms.txt` e `security.txt` invece sono endpoint generati al volo — i primi includono anche le pagine parametriche con `dynamicParams`, non enumerabili al build, il secondo legge il contatto dall'identità del sito, così resta aggiornato senza un redeploy.
+> Il Node SSR applica anche, in automatico, la compressione gzip sulle risposte testuali (escluso lo stream di notifiche SSE, che resta non compresso così gli eventi arrivano subito al browser invece di restare nel buffer) e un graceful shutdown su SIGTERM/SIGINT che drena le connessioni prima di uscire. I file statici SEO (`robots.txt`) sono generati al build; `sitemap.xml`, `llms.txt` e `security.txt` invece sono endpoint generati al volo — i primi due includono anche le pagine parametriche con `dynamicParams`, non enumerabili al build, l'ultimo legge il contatto dall'identità del sito, così resta aggiornato senza un redeploy.
 
 ---
 
@@ -187,7 +188,7 @@ Tutto ciò che il template mostra "di fabbrica" è demo: esiste per far vedere i
 
 > Riusare o partire puliti: lo decidi al `setup`. La cerimonia di init (`node setup.mjs "Nome"`) chiede `[s/N]`:
 > - **`N` → riusi la demo** (la via descritta qui sopra): tieni struttura, file, servizi ed endpoint e ne cambi il contenuto. La demo resta un esempio vivo finché vuoi.
-> - **`s` → parti pulito** (eject): il setup rimuove la demo (galleria Social + store/SiteService, home svuotata, `addon` azzerati, `BaseController` ridotto a vuoto, `identity.json` azzerato a scheletro), elimina questa vetrina e fa un commit `init <Nome>`. Resta lo scheletro Home + pagine legali, l'identità servita dall'Engine, login spento, pronto a crescere.
+> - **`s` → parti pulito** (eject): il setup rimuove la demo (galleria Social + store/SiteService, home svuotata, `addon` ridotti alle chiavi ancora in uso, `BaseController` ridotto a vuoto, `identity.json` azzerato a scheletro con il titolare e l'email che ti chiede per la Privacy Policy), elimina questa vetrina, esegue i controlli statici e, se passano, fa un commit `init <Nome>`. Resta lo scheletro Home + pagine legali, la pagina demo `/che-faccio` fuori menu (senza la parte che usava la galleria Social), l'identità servita dall'Engine, login spento, pronto a crescere.
 >
 > In entrambi i casi l'Engine resta intatto: cambia soltanto da dove parte il tuo dominio, demo riusabile o foglio bianco. Se la tieni, la demo continua a servire: è il banco di prova del template, perché esercita ogni feature, e resta il tuo esempio di riferimento finché ti serve.
 
@@ -224,7 +225,7 @@ Sono segnaposto i dati demo (`backend/data/social.json`, galleria social) e le c
 
 ## 🧪 Test Suite Automatica
 
-Sette controlli di qualità, zero da ricordare a mano: la CI (GitHub Actions) li esegue da sé sui push al branch di default del repo (es. `main`, `master`: letto a runtime da `github.event.repository.default_branch`, nessun nome cablato) e a `fix/**`, e sulle pull request verso il branch di default — solo per le parti toccate (backend, frontend, traduzioni, infrastruttura).
+Otto controlli di qualità, zero da ricordare a mano: la CI (GitHub Actions) li esegue da sé sui push al branch di default del repo (es. `main`, `master`: letto a runtime da `github.event.repository.default_branch`, nessun nome cablato) e a `fix/**`, e sulle pull request verso il branch di default — solo per le parti toccate (backend, frontend, traduzioni, infrastruttura).
 
 | Controllo | Cosa verifica |
 | :--- | :--- |
@@ -235,10 +236,11 @@ Sette controlli di qualità, zero da ricordare a mano: la CI (GitHub Actions) li
 | `system-font-check.sh` | Endpoint system-font dal vivo (reachability e adversarial: key/indice invalidi, path traversal) |
 | `site-builder-check.sh` | Invarianti statiche di SiteBuilder (audit paths, copertura sitemap) |
 | `live-test.sh` | Conformità WCAG (Pa11y) + budget performance/best-practices/SEO (Lighthouse), un browser condiviso |
+| `a11y-check.sh` | Accessibilità che Pa11y non vede: `axe` in tema chiaro e scuro, contrasto del focus da tastiera ≥ 3:1, dialoghi con nome, X, Escape e focus di ritorno |
 
 > Sono i controlli di norma e qualità che un progetto figlio deve rispettare (accessibilità, performance, traduzioni complete, niente dipendenze circolari, tipi corretti). I test unitari restano un'attività privata di ogni progetto: il template eredita ai figli questi controlli di norma e qualità, niente altro.
 
-> C'è un'asimmetria frontend/backend, dichiarata esplicitamente qui: tutti e sette i controlli sopra sono frontend. Il backend .NET ha, in CI, la build Release e la scansione vulnerabilità NuGet (§ Supply chain sotto); niente lint (`dotnet format`/analyzer) né test automatico. Nella solution non c'è un progetto di test (`*.Tests.csproj`): se il progetto figlio ne aggiunge uno, il gate CI dei test backend va costruito da zero, perché non esiste un binario da attivare.
+> C'è un'asimmetria frontend/backend, dichiarata esplicitamente qui: tutti e otto i controlli sopra sono frontend. Il backend .NET ha, in CI, la build Release e la scansione vulnerabilità NuGet (§ Supply chain sotto); niente lint (`dotnet format`/analyzer) né test automatico. Nella solution non c'è un progetto di test (`*.Tests.csproj`): se il progetto figlio ne aggiunge uno, il gate CI dei test backend va costruito da zero, perché non esiste un binario da attivare.
 
 Dove e come girano:
 - **In CI:** in automatico sui push al branch di default e a `fix/**` e sulle pull request, per le parti toccate; gli audit live girano sul branch di default e sulle pull request (`.github/workflows/`). È il gate ufficiale.
@@ -249,7 +251,7 @@ Dove e come girano:
 ### Supply chain
 
 Oltre alla qualità del codice, la CI tiene d'occhio anche:
-- **Pacchetti vulnerabili:** `npm audit` (frontend) e `dotnet list package --vulnerable` (backend) a ogni push/PR; bloccano solo i *critical* di produzione (`--omit=dev`). Un advisory nuovo può fermare la CI anche a codice invariato: si corregge con `npm audit fix --omit=dev` o, per i pacchetti `@angular/*`, con `ng update @angular/core@21 @angular/cli@21 @angular/ssr@21`, mai con `npm audit fix --force` (propone downgrade di major). Storico in [CHANGELOG.md](CHANGELOG.md).
+- **Pacchetti vulnerabili:** `npm audit` (frontend) e `dotnet list package --vulnerable` (backend) a ogni push/PR; bloccano solo i *critical* di produzione (`--omit=dev`). Un advisory nuovo ferma la CI anche a codice invariato: si corregge con `npm audit fix --omit=dev` o, per i pacchetti `@angular/*`, con `ng update @angular/core@22 @angular/cli@22 @angular/ssr@22`, mai con `npm audit fix --force` (propone downgrade di major). Storico in [CHANGELOG.md](CHANGELOG.md).
 - **Segreti committati per sbaglio:** scansione **gitleaks** (rinforza l'architettura "segreti fuori da git").
 - **Pattern di vulnerabilità nel codice scritto qui** (injection, uso non sicuro di crypto, ecc.): **CodeQL** (`.github/workflows/CodeQL.yml`), su frontend e backend, a ogni push/PR e settimanalmente (query nuove trovano cose nuove anche su codice invariato). Risultati nel tab **Security → Code scanning** del repository. Workflow separato apposta: nessun file di test coinvolto, zero rischio di rompersi quando un figlio sostituisce la demo (vedi nota sopra sull'asimmetria unit/E2E).
 

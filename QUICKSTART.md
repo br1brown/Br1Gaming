@@ -36,7 +36,7 @@ Risponde `[s/N]`: `N` tiene la demo (comoda per esplorare), `s` parte puliti (ej
 | File | Cosa ci metti |
 | :--- | :--- |
 | `global-settings.json` | Nome, lingue, interruttori `Features` (login, mail, segnalazione errori, form) |
-| `global-settings.local.json` | Porte e segreti (già generato da `setup.mjs`, `Security.Token.SecretKey` compresa); il login si accende in `Features` di `global-settings.json` (`PublicLogin` o `Login`) |
+| `global-settings.local.json` | Dominio, porte e segreti (già generato da `setup.mjs`, `Security.Token.SecretKey` compresa). `frontend.hostname` nasce vuoto e il deploy si ferma finché non ci scrivi il tuo dominio (`localhost` per una prova in locale). Il login si accende in `Features` di `global-settings.json` (`PublicLogin` o `Login`) |
 | `frontend/src/app/pages/*.pages.ts` + `site.ts` | Le tue pagine (path, titolo, componente) nei file di area; slot globali e design system (tono, colore del brand, font) in `site.ts`, menu in `nav.ts` |
 | `backend/data/identity.json` | Dati legali e social del sito (servito su `GET /identity`) |
 
@@ -46,13 +46,13 @@ Risponde `[s/N]`: `N` tiene la demo (comoda per esplorare), `s` parte puliti (ej
 ./scripts/deploy.sh
 ```
 
-Valida la configurazione, fonde `global-settings.json` col `.local` in un file effettivo, lo monta nei container e fa `docker compose up` con gli health check. Un `docker compose up` lanciato a mano non passa da quella fusione: i container vedrebbero il solo file base, senza chiavi, e non partirebbero. Il deploy è lo script, non il compose.
+Valida la configurazione, fonde `global-settings.json` col `.local` in un file effettivo, builda e prova le immagini su porte effimere, poi lo monta nei container e fa `docker compose up` con gli health check. Un `docker compose up` lanciato a mano non ha nulla di tutto ciò (porta, nome del progetto, file effettivo con le chiavi, configurazione per il build): si ferma, o parte col solo file base, senza chiavi. Il deploy è lo script, non il compose.
 
 > In produzione, invece di buildare sulla VPS, il modello consigliato è la release artifact-based: la CI builda le immagini e la VPS le scarica. Vedi [RELEASE.md](RELEASE.md). `./scripts/deploy.sh` qui sopra resta perfetto per provare in locale.
 
 ## Fatto
 
-Frontend su `http://localhost:3000` (o la porta scelta in `global-settings.local.json`).
+Frontend sulla porta 3000 (o su `frontend.port`), al dominio di `frontend.hostname`: con `localhost` è `http://localhost:3000`. Un host diverso da quello dichiarato riceve `421`.
 
 Da qui in poi, il primo task guidato passo-passo (non il README intero):
 - Frontend → [frontend/README.md](frontend/README.md), sezione «Developer Journey: Aggiungere una Pagina»
