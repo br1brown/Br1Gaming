@@ -88,6 +88,18 @@
     }
 }
 
+/* Alto contrasto: l'ombra dell'anello sparisce, il contorno va sul riquadro (non sulla textarea interna). */
+@media (forced-colors: active) {
+    .md-editor-field:focus-within {
+        outline: 2px solid Highlight;
+        outline-offset: 2px;
+    }
+
+    .md-editor-input:focus-visible {
+        outline: none !important;
+    }
+}
+
 /* Colori dei token: solo token del tema con contrasto garantito sulle superfici (primary-fg, link,
    muted, emphasis), così restano leggibili con qualunque brand e tono. */
 .md-editor-highlight {

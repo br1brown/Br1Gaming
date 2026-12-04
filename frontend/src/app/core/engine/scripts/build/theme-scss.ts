@@ -7,10 +7,10 @@ import {
 import type { SiteConfig } from '../../siteBuilder';
 
 /** I campi del sito che finiscono nel tema compilato, oltre alla palette. */
-export type ThemeScssConfig = Pick<SiteConfig, 'aspetto' | 'fonts'>;
+type ThemeScssConfig = Pick<SiteConfig, 'aspetto' | 'fonts'>;
 
 /** Le cinque superfici di contenuto di un tono (base, card, hover, muted, subtle). */
-export function surfacesOf(p: PaletteTokens, tone: 'light' | 'dark'): string[] {
+function surfacesOf(p: PaletteTokens, tone: 'light' | 'dark'): string[] {
     return tone === 'light'
         ? [p.colorBaseLt, p.colorSurfaceLt, p.colorSurfaceHoverLt, p.colorMutedBgLt, p.colorSubtleBgLt]
         : [p.colorBaseDk, p.colorSurfaceDk, p.colorSurfaceHoverDk, p.colorMutedBgDk, p.colorSubtleBgDk];

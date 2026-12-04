@@ -46,8 +46,9 @@ public sealed record EmailMessage
 public interface IEmailQueue
 {
     /// <summary>
-    /// Accoda un messaggio per l'invio asincrono. Ritorna <see langword="false"/> se la coda è
-    /// piena (backpressure): il chiamante può tradurlo in 503. Non blocca.
+    /// Accoda un messaggio per l'invio asincrono. Ritorna <see langword="false"/> se l'invio email è
+    /// spento (<see cref="IEngineMailer.IsEnabled"/>) o se la coda è piena (backpressure): il chiamante
+    /// può tradurlo in 503. Non blocca.
     /// </summary>
     bool TryEnqueue(EmailMessage message);
 }
@@ -59,10 +60,12 @@ public interface IEmailQueue
 internal sealed class ChannelEmailQueue : IEmailQueue
 {
     private readonly Channel<EmailMessage> _channel;
+    private readonly IEngineMailer _mailer;
 
     /// <summary>Crea la coda con capacità limitata (backpressure invece di crescita illimitata).</summary>
-    public ChannelEmailQueue()
+    public ChannelEmailQueue(IEngineMailer mailer)
     {
+        _mailer = mailer;
         // Bounded: in modalità Wait, TryWrite ritorna false quando è piena (non blocca mai).
         _channel = Channel.CreateBounded<EmailMessage>(new BoundedChannelOptions(1000)
         {
@@ -72,7 +75,7 @@ internal sealed class ChannelEmailQueue : IEmailQueue
     }
 
     /// <inheritdoc />
-    public bool TryEnqueue(EmailMessage message) => _channel.Writer.TryWrite(message);
+    public bool TryEnqueue(EmailMessage message) => _mailer.IsEnabled && _channel.Writer.TryWrite(message);
 
     /// <summary>Stream dei messaggi accodati, consumato dall'hosted service.</summary>
     public ChannelReader<EmailMessage> Reader => _channel.Reader;
@@ -120,15 +123,16 @@ internal sealed class EmailSenderHostedService : BackgroundService
                 await _mailer.SendAsync(message, stoppingToken);
                 return;
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
-                // Shutdown in corso: esci senza loggare come errore.
+                // Shutdown in corso: esci senza loggare come errore. Un timeout di invio cade nei catch sotto.
                 return;
             }
             catch (Exception ex) when (ex is MailNotConfiguredException or MailInvalidAddressException
-                                          or MailAttachmentTooLargeException or ArgumentException)
+                                          or MailAttachmentTooLargeException or ArgumentException
+                                          or MailSendException { Permanent: true })
             {
-                // Errori non recuperabili: ritentare non cambierebbe l'esito. Scarta con log.
+                // Errori non recuperabili (compreso un rifiuto SMTP 5xx): ritentare non cambierebbe l'esito. Scarta con log.
                 _logger.LogWarning(ex, "Messaggio email scartato (errore non recuperabile).");
                 return;
             }

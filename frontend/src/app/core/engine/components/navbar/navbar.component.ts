@@ -1,9 +1,7 @@
-import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, input, isDevMode, signal, untracked, viewChild, viewChildren } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, isDevMode, signal, untracked, viewChild, viewChildren } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterLink } from '@angular/router';
-import { filter } from 'rxjs/operators';
-import { injectCurrentUrl, mergeRouteParams } from '../../routing';
+import { Router, RouterLink } from '@angular/router';
+import { mergeRouteParams } from '../../routing';
 import { isDesktopViewport, viewportAtLeastQuery } from '../../utils/breakpoints';
 import { TranslateService } from '../../services/translate.service';
 import { LocalizationService } from '../../services/localization.service';
@@ -22,6 +20,7 @@ import { TokenService } from '../../services/token.service';
 import { injectDismiss } from '../../utils/dismiss';
 import { NavMenuState } from '../../nav-menu-state';
 import { injectIsBrowser } from '../../utils/platform';
+import { injectIsPathActive } from '../../utils/route-active';
 
 /** Soglia del solo warning dev (console) sul numero di voci di primo livello. Non attiva né
  *  spegne l'overflow "Altro", che è sempre attivo e dipende dalla larghezza reale misurata. */
@@ -51,6 +50,7 @@ export class NavbarComponent {
     private readonly router = inject(Router);
     private readonly elRef = inject(ElementRef);
     private readonly destroyRef = inject(DestroyRef);
+    private readonly injector = inject(Injector);
     private readonly tokenService = inject(TokenService);
     private readonly shellNav = inject(ShellNavService);
     private readonly menuState = inject(NavMenuState);
@@ -115,7 +115,7 @@ export class NavbarComponent {
     readonly menuOpen = signal(false);
     protected readonly openDropdownIndex = signal(-1);
     protected readonly langOpen = signal(false);
-    private readonly currentUrl = injectCurrentUrl();
+    private readonly isPathActive = injectIsPathActive();
     private readonly navEl = viewChild<ElementRef<HTMLElement>>('navEl');
     private readonly togglerEl = viewChild<ElementRef<HTMLElement>>('togglerEl');
     private readonly menuEl = viewChild<ElementRef<HTMLElement>>('menuEl');
@@ -173,17 +173,21 @@ export class NavbarComponent {
                 `il numero di item orizzontali.`
             );
         }
-        this.router.events
-            .pipe(filter(e => e instanceof NavigationEnd), takeUntilDestroyed())
-            .subscribe(() => this.closeNavigation());
+        // A ogni navigazione riuscita si chiude tutto (menu mobile, dropdown, sottomenu).
+        effect(() => {
+            this.router.lastSuccessfulNavigation();
+            untracked(() => this.closeNavigation());
+        });
 
         // Chiusura condivisa (dismiss.ts): prima i dropdown (lingua compresa), poi il menu mobile.
         // Escape chiude solo il più interno aperto e ridà il focus al suo trigger; il click fuori
-        // dalla navbar chiude i dropdown (il menu mobile copre la pagina: fuori non c'è niente).
+        // dalla navbar chiude i dropdown (il menu mobile copre la pagina: fuori non c'è niente). I dropdown
+        // hanno per regione la loro voce: il campanellino che si apre li chiude; il menu mobile ha tutta la navbar.
         injectDismiss({
             open: computed(() => this.openDropdownIndex() !== -1 || this.langOpen()),
             close: () => this.closeAllDropdowns(),
             returnFocus: () => this.elRef.nativeElement.querySelector('.dropdown.show > .nav-dropdown-toggle') as HTMLElement | null,
+            region: () => this.openDropdownRegion(),
         });
         injectDismiss({
             open: this.menuOpen,
@@ -201,9 +205,9 @@ export class NavbarComponent {
             untracked(() => {
                 this.setBackgroundInert(open);
                 if (open) {
-                    requestAnimationFrame(() => this.menuEl()?.nativeElement
+                    afterNextRender(() => this.menuEl()?.nativeElement
                         .querySelector<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])')
-                        ?.focus());
+                        ?.focus(), { injector: this.injector });
                 }
             });
         });
@@ -259,7 +263,7 @@ export class NavbarComponent {
             this.translate.currentLang();
             this.tokenService.isLoggedIn();
             this.menuItems();
-            queueMicrotask(() => this.recomputeOverflow());
+            afterNextRender(() => this.recomputeOverflow(), { injector: this.injector });
         });
         // Gli elementi della riga possono nascere, sparire o cambiare dopo il primo render: la lista delle
         // voci arriva con un menu risolto in ritardo, il marchio cambia con il ruolo della rotta (`<span>` sulla
@@ -272,7 +276,7 @@ export class NavbarComponent {
                 .map(ref => ref?.nativeElement)
                 .filter((el): el is HTMLElement => !!el);
             for (const el of els) observer.observe(el);
-            queueMicrotask(() => this.recomputeOverflow());
+            afterNextRender(() => this.recomputeOverflow(), { injector: this.injector });
             onCleanup(() => els.forEach(el => observer.unobserve(el)));
         });
     }
@@ -357,9 +361,7 @@ export class NavbarComponent {
     }
 
     isRouteActive(path: string | null): boolean {
-        if (path === null) return false;
-        this.currentUrl(); // signal dependency → re-render on every navigation
-        return this.router.isActive(path, { paths: 'exact', queryParams: 'ignored', fragment: 'ignored', matrixParams: 'ignored' });
+        return path !== null && this.isPathActive(path);
     }
 
     /** Type-guard riusato nel template per ramificare voce-gruppo (dropdown) / voce-link. */
@@ -383,20 +385,15 @@ export class NavbarComponent {
         this.closeNavigation();
     }
 
+    /** Cambio lingua = navigazione al path equivalente, coi param sostituiti (`:slug` letterale sarebbe un 404); la lingua la imposta il resolver. */
     setLanguage(lang: string): void {
-        void this.applyLanguageSwitch(lang);
-    }
-
-    /** Cambio lingua: prima lo stato (attende i cataloghi della nuova lingua), poi la navigazione al path equivalente, con i param della route sostituiti (altrimenti `:slug` finirebbe letterale nell'URL, 404). */
-    private async applyLanguageSwitch(lang: string): Promise<void> {
-        await this.translate.setLanguage(lang);
         const currentType = this.pageMeta.currentPageType();
         const homeType = ContestoSito.config.homePage;
         const template = (currentType != null ? ContestoSito.getPath(currentType, lang) : null)
             ?? (homeType != null ? ContestoSito.getPath(homeType, lang) : null)
             ?? '/';
         const params = mergeRouteParams(this.router.routerState.snapshot);
-        const target = applyPathParams(template, params, 'NavbarComponent.applyLanguageSwitch');
+        const target = applyPathParams(template, params, 'NavbarComponent.setLanguage');
         void this.router.navigate([target]);
         this.closeNavigation();
     }
@@ -404,6 +401,14 @@ export class NavbarComponent {
     /** Nome nativo della lingua dal codice (via Intl), con fallback al codice in MAIUSCOLO. */
     langName(code: string): string {
         return this.localization.nameOf()(code);
+    }
+
+    /** La voce del dropdown aperto (lingua, «Altro» o un gruppo del menu): il campanellino che si apre fuori da lì lo chiude. */
+    private openDropdownRegion(): HTMLElement | undefined {
+        if (this.langOpen()) return this.langWrapEl()?.nativeElement;
+        const i = this.openDropdownIndex();
+        if (i === this.altroDropdownIndex) return this.altroToggleEl()?.nativeElement;
+        return i >= 0 ? this.navItemEls()[i]?.nativeElement : undefined;
     }
 
     private closeNavigation(): void {

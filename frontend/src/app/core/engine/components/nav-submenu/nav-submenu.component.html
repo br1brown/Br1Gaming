@@ -1,14 +1,14 @@
 <div class="dropdown-submenu"
-     [class.expanded]="expanded()"
+     [class.expanded]="isOpen()"
      [class.flip-left]="flipLeft()"
      [class.active]="isActive()"
-     (mouseenter)="updateFlip()"
-     (focusin)="updateFlip()">
-    <button type="button"
+     (pointerenter)="onPointerEnter($event)"
+     (pointerleave)="onPointerLeave($event)"
+     (focusout)="onFocusOut($event)">
+    <button #toggleEl type="button"
             class="dropdown-item submenu-toggle"
-            aria-haspopup="true"
-            [attr.aria-controls]="expanded() ? menuId : null"
-            [attr.aria-expanded]="expanded()"
+            [attr.aria-controls]="isOpen() ? menuId : null"
+            [attr.aria-expanded]="isOpen()"
             [attr.aria-current]="isActive() ? 'location' : null"
             (click)="toggle()">
         <span>{{ item().label | translate }}</span>

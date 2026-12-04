@@ -2,6 +2,280 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Blob cancellati non più serviti, upload senza posizione, backup che ferma il rilascio, corpo troppo grande come 413
+
+- Un blob cancellato smetteva di esistere nel backend ma restava servito: `/cdn-cgi/asset` e `/cdn-cgi/preview` con `blobGuid` lo davano dalla cache su disco del Node, e il browser lo teneva un anno (`immutable`). Ora con la copia in cache il Node chiede al backend se il blob c'è ancora (`If-None-Match: *`, un 304 senza corpo, al più una volta al minuto per blob); uno cancellato risponde 404 entro un minuto e le sue copie lasciano il disco. `GET /blob/{slug}` e `/cdn-cgi/asset` su un blob passano a `no-cache` + ETag: il browser rivalida a ogni vista e riceve 304 finché il blob c'è.
+- Upload: HEIC, HEIF, AVIF e TIFF escono da `FileBlobStore.AllowedExtensions` di serie. La pulizia della posizione vale per JPEG, PNG e WebP, e quei formati arrivavano col GPS. Un iPhone con `accept="image/*"` converte già le foto HEIC in JPEG prima dell'upload.
+- `AppBlobStore`: uno slug senza proprietario registrato (un file messo nel volume a mano, o caricato prima del registro) lo cancella o sostituisce solo un `admin`; prima poteva farlo qualunque utente loggato.
+- Deploy: con `Backup` dichiarato, un backup fallito ferma il rilascio del backend prima che configurazione e container cambino (prima avvisava e pubblicava lo stesso, migrazioni comprese). Il backup ora gira dopo il preflight e prima di promuovere la configurazione. `--no-backup` (su `deploy.sh` e `deploy-release.sh`) pubblica comunque, con un avviso.
+- Un corpo oltre `[RequestSizeLimit]` (es. più di 64 KB su `POST /diagnostics/ui-fault`) o illeggibile rispondeva 500 e mandava una segnalazione d'errore: l'eccezione di Kestrel non era un'`ApiException`. Ora `ApiExceptionHandler` la traduce in 413 o 400, con ProblemDetails localizzato e senza segnalazione.
+- `backup.sh` da Git Bash su Windows non montava la cartella dei backup (la conversione dei percorsi di MSYS riscriveva `<cartella>:/backup`) e il backup falliva, fermando il deploy. Ora la cartella passa in forma Windows e senza conversione; su Linux e macOS non cambia niente.
+
+Al merge
+- Un progetto che accetta HEIC, AVIF o TIFF li riaggiunge in `AppBlobStore.AllowedExtensions`, sapendo che arrivano con la posizione.
+- `AppBlobStore.cs` è di Dominio: chi ne ha una versione propria porta a mano il cambio di `EnsureAuthorizedAsync` (`ownerId is not null && ownerId == session?.UserId`).
+- `AssetHandler.serveImage`/`serveFile` non hanno più il parametro `immutable`.
+
+### Confronto con gli standard: header, accessibilità, SEO, upload, deploy
+
+Backend
+- Ogni 401 porta `WWW-Authenticate` (RFC 9110 §11.6.1): `Bearer` col login acceso, altrimenti `ApiKey header="X-Api-Key"`.
+- I token JWT si accettano firmati con HS256 e nessun altro algoritmo (`ValidAlgorithms`, RFC 8725 §3.1).
+- Gli header inoltrati (`X-Forwarded-For`/`-Proto`) si leggono sempre, da un hop (`ForwardLimit` 1), ma solo dalla rete Docker del progetto, letta all'avvio dalle interfacce del container: il server Node dello stesso progetto. Un altro progetto sulla stessa VPS, su un'altra rete, non è più fidato (prima lo erano tutte le reti private). Il gateway della rete, da cui passa un proxy dell'host verso una porta pubblicata, è fidato solo con `Security.BehindProxy: true`: con le API pubbliche senza proxy un client esterno non sceglie il proprio IP. Prima gli header servivano `BehindProxy: true`, e con `false` tutto il sito finiva nel limite di richieste di un IP, quello del container frontend.
+- 429: `Retry-After` arrotondato per eccesso al secondo intero (RFC 9110 §10.2.3), il messaggio nella lingua migliore fra quelle supportate secondo i pesi `q` di `Accept-Language`.
+- HSTS mai in Development (RFC 6797 §7.2: non va mandato su http, e in sviluppo `localhost` resterebbe bloccato su https).
+- Un rifiuto SMTP 5xx è definitivo (RFC 5321 §4.2.1): la coda non ritenta più (`MailSendException.Permanent`); i 4xx e gli errori di rete sì.
+- Upload: le estensioni ammesse sono un elenco (`FileBlobStore.AllowedExtensions`, virtuale: immagini, PDF, documenti d'ufficio, testo, archivi, audio e video); fuori elenco risponde 400 `error_file_type_not_allowed`. Un'immagine jpg, png, gif, webp, avif o bmp deve avere la firma del suo formato nei primi byte, altrimenti 400 `error_invalid_image`.
+- `GET /blob/{slug}` manda `Content-Security-Policy: default-src 'none'; sandbox` (anche sul 304): un file caricato aperto nel browser non esegue script. Le immagini raster vanno `inline` col nome dello slug (`.webp` con `webopt`), il resto resta `attachment`; ETag e data di modifica passano a `File()`, così una richiesta `Range` con `If-Range` riceve il pezzo e non l'intero file.
+- Login: tolto `MinimumLength` dal validatore e `minLength(8)` dal form. Una lunghezza minima vale per chi sceglie la password, non per chi accede con una password esistente.
+- Demo: le credenziali di `AccountService` si verificano con `PasswordHasher.Verify` contro un hash costante e, fuori da Development, si rifiutano finché l'hash è quello della demo. `OptionsValidation` non usa più `ValidateOnStart`: le opzioni le valida già `ValidateEngineOptions`, prima delle migrazioni.
+
+Server Node, header, PWA
+- HSTS dal Node soltanto su https e su un host non loopback.
+- `trust proxy` di Express di serie segue `Security.BehindProxy` (`true`: loopback, link-local e reti private; `false`: nessuno); `TRUST_PROXY` vince. A chi raggiunge Node senza passare da un proxy fidato si tolgono gli header `x-forwarded-*` prima del render: il motore SSR di Angular non ne prende protocollo, host o porta.
+- Permissions-Policy dell'override nella sintassi degli structured field: `self`, `*`, `src` o un'origine `https://host[:porta]`, emessa fra virgolette. `'self'` fra apici singoli, un URL con percorso o un dominio senza schema fermano l'avvio con il nome della feature.
+- CSP: `object-src 'none'` di serie (nuovo hash di `security-headers.json`); la CSP statica, senza SSR, non ha più `'unsafe-inline'` negli script (resta in `style-src*`); un override che aggiunge sorgenti a una direttiva `'none'` toglie `'none'`.
+- `security.txt` (RFC 9116): `Expires` a 180 giorni, `Canonical` con un `baseUrl` https, altrimenti assente.
+- Il server che non riesce ad aprire la porta esce con codice 1, invece di restare in vita senza ascoltare. Il corpo della risposta SSR passa da `stream.pipeline`: un errore o un client che chiude a metà chiudono tutti gli stream.
+- La schermata d'errore all'avvio ha il bottone «Ricarica» con un listener: col `onclick` inline la CSP lo rendeva inerte.
+- PWA: `ngsw-config.json` mette in cache `/index.csr.html`, la shell che il service worker serve offline (prima non c'era); il controllo di versione manda `ngsw-bypass`; uno stato `unrecoverable` del service worker apre il dialog di aggiornamento.
+- `engines`: Node `^24.18.0 || >=26.3.0`, npm `>=11.16.0` (serve ad `allowScripts`). Node 22 non è più supportato.
+- `tsconfig.json`: `module: preserve` e `isolatedModules: true`.
+
+Immagini e asset
+- `/cdn-cgi/asset` valida `w` per primo (400 su una larghezza non ammessa), manda `Content-Disposition: inline` con nome `<id>.<estensione servita>` e tiene in cache le immagini dei blob per l'impronta dell'URL.
+- og:image: ogni ripiego di una pagina che ha dichiarato un'immagine (un formato che sharp non rasterizza, un SVG che non si converte, un file corrotto) diventa la card testuale in JPEG 1200×630, il tipo che la pagina ha già dichiarato in `og:image:type`. Il blob si chiede al backend quando manca la copia in cache, e un blob che il backend non ha risponde 404. Il nome del file è `<titolo-slug>.png|jpg`.
+
+SEO, consenso, lingue
+- JSON-LD: una pagina `product` è un `ItemPage` con `mainEntity` verso un nodo `#product` a sé; un `event` diventa un nodo `#event` con `mainEntityOfPage`. Un evento senza `location.address` dà un avviso in console; l'avviso su FAQPage non rimanda più a Search Console (Google non mostra più quel risultato).
+- LocalBusiness: con `businessType` dichiarato e `configSEO.jsonld.indirizzo` spento, il deploy avvisa che Google chiede l'indirizzo per il risultato LocalBusiness. L'indirizzo resta una scelta del titolare: con il flag spento non esce.
+- BreadcrumbList soltanto sulle pagine che mostrano il breadcrumb. hreflang e BreadcrumbList con URL codificati come nella sitemap.
+- Sitemap: `lastmod` normalizzato (W3C Datetime: data sola, o ISO in UTC); un valore non valido si omette con un avviso.
+- `llms.txt` nel formato della proposta: `- [titolo](url): descrizione`, con i testi tradotti.
+- Due `SupportedLanguages` che si riducono alla stessa lingua (`pt-BR` e `pt-PT`, `it` e `it-IT`) fermano il build.
+- Consenso: per ogni categoria si salva un'impronta delle voci di `COOKIE_MAP` (chiave e provider). Se le voci di una categoria cambiano, il banner ripropone quella categoria e le altre scelte restano (EDPB 05/2020: il consenso vale per i trattamenti dichiarati quando è stato dato). Al primo avvio dopo il merge le impronte si annotano sul consenso esistente, senza riproporre niente.
+- `ContentLoaderContext.query`: i query param dell'URL in navigazione, senza passare dal `Router`. `LOCALE_STATE_KEY` e `normalizeBcp47` rimossi (`normalizeLangTag` è l'helper), `availableLangs` è in sola lettura. L'interceptor non apre la modale del 401 se la sessione era attiva o è stata respinta: lì vale l'avviso di scadenza.
+
+Accessibilità
+- `scroll-padding-bottom` da `--bottomOverlayOffset` (la barra in basso, il banner dei cookie che scrive `--cookieBarOffset`, il torna-su): il focus da tastiera non finisce sotto un overlay (WCAG 2.4.11).
+- Sottomenu della navbar come disclosure: su desktop si apre col toggle (click, Invio, Spazio) o al passaggio del mouse, non più al focus; Escape chiude il più interno e lascia aperto il padre; si chiude quando il focus esce. Nessuno spazio fra voce e pannello, dove il mouse lo perdeva.
+- `aria-haspopup` tolto da dropdown, sottomenu, selettore lingua e campanellino: annunciava un `menu` ARIA che non c'è. `ContextMenuDirective.isOpen` e `aria-expanded` su `app-action-menu`.
+- Menu contestuale: Tab lo chiude e il focus riparte dal trigger; le voci disabilitate restano raggiungibili con `aria-disabled` e non si attivano.
+- `app-toggle-icon` dichiara `aria-pressed` soltanto quando il nome non cambia con lo stato; `app-speech-action` non lo dichiara più. Un link esterno di `[appPage]` porta un testo nascosto «apre in una nuova scheda» (tecnica WCAG G201). `app-pdf-action` scarica un PDF della stessa origine e apre in una scheda quello di un'altra.
+- Alto contrasto (`forced-colors`): contorno di `:focus-visible`, editor Markdown, controllo segmentato e interruttori a icona restano visibili.
+- ESLint controlla anche i template inline dei componenti (`defineConfig`).
+
+Docker, CI, script
+- Nuove chiavi `frontend.bind` e `backend.bind` del `.local` (un IPv4): di serie `127.0.0.1` con `Security.BehindProxy: true`, altrimenti `0.0.0.0`. I deploy stampano il bind e, sotto Docker Engine 28, avvisano che una porta su `127.0.0.1` resta raggiungibile dalla rete locale. `setup.mjs` scrive `BehindProxy: true`, come l'esempio.
+- `security-headers.override.json` montato in sintassi lunga con `create_host_path: false`: il deploy scrive `{}` se manca, e una cartella con quel nome rimasta da un vecchio deploy lo ferma.
+- Immagini: il codice è di root; il backend (UID 1000) scrive soltanto in `/app/uploads` e `/app/db`, il frontend gira con UID/GID 10001.
+- Container in sola lettura (`read_only: true`, OWASP Docker Security Cheat Sheet, regola 8): si scrive soltanto nei volumi dichiarati e in `/tmp`, in memoria. Il backend scrive in `/app/db` (e nelle sue sottocartelle, per i dati del progetto) e in `/app/uploads`; il frontend nella cache delle immagini, ora sul volume `image-cache` (`IMAGE_CACHE_DIR` di serie `/app/cache`). La cache si svuota da sola quando parte una nuova versione del server (un deploy): le chiavi seguono già il contenuto dei file, ma non un cambio del codice che li elabora. Fra due riavvii della stessa versione resta calda. La cache di fontconfig va in `/tmp`.
+- `deploy.sh` parziale con `--no-deps`; `deploy-release.sh` non riallinea un servizio fissato per digest; `docker builder prune` tiene la cache dell'ultima settimana.
+- `backup.sh`: archivi dell'utente che lancia lo script, cartella `0700`.
+- Workflow: action fissate allo SHA, `persist-credentials: false`, job `validate-tag` prima dei controlli, concurrency dei controlli separata dalla Release. Gli SHA delle action li aggiorna il template a mano, nessun Dependabot: i figli li ricevono col merge, senza PR automatiche da gestire.
+- Demo: `/impostazioni` ha il suo `ImpostazioniComponent` (dati della sessione, uscita, pausa dell'effetto), tolto dall'eject di `setup.mjs`; `public/demo.pdf` per l'esempio di `app-pdf-action`.
+
+**Al merge** (breaking):
+- Upload: un'estensione fuori da `AllowedExtensions` ora risponde 400. Chi ne accetta altre fa l'override in `Store/AppBlobStore.cs` (`base.AllowedExtensions` più le sue); un'immagine con l'estensione sbagliata va rinominata.
+- `security-headers.override.json`, `permissions-policy`: `"'self'"` diventa `"self"`, un'origine si scrive `https://host[:porta]`, senza percorso. Un valore nel formato vecchio ferma l'avvio.
+- Node e npm: fuori da `engines` `npm install` si ferma (`engine-strict`); aggiornare `.nvmrc` locale, CI e macchina di build.
+- `isolatedModules`: un tipo riesportato si scrive `export type { … }`, altrimenti `tsc` si ferma.
+- CSS di progetto sui sottomenu: `.dropdown-submenu:hover` e `:focus-within` diventano `.dropdown-submenu.expanded`.
+- CSS di progetto sul menu contestuale: `.context-menu-item:disabled` diventa `.context-menu-item.disabled` (o `[aria-disabled="true"]`): le voci non hanno più l'attributo `disabled`.
+- `Security.BehindProxy`: il rate limiting ora conta il visitatore anche con `false`; nel backend decide soltanto se fidarsi del gateway (un proxy dell'host verso il backend pubblico). Con `true` il Node si fida delle reti private (`trust proxy`) e le porte escono su `127.0.0.1`: senza un proxy sulla stessa macchina, `false` o `frontend.bind: "0.0.0.0"`.
+- Una cartella `security-headers.override.json` rimasta da un vecchio deploy si toglie a mano; al suo posto il deploy scrive il file `{}`.
+- Due lingue che si riducono alla stessa in `SupportedLanguages` fermano il build: se ne tiene una.
+- Consenso: dopo il merge nessuno rivede il banner; da lì ogni voce aggiunta, tolta o con un provider diverso in `COOKIE_MAP` lo ripropone per la sua categoria.
+- `frontend.bind` e `backend.bind` nascono assenti: valgono i default sopra. Chi pubblicava la porta su tutte le interfacce con `BehindProxy: true` imposta `"0.0.0.0"`.
+
+### Seconda revisione completa: sicurezza, sessione, lingua, immagini, deploy parziali, release
+
+Sicurezza
+- `/assets/files` si leggeva lo stesso con `/assets//files/…`, `/assets/%66iles/…` o le maiuscole: il blocco ora confronta il percorso decodificato e normalizzato, come lo risolve il server statico. Un indirizzo con una codifica percentuale non valida risponde 400 su qualunque percorso.
+- Le risposte `/api` portavano l'HSTS di serie di ASP.NET (30 giorni, senza sottodomini) e il browser sostituiva quella del sito: il backend emette ora quella di `security-headers.json`. `X-Request-Id` resta anche sulle risposte d'errore.
+- Le chiamate al backend fatte durante il render SSR, da `/cdn-cgi/asset` e dalle anteprime og portano l'IP del visitatore (`X-Forwarded-For`): prima contavano tutte sull'IP del container frontend e un crawler bastava a mandare in 429 l'intero sito. `/cdn-cgi/asset` scarta gli id malformati prima di chiamare il backend e ricorda per un minuto quelli assenti; `security.txt` resta in memoria 5 minuti.
+- `POST /diagnostics/ui-fault` ha un limite di 10 richieste al minuto per IP, e il webhook degli errori raggruppa le ripetizioni identiche in un minuto (campo `occurrences`, riepilogo «×N»).
+- Una direttiva CSP aggiunta da `security-headers.override.json` che il template non ha (es. `media-src`) parte ora dalle sorgenti della sua catena di ripiego invece che dalle sole dell'override: prima bloccava anche i file del sito. Stesso principio per Permissions-Policy (una feature nuova parte da `self`).
+- Gli endpoint demo di `BaseController` non accettano più testo libero né un indirizzo email: il ping manda una chiave fissa alla sola connessione del chiamante, l'import notifica solo il chiamante.
+- `app-pdf-action` non apre né scarica URL non sicuri (`javascript:`, `data:`, `//host`).
+- CI con permessi in sola lettura; la Release passa tag e URL agli script via `env`, accetta solo tag `vX.Y.Z` e fa girare l'intera CI sul commit del tag prima di costruire: prima bastava un commit verde su cui i controlli erano saltati per filtro dei percorsi.
+
+Sessione, lingua, navigazione
+- Ricaricare una pagina riservata con un token valido portava al login: la sessione si ripristinava dopo il controllo della rotta.
+- Il controllo periodico della versione cercava `/index.html`, che in produzione non esiste: senza service worker l'aggiornamento non veniva mai proposto, e ogni scheda faceva un render SSR della 404 ogni 10 minuti. Ora legge `/index.csr.html`.
+- Un cambio di lingua interrotto da una navigazione verso la pagina già aperta lasciava l'interfaccia nella lingua sbagliata: a ogni navigazione conclusa la lingua si riallinea alla rotta attiva.
+- Una sessione respinta dal server (401) è trattata come una scadenza: avviso e, da una pagina riservata, ritorno al login.
+- Breadcrumb e `BreadcrumbList` perdevano un livello nelle lingue con prefisso.
+- Il guscio (footer, copyright) si compone dopo il primo catalogo di traduzioni, non più con le chiavi nude.
+- `api_resource` non riparte più a ogni riconnessione dello stream delle notifiche; con `{ auth: false }` una risorsa pubblica non riparte nemmeno al login (`/identity` la usa).
+- Il focus va su `<main>` solo quando cambia la pagina, non per un cambio di query o di ancora.
+- Con una lingua regionale (`pt-BR`) il backend rispondeva nella lingua di default: ora vale come `pt`, come nel frontend.
+
+Componenti
+- I bottoni «leggi» (`app-speech-action`) non condividono più lo stato, e chiuderne uno non ferma la lettura di un altro.
+- Aprire un pannello (dropdown, campanellino) chiude gli altri pannelli aperti che non lo contengono; il menu contestuale chiuso con un clic fuori lascia il focus dove l'utente l'ha messo.
+- Il sottomenu della navbar su desktop annuncia lo stato aperto (`aria-expanded`, `aria-controls`); «Torna su» non lascia il focus su un bottone sparito; lo sfondo animato resta fermo finché il banner dei cookie è aperto (WCAG 2.2.2).
+- Id generati per richiesta (`injectUniqueId`, `services/unique-id.service.ts`): in SSR non crescono più da una richiesta all'altra.
+
+Immagini e server
+- Le foto con orientamento EXIF (da telefono) uscivano coricate in `/cdn-cgi/asset`, nelle og:image e nelle immagini `webopt` del backend. Le copie in cache cambiano chiave ed ETag e si rigenerano. Un AVIF con `webopt` si serve originale (SkiaSharp non lo decodifica).
+- Gli stream delle notifiche attraverso il proxy `/api` non vengono più chiusi dal timeout del proxy; lo spegnimento chiude gli stream aperti dopo 5 secondi invece di aspettare il timeout.
+- Il redirect verso l'host canonico usa lo schema di `FRONTEND_BASE_URL`; `llms.txt` codifica gli indirizzi come la sitemap.
+- Una mail inviata non parte più due volte se la chiusura della connessione SMTP fallisce.
+
+Deploy e template
+- `deploy-release.sh --frontend` (o `--backend`) aggiornava anche l'altro servizio, senza backup: ora l'altro lato tiene la versione in esecuzione (`RELEASE_TAG_FRONTEND`/`RELEASE_TAG_BACKEND`, con ripiego su `RELEASE_TAG`).
+- `NG_ALLOWED_HOSTS`, `TRUST_PROXY`, `PREVIEW_CRYPTO_SECRET` e `IMAGE_CACHE_*`/`IMAGE_JOBS_MAX` esportate prima del deploy arrivano al frontend; `NG_ALLOWED_HOSTS` si somma a `frontend.hostname`.
+- `:latest` si pubblica solo per il tag più alto; `release.env` non ha più `RELEASE_REPO`.
+- `node setup.mjs` imposta il driver `merge=ours` anche su un secondo clone già battezzato; il commit iniziale non passa dalla shell e i controlli comprendono il build del backend.
+- Gli archivi di `backup.sh` sono leggibili solo da root; un `docker compose up` a mano monta il file effettivo dell'ultimo deploy e senza quel file si ferma.
+- Il build Docker del frontend non scarica più Chrome (`PUPPETEER_SKIP_DOWNLOAD`). Il workflow della CI si chiama ora `controlli-automatici.yml` (stesso nome visualizzato).
+
+**Al merge** (breaking):
+- I metodi blob (`getBlob`, `getBlobUrl`, `uploadBlob`, `uploadBlobs`) stanno in `BaseApiService`: `api.service.ts` è `merge=ours` e prima un figlio non riceveva quelli nuovi. Chi li ha ancora nel proprio `api.service.ts` li toglie (con i path `blob` dell'oggetto `API`), o li marca `override` se li ha personalizzati.
+- Fermano il build: un figlio `requiresAuth: false` sotto un contenitore riservato; un tag lingua malformato; `DefaultLanguage` fuori da `SupportedLanguages` (ferma anche il backend).
+- `Notifications.HeartbeatSeconds`, `Notifications.ReconnectDelaySeconds` e `Mail.TimeoutSeconds` oltre 300 fermano l'avvio.
+- `frontend/package.json`: `@types/express` passa in `devDependencies`, `allowScripts` va allineato al proprio lockfile (`npm install-scripts ls`).
+- Chi tiene gli endpoint demo nel proprio `BaseController` (al merge vince il figlio) riporta a mano la chiusura dei parametri `message`/`email`.
+
+### Deploy e CI: Node giusto per Angular 22, gate della release vero, cache del build, release coi font
+
+- `deploy.sh` e `public-test.sh` costruiscono con `--pull`: una VPS con un `node:24-alpine` vecchio in cache (sotto la 24.15, che Angular 22 rifiuta) riscarica la base invece di fallire nel build. Il `Dockerfile` del frontend copia `.npmrc` prima di `npm ci`, così `engine-strict` vale anche nel container; `engines.node` dice quello che Angular accetta (`^22.22.3 || ^24.15.0 || >=26`).
+- `FRONTEND_BASE_URL` e `BR1_PROJECT_JSON` arrivano al `Dockerfile` subito prima del build: prima stavano sopra `npm ci` e una modifica a `global-settings.json` (a ogni release cambia almeno la versione) rifaceva installazione e lint. `BR1_PROJECT_JSON` porta le sole sezioni che il build legge (`project`, `Localization`, `site`, `Features`, `Api`), calcolate in un punto solo (`br1_project_json` in `br1-config.sh`) che usa anche la Release.
+- Il gate della Release accettava il run della CI partito sul tag stesso, verde perché tutti i job lì sono saltati. Ora vuole un run verde di un push sul branch di default.
+- La Release non metteva `fonts/` nel bundle: in modalità release i font di progetto sparivano e sito e og:image tornavano al font di sistema.
+- `deploy-release.sh` con i file sceglie solo i `.tar.gz` del tag che installa (prima, se mancava, prendeva il primo in ordine alfabetico, spesso una versione vecchia) e dopo il `docker load` controlla che ci siano le immagini attese.
+- Controllo dei segreti, stato del mailer, controllo delle porte e riallineamento dei container stanno in `br1-config.sh`, condivisi dai due deploy (prima copiati): la release guadagna gli ultimi due. Una `SecretKey` uguale al segnaposto con il login spento non ferma più il deploy, e con il login acceso dà un errore solo, non due.
+- `backup.sh` lanciato da cron legge `Backup.Retention` anche dal `.local`, come il deploy e come la Privacy Policy.
+- CI: tolto il secondo build di produzione del job frontend (lo fa già `tsc-check.sh`); il pre-scaldamento della cache Docker usa gli stessi argomenti dei test live, che così la trovano. Action della Release allineate a quelle della CI, `nginx:1.28-alpine` nel test pubblico, gitleaks a versione fissa.
+- Il controllo i18n della CI normalizza le lingue come il runtime: con `pt-BR` in `SupportedLanguages` cercava `basic.pt-BR.json` e falliva, mentre il sito carica `basic.pt.json`. A fine deploy i comandi suggeriti per log e stato portano le variabili del compose e funzionano anche in una shell nuova.
+
+**Al merge** (breaking): `project`, `Localization` e `site` nel `global-settings.local.json` fermano build e deploy, come già `Features` e `Api`: vanno in `global-settings.json`. In produzione erano già ignorati dal build Docker, che legge il solo file base.
+
+### Il server SSR: sitemap rivalidata davvero, immagini mai a metà, configurazione rotta che si fa vedere
+
+- In Docker il backend avvisa il frontend di rigenerare la sitemap con `POST http://frontend:3000/internal/revalidate-sitemap`, ma il controllo dell'host rispondeva 421 prima della rotta: la sitemap restava vecchia fino alla scadenza di 7 giorni. La rotta ora salta il controllo dell'host, come `/health`; resta protetta dalla chiave API. Una rivalidazione durante un calcolo in corso non viene più sovrascritta dal risultato vecchio.
+- Le immagini ridimensionate (`/cdn-cgi/asset`, `/cdn-cgi/preview`) si scrivono su un file temporaneo e poi si rinominano: una seconda richiesta durante la scrittura, o un job interrotto, non servono più un file a metà, che per i blob il browser teneva per un anno. Un id assente da `mapping.json` non rilegge più il file a ogni richiesta (si rilegge solo se cambia).
+- Un percorso con lettere accentate rispondeva 404 dal server, pur con la pagina giusta, e perdeva `X-Robots-Tag`; nella sitemap gli indirizzi accentati non erano codificati. Gli host ammessi si confrontano in minuscolo (`MioSito.it` passava il controllo del server e poi Angular rispondeva 400).
+- Un `global-settings.json`, un `.local`, un `security-headers(.override).json` o un `BR1_PROJECT_JSON` esistente ma non valido fermano l'avvio o il build con il nome del file, invece di essere ignorati (il sito usciva chiamato «App», o senza chiave API, o senza il dominio aggiunto alla CSP). Una sola funzione li legge, `readSettingsFile` in `scripts/config/settings-file.ts`. `generate:statics` senza nessun file di impostazioni si ferma.
+- Il proxy del dev server senza `Security.ApiConfig.Keys` non parte, con un messaggio; prima mandava una chiave inventata e ogni chiamata rispondeva 401. `generate-icons` non nasconde più un errore di `sharp` copiando la favicon.
+- Il tetto di 1 MB alle risposte lette da `HttpClient` durante il render (valore di serie di Angular 22) è dichiarato in `app.config.server.ts`; una richiesta che fallisce con status 0 (backend irraggiungibile, risposta oltre il tetto) lascia una riga `[SSR http]` nel log.
+- Le lingue del server vengono da `environment.ts`, come rotte e sitemap, invece di rileggere il file montato con regole sue.
+
+**Al merge** (breaking): un file di impostazioni non valido, prima tollerato, ora ferma; `docker compose build` lanciato a mano senza passare dagli script di deploy si ferma perché manca `BR1_PROJECT_JSON`. Alcuni export interni del server e degli script, mai importati fuori dal proprio file, non sono più esportati.
+
+### Backend: timeout nei log, revoca della sessione asincrona, mail spenta che non accetta in coda
+
+- Un timeout delle chiamate HTTP del backend (notifica della sitemap, webhook degli errori) era scambiato per uno spegnimento e non lasciava traccia: ora finisce nel log. Lo stesso per l'invio delle email in coda.
+- Il worker dei task in background e quello degli errori chiudono lo scope in modo asincrono: un servizio di progetto che implementa solo `IAsyncDisposable` fermava il backend.
+- `IEmailQueue.TryEnqueue` risponde `false` con la mail spenta, invece di accettare e scartare il messaggio dopo.
+- `ISessionRevocation` è asincrona: `IsRevokedAsync` e `RevokeAsync`, con `CancellationToken`. Prima `CachedSessionRevocation` leggeva il database in modo sincrono sul thread della richiesta. Con lo stato in cache la risposta resta immediata.
+- Una configurazione con valori fuori dai limiti ferma l'avvio prima delle migrazioni del database, non dopo.
+- Gli stream delle notifiche aperti insieme da uno stesso IP hanno un tetto (`Security.ApiConfig.RateLimiting.StreamConnections`, 20 di serie; oltre, 429): prima un client poteva aprirne migliaia con la sola chiave API. `POST /diagnostics/ui-fault` accetta al più 64 KB.
+- `FileUtils.ReadStaticFileAsync` tiene in cache anche un file assente (prima ogni `GET /identity` senza file cercava sul disco e lanciava un'eccezione), con chiave `engine-data:{nome}`. La cache dei blob ridimensionati non perde più la deduplica dei lavori in corso. Il 401 della chiave API è tradotto come gli altri errori; il log di ogni `GET /blob` passa a Debug.
+- Un file dati localizzato (`{ "it": "…", "en": "" }`) con la traduzione vuota ripiega sulla lingua di default, come per una lingua assente: prima la pagina in inglese mostrava il campo vuoto.
+
+**Al merge** (breaking):
+- Chi estende `CachedSessionRevocation`: `LoadState(key)` diventa `Task<AccountSessionState?> LoadStateAsync(string key, CancellationToken ct)` e `SaveValidFrom(key, validFrom)` diventa `Task SaveValidFromAsync(string key, DateTimeOffset validFrom, CancellationToken ct)`, con le versioni asincrone di EF (`CreateDbContextAsync`, `FirstOrDefaultAsync`, `ExecuteUpdateAsync`). `RevokeAccount(id)` diventa `await RevokeAccountAsync(id, ct)`; `Forget(id)` non cambia.
+- Chi chiama la revoca: `_revocation.Revoke(User)` diventa `await _revocation.RevokeAsync(User, ct)`. Chi implementa `ISessionRevocation` da zero rinomina in `RevokeAsync`/`IsRevokedAsync`.
+- Chi svuotava a mano la cache di un file dati con `cache.Remove("nome")`: la chiave è ora `engine-data:nome` (meglio `forceReload: true`).  `BoundedByteCache.TryGet`/`Set` sono privati (resta `GetOrCreateAsync`).
+
+### Frontend: lingua delle pagine d'errore, sessione sulle pagine annidate, link esterni, campi d'errore in OnPush
+
+- Una pagina d'errore (`/error/…`) riportava tutto il sito alla lingua di default: ora resta nella lingua in cui si navigava. Se una navigazione verso un'altra lingua fallisce dopo il cambio (un `contentLoader` che lancia), la lingua torna quella della pagina su cui si resta.
+- Alla scadenza della sessione, una pagina riservata annidata (o sotto un contenitore riservato) non riportava al login: ora conta ogni livello della rotta (`requiresAuth` in `route.data`).
+- `[appPage]` su una pagina dichiarata come esterna navigava dentro l'app verso un indirizzo inesistente: ora apre l'URL, in una nuova scheda di serie (`target` per cambiarlo). Per le pagine interne l'`href` lo calcola `RouterLink`, base href e query comprese.
+- `app-field-error` e `[appFieldError]` seguono lo stato del controllo da `control.events`: il messaggio compare anche quando lo stato cambia fuori da un evento del template (validatore asincrono, errore del server dopo un `await`). `app-field-error` torna OnPush.
+- Le immagini dei QR (e del lightbox) liberano il proprio blob URL quando lo sostituiscono o spariscono; prima ogni ridisegno ne lasciava uno in memoria, e a ogni navigazione si revocavano tutti, anche quelli ancora mostrati. `AssetService.revoke(rawUrl)` rilascia un URL di `getUrlFromBlob`.
+- Il controllo degli aggiornamenti di versione parte anche senza il consenso ai cookie tecnici facoltativi (senza, il service worker non c'è e il controllo periodico è l'unico canale).
+- Menu, breadcrumb e link di login sanno qual è la pagina corrente da `Router.lastSuccessfulNavigation` (helper `injectIsPathActive` in `utils/route-active.ts`) invece di `Router.isActive`, deprecato, e di una sottoscrizione per link; il breadcrumb segue anche i parametri. Scroll e resize del pulsante «torna su» e dell'effetto di sfondo non ridisegnano più l'app a ogni evento.
+- Contatti, azioni e «mi piace»/preferiti condividono un template per famiglia (`components/base/*.html`); like e favorite non chiedono più `defaultLabelKey`. Icone `fa-regular` (non caricate) diventano `fa-solid`.
+
+**Al merge** (breaking):
+- Tolte le classi globali `.shake-on-hover`, `.zoom-on-hover` e l'altezza 80vh imposta a ogni `.carousel-item`: chi le usava le definisce nei propri stili.
+- `brandColors`, `detectSocialKey`, `socialIcon` si importano da `components/social-link/social-networks.ts`, non più da `social-link.component.ts`.
+- `FieldErrorDirective.showError` e `describedBy` sono signal: da codice si leggono con `()`.
+- `injectCurrentUrl` (in `routing.ts`) non esiste più: `injectIsPathActive` per sapere se un percorso è quello corrente.
+- Un figlio che chiama `AssetService.getUrlFromBlob` da sé rilascia l'URL con `revoke` quando non serve più: non lo fa più la navigazione.
+
+### `app-paged-list` carica con `resource()`
+
+La lista a pagine non tiene più a mano contatore delle richieste, stato di caricamento e attesa del render sul server: li fa la `resource` di Angular, stabile dalla 22. Comportamento invariato: risposte superate scartate, dati di prima tenuti durante il caricamento e dopo un errore, ritorno all'ultima pagina se l'elenco si accorcia, scroll a dati disegnati. `reload()` chiesto durante un caricamento lo sostituisce, come prima.
+
+`PageRequest` ha in più `signal`, un `AbortSignal` che si interrompe quando la risposta non serve più: passato a `fetch`, chiude anche la richiesta.
+
+**Al merge**: niente da fare.
+
+### Angular 22 e TypeScript 6
+
+Il frontend passa da Angular 21 a 22.3 e da TypeScript 5.9 a 6.0 (angular-eslint 22). Restano Node 24 e zoneless. `HttpClient` su fetch e idratazione incrementale sono ora di serie: `withFetch()` e `withIncrementalHydration()` escono da `app.config.ts`. `tsconfig.json` perde `downlevelIteration` e `baseUrl` con gli alias `@core`/`@shared`/`@layout`/`@env`, deprecati da TypeScript 6 e non usati.
+
+I componenti dell'Engine diventano OnPush, il nuovo default di Angular: lo stato che mostrano sta già in signal e input. `app-field-error` dichiara `ChangeDetectionStrategy.Eager` (prima `Default`, ora deprecato), perché legge lo stato del controllo di un form reattivo, che non è un signal.
+
+**Al merge** (breaking, nel codice di Dominio):
+- Un componente senza `changeDetection` diventa OnPush: si aggiorna quando cambia un signal o un input che legge, o su un evento del suo template. Un campo normale cambiato dopo un `await`, un timer o una sottoscrizione non si vede più finché non succede altro. Per tenere il comportamento di prima: `changeDetection: ChangeDetectionStrategy.Eager`; meglio ancora, lo stato in un `signal`.
+- Nei template `a?.b` vale `undefined`, non più `null`, quando `a` manca: un confronto `=== null` su quell'espressione cambia esito.
+- Un `canMatch` di progetto riceve un terzo parametro; il router eredita i parametri della rotta padre sempre (`paramsInheritanceStrategy: 'always'`).
+- Il codice TypeScript di progetto compila con TypeScript 6.
+
+### Il deploy sostituisce la configurazione solo dopo il preflight; il backup copia il database acceso senza perdere scritture
+
+`deploy.sh` e `deploy-release.sh` scrivevano `.br1-settings.effective.json` prima del preflight: un preflight fallito lasciava sul disco la configurazione nuova sotto ai container vecchi, che la rileggevano al primo riavvio. Ora la configurazione unita va in un file candidato e prende il posto dell'effettiva solo a preflight riuscito. I container si ricreano anche quando cambia un file montato oltre alle impostazioni: `security-headers.override.json`, i font in `fonts/`, il file `hostingInfo` (prima un font nuovo restava fuori finché non cambiava altro). Una chiave `deploy-istanza` scritta con le maiuscole ferma il deploy con un messaggio, invece di essere ignorata.
+
+`backup.sh` archiviava `db-data` con `tar`: con SQLite in WAL le scritture ancora nel file `-wal` potevano mancare o arrivare a metà. Ora i database passano dall'API di backup di SQLite (copia coerente, come l'utente proprietario dei dati), gli altri file restano copiati come prima.
+
+Il servizio di consegna registra un avviso anche quando l'email di ripiego non entra perché la coda è piena, invece di perderla in silenzio.
+
+**Al merge**: niente da fare.
+
+### Il server non resta appeso e non tace gli errori
+
+- Durante il render sul server ogni richiesta HTTP ha un tetto, lo stesso del proxy `/api` (`PROXY_TIMEOUT_MS`): un backend che non risponde fa uscire la pagina d'errore con «Riprova» come un 504, invece di tenere ferma la richiesta senza limite.
+- I cataloghi delle traduzioni, in SSR, si leggono dal build su disco (una volta per processo) invece che via HTTP dall'host pubblico del sito.
+- Il backend controlla all'avvio i numeri della configurazione (durata del token, soglie del rate limit, porta e timeout della mail, qualità `webopt`, intervalli delle notifiche) con gli stessi limiti dello schema: un valore fuori intervallo ferma l'avvio con il nome del campo, invece di un errore più tardi o di un comportamento strano.
+- Si leggono nei log: un `contentLoader` che fallisce per un errore che non è dell'API, un'immagine che il backend non serve (5xx o irraggiungibile), un host rifiutato con 421 (una volta per host, con l'indicazione di `frontend.hostname`).
+- Il controllo della `SecretKey` sta in un punto solo, con gli stessi messaggi all'avvio e alla firma.
+
+**Al merge**: niente da fare. Un `global-settings.local.json` con un numero fuori dai limiti dello schema, prima tollerato, ora ferma il backend con il campo da correggere.
+
+### Client API con PUT e DELETE, link troncabili, aggiornamento rimandato davvero
+
+- `BaseApiService` ha `api_put` e `api_delete`, e `api_post` accetta `params` per i query param.
+- `app-link-badge` e i contatti che lo usano (mail, PEC, telefono, Telegram, WhatsApp, social) hanno `[truncate]`: il testo resta su una riga con i puntini invece di andare a capo; il testo intero resta nel tooltip.
+- Rimandare l'aggiornamento di versione nascondeva per sempre quelli successivi arrivati dal service worker. Ora si salta solo la versione rimandata; una nuova si ripropone.
+- Il guscio (`app.component.ts`) è del template, come navbar e footer; la documentazione lo elenca fra i file Scaffold.
+- Pulizie senza effetti visibili: timer di riconnessione delle notifiche e listener del tema rilasciati alla distruzione, misure della navbar dopo il disegno (`afterNextRender`), pagina delle policy con `resource()` al posto di effect e sottoscrizioni manuali.
+
+**Al merge**: niente da fare.
+
+### La lingua la decide il router, prima del primo render; il browser non ripete le richieste del server
+
+Prima la lingua si allineava in tre punti (`languageSyncGuard`, un effect in `PageBaseComponent`, uno in `ErrorComponent`) e header e footer si componevano nell'inizializzatore dell'app, nella lingua di default. Al primo caricamento di una pagina in un'altra lingua il guscio nasceva nella lingua sbagliata e si correggeva dopo, e il footer poteva perdere e ritrovare in fondo i gruppi dell'identità. Ora c'è un punto solo, `languageResolver`, sul nodo che `routing.ts` crea per ogni lingua, con `withEnabledBlockingInitialNavigation()`: la prima navigazione finisce prima che l'app si disegni. È un resolver, quindi gira dopo i guard: una navigazione respinta non cambia lingua. Ogni nodo ha la sua `**`, quindi `/en/pagina-inesistente` è un 404 in inglese. `ShellNavService` è un `resource` sulla chiave (lingua, login, identità), senza contatori né stato passato a mano.
+
+Il README prometteva già che le GET fatte in SSR arrivassero al browser con la cache HTTP di Angular, ma la cache non colpiva mai: il server chiamava `http://backend/x`, il browser `/api/x`, e le chiavi non coincidevano. Ogni pagina resa dal server ripeteva nel browser le sue richieste (contenuto, identità, API del menu). Ora entrambi chiamano `/api/x`, il backend accetta il prefisso (`UsePathBase`) e `HTTP_TRANSFER_CACHE_ORIGIN_MAP` allinea le origini. Il prefisso sta in `global-settings.json` (`"Api": { "Prefix": "/api" }`), letto da build, Node SSR, proxy di sviluppo e backend: assente vale `/api`. Come `Features`, nel `.local` o in una variabile d'ambiente ferma build, deploy o backend, e un prefisso che coincide con una lingua, una pagina, un percorso del server Node o una rotta del backend li ferma allo stesso modo.
+
+Le pagine non rese dal server (`requiresAuth`, il 404) mostrano una rotella a tema, dentro `<app-root>` di `index.html`, invece di una pagina bianca.
+
+**Al merge**: niente da fare, arriva tutto dal template. Cosa cambia, per chi usa queste API dell'Engine nel proprio codice:
+- `languageSyncGuard` non esiste più: la lingua è già a posto quando partono i resolver delle pagine.
+- Le rotte di ogni lingua stanno sotto un nodo (`path: ''` per la lingua di default, `path: 'en'` per le altre), con la `**` come ultimo figlio; `route.data.lang` resta ereditato.
+- `BaseApiService.resolveUrl` restituisce un URL assoluto anche nel browser (`https://sito/api/x`).
+- `ShellNavService.resolve(lang)` diventa `refresh()`, senza argomento: ricompone il guscio nella lingua corrente (es. dopo aver cambiato i dati di un menu che viene da un'API).
+- Il bootstrap aspetta header e footer per al più 5 secondi (`SHELL_READY_TIMEOUT_MS`), poi la pagina parte col menu vuoto.
+- `authGuard` senza pagina di login non cambia più lingua prima della modale: il messaggio esce nella lingua della pagina da cui si parte.
+
+### Il deploy applica ogni cambio di configurazione, non solo una nuova ApiKey
+
+`deploy.sh` e `deploy-release.sh` ricreavano i container con un'immagine invariata solo se l'ApiKey era cambiata. Un'altra modifica a `global-settings(.local).json` letta all'avvio (`Features`, `Api.Prefix`, `Mail`…) lasciava il backend in piedi con la configurazione vecchia, mentre il frontend, ricompilato, usava già la nuova: con un prefisso nuovo ogni chiamata SSR rispondeva 404. Ora l'impronta del file montato (`BR1_SETTINGS_FINGERPRINT`) sta nell'ambiente dei due servizi in `docker-compose.yml`: quando cambia, `up` ricrea il container anche con l'immagine invariata, e in un deploy parziale l'altro lato passa da `up --no-deps`, che lo ricrea solo se serve. Il confronto è con la configurazione con cui il container è stato creato, non con il deploy precedente: anche un deploy interrotto a metà si riallinea al successivo. **Al merge**: niente da fare.
+
+### Testo secondario a 7:1, con un gradino prima di nero o bianco
+
+Il testo secondario (`--bs-secondary-color`, didascalie, date) punta a 7:1 (AAA) invece di 4.8:1, perché compare in piccolo. Se la tinta non ci arriva su tutte le superfici scende a 4.8:1 come gli altri testi, e solo dopo a nero o bianco: senza il gradino una palette difficile lo renderebbe identico al testo principale. **Al merge**: il tema si ricompila da sé; il testo secondario esce un po' più contrastato, niente da fare.
+
+### Il titolare della Privacy non è un controllo di build
+
+Nome e recapito del titolare in `backend/data/identity.json` non fermano più il build: l'identità è dato runtime (`GET /identity`) e può arrivare da un `IIdentityStore` o da `ComposeIdentityAsync`. Senza dati la sezione identità della Privacy composta dall'Engine non compare; il pre-lancio di `deploy.sh` avvisa se mancano nel file, senza bloccare. **Al merge**: niente da fare.
+
 ### `liveAudit`: gli audit live su una pagina che vive di un query param
 
 Gli audit live (Pa11y, Lighthouse) aprono ogni pagina SSR pubblica al suo percorso nudo. Una pagina che legge il contenuto da un query param, e senza risponde 404 come deve, li faceva fallire. Ora la pagina dichiara `liveAudit: { query: { … } }`, valori d'esempio con cui l'audit la apre e la controlla davvero, oppure `liveAudit: false` per toglierla dagli audit.
@@ -1584,7 +1858,7 @@ Cinque revisori paralleli, ciascuno su una fetta del repo (frontend Engine, fron
 
 Più due correzioni di doc comment che affermavano un comportamento diverso da quello implementato (in `EngineAuthController`: "generazione e validazione token" quando `AuthService` genera soltanto; in `IconComponent`: default documentato `lift`, default reale `none`).
 
-Segnalato ma non corretto, in attesa di una decisione del maintainer: la pagina `/impostazioni` (autenticata) riusa `SocialComponent` come componente, ma `ContentResolver` non ha un `case` per `PageType.Impostazioni`: la pagina risolve sempre a contenuto vuoto e si renderizza come un'area completamente bianca, senza errori né messaggio. Non rompe nulla, ma non è chiaro se sia una demo minimale intenzionale o uno scaffold dimenticato a metà.
+Segnalato ma non corretto, in attesa di una decisione del maintainer: la pagina `/impostazioni` (autenticata) riusa `SocialComponent` come componente, ma `ContentResolver` non ha un `case` per `PageType.Impostazioni`: la pagina risolve sempre a contenuto vuoto e si renderizza come un'area completamente bianca, senza errori né messaggio. Non rompe nulla, ma non è chiaro se sia una demo minimale intenzionale o uno scaffold dimenticato a metà. Risolto in seguito: la demo ha ora un `ImpostazioniComponent` suo (dati della sessione, uscita, pausa dell'effetto di sfondo).
 
 Verificato: build di produzione frontend (`scripts/test/tsc-check.sh`) e `dotnet build` backend dopo ogni batch di fix, entrambi puliti; `generate-statics.ts` rieseguito direttamente (output identico); sintassi bash e YAML validate.
 

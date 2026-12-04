@@ -37,12 +37,23 @@ public class DecodingException : ApiException
     }
 }
 
-/// <summary>Errore 400: file riconosciuto come JPEG, PNG o WebP la cui struttura non si legge fino in fondo; rifiutato perché i metadati di posizione non sarebbero rimovibili con certezza.</summary>
+/// <summary>Errore 400: file riconosciuto come JPEG, PNG o WebP la cui struttura non si legge fino in fondo (i metadati di posizione non
+/// sarebbero rimovibili con certezza), o con estensione d'immagine ma senza la firma di quel formato.</summary>
 public class InvalidImageException : ApiException
 {
     /// <summary>Crea l'eccezione con chiave <c>error_invalid_image</c> e status 400.</summary>
     public InvalidImageException()
         : base("error_invalid_image", 400)
+    {
+    }
+}
+
+/// <summary>Errore 400: file con un'estensione fuori da <see cref="Backend.Blob.FileBlobStore.AllowedExtensions"/>.</summary>
+public class FileTypeNotAllowedException : ApiException
+{
+    /// <summary>Crea l'eccezione con chiave <c>error_file_type_not_allowed</c> e status 400.</summary>
+    public FileTypeNotAllowedException()
+        : base("error_file_type_not_allowed", 400)
     {
     }
 }

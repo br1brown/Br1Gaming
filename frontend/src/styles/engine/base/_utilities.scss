@@ -14,25 +14,6 @@ code {
     }
 }
 
-/* Effetti al passaggio del puntatore: solo dove un puntatore esiste (hover: hover). Su touch
-   l'hover "si incolla" al tap e l'elemento resterebbe nello stato hover finché non si tocca altrove. */
-@media (hover: hover) {
-    .shake-on-hover:hover {
-        animation: shake 0.5s;
-        animation-iteration-count: infinite;
-    }
-}
-
-@keyframes shake {
-    0%, 30%, 50%, 70%, 100% { transform: translate(1px, 1px) rotate(0deg); }
-    10%, 40%, 60%, 90% { transform: translate(-1px, -2px) rotate(-1deg); }
-    20%, 80% { transform: translate(-3px, 0px) rotate(1deg); }
-}
-
-/* Carosello */
-.carousel-item { height: 80vh; }
-.carousel-item img { height: 100%; object-fit: cover; width: 100%; }
-
 /* Sollevamento di una card/tile cliccabile: focus-visible sempre, hover solo con un puntatore,
    fermo con "meno movimento". Ombra e durata dal design system (elevazione, movimento). */
 .lift-on-hover {
@@ -71,12 +52,6 @@ code {
 .modal-backdrop.fade,
 .modal.fade .modal-dialog {
     transition-duration: var(--movimentoPannello, 0.15s);
-}
-
-/* Zoom su schermi ampi, con un puntatore */
-@media only screen and (min-width: #{lib.$bp-md}) and (hover: hover) {
-    .zoom-on-hover { transition: transform var(--movimentoMicro, 0.15s); }
-    .zoom-on-hover:hover { transform: scale(1.5); }
 }
 
 /* Superficie elevata per overlay (cookie banner, menu contestuale...): neutra, il colore brand resta alle CTA. */

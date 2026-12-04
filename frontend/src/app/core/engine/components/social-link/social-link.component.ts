@@ -7,7 +7,7 @@ import { SOCIAL_MAP, DEFAULT_SOCIAL_CONFIG, brandColors, detectSocialKey, hostna
 @Component({
     selector: 'app-social-link',
     imports: [LinkBadgeComponent],
-    templateUrl: './social-link.component.html',
+    templateUrl: '../base/base-link.component.html',
 })
 export class SocialLinkComponent extends BaseLinkComponent {
     /** Tipo esplicito (opzionale): se omesso, il social viene dedotto dall'URL (regex sui social noti). */
@@ -56,6 +56,3 @@ export class SocialLinkComponent extends BaseLinkComponent {
         }
     });
 }
-
-// Chi importava questi simboli da qui continua a funzionare; la fonte è social-networks.ts.
-export { brandColors, detectSocialKey, socialIcon } from './social-networks';

@@ -54,6 +54,7 @@ export interface SdEvent {
     startsOn: string;
     /** Fine, ISO 8601. */
     endsOn?: string;
+    /** Luogo. Google vuole anche l'indirizzo (`{ name, address }`): senza, un avviso in console. */
     location?: string | { name: string; address?: string };
     /** URL assoluto dell'immagine. Default: l'og:image della pagina. */
     image?: string;
@@ -96,6 +97,10 @@ export interface SdContext {
     dateModified?: string;
     /** `@id` del nodo Organization del sito (fallback per `author`/`publisher`). */
     publisherId?: string;
+    /** URL canonico della pagina: base dell'`@id` dell'entità principale (`…#product`, `…#event`). */
+    pageUrl?: string;
+    /** `@id` del nodo pagina, a cui l'entità principale rimanda con `mainEntityOfPage`. */
+    pageId?: string;
 }
 
 /** Arricchimento prodotto dall'adapter per il grafo JSON-LD. */
@@ -106,6 +111,9 @@ export interface SdResult {
     props?: Record<string, unknown>;
     /** Nodi JSON-LD standalone da aggiungere al grafo (usato da `kind: 'raw'`). */
     nodes?: Record<string, unknown>[];
+    /** Entità che la pagina descrive ma che non è la pagina (Product, Event): nodo a sé, con `@id`
+     *  `<url>#<fragment>` quando è l'entità principale, e la pagina che la indica in `mainEntity`. */
+    entity?: { fragment: string; node: Record<string, unknown> };
     /** Meta tag Open Graph da emettere per questa entità (es. `article:*`). Property ripetibili
      *  (più `article:tag`). Valgono solo per l'entità principale della pagina. */
     ogMeta?: { property: string; content: string }[];
@@ -125,9 +133,8 @@ export interface SdGraph {
 
 /** `@type` schema.org che schema.org/Google richiedono SEMPRE accompagnati da proprietà
  *  aggiuntive (`mainEntity`, `headline`, `name`, `startDate`...) — la stringa nuda imposta SOLO
- *  `@type`, quindi per questi produce sempre un nodo incompleto (Search Console lo segnala prima
- *  o poi). Ognuno ha già un `kind` dedicato che fornisce quei campi correttamente: la mappa serve
- *  solo al warning qui sotto, mai alla resa vera e propria. */
+ *  `@type`, quindi per questi produce sempre un nodo incompleto. Ognuno ha già un `kind` dedicato
+ *  che fornisce quei campi correttamente: la mappa serve solo al warning qui sotto, mai alla resa. */
 const UNSAFE_BARE_TYPES: Record<string, StructuredData['kind']> = {
     ProfilePage: 'profile', FAQPage: 'faq', Article: 'article', NewsArticle: 'article',
     BlogPosting: 'article', Product: 'product', Event: 'event',
@@ -137,14 +144,31 @@ const UNSAFE_BARE_TYPES: Record<string, StructuredData['kind']> = {
  *  richiesta, non solo alla prima — qui basta accorgersene una volta nei log). */
 const warnedBareTypes = new Set<string>();
 
+/** Tipi senza più un rich result né un report in Search Console (FAQ: tolti da Google): l'avviso resta, il rimando no. */
+const NO_SEARCH_CONSOLE_REPORT = new Set(['FAQPage']);
+
 function warnIfUnsafeBareType(type: string): void {
     const kind = UNSAFE_BARE_TYPES[type];
     if (!kind || warnedBareTypes.has(type)) return;
     warnedBareTypes.add(type);
+    const report = NO_SEARCH_CONSOLE_REPORT.has(type) ? '' : ' (Search Console lo segnalerà come dato strutturato incompleto)';
     console.warn(
         `[structured-data] otherSEO.structuredData: '${type}' come stringa nuda produce un @type `
-        + `senza le proprietà che schema.org/Google richiedono per questo tipo (Search Console lo `
-        + `segnalerà come dato strutturato incompleto) — usa { kind: '${kind}', ... } invece della stringa.`,
+        + `senza le proprietà che schema.org/Google richiedono per questo tipo${report} `
+        + `— usa { kind: '${kind}', ... } invece della stringa.`,
+    );
+}
+
+/** L'avviso sull'indirizzo mancante di un evento: uno per processo, come quello dei tipi nudi. */
+let warnedEventAddress = false;
+
+/** Google vuole `location.address` per il rich result di un evento: senza, avvisa (una volta) e il nodo esce comunque. */
+function warnIfEventWithoutAddress(loc: SdEvent['location']): void {
+    if (warnedEventAddress || (loc && typeof loc === 'object' && typeof loc.address === 'string' && loc.address.trim())) return;
+    warnedEventAddress = true;
+    console.warn(
+        `[structured-data] kind 'event' senza location.address: Google lo richiede per il risultato «Evento». `
+        + `Usa location: { name, address } invece di una stringa o di un luogo senza indirizzo.`,
     );
 }
 
@@ -215,7 +239,9 @@ export function buildStructuredData(data: StructuredData, ctx: SdContext): SdRes
             const brand = data.brand
                 ? { '@type': 'Brand', name: data.brand }
                 : (ctx.publisherId ? { '@id': ctx.publisherId } : undefined);
-            return { type: 'Product', props: {
+            // La pagina resta una pagina (ItemPage, con isPartOf/publisher/inLanguage); il prodotto è un nodo a sé.
+            return { type: 'ItemPage', entity: { fragment: 'product', node: {
+                '@type': 'Product',
                 name: data.name ?? ctx.pageName,
                 ...(brand && { brand }),
                 ...(img(data.image) && { image: img(data.image) }),
@@ -230,13 +256,16 @@ export function buildStructuredData(data: StructuredData, ctx: SdContext): SdRes
                     ratingValue: data.rating.value,
                     reviewCount: data.rating.count,
                 } }),
-            } };
+            } } };
         }
         case 'event': {
             const loc = data.location;
             // organizer non impostato → ricade sull'Organization del sito (è il sito a organizzarlo).
             const organizer = ctx.publisherId ? { '@id': ctx.publisherId } : undefined;
-            return { type: 'Event', props: {
+            warnIfEventWithoutAddress(loc);
+            // La pagina resta WebPage; l'evento è un nodo a sé (Event non ha isPartOf/publisher/inLanguage).
+            return { entity: { fragment: 'event', node: {
+                '@type': 'Event',
                 name: data.name ?? ctx.pageName,
                 startDate: data.startsOn,
                 ...(data.endsOn && { endDate: data.endsOn }),
@@ -246,7 +275,7 @@ export function buildStructuredData(data: StructuredData, ctx: SdContext): SdRes
                 ...(img(data.image) && { image: img(data.image) }),
                 ...(organizer && { organizer }),
                 ...(data.url && { url: data.url }),
-            } };
+            } } };
         }
         case 'profile':
             // mainEntity SOLO se il grafo ha un publisher risolto (sempre vero nella pratica: lo
@@ -260,7 +289,7 @@ export function buildStructuredData(data: StructuredData, ctx: SdContext): SdRes
     }
 }
 
-/** Compone uno o più `StructuredData` nel contributo al grafo. Singolo item: arricchisce `WebPage`. Array: il primo tipizzato arricchisce `WebPage`, gli altri diventano nodi standalone, i `raw` sono sempre aggiunti. null/undefined ⇒ contributo vuoto, ogni item passa per `buildStructuredData` (mai lancia) quindi voci malformate degradano senza rompere il grafo. */
+/** Compone uno o più `StructuredData` nel contributo al grafo. Singolo item: arricchisce `WebPage` (Product/Event: nodo a sé indicato da `mainEntity`). Array: il primo tipizzato arricchisce `WebPage`, gli altri diventano nodi standalone, i `raw` sono sempre aggiunti. null/undefined ⇒ contributo vuoto, ogni item passa per `buildStructuredData` (mai lancia) quindi voci malformate degradano senza rompere il grafo. */
 export function buildStructuredDataGraph(input: StructuredDataInput | null | undefined, ctx: SdContext): SdGraph {
     const items = input == null ? [] : (Array.isArray(input) ? input : [input]);
     const out: SdGraph = { pageProps: {}, nodes: [], ogMeta: [] };
@@ -275,12 +304,23 @@ export function buildStructuredDataGraph(input: StructuredDataInput | null | und
         } else {
             r = buildStructuredData(item, ctx);
         }
-        if (!enriched && (r.type || r.props)) {
+        if (!enriched && (r.type || r.props || r.entity)) {
             out.pageType = r.type;
-            out.pageProps = r.props ?? {};
+            out.pageProps = { ...(r.props ?? {}) };
             // I meta OG (article:*) valgono per l'entità PRINCIPALE della pagina (la prima).
             if (r.ogMeta) out.ogMeta = r.ogMeta;
+            if (r.entity) {
+                const id = ctx.pageUrl ? `${ctx.pageUrl}#${r.entity.fragment}` : undefined;
+                if (id) out.pageProps['mainEntity'] = { '@id': id };
+                out.nodes.push({
+                    '@context': 'https://schema.org', ...r.entity.node,
+                    ...(id && { '@id': id }),
+                    ...(ctx.pageId && { mainEntityOfPage: { '@id': ctx.pageId } }),
+                });
+            }
             enriched = true;
+        } else if (r.entity) {
+            out.nodes.push({ '@context': 'https://schema.org', ...r.entity.node });
         } else if (r.type || r.props) {
             out.nodes.push({ '@context': 'https://schema.org', ...(r.type && { '@type': r.type }), ...(r.props ?? {}) });
         }

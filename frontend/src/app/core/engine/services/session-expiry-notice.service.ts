@@ -14,7 +14,8 @@ import { injectIsBrowser } from '../utils/platform';
 const AVVISO_PRIMA_MS = 2 * 60 * 1000;
 
 /** Toast due minuti prima della scadenza del token, con «Resta connesso» (`POST /session/refresh`), e uno alla scadenza che da una pagina
- *  riservata porta al login col ritorno. Un logout voluto (token tolto prima della scadenza) non mostra niente. */
+ *  riservata porta al login col ritorno; lo stesso quando il server respinge il token (sessione revocata). Un logout voluto
+ *  (token tolto prima della scadenza) non mostra niente. */
 @Injectable({ providedIn: 'root' })
 export class SessionExpiryNoticeService {
     private readonly isBrowser = injectIsBrowser();
@@ -39,9 +40,11 @@ export class SessionExpiryNoticeService {
     private onScadenzaCambiata(expiresAt: number | null): void {
         this.clearTimer();
         if (expiresAt === null) {
-            const scaduta = this.ultimaScadenza !== null && Date.now() >= this.ultimaScadenza - 1000;
+            // Finita per scadenza, o perché il server ha respinto il token: per l'utente è lo stesso caso.
+            const finita = this.ultimaScadenza !== null
+                && (Date.now() >= this.ultimaScadenza - 1000 || this.token.rejected);
             this.ultimaScadenza = null;
-            if (scaduta) this.onScaduta();
+            if (finita) this.onScaduta();
             return;
         }
         this.ultimaScadenza = expiresAt;
@@ -73,11 +76,12 @@ export class SessionExpiryNoticeService {
 
     private onScaduta(): void {
         this.notify.toast(this.translate.translate('sessioneScadutaAvviso'), 'warning');
-        // Pagina riservata: lo stesso redirect del guard, così il login riporta qui.
+        // Pagina riservata (lei o un contenitore sopra di lei, come li marca routing.ts): lo stesso redirect del guard,
+        // così il login riporta qui.
         let route = this.router.routerState.snapshot.root;
         while (route.firstChild) route = route.firstChild;
+        if (!route.pathFromRoot.some(r => r.data['requiresAuth'] === true)) return;
         const pageType = route.data['pageType'] as PageType | undefined;
-        if (pageType == null || !ContestoSito.pages.some(page => page.pageType === pageType && page.requiresAuth)) return;
         const loginPage = ContestoSito.config.loginPage;
         if (loginPage == null) return;
         const lang = (route.data['lang'] as string | undefined) ?? environment.defaultLang;

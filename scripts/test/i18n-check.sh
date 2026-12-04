@@ -74,10 +74,11 @@ mapfile -t LANGS < <(
     SETTINGS_JSON="$SETTINGS_JSON" node -e "
 const s = JSON.parse(require('fs').readFileSync(process.env.SETTINGS_JSON, 'utf-8'));
 const rawLangs = s.Localization?.SupportedLanguages;
-const langs = (Array.isArray(rawLangs) && rawLangs.length > 0)
-    ? rawLangs
-    : [s.Localization?.DefaultLanguage || 'it'];
-langs.forEach(l => process.stdout.write(l + '\n'));
+// Stessa normalizzazione del runtime (normalizeLangTag): 'pt-BR' carica basic.pt.json.
+const norm = t => { try { return typeof t === 'string' && t.trim() ? new Intl.Locale(t.trim()).language : null; } catch { return null; } };
+const def = norm(s.Localization?.DefaultLanguage) || 'it';
+const langs = [...new Set(((Array.isArray(rawLangs) && rawLangs.length > 0) ? rawLangs : [def]).map(norm).filter(Boolean))];
+(langs.length > 0 ? langs : [def]).forEach(l => process.stdout.write(l + '\n'));
 " 2>/dev/null
 )
 

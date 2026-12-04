@@ -112,7 +112,6 @@
             <button type="button"
                     class="nav-link nav-dropdown-toggle language-toggle"
                     [attr.aria-label]="('selezionaLinguaAzione' | translate) + ', ' + langName(translate.currentLang())"
-                    aria-haspopup="true"
                     [attr.aria-controls]="langOpen() ? 'navbar-language-menu' : null"
                     [attr.aria-expanded]="langOpen()"
                     (click)="toggleLang()">

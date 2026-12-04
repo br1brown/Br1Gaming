@@ -1,8 +1,6 @@
 import { Location } from '@angular/common';
 import { Directive, computed, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router } from '@angular/router';
-import { filter, map } from 'rxjs';
+import { Router } from '@angular/router';
 import { TranslateService } from '../services/translate.service';
 import { isLoginPath, loginUrlFrom } from '../login-return';
 
@@ -24,11 +22,11 @@ export class LoginLinkDirective {
     private readonly location = inject(Location);
     private readonly translate = inject(TranslateService);
 
-    /** L'indirizzo corrente, aggiornato a ogni navigazione. */
-    private readonly here = toSignal(
-        this.router.events.pipe(filter(e => e instanceof NavigationEnd), map(() => this.currentPath())),
-        { initialValue: this.currentPath() },
-    );
+    /** L'indirizzo corrente, aggiornato a ogni navigazione riuscita. */
+    private readonly here = computed(() => {
+        this.router.lastSuccessfulNavigation();
+        return this.currentPath();
+    });
     /** True sulla pagina di login, in qualunque lingua. */
     readonly onLoginPage = computed(() => isLoginPath(this.here(), this.translate.currentLang()));
     /** L'indirizzo per chi apre il link in un'altra scheda o lo copia: il ritorno è la pagina dell'ultima navigazione. */

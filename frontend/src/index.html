@@ -39,7 +39,11 @@
     <link rel="preload" as="font" type="font/ttf" href="/cdn-cgi/font/Noto/0" crossorigin data-statics="font-preload">
 </head>
 <body>
-    <app-root></app-root>
+    <app-root>
+        <div class="app-loading d-flex justify-content-center align-items-center vh-100" aria-busy="true">
+            <div class="spinner-border text-primary" aria-hidden="true"></div>
+        </div>
+    </app-root>
     <noscript>Per utilizzare questa applicazione è necessario abilitare JavaScript.</noscript>
 </body>
 </html>

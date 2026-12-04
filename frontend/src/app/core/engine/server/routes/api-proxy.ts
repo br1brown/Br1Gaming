@@ -61,13 +61,14 @@ function buildProxy(): RequestHandler {
                 else proxyReq.removeHeader('x-forwarded-proto');
                 if (host) proxyReq.setHeader('x-forwarded-host', host);
                 else proxyReq.removeHeader('x-forwarded-host');
-
-                // Stream SSE: proxyTimeout è un timeout di inattività sulla risposta, e un canale di
-                // notifiche è inattivo per definizione fra un evento e l'altro. Senza questo, con un
-                // heartbeat del backend più lungo del timeout il proxy taglierebbe lo stream.
-                if ((r.headers['accept'] ?? '').includes('text/event-stream')) proxyReq.setTimeout(0);
             },
             proxyRes: (proxyRes, _req, res) => {
+                // Stream SSE: proxyTimeout è un timeout di inattività sul socket verso il backend, e un canale
+                // di notifiche è inattivo per definizione fra un evento e l'altro. httpxy lo applica al socket
+                // dopo l'evento proxyReq, quindi si spegne qui, a risposta arrivata: senza, con un heartbeat del
+                // backend più lungo del timeout il proxy taglierebbe lo stream.
+                if (String(proxyRes.headers['content-type'] ?? '').includes('text/event-stream')) proxyRes.socket?.setTimeout(0);
+
                 // Il backend chiude a metà (crash, timeout idle): http-proxy fa solo pipe, e senza
                 // questo la risposta al client resterebbe aperta finché non scade il suo timeout.
                 const drop = () => { if (!res.writableEnded) res.destroy(); };

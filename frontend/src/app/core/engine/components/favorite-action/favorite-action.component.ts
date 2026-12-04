@@ -18,14 +18,9 @@ import { ToggleIconComponent, type ToggleIconTone } from '../toggle-icon/toggle-
     selector: 'app-favorite-action',
     imports: [ToggleIconComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    template: `
-        <app-toggle-icon [icon]="icon()" [active]="state()" [variant]="shape()" [tone]="tone()" [label]="offLabel()" [activeLabel]="displayLabel()"
-                         [showLabel]="showLabel()" [fullWidth]="fullWidth()" [loading]="loading()" [disabled]="disabled()" [tabbable]="tabbable()"
-                         (toggle)="onToggle()" />
-    `,
+    templateUrl: '../base/base-toggle-action.component.html',
 })
 export class FavoriteActionComponent extends BaseToggleActionComponent {
-    protected readonly defaultLabelKey = 'preferitoAggiungiAzione';
     protected readonly defaultVariant = 'icon';
     protected readonly labelKeys = { off: 'preferitoAggiungiAzione', onPermanent: 'preferitoGiaAzione', onToggle: 'preferitoTogliAzione' };
 

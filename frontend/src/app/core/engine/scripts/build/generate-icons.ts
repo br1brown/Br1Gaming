@@ -1,10 +1,11 @@
 /** Genera le icone del sito dal favicon dichiarato in mapping.json, in public/icons/ (non
  *  tracciati da git). Gira in automatico nei pre-hook (prestart/predev/prebuild): favicon/
- *  Apple Touch Icon sempre, icona maskable solo se `isWebApp:true`. */
+ *  Apple Touch Icon e icona maskable. */
 
 import '@angular/compiler'; // richiesto per importare site.ts (ContestoSito) fuori da un bootstrap Angular — stesso pattern di generate-statics.ts
-import { existsSync, copyFileSync, mkdirSync, readFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync } from 'fs';
 import { join } from 'path';
+import sharp from 'sharp';
 import { ContestoSito } from '../../../../site';
 
 const ROOT = join(__dirname, '../../../../../../');
@@ -56,9 +57,8 @@ function parseHexColor(input: string | undefined): { r: number; g: number; b: nu
     return { r: Number.isNaN(r) ? 255 : r, g: Number.isNaN(g) ? 255 : g, b: Number.isNaN(b) ? 255 : b };
 }
 
-/** Colore brand per lo sfondo delle icone a safe-zone — da `ContestoSito.config.colorTema`, stessa
- *  fonte usata da `generate-statics.ts`/`og-preview.ts` per ogni altro colore derivato (mai una
- *  seconda lettura indipendente di global-settings.json, che potrebbe divergere). */
+/** Colore brand per lo sfondo delle icone a safe-zone: `colori.brand` del design system attivo, che
+ *  `ContestoSito.config.colorTema` espone già risolto — la stessa fonte di `generate-statics.ts` e `og-preview.ts`. */
 function resolveBrandColor(): { r: number; g: number; b: number } {
     return parseHexColor(ContestoSito.config.colorTema);
 }
@@ -76,42 +76,30 @@ async function main(): Promise<void> {
 
     mkdirSync(ICONS_DIR, { recursive: true });
 
-    try {
-        const sharp = (await import('sharp')).default;
-        const brand = resolveBrandColor();
-        for (const { file, size, treatment } of ICONS) {
-            const dest = join(ICONS_DIR, file);
-            if (treatment === 'transparent') {
-                await sharp(faviconPath).resize(size, size).toFile(dest);
-                console.log(`[icons] Generata ${file} (${size}x${size}): ${dest}`);
-                continue;
-            }
+    // sharp è una dipendenza di produzione: un suo errore ferma il build, invece di ripiegare su copie della favicon.
+    const brand = resolveBrandColor();
+    for (const { file, size, treatment } of ICONS) {
+        const dest = join(ICONS_DIR, file);
+        if (treatment === 'transparent') {
+            await sharp(faviconPath).resize(size, size).toFile(dest);
+            console.log(`[icons] Generata ${file} (${size}x${size}): ${dest}`);
+            continue;
+        }
 
-            // 'opaque-full-bleed' riempie l'intero canvas (nessuna safe-zone), 'opaque-safe-zone'
-            // riduce l'artwork all'80% prima di comporla — in entrambi i casi su sfondo brand pieno.
-            const inner = treatment === 'opaque-safe-zone' ? Math.round(size * MASKABLE_SAFE_ZONE) : size;
-            const foreground = await sharp(faviconPath)
-                .resize(inner, inner, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-                .toBuffer();
-            await sharp({
-                create: { width: size, height: size, channels: 4, background: { ...brand, alpha: 1 } },
-            })
-                .composite([{ input: foreground, gravity: 'center' }])
-                .png()
-                .toFile(dest);
-            const label = treatment === 'opaque-safe-zone' ? `safe-zone ${Math.round(MASKABLE_SAFE_ZONE * 100)}% su sfondo brand` : 'sfondo brand, bordo pieno';
-            console.log(`[icons] Generata ${file} (${size}x${size}, ${label}): ${dest}`);
-        }
-    } catch {
-        for (const { file } of ICONS) {
-            const dest = join(ICONS_DIR, file);
-            if (!existsSync(dest)) {
-                copyFileSync(faviconPath, dest);
-                console.log(`[icons] Copiata favicon come ${file} (installa sharp per resize/safe-zone/sfondo brand): ${dest}`);
-            } else {
-                console.log(`[icons] ${file} gia' presente: ${dest}`);
-            }
-        }
+        // 'opaque-full-bleed' riempie l'intero canvas (nessuna safe-zone), 'opaque-safe-zone'
+        // riduce l'artwork all'80% prima di comporla — in entrambi i casi su sfondo brand pieno.
+        const inner = treatment === 'opaque-safe-zone' ? Math.round(size * MASKABLE_SAFE_ZONE) : size;
+        const foreground = await sharp(faviconPath)
+            .resize(inner, inner, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+            .toBuffer();
+        await sharp({
+            create: { width: size, height: size, channels: 4, background: { ...brand, alpha: 1 } },
+        })
+            .composite([{ input: foreground, gravity: 'center' }])
+            .png()
+            .toFile(dest);
+        const label = treatment === 'opaque-safe-zone' ? `safe-zone ${Math.round(MASKABLE_SAFE_ZONE * 100)}% su sfondo brand` : 'sfondo brand, bordo pieno';
+        console.log(`[icons] Generata ${file} (${size}x${size}, ${label}): ${dest}`);
     }
 }
 

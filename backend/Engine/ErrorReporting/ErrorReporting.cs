@@ -29,6 +29,9 @@ public sealed record ErrorReport
     /// nel browser di un visitatore, vedi <see cref="Backend.Controllers.EngineClientErrorController"/>)
     /// — distingue le due fonti nello stesso canale di allerta, senza due sistemi separati.</summary>
     public string Source { get; init; } = "server";
+
+    /// <summary>Quante volte si è presentato lo stesso errore: 1 di norma, N nel riepilogo di una raffica (vedi <see cref="ErrorReportDispatcher"/>).</summary>
+    public int Occurrences { get; init; } = 1;
 }
 
 /// <summary>Payload inviato dal browser per un'eccezione JS non gestita. Tutti i campi opzionali: un <c>Error</c> del browser non garantisce sempre stack o nome tipizzato.</summary>
@@ -47,7 +50,7 @@ public sealed record ClientErrorReport
     public string? StackTrace { get; init; }
 }
 
-/// <summary>Segnalazione errori dell'Engine (singleton): webhook HTTP generico, non un sostituto di un vero APM. Chiamato solo per bug veri o status ≥500, mai per un 4xx applicativo; accodato su <c>IBackgroundTaskQueue</c>, mai atteso nella risposta HTTP.</summary>
+/// <summary>Segnalazione errori dell'Engine: webhook HTTP generico, non un sostituto di un vero APM. Client HTTP tipizzato (transient). Chiamato solo per bug veri o status ≥500, mai per un 4xx applicativo; accodato su <see cref="ErrorReportQueue"/>, mai atteso nella risposta HTTP.</summary>
 public interface IErrorReportingService
 {
     /// <summary>True quando <c>Features.ErrorReporting</c> è acceso e la configurazione (<c>ErrorReporting.WebhookUrl</c>) è presente.</summary>

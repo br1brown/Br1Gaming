@@ -1,10 +1,10 @@
 /** Funzioni opzionali di global-settings.json (§ Features): lettura unica per build e server SSR. */
 
-export const FEATURE_KEYS = ['Login', 'PublicLogin', 'Mail', 'ErrorReporting', 'Forms'] as const;
+const FEATURE_KEYS = ['Login', 'PublicLogin', 'Mail', 'ErrorReporting', 'Forms'] as const;
 type FeatureKey = (typeof FEATURE_KEYS)[number];
 
 /** Forma scritta in environment.ts (`environment.features`). */
-export interface ResolvedFeatures {
+interface ResolvedFeatures {
     login: boolean;
     publicLogin: boolean;
     mail: boolean;

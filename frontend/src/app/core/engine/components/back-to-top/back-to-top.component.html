@@ -1,7 +1,7 @@
 @if (isVisible()) {
-  <button type="button"
+  <button #btn type="button"
           class="back-to-top surface-elevated btn-floating rounded-circle d-flex align-items-center justify-content-center"
-          (click)="scrollToTop()"
+          (click)="scrollToTop(btn)"
           [attr.aria-label]="'tornaInCimaNav' | translate">
     <i class="fa-solid fa-chevron-up icon-md" aria-hidden="true"></i>
   </button>

@@ -10,7 +10,7 @@ services:
       SEO_NOINDEX: "${PUBLIC_TEST_NOINDEX:-false}"
 
   public-proxy:
-    image: nginx:1.27-alpine
+    image: nginx:1.28-alpine
     depends_on:
       frontend:
         condition: service_started

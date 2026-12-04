@@ -12,7 +12,7 @@ export interface WhatsappContactConfig {
 @Component({
     selector: 'app-whatsapp-contact',
     imports: [LinkBadgeComponent],
-    templateUrl: './whatsapp-contact.component.html',
+    templateUrl: '../base/base-link.component.html',
 })
 export class WhatsappContactComponent extends BaseContactComponent {
     readonly config = input.required<WhatsappContactConfig>();

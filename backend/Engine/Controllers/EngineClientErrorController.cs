@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Backend.Diagnostics;
+using Backend.Security;
 
 namespace Backend.Controllers;
 
@@ -27,8 +29,12 @@ public sealed class EngineClientErrorController : EngineApiController
         path is not null && path.StartsWith('/') && !path.StartsWith("//", StringComparison.Ordinal) && !path.Contains("://", StringComparison.Ordinal)
             ? Clip(path, 500) : null;
 
-    /// <summary>Accoda la segnalazione. Risponde sempre 202 (anche a payload incompleto o webhook spento): chi chiama ha già avuto un errore, non deve vederne un secondo per averlo segnalato.</summary>
+    /// <summary>Accoda la segnalazione. Risponde 202 a ogni corpo JSON leggibile, anche incompleto o a webhook spento: chi chiama ha già
+    /// avuto un errore, non deve vederne un secondo per averlo segnalato. Un corpo che non è JSON valido ha il 400 della validazione
+    /// del modello, uno oltre 64 KB il 413, oltre il limite di richieste il 429.</summary>
     [HttpPost]
+    [EnableRateLimiting(SecurityDefaults.ClientErrorRateLimitPolicy)]
+    [RequestSizeLimit(64 * 1024)] // un errore JS con stack troncato sta largo in 64 KB: oltre è rumore o abuso
     public IActionResult Report([FromBody] ClientErrorReport report)
     {
         if (_errorReporting.IsEnabled)

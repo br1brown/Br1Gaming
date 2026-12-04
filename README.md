@@ -29,7 +29,7 @@
 
 Br1WebEngine si prende in carico la parte noiosa di ogni progetto web (routing, SEO, SSR, CORS, rate limiting, JWT, gestione degli errori), così parti dalla logica che ti interessa e non dall'ennesimo file di configurazione da riempire a mano.
 
-Stack: Angular 21 (standalone, zoneless), ASP.NET Core (.NET 9), Node 24 SSR, Docker. Il tutto è guidato da un singolo file di configurazione; il resto è dettaglio.
+Stack: Angular 22 (standalone, zoneless), ASP.NET Core (.NET 9), Node 24 SSR, Docker. Il tutto è guidato da un singolo file di configurazione; il resto è dettaglio.
 
 ## 💡 Funzionalità Integrate
 
@@ -37,7 +37,7 @@ Senza scrivere una riga di codice infrastrutturale, dalla scatola esce già tutt
 
 - **Render ibrido & idratazione parziale**: SSR su Node/Express per la SEO, con `@defer (hydrate on viewport)` per idratare i blocchi pesanti quando arrivano in vista, e non un attimo prima — nessun flash della pagina.
 - **SEO e social**: tag OpenGraph e JSON-LD per pagina (sei tipi dichiarabili — articolo, FAQ, prodotto, evento, pagina profilo, dato grezzo — statici da `site.ts` o presi dal contenuto), SSR granulare guidato da `site.ts`, più `sitemap.xml`, `robots.txt` e anteprime `og:image` dinamiche. Per un'attività fisica basta il sottotipo schema.org giusto (`LocalBusiness`, `Restaurant`, oltre 150 varianti): orari e indirizzo finiscono nel nodo corretto senza altro codice.
-- **Sicurezza by-design**: protezione attiva contro Stored XSS (file isolati, markdown sanificato, JSON-LD inline escapato contro il breakout dal `<script>`), rate limiting, CORS, API key, header di sicurezza (incluso HSTS subdomains), upload persistenti (Blob Store); prevenzione Host Header Injection e script di deploy fail-fast sui segreti. Errori API standardizzati in `ProblemDetails` (RFC 9457) senza leak di stack trace.
+- **Sicurezza by-design**: protezione attiva contro Stored XSS (file isolati, markdown sanificato, JSON-LD inline escapato contro il breakout dal `<script>`), rate limiting, CORS, API key, header di sicurezza (incluso HSTS subdomains, mai su http né in sviluppo), upload persistenti (Blob Store) con un elenco di estensioni ammesse e le immagini che devono avere la firma del loro formato: un `.html` rinominato `.png` resta fuori; prevenzione Host Header Injection e script di deploy fail-fast sui segreti. Errori API standardizzati in `ProblemDetails` (RFC 9457) senza leak di stack trace.
 - **Dati personali (GDPR)**: `GET`/`DELETE /me/data` già pronti e protetti da login per export e diritto all'oblio — l'Engine fornisce endpoint, autenticazione e risposta in JSON leggibile; il figlio implementa un'unica `IPersonalDataStore` che aggrega dai propri store di dominio. Dopo la cancellazione la sessione è revocata sul server: il vecchio JWT risponde `401`, non resta valido fino a scadenza. Le foto caricate (JPEG, PNG, WebP) perdono per strada GPS e metadati di posizione, e un'immagine malformata viene respinta invece di passare com'è.
 - **Pronto all'uso**: routing, navigazione, i18n, PWA (manifest, meta-tag, robots.txt generato al build), consenso cookie e pagine legali già funzionanti — si parte dritti dalla logica di dominio.
 - **Menu Multilivello**: supporto nativo a navigazione ricorsiva sia nella Navbar (con flyout desktop che evita di uscire dallo schermo e accordion su mobile) sia nel Footer. Basta annidare i gruppi in `nav.ts`.
@@ -59,7 +59,7 @@ Un file, un mestiere. Così sai dove guardare prima di mettere mano al codice.
 
 | Documento | A cosa serve |
 | :--- | :--- |
-| [QUICKSTART.md](QUICKSTART.md) | **Parti da qui se è la prima volta:** 3 comandi e sei in piedi, senza la teoria. |
+| [QUICKSTART.md](QUICKSTART.md) | **Parti da qui se è la prima volta:** innesto, battesimo, deploy, e sei in piedi, senza la teoria. |
 | **README.md** (questo) | Panoramica, architettura, **dove mettere le mani**, avvio rapido e la **vetrina della demo**: gli esempi del template vivono qui. |
 | [frontend/README.md](frontend/README.md) | **Direttive di implementazione** del frontend per i progetti figli: DSL `site.ts`, SSR, servizi (API, tema, i18n, cookie, share, QR…), directive Angular, SEO. |
 | [backend/README.md](backend/README.md) | **Direttive di implementazione** del backend per i progetti figli: Engine di sicurezza, eccezioni→`ProblemDetails`, `FileContentStore`, login JWT. |
@@ -78,7 +78,7 @@ La tabella sopra dice in che file cercare; questa dice per argomento, utile a ch
 | Area | Nel template | Approfondisci |
 | :--- | :--- | :--- |
 | **Integrazioni con servizi esterni** | Chiamare un'API terza (client HTTP tipizzato, config + segreti separati) e ricevere webhook (firma sul body grezzo, coda background) | [backend/README.md](backend/README.md) §8 |
-| **Dati e persistenza** | `FileContentStore` (JSON in RAM, localizzato); nessun ORM/DB relazionale di default — è una scelta, il seam verso un DB reale (`IContentStore`) è già pronto. Per un sito dove il dato è il prodotto (archivio, catalogo, filtri): EF Core + SQLite già presenti, e una ricetta con la fotografia in memoria, la lista bianca dei filtri, lo storico immutabile e il metodo di test (seme anonimo, orologio fisso, test differenziale) | [backend/README.md](backend/README.md) §4, [AGENTS.md](AGENTS.md) «Un sito con molti dati» |
+| **Dati e persistenza** | `FileContentStore` (JSON in RAM, localizzato) per i contenuti della demo, dietro il seam `IContentStore`; EF Core + SQLite già registrati (il registro dei proprietari dei file ci vive), con le migrazioni applicate all'avvio. Per un sito dove il dato è il prodotto (archivio, catalogo, filtri): EF Core + SQLite già presenti, e una ricetta con la fotografia in memoria, la lista bianca dei filtri, lo storico immutabile e il metodo di test (seme anonimo, orologio fisso, test differenziale) | [backend/README.md](backend/README.md) §4, [AGENTS.md](AGENTS.md) «Un sito con molti dati» |
 | **Cache e scalabilità multi-istanza** | `IMemoryCache` per-istanza; il seam verso un backplane distribuito (es. Redis) per notifiche, store e revoca delle sessioni (`ISessionRevocation`) è già segnalato per chi estende oltre la singola istanza; con gli account nel database la revoca è una base pronta (`CachedSessionRevocation`, tre metodi). Il default regge un backend solo, anche dietro reverse proxy e con frontend altrove; non due istanze del backend dietro un bilanciatore | [backend/README.md](backend/README.md) §4, §6, «Logout e revoca della sessione» |
 | **Sicurezza** | JWT opzionale (`Features.Login`/`PublicLogin`), ruoli via claim di sessione (`requiresRole` sulle pagine, `[Authorize(Roles)]` sugli endpoint), `PasswordHasher` (PBKDF2), orologio dei token iniettabile (`TimeProvider`), revoca della sessione dal server (`ISessionRevocation`), rate limiting, CORS, header di sicurezza, XSS-hardening, segreti fuori da git | [backend/README.md](backend/README.md) §1 e «Sistema di Login e Sessioni JWT» |
 | **Dati personali (GDPR)** | Export e diritto all'oblio (`GET`/`DELETE /me/data`) già cablati dietro login, export in JSON leggibile (upload e storico del registro); la `DELETE` anonimizza il registro e revoca la sessione; il figlio implementa un'unica `IPersonalDataStore` | [backend/README.md](backend/README.md) §9 |
@@ -87,7 +87,7 @@ La tabella sopra dice in che file cercare; questa dice per argomento, utile a ch
 | **Asset e risorse** | Immagini (resize/formati server-side) e font centralizzati; CDN abilitata via whitelisting del dominio in CSP | [frontend/README.md](frontend/README.md) — sezioni AssetService, Font |
 | **Bundling frontend** | Budget di produzione (`angular.json`, già gate CI in `ng build`), whitelist CommonJS, code-splitting per pagina/SDK via `import()` dinamico | [frontend/README.md](frontend/README.md) — sezione Bundling |
 | **Configurazione applicativa** | Routing via DSL `site.ts`, i18n su entrambi i lati, errori uniformi (`ProblemDetails`), logging via property ambient `Logger` | [backend/README.md](backend/README.md) §2, «Dove mettere le mani» qui sopra |
-| **Error reporting** | `IErrorReportingService`: un POST JSON verso un webhook a tua scelta per ogni bug vero o errore ≥500, spento finché non accendi `Features.ErrorReporting`, zero pacchetti NuGet in più | [backend/README.md](backend/README.md) §10 |
+| **Error reporting** | `IErrorReportingService`: un POST JSON verso un webhook a tua scelta per ogni bug vero o errore ≥500 (le ripetizioni identiche in un minuto arrivano come una, con il conteggio), spento finché non accendi `Features.ErrorReporting`, zero pacchetti NuGet in più | [backend/README.md](backend/README.md) §10 |
 | **DevOps e deploy** | Docker Compose, pipeline CI (lint, i18n, tsc, cicli, a11y, Lighthouse, audit, gitleaks, CodeQL), health check | [DOCKER_README.md](DOCKER_README.md) |
 | **Testing e qualità** | Gate automatici (lint/i18n/tsc/cicli/a11y/Lighthouse) in CI; unit/integration/E2E restano di ogni progetto figlio, per scelta di isolamento. Il metodo per un sito con molti dati (seme anonimo, orologio fisso, test differenziale, test avversari) è la ricetta «Un sito con molti dati» di [AGENTS.md](AGENTS.md) | «🧪 Test Suite Automatica» qui sotto |
 | **Siti grandi (molti URL)** | `/sitemap.xml` diventa da sé un sitemap-index oltre 50.000 URL o 50 MB (`/sitemap-N.xml`, hreflang insieme, `SITEMAP_MAX_URLS`), `ctx.fetchBackendPages` per un catalogo grosso nella `dynamicParams`, precaricamento delle pagine per intento (`prefetchOnIntent`, opt-in), `TimeProvider` per scadenze e revoche deterministiche | [frontend/README.md](frontend/README.md) «sitemap.xml» e «Precaricamento per intento» |
@@ -107,7 +107,7 @@ Filosofia in una riga: nascondere la complessità senza portarti via il controll
 | Dimenticare la sicurezza sugli endpoint | Tutti gli endpoint ereditano Rate Limiter e CORS in automatico. |
 | Configurare DB relazionali per testare | `FileContentStore` usa JSON in RAM con localizzazione integrata. |
 | Leak di stack trace in produzione | Middleware globale per errori `RFC 9457` Problem Details. |
-| Redux boilerplate per il frontend | Uso nativo di `Signals` e `withFetch` di Angular 21 (zoneless). |
+| Redux boilerplate per il frontend | Uso nativo di `Signals` e di `HttpClient` su fetch di Angular 22 (zoneless). |
 
 ---
 
@@ -117,7 +117,7 @@ Frontend e backend vivono separati, ciascuno a casa propria, ma condividono la s
 
 ```text
 ┌──────────────────────────────────────────────────────┐
-│  Frontend — Node SSR (Angular 21 + Express)          │
+│  Frontend — Node SSR (Angular 22 + Express)          │
 │  porta 3000                                          │
 │  ┌──────────────┐  ┌────────────┐  ┌──────────────┐  │
 │  │ Angular SSR  │  │/api/* proxy│  │/cdn-cgi/*    │  │
@@ -152,7 +152,7 @@ backend/                Web API ASP.NET Core (.NET 9)
 ├── db/                 volume db-data: SQLite (EF Core) per la proprietà dei file caricati
 └── uploads/            file caricati via EngineBlobController (volume uploads-data)
 
-frontend/src/app/       Angular 21 (standalone, zoneless)
+frontend/src/app/       Angular 22 (standalone, zoneless)
 ├── core/engine/        ⚙️  Engine: DSL, SSR, servizi infrastrutturali — INTOCCABILE
 ├── site.ts             assembla le pagine dichiarate in pages/*.pages.ts: legal, shell, login/home
 ├── pages/              schermate (estendono PageBaseComponent) + dichiarazioni di rotta (*.pages.ts)
@@ -176,8 +176,8 @@ I testi legali (privacy, cookie, termini…) sono Markdown in `frontend/src/asse
 Sul backend, un nuovo endpoint è un controller in `backend/Controllers/` che eredita `EngineApiController` (pubblico) o `EngineProtectedController` (chiede il login); la logica di business va nei `backend/Services/`. Per un nuovo tipo di errore serve una sottoclasse di `ApiException` più la chiave nei `Resources/*.resx`. Per cambiare lo storage serve una nuova implementazione di `IContentStore`.
 
 Configurazione e segreti: tre file, uno per proprietario.
-- `global-settings.json` (**committabile, del progetto**): identità del sito (nome e versione, lingue, descrizione), colore del brand e gli interruttori di `Features` (`Login` riservato, `PublicLogin`, `Mail`, `ErrorReporting`, `Forms`; chiave assente = spento). Il flag accende, la configurazione nel `.local` è il requisito: flag acceso senza configurazione e il backend non parte, configurazione senza flag e la funzione resta spenta. `Features` sta qui e da nessun'altra parte: nel `.local` ferma il build, in una variabile d'ambiente ferma il backend. Include la sezione `Custom` per valori liberi di progetto (varianti, ID analytics…), leggibili da backend, SSR e frontend.
-- `global-settings.local.json` (**gitignored**): pubblicazione e segreti del singolo ambiente — hostname e porte, chiavi API, origini CORS, chiave di firma JWT (almeno 32 byte, requisito del login), configurazione di `Mail` ed `ErrorReporting`, il percorso del file coi fatti del server per la Privacy Policy (`frontend.hostingInfo`). Se manca nella copia di sviluppo del repository, lo scrive con chiavi generate il primo che parte fra `generate:statics` e il backend in Development (`node setup.mjs` lo scrive comunque): nessun passo a mano; in Docker e negli altri ambienti non si crea mai.
+- `global-settings.json` (**committabile, del progetto**): identità del sito (nome e versione, lingue, descrizione) e gli interruttori di `Features` (`Login` riservato, `PublicLogin`, `Mail`, `ErrorReporting`, `Forms`; chiave assente = spento). Il flag accende, la configurazione nel `.local` è il requisito: flag acceso senza configurazione e il backend non parte, configurazione senza flag e la funzione resta spenta. `Features` sta qui e da nessun'altra parte: nel `.local` ferma il build, in una variabile d'ambiente ferma il backend. Anche `project`, `Localization` e `site` stanno solo qui, perché il build Docker legge il solo file base: nel `.local` fermano build e deploy. Stessa regola per `Api.Prefix`, il primo segmento degli indirizzi delle API (`/api` se assente). Include la sezione `Custom` per valori liberi di progetto (varianti, ID analytics…), leggibili da backend, SSR e frontend.
+- `global-settings.local.json` (**gitignored**): pubblicazione e segreti del singolo ambiente — hostname e porte, chiavi API, origini CORS, chiave di firma JWT (almeno 32 byte, requisito del login), configurazione di `Mail` ed `ErrorReporting`, il percorso del file coi fatti del server per la Privacy Policy (`frontend.hostingInfo`). Se manca nella copia di sviluppo del repository, lo scrive con chiavi generate il primo che parte fra `generate:statics` e il backend in Development (`node setup.mjs` lo scrive comunque): nessun passo a mano. Al deploy lo scrivono gli script di pubblicazione, con le chiavi generate e `frontend.hostname` vuoto, e si fermano finché il dominio non c'è; dentro i container non si crea mai.
 - `security-headers.json` (**del template, non toccare**): header di sicurezza fissi. Il Node SSR ne verifica lo sha256 all'avvio e si rifiuta di partire se è stato modificato a mano — per estendere la CSP (es. domini extra per un servizio di mappe) si usa `security-headers.override.json` (**committabile, del progetto**, radice, mai toccato dal template), non questo file. Vedi [frontend/README.md](frontend/README.md) §"Estendere la CSP".
 
 Per il login e la sessione, la forma del payload si cambia in due posti speculari: `backend/Models/SessionInfo.cs` e `frontend/src/app/core/dto/session.dto.ts`. I cookie e le voci di Web Storage si registrano, con la stessa API gated dal consenso, in `frontend/src/app/core/services/cookie-registry.ts`.
@@ -190,15 +190,16 @@ Il Node SSR del frontend gestisce, oltre alle pagine Angular, anche alcune route
 
 | Route | Cosa fa |
 | :--- | :--- |
-| `/api/*` | Reverse proxy verso il backend (inietta l'API key lato server) |
-| `/cdn-cgi/asset` | Image processing con Sharp: resize, conversione formato, cache su disco |
+| `/api/*` | Reverse proxy verso il backend (inietta l'API key lato server). Il prefisso è `Api.Prefix` di `global-settings.json`, `/api` se assente |
+| `/cdn-cgi/asset` | Image processing con Sharp: resize, conversione formato, orientamento EXIF, cache su disco. Un id di blob malformato non arriva al backend, e uno che il backend non ha resta in memoria come assente per un minuto |
 | `/cdn-cgi/preview` | Generazione og:image dinamica (preview OpenGraph cifrata, AES-GCM) |
+| `/cdn-cgi/font/:key/:index` | I file dei font di sistema del catalogo `SystemFont`, installati nel container |
 | `/api/blob/:slug` | Serve (via proxy `/api`) i file caricati dall'applicazione dal volume `/app/uploads` del backend |
-| `/assets/legal/*` | Serve i Markdown legali (privacy, cookie, termini) con guard anti path-traversal |
-| `/assets/files/*` | **Bloccata** (404): i file sorgente degli asset si servono soltanto via `/cdn-cgi/asset` |
-| `/.well-known/security.txt` | Contatto di sicurezza RFC 9116, generato al volo dall'identità del sito (`GET /identity`) |
+| `/assets/legal/*` | Serve i Markdown legali (privacy, cookie, termini) come file statici del build, rivalidati a ogni richiesta |
+| `/assets/files/*` | **Bloccata** (404), anche scritta `/assets//files`, `/assets/%66iles` o in maiuscolo: i file sorgente degli asset si servono soltanto via `/cdn-cgi/asset` |
+| `/.well-known/security.txt` | Contatto di sicurezza RFC 9116, generato al volo dall'identità del sito (`GET /identity`, tenuta in memoria 5 minuti) |
 
-> Il Node SSR applica anche, in automatico, la compressione gzip sulle risposte testuali (escluso lo stream di notifiche SSE, che resta non compresso così gli eventi arrivano subito al browser invece di restare nel buffer) e un graceful shutdown su SIGTERM/SIGINT che drena le connessioni prima di uscire. I file statici SEO (`robots.txt`) sono generati al build; `sitemap.xml`, `llms.txt` e `security.txt` invece sono endpoint generati al volo — i primi includono anche le pagine parametriche con `dynamicParams`, non enumerabili al build, il secondo legge il contatto dall'identità del sito, così resta aggiornato senza un redeploy.
+> Il Node SSR applica anche, in automatico, la compressione gzip sulle risposte testuali (escluso lo stream di notifiche SSE, che resta non compresso così gli eventi arrivano subito al browser invece di restare nel buffer) e un graceful shutdown su SIGTERM/SIGINT che drena le connessioni prima di uscire (gli stream delle notifiche, che non finiscono da soli, si chiudono dopo 5 secondi). I file statici SEO (`robots.txt`) sono generati al build; `sitemap.xml`, `llms.txt` e `security.txt` invece sono endpoint generati al volo — i primi due includono anche le pagine parametriche con `dynamicParams`, non enumerabili al build, l'ultimo legge il contatto dall'identità del sito, così resta aggiornato senza un redeploy.
 
 ---
 
@@ -208,7 +209,7 @@ Tutto ciò che il template mostra "di fabbrica" è demo: esiste per far vedere i
 
 > Riusare o partire puliti: lo decidi al `setup`. La cerimonia di init (`node setup.mjs "Nome"`) chiede `[s/N]`:
 > - **`N` → riusi la demo** (la via descritta qui sopra): tieni struttura, file, servizi ed endpoint e ne cambi il contenuto. La demo resta un esempio vivo finché vuoi.
-> - **`s` → parti pulito** (eject): il setup rimuove la demo (galleria Social + store/SiteService, home svuotata, `addon` azzerati, `BaseController` ridotto a vuoto, `identity.json` azzerato a scheletro), elimina questa vetrina e fa un commit `init <Nome>`. Resta lo scheletro Home + pagine legali, l'identità servita dall'Engine, login spento, pronto a crescere.
+> - **`s` → parti pulito** (eject): il setup rimuove la demo (galleria Social + store/SiteService, home svuotata, `addon` ridotti alle chiavi ancora in uso, `BaseController` ridotto a vuoto, `identity.json` azzerato a scheletro con il titolare e l'email che ti chiede per la Privacy Policy), elimina questa vetrina, esegue i controlli statici e, se passano, fa un commit `init <Nome>`. Resta lo scheletro Home + pagine legali, la pagina demo `/che-faccio` fuori menu (senza la parte che usava la galleria Social), l'identità servita dall'Engine, login spento, pronto a crescere.
 >
 > In entrambi i casi l'Engine resta intatto: cambia soltanto da dove parte il tuo dominio, demo riusabile o foglio bianco. Se la tieni, la demo continua a servire: è il banco di prova del template, perché esercita ogni feature, e resta il tuo esempio di riferimento finché ti serve.
 
@@ -233,7 +234,7 @@ Due dettagli da non perdere:
 
 | Controller | Endpoint | Cosa fa vedere |
 | :--- | :--- | :--- |
-| `BaseController` | `GET /social[?nomi=...]`, `POST /notifications/demo/ping[?message=...]`, `POST /tasks/demo/import[?email=...]` | La galleria social demo (filtro di dominio d'esempio: se il client ha lo stream attivo — header `X-Connection-Id` — consegna anche una notifica realtime via `IDeliveryService`, canale di default), il ping del canale realtime e la demo del pattern task-lungo → notifica/email |
+| `BaseController` | `GET /social[?nomi=...]`, `POST /notifications/demo/ping`, `POST /tasks/demo/import` | La galleria social demo (filtro di dominio d'esempio: se il client ha lo stream attivo — header `X-Connection-Id` — consegna anche una notifica realtime via `IDeliveryService`, canale di default), il ping del canale realtime e la demo del pattern task-lungo → notifica. Niente testo libero né indirizzi dalla richiesta: ping ed esito dell'import vanno alla sola scheda che li chiede |
 | *(Engine)* `EngineIdentityController` | `GET /identity` | **Non è demo:** l'Engine serve l'identità del sito (legale + social brand + tipo entità) da `data/identity.json`, sorgente unica di footer, pagine legali e SEO. Il figlio riempie il file (o sostituisce `IIdentityStore` via DI); file assente → risposta `null` |
 | `AuthController` | `POST /auth/login` | Login demo a credenziali fisse → emissione JWT con payload di sessione |
 | `ProtectedController` | `GET /ping` | Endpoint riservato: API key + JWT obbligatori |
@@ -245,7 +246,7 @@ Sono segnaposto i dati demo (`backend/data/social.json`, galleria social) e le c
 
 ## 🧪 Test Suite Automatica
 
-Sette controlli di qualità, zero da ricordare a mano: la CI (GitHub Actions) li esegue da sé sui push al branch di default del repo (es. `main`, `master`: letto a runtime da `github.event.repository.default_branch`, nessun nome cablato) e a `fix/**`, e sulle pull request verso il branch di default — solo per le parti toccate (backend, frontend, traduzioni, infrastruttura).
+Otto controlli di qualità, zero da ricordare a mano: la CI (GitHub Actions) li esegue da sé sui push al branch di default del repo (es. `main`, `master`: letto a runtime da `github.event.repository.default_branch`, nessun nome cablato) e a `fix/**`, e sulle pull request verso il branch di default — solo per le parti toccate (backend, frontend, traduzioni, infrastruttura).
 
 | Controllo | Cosa verifica |
 | :--- | :--- |
@@ -256,10 +257,11 @@ Sette controlli di qualità, zero da ricordare a mano: la CI (GitHub Actions) li
 | `system-font-check.sh` | Endpoint system-font dal vivo (reachability e adversarial: key/indice invalidi, path traversal) |
 | `site-builder-check.sh` | Invarianti statiche di SiteBuilder (audit paths, copertura sitemap) |
 | `live-test.sh` | Conformità WCAG (Pa11y) + budget performance/best-practices/SEO (Lighthouse), un browser condiviso |
+| `a11y-check.sh` | Accessibilità che Pa11y non vede: `axe` in tema chiaro e scuro, contrasto del focus da tastiera ≥ 3:1, dialoghi con nome, X, Escape e focus di ritorno |
 
 > Sono i controlli di norma e qualità che un progetto figlio deve rispettare (accessibilità, performance, traduzioni complete, niente dipendenze circolari, tipi corretti). I test unitari restano un'attività privata di ogni progetto: il template eredita ai figli questi controlli di norma e qualità, niente altro.
 
-> C'è un'asimmetria frontend/backend, dichiarata esplicitamente qui: tutti e sette i controlli sopra sono frontend. Il backend .NET ha, in CI, la build Release e la scansione vulnerabilità NuGet (§ Supply chain sotto); niente lint (`dotnet format`/analyzer) né test automatico. Nella solution non c'è un progetto di test (`*.Tests.csproj`): se il progetto figlio ne aggiunge uno, il gate CI dei test backend va costruito da zero, perché non esiste un binario da attivare.
+> C'è un'asimmetria frontend/backend, dichiarata esplicitamente qui: tutti e otto i controlli sopra sono frontend. Il backend .NET ha, in CI, la build Release e la scansione vulnerabilità NuGet (§ Supply chain sotto); niente lint (`dotnet format`/analyzer) né test automatico. Nella solution non c'è un progetto di test (`*.Tests.csproj`): se il progetto figlio ne aggiunge uno, il gate CI dei test backend va costruito da zero, perché non esiste un binario da attivare.
 
 Dove e come girano:
 - **In CI:** in automatico sui push al branch di default e a `fix/**` e sulle pull request, per le parti toccate; gli audit live girano sul branch di default e sulle pull request (`.github/workflows/`). È il gate ufficiale.
@@ -270,7 +272,7 @@ Dove e come girano:
 ### Supply chain
 
 Oltre alla qualità del codice, la CI tiene d'occhio anche:
-- **Pacchetti vulnerabili:** `npm audit` (frontend) e `dotnet list package --vulnerable` (backend) a ogni push/PR; bloccano solo i *critical* di produzione (`--omit=dev`). Un advisory nuovo può fermare la CI anche a codice invariato: si corregge con `npm audit fix --omit=dev` o, per i pacchetti `@angular/*`, con `ng update @angular/core@21 @angular/cli@21 @angular/ssr@21`, mai con `npm audit fix --force` (propone downgrade di major). Storico in [CHANGELOG.md](CHANGELOG.md).
+- **Pacchetti vulnerabili:** `npm audit` (frontend) e `dotnet list package --vulnerable` (backend) a ogni push/PR; bloccano solo i *critical* di produzione (`--omit=dev`). Un advisory nuovo ferma la CI anche a codice invariato: si corregge con `npm audit fix --omit=dev` o, per i pacchetti `@angular/*`, con `ng update @angular/core@22 @angular/cli@22 @angular/ssr@22`, mai con `npm audit fix --force` (propone downgrade di major). Storico in [CHANGELOG.md](CHANGELOG.md).
 - **Segreti committati per sbaglio:** scansione **gitleaks** (rinforza l'architettura "segreti fuori da git").
 - **Pattern di vulnerabilità nel codice scritto qui** (injection, uso non sicuro di crypto, ecc.): **CodeQL** (`.github/workflows/CodeQL.yml`), su frontend e backend, a ogni push/PR e settimanalmente (query nuove trovano cose nuove anche su codice invariato). Risultati nel tab **Security → Code scanning** del repository. Workflow separato apposta: nessun file di test coinvolto, zero rischio di rompersi quando un figlio sostituisce la demo (vedi nota sopra sull'asimmetria unit/E2E).
 
@@ -282,7 +284,7 @@ Per il primo setup passo-passo (`setup.mjs` + Docker) vedi [QUICKSTART.md](QUICK
 
 ### Avvio Veloce in Locale
 
-La versione Node di riferimento è dichiarata in `.nvmrc` (Node 24 LTS): con nvm basta `nvm install && nvm use`; la CI legge lo stesso file.
+La versione Node di riferimento è dichiarata in `.nvmrc` (Node 24 LTS): con nvm basta `nvm install && nvm use`; la CI legge lo stesso file. Il minimo lo dice `engines` in `frontend/package.json`, ed è rigido (`engine-strict`): Node `^24.18.0` o `>=26.3.0`, npm `>=11.16.0`. Un Node 22 o un npm 10 si fermano a `npm install`, prima di fare danni.
 
 Segreti di sviluppo: `global-settings.local.json` (gitignored) porta la `SecretKey` del login demo, acceso in `Features`, e la API key del proxy del dev server. Se manca, il primo dei due che parte lo crea con chiavi generate (`generate:statics` per il frontend, il backend in Development), come farebbe `setup.mjs`: nessun passo a mano.
 
@@ -293,7 +295,7 @@ dotnet run
 ```
 Espone di default `/health`.
 
-**Avvio Frontend (Angular 21):**
+**Avvio Frontend (Angular 22):**
 ```bash
 cd frontend
 npm install

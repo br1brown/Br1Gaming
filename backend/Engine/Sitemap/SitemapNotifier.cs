@@ -38,13 +38,13 @@ public sealed class SitemapNotifier
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"{_options.Origin.TrimEnd('/')}/internal/revalidate-sitemap");
             request.Headers.Add("x-api-key", _apiKey);
-            var response = await _http.SendAsync(request, cancellationToken);
+            using var response = await _http.SendAsync(request, cancellationToken);
             if (!response.IsSuccessStatusCode)
                 _logger.LogWarning("Invalidazione della cache sitemap sul frontend ha risposto {StatusCode}.", (int)response.StatusCode);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Shutdown in corso: non è un errore del frontend.
+            // Annullata dal chiamante (es. shutdown): non è un errore del frontend. Il timeout dell'HttpClient cade nel catch sotto.
         }
         catch (Exception ex)
         {

@@ -11,16 +11,12 @@ FROM node:24-alpine AS build
 
 WORKDIR /app
 
-ARG FRONTEND_BASE_URL
-ENV FRONTEND_BASE_URL=${FRONTEND_BASE_URL}
+# puppeteer (dipendenza di sviluppo di pa11y/lighthouse, usati dagli audit della CI fuori da questa immagine)
+# non scarica Chrome: qui nessuno lo lancia, e `npm prune --omit=dev` lo toglierebbe comunque.
+ENV PUPPETEER_SKIP_DOWNLOAD=1
 
-# Identità e config di progetto congelate nel bundle a build-time (nome, versione, lingue,
-# descrizione, tema, flag, smoke → <html lang>, manifest, environment.ts). Passate da scripts/deploy.sh
-# come JSON minificato (project/Localization/site/Custom, NO segreti): il file non è nel build context.
-ARG BR1_PROJECT_JSON
-ENV BR1_PROJECT_JSON=${BR1_PROJECT_JSON}
-
-COPY package.json ./
+# .npmrc prima di npm ci: engine-strict fa fallire subito l'installazione su un Node fuori da "engines".
+COPY package.json .npmrc ./
 COPY package-lock.json* ./
 RUN if [ -f package-lock.json ]; then npm ci --include=dev; else npm install; fi
 
@@ -40,6 +36,17 @@ RUN apk add --no-cache fontconfig $FONT_PACKAGES && \
 
 # Esegui il linter prima della build per bloccare deploy con codice errato
 RUN npm run lint
+
+# Dichiarati solo qui, subito prima del build che li legge: cambiano a ogni release e, più in alto,
+# invaliderebbero la cache di npm ci e dei passi sopra.
+ARG FRONTEND_BASE_URL
+ENV FRONTEND_BASE_URL=${FRONTEND_BASE_URL}
+
+# Identità e config di progetto congelate nel bundle a build-time (nome, versione, lingue,
+# descrizione, tema, flag, smoke → <html lang>, manifest, environment.ts). Passate da scripts/deploy.sh
+# come JSON minificato (project/Localization/site/Features/Api, NO segreti): il file non è nel build context.
+ARG BR1_PROJECT_JSON
+ENV BR1_PROJECT_JSON=${BR1_PROJECT_JSON}
 RUN npm run build
 RUN npm prune --omit=dev
 
@@ -69,7 +76,11 @@ RUN apk add --no-cache fontconfig $FONT_PACKAGES wget && \
     printf '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n<fontconfig>\n  <dir>/app/fonts</dir>\n</fontconfig>\n' > /etc/fonts/conf.d/70-custom-fonts-dir.conf && \
     fc-cache -f && \
     chmod +x /docker-entrypoint.sh && \
-    addgroup -S app && adduser -S -G app app && chown -R app:app /app
+    addgroup -S -g 10001 app && adduser -S -u 10001 -G app app && \
+    mkdir -p /app/cache && chown app:app /app/cache
+# Il codice resta di root, in sola lettura: l'utente app scrive soltanto la cache immagini (/app/cache, volume)
+# e /tmp; la cache di fontconfig va in /tmp perché in compose il filesystem è in sola lettura.
+ENV XDG_CACHE_HOME=/tmp/.cache
 USER app
 
 EXPOSE 3000
@@ -77,5 +88,5 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD wget --no-verbose --tries=1 --spider "http://localhost:3000/health" || exit 1
 
+# L'entrypoint avvia da sé il server Node (exec node): nessun CMD.
 ENTRYPOINT ["/docker-entrypoint.sh"]
-CMD ["node", "dist/app/server/server.mjs"]

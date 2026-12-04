@@ -1,8 +1,8 @@
 import express, { type Request, type Response } from 'express';
 import compression from 'compression';
-import { resolve, join, sep } from 'node:path';
-import { Readable } from 'node:stream';
+import { Readable, pipeline } from 'node:stream';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { posix } from 'node:path';
 import { ContestoSito } from '../../../site';
 import { tryParseUrl } from '../utils/url-parse';
 import {
@@ -13,6 +13,7 @@ import {
 import { serverEnv, assertRequiredEnv, getBr1Settings, computeLegalFacts } from './server-env';
 import { fingerprintIdentitySections } from '../scripts/config/config-fingerprint';
 import { readFeaturesLikeBackend } from '../scripts/config/features';
+import { readApiPrefixLikeBackend } from '../scripts/config/api-prefix';
 import { environment } from '../../../../environments/environment';
 import { API_PREFIX } from '../asset-config';
 import { browserDistFolder } from './server-paths';
@@ -20,9 +21,8 @@ import { pruneImageCache, CACHE_SWEEP_INTERVAL_MS } from './image-cache';
 import { getImageCacheStats } from './image-cache-metrics';
 import { loadAssetMapping } from './asset-mapping';
 import { immutableAssetPattern } from './asset-handler';
-import { htmlSecurityHeaders, defaultCsp, eventReplayScriptSrc } from './security-headers';
+import { htmlSecurityHeaders, defaultCsp, eventReplayScriptSrc, shouldSendHsts, strictTransportSecurity } from './security-headers';
 import { injectCspNonceIntoAppRoot } from './csp';
-import { fileExists } from './fs-utils';
 import { apiProxyHandler } from './routes/api-proxy';
 import { cdnAssetHandler } from './routes/cdn-asset';
 import { ogPreviewHandler } from './routes/og-preview';
@@ -30,6 +30,7 @@ import { dynamicSitemapHandler, dynamicSitemapPartHandler, revalidateSitemapHand
 import { legalFactsHandler } from './routes/legal-facts';
 import { securityTxtHandler } from './routes/dynamic-security-txt';
 import { systemFontHandler } from './routes/system-font';
+import type { SsrRequestContext } from './request-context';
 
 /** Alias sulla sezione server senza requireEnv, valutata al caricamento del modulo */
 const { server: nodeCfg, site } = serverEnv;
@@ -37,6 +38,11 @@ const { server: nodeCfg, site } = serverEnv;
 /** Host canonico da FRONTEND_BASE_URL, per il redirect 301 www/alias→canonico sotto. Null se `site.baseUrl` è assente/malformato (dev locale: nessun redirect). `Hostname` (senza porta) per il confronto con `request.hostname`, `Host` (con porta) per costruire l'URL. */
 const canonicalHostname: string | null = tryParseUrl(site.baseUrl)?.hostname.toLowerCase() || null;
 const canonicalHost: string | null = tryParseUrl(site.baseUrl)?.host.toLowerCase() || null;
+/** Schema di FRONTEND_BASE_URL per lo stesso redirect: quello pubblico del sito, anche quando il TLS termina su un proxy che Express non vede. Null senza `site.baseUrl`. */
+const canonicalProtocol: 'http' | 'https' | null = (() => {
+    const protocol = tryParseUrl(site.baseUrl)?.protocol;
+    return protocol === 'https:' ? 'https' : protocol === 'http:' ? 'http' : null;
+})();
 // serverEnv.backend (BACKEND_ORIGIN, BACKEND_API_KEY) è acceduto lazily
 // dentro i middleware delle rotte, mai al caricamento del modulo.
 
@@ -44,7 +50,7 @@ const canonicalHost: string | null = tryParseUrl(site.baseUrl)?.host.toLowerCase
 if (environment.configFingerprint !== fingerprintIdentitySections(getBr1Settings())) {
     console.warn(
         '[br1-engine] src/environments/environment.ts sembra disallineato da global-settings.json ' +
-        '(project/Localization/site/Features). Esegui `npm run generate:statics` (già incluso in ' +
+        '(project/Localization/site/Features/Api). Esegui `npm run generate:statics` (già incluso in ' +
         '`npm run dev`/`start`/`build`: capita solo lanciando `ng serve` direttamente).'
     );
 }
@@ -74,6 +80,19 @@ const normalizePagePath = (path: string): string => {
     return normalized || '/';
 };
 
+/** `request.path` arriva percent-encoded (`/caff%C3%A8`), i path delle pagine sono scritti in chiaro (`/caffè`):
+ *  si decodifica segmento per segmento. Un segmento non decodificabile, o che diventerebbe un `/`, resta com'è. */
+function decodePagePath(path: string): string {
+    return path.split('/').map((segment) => {
+        try {
+            const decoded = decodeURIComponent(segment);
+            return decoded.includes('/') ? segment : decoded;
+        } catch {
+            return segment;
+        }
+    }).join('/');
+}
+
 const knownPagePaths = new Set(
     ContestoSito.serverRenderEntries.map(entry => normalizePagePath(entry.path))
 );
@@ -101,7 +120,7 @@ function isKnownPagePath(path: string, patterns: Set<string>): boolean {
 }
 
 function getSeoStatusForPath(path: string): number | null {
-    const normalized = normalizePagePath(path);
+    const normalized = normalizePagePath(decodePagePath(path));
     const errorMatch = /^\/error\/(\d{3})$/.exec(normalized);
     if (errorMatch) {
         // Solo status HTTP di errore reali (4xx/5xx)
@@ -147,6 +166,18 @@ app.disable('x-powered-by');
 /** Riconoscimento IP e host reali dietro reverse proxy. */
 app.set('trust proxy', nodeCfg.trustProxy);
 
+/** Funzione compilata da Express per `trust proxy`: dice se un indirizzo è un proxy fidato. */
+const isTrustedProxy = app.get('trust proxy fn') as (address: string | undefined, hop: number) => boolean;
+
+/** Gli X-Forwarded-* valgono solo se li manda un proxy fidato: a chi raggiunge Node direttamente si tolgono,
+ *  così AngularNodeAppEngine (che li legge da `trustProxyHeaders`) non prende da lui protocollo, host o porta. */
+app.use((request, _response, next) => {
+    if (!isTrustedProxy(request.socket.remoteAddress, 0)) {
+        for (const header of TRUSTED_PROXY_HEADERS) delete request.headers[header];
+    }
+    next();
+});
+
 /** Correlazione delle richieste tramite X-Request-Id (riutilizzato o generato). */
 app.use((request, response, next) => {
     const requestId = resolveRequestId(request.headers['x-request-id']);
@@ -174,10 +205,17 @@ app.get('/health', (_request, response) => {
     });
 });
 
+/** Host già scritti nel log come rifiutati (al più 100). */
+const blockedHostsLogged = new Set<string>();
+
+/** Percorsi esenti dal controllo dell'host: `/health` (monitoraggio e preflight del deploy) e la
+ *  revalidazione della sitemap, che il backend chiama sulla rete interna (`http://frontend:3000`) ed è
+ *  già protetta dalla `x-api-key`. */
+const HOST_CHECK_EXEMPT = new Set(['/health', '/internal/revalidate-sitemap']);
+
 /** Rifiuta richieste pubbliche con host non autorizzato prima di raggiungere proxy o SSR */
 app.use((request, response, next) => {
-    // /health è sempre libero (usato da monitoraggio e preflight deploy).
-    if (request.path === '/health') {
+    if (HOST_CHECK_EXEMPT.has(request.path)) {
         next();
         return;
     }
@@ -190,7 +228,11 @@ app.use((request, response, next) => {
         return;
     }
 
-    console.warn(`[debug-host-blocked] host="${requestHost}" not in allowedHosts=[${nodeCfg.allowedHosts.join(',')}]`);
+    // Una riga per host, non per richiesta: chi scandisce gli IP manda lo stesso Host di continuo.
+    if (!blockedHostsLogged.has(requestHost) && blockedHostsLogged.size < 100) {
+        blockedHostsLogged.add(requestHost);
+        console.warn(`[frontend] Host "${requestHost}" rifiutato (421): non è fra gli host ammessi [${nodeCfg.allowedHosts.join(', ')}]. Se è il dominio del sito, impostalo in frontend.hostname.`);
+    }
     response.status(421).json({
         status: 421,
         title: 'Misdirected Request',
@@ -231,7 +273,7 @@ app.use((request, response, next) => {
             return false;
         }
     })();
-    const redirectProtocol = request.protocol === 'https' ? 'https' : 'http';
+    const redirectProtocol = canonicalProtocol ?? (request.protocol === 'https' ? 'https' : 'http');
     const targetHost = hostMismatch
         ? canonicalHost
         : (canonicalHost ?? (reflectsValidatedHost ? rawHost : request.hostname));
@@ -245,9 +287,12 @@ app.use((request, response, next) => {
 app.use(API_PREFIX, apiProxyHandler);
 
 /** Middleware Security: inietta gli header di protezione in ogni risposta (non API) */
-app.use((_request, response, next) => {
+app.use((request, response, next) => {
     for (const [name, value] of htmlSecurityHeaders) {
         response.setHeader(name, value);
+    }
+    if (strictTransportSecurity && shouldSendHsts(request.protocol, request.hostname ?? '')) {
+        response.setHeader('Strict-Transport-Security', strictTransportSecurity);
     }
     next();
 });
@@ -284,20 +329,22 @@ app.get('/internal/dynamic-audit-paths', dynamicAuditPathsHandler);
 /** Fatti per la Privacy Policy: scorta per il browser sulle pagine senza SSR (vedi routes/legal-facts.ts). */
 app.get('/internal/legal-facts', legalFactsHandler);
 
-/** Sicurezza: nega l'accesso diretto alla cartella file per forzare l'uso della CDN via ID */
-app.use('/assets/files', (_req, res) => { res.status(404).end(); });
-
-/** Serve i file Markdown legali (no cache) con protezione da path traversal. */
-app.use('/assets/legal', async (req, res, next) => {
-    const legalDir = join(browserDistFolder, 'assets/legal');
-    const resolved = resolve(join(legalDir, req.path));
-    if (!resolved.startsWith(legalDir + sep)) {
-        res.status(403).end();
+/** Sicurezza: nega l'accesso diretto alla cartella file per forzare l'uso della CDN via ID. Il confronto è sul
+ *  percorso come lo risolve `express.static` (decodificato, `\` come separatore su Windows, normalizzato) e senza
+ *  maiuscole, come il router e il file system di Windows: `/assets//files`, `/assets/%66iles` o `/Assets/Files`
+ *  non lo aggirano. Un percorso non decodificabile è una richiesta malformata (400). */
+const BLOCKED_STATIC_DIR = '/assets/files';
+app.use((request, response, next) => {
+    let decoded: string;
+    try {
+        decoded = decodeURIComponent(request.path);
+    } catch {
+        response.status(400).end();
         return;
     }
-    if (await fileExists(resolved)) {
-        res.setHeader('Cache-Control', 'no-cache');
-        res.sendFile(resolved);
+    const resolved = posix.normalize(decoded.replaceAll('\\', '/')).toLowerCase();
+    if (resolved === BLOCKED_STATIC_DIR || resolved.startsWith(`${BLOCKED_STATIC_DIR}/`)) {
+        response.status(404).end();
         return;
     }
     next();
@@ -344,7 +391,7 @@ app.use(
                 response.setHeader('Cache-Control', 'public, max-age=86400');
                 return;
             }
-            /** Tutto il resto (traduzioni, icone standard) viene rivalidato a ogni richiesta */
+            /** Tutto il resto (traduzioni, testi legali, icone standard) viene rivalidato a ogni richiesta */
             response.setHeader('Cache-Control', 'no-cache');
         }
     })
@@ -353,15 +400,13 @@ app.use(
 /** Rileva se il server è in modalità sviluppo o standalone. */
 const isDevMode = !isMainModule(import.meta.url);
 
-/** Catch-all: rendering delle pagine tramite Angular SSR in streaming. */
+/** Catch-all: rendering delle pagine tramite Angular SSR. */
 app.use(async (request: Request, response: Response, next) => {
     const nonce = isDevMode ? null : randomBytes(16).toString('base64url');
 
     try {
-        const renderedResponse = await angularApp.handle(
-            request,
-            nonce ? { nonce } : undefined,
-        );
+        const context: SsrRequestContext = { nonce: nonce ?? undefined, clientIp: request.ip };
+        const renderedResponse = await angularApp.handle(request, context);
         if (!renderedResponse) { next(); return; }
 
         const seoStatus = getSeoStatusForPath(request.path);
@@ -372,7 +417,7 @@ app.use(async (request: Request, response: Response, next) => {
         response.setHeader('Cache-Control', 'no-cache');
 
         // Header noindex per pagine protette o escluse da SEO
-        if (isKnownPagePath(normalizePagePath(request.path), noindexPagePaths)) {
+        if (isKnownPagePath(normalizePagePath(decodePagePath(request.path)), noindexPagePaths)) {
             response.setHeader('X-Robots-Tag', 'noindex, nofollow');
         }
 
@@ -383,35 +428,30 @@ app.use(async (request: Request, response: Response, next) => {
             response.setHeader(key, value);
         });
 
-        // Iniezione CSP con nonce (prod) o unsafe-inline (dev). Lo stesso nonce copre sia
-        // script-src sia style-src-elem (compare due volte nella policy, vedi security-headers.json):
-        // riuso legittimo, un nonce vale per l'intera risposta, non per singola direttiva.
+        // Iniezione CSP con nonce (prod) o unsafe-inline (dev). Lo stesso nonce copre script-src e
+        // style-src-elem, più le direttive che l'override crea ereditandone le sorgenti (es. script-src-elem):
+        // riuso legittimo, un nonce vale per l'intera risposta, non per singola direttiva. Le `style-src*`
+        // prendono la variante degli stili, le altre quella degli script.
         const scriptSrc = nonce ? `'nonce-${nonce}'${eventReplayScriptSrc}` : "'unsafe-inline'";
         const styleElemSrc = nonce ? `'nonce-${nonce}'` : "'unsafe-inline'";
-        response.setHeader('Content-Security-Policy',
-            defaultCsp.replace('{NONCE_PLACEHOLDER}', scriptSrc).replace('{NONCE_PLACEHOLDER}', styleElemSrc));
+        response.setHeader('Content-Security-Policy', defaultCsp.split(';')
+            .map(part => part.replace('{NONCE_PLACEHOLDER}', part.trim().startsWith('style-src') ? styleElemSrc : scriptSrc))
+            .join(';'));
 
         if (renderedResponse.body) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const stream = Readable.fromWeb(renderedResponse.body as any);
-            // Gestione errori sullo stream per chiudere la risposta ed evitare crash
-            stream.on('error', (err) => {
-                console.error('[SSR stream]', `requestId=${response.locals['requestId']}`, err);
-                response.destroy(err);
-            });
+            // pipeline chiude tutti gli stream al primo errore (risposta compresa) e alla chiusura del
+            // client: si logga l'errore, non il client che se ne va (ERR_STREAM_PREMATURE_CLOSE).
+            const done = (err: NodeJS.ErrnoException | null): void => {
+                if (err && err.code !== 'ERR_STREAM_PREMATURE_CLOSE') {
+                    console.error('[SSR stream]', `requestId=${response.locals['requestId']}`, err);
+                }
+            };
             // Propaga il nonce al bootstrap client (RenderMode.Client, requiresAuth, navigazioni
             // successive): senza, gli <style> di encapsulation restano bloccati da style-src-elem.
-            if (nonce) {
-                const nonceStream = injectCspNonceIntoAppRoot(nonce);
-                // Come per `stream` sopra: un errore qui non ascoltato farebbe crashare l'intero processo Node.
-                nonceStream.on('error', (err) => {
-                    console.error('[SSR stream]', `requestId=${response.locals['requestId']}`, err);
-                    response.destroy(err);
-                });
-                stream.pipe(nonceStream).pipe(response);
-            } else {
-                stream.pipe(response);
-            }
+            if (nonce) pipeline(stream, injectCspNonceIntoAppRoot(nonce), response, done);
+            else pipeline(stream, response, done);
         } else {
             response.end();
         }
@@ -443,6 +483,14 @@ if (isMainModule(import.meta.url)) {
                 'Features va solo in global-settings.json (non nel .local), poi va ricompilato il frontend.'
             );
         }
+        // Stesso confronto per il prefisso: diverso, le chiamate SSR al backend risponderebbero 404.
+        const runtimeApiPrefix = readApiPrefixLikeBackend(getBr1Settings() as Record<string, unknown>);
+        if (runtimeApiPrefix !== environment.apiPrefix) {
+            throw new Error(
+                `[br1-engine] Api.Prefix del file montato (${runtimeApiPrefix}) non coincide con quello compilato nel frontend ` +
+                `(${environment.apiPrefix}). Api va solo in global-settings.json (non nel .local), poi va ricompilato il frontend.`
+            );
+        }
     } catch (error) {
         console.error(error instanceof Error ? error.message : error);
         process.exit(1);
@@ -452,20 +500,28 @@ if (isMainModule(import.meta.url)) {
     pruneImageCache();
     setInterval(pruneImageCache, CACHE_SWEEP_INTERVAL_MS).unref();
 
-    const server = app.listen(nodeCfg.port, () => {
+    const server = app.listen(nodeCfg.port, (error?: Error) => {
+        // Express 5 passa qui l'errore di ascolto (porta occupata, permessi): senza server non c'è niente da servire.
+        if (error) {
+            console.error(`[frontend] Impossibile ascoltare sulla porta ${nodeCfg.port}:`, error);
+            process.exit(1);
+        }
         console.log(`[frontend] Node SSR server listening on http://localhost:${nodeCfg.port}`);
         console.log(`[frontend] Backend origin: ${serverEnv.backend.origin}`);
         console.log(`[frontend] Frontend base URL: ${site.baseUrl || '(not set)'}`);
         console.log(`[frontend] Allowed hosts: ${nodeCfg.allowedHosts.join(', ')}`);
     });
 
-    /** Graceful shutdown su SIGTERM / SIGINT con timeout di sicurezza a 10s. */
+    /** Graceful shutdown su SIGTERM / SIGINT: niente connessioni nuove, chiuse subito quelle ferme; dopo 5s
+     *  si chiudono anche quelle ancora aperte (stream SSE, che non finiscono da soli), a 10s l'uscita è forzata. */
     const shutdown = (signal: string): void => {
         console.log(`[frontend] ${signal} ricevuto: chiusura graceful in corso...`);
         server.close(() => {
             console.log('[frontend] Connessioni drenate, processo in uscita.');
             process.exit(0);
         });
+        server.closeIdleConnections();
+        setTimeout(() => server.closeAllConnections(), 5_000).unref();
         setTimeout(() => {
             console.warn('[frontend] Timeout shutdown: uscita forzata.');
             process.exit(1);

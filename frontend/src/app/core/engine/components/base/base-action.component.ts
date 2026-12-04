@@ -4,7 +4,8 @@ import { NotificationService } from '../../services/notification.service';
 
 /** Base dei componenti azione (copy, share, speech, download, pdf, mail): centralizza input,
  *  traduzione label, loading ed esecuzione protetta del lavoro asincrono (errori + notifica). Il
- *  concreto dichiara solo `defaultLabelKey` e `run()`; il consumer non inietta mai il servizio. */
+ *  concreto dichiara solo `defaultLabelKey` e `run()`; il consumer non inietta mai il servizio. I bottoni semplici
+ *  (copy, download, pdf, share, print) condividono `base-action.component.html` e dichiarano il proprio `glyph`. */
 @Directive({
     host: {
         // inline di default; quando fullWidth, l'host diventa block a tutta

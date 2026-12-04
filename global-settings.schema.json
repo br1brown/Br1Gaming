@@ -21,7 +21,7 @@
     },
     "project": {
       "type": "object",
-      "description": "Identità dell'app — fonte unica. Nome e versione vivono SOLO qui: scripts/deploy.sh li slugifica per il nome progetto Docker e li passa come build ARG; il frontend li riceve iniettati in environment.ts (navbar, titolo, manifest PWA, meta app-version, rilevamento aggiornamenti).",
+      "description": "Identità dell'app — fonte unica. Nome e versione vivono SOLO qui: scripts/deploy.sh slugifica il nome per il progetto Docker e passa entrambi al build del frontend (BR1_PROJECT_JSON); il frontend li riceve iniettati in environment.ts (navbar, titolo, manifest PWA, meta app-version, rilevamento aggiornamenti).",
       "additionalProperties": false,
       "properties": {
         "name": {
@@ -60,6 +60,12 @@
           "minimum": 1,
           "maximum": 65535
         },
+        "bind": {
+          "type": "string",
+          "description": "Indirizzo IPv4 dell'host su cui Docker pubblica frontend.port. Assente: '127.0.0.1' con Security.BehindProxy true (il reverse proxy sta sulla stessa macchina, la porta non si raggiunge da fuori scavalcandolo), '0.0.0.0' altrimenti. Docker apre le porte pubblicate anche oltre il firewall dell'host (ufw compreso): con un proxy su un'altra macchina, o in un container che arriva alla porta dell'host, serve '0.0.0.0' o l'indirizzo della rete interna. Vive nel .local.",
+          "pattern": "^\\d{1,3}(\\.\\d{1,3}){3}$",
+          "examples": ["127.0.0.1", "0.0.0.0"]
+        },
         "hostingInfo": {
           "type": "string",
           "description": "Percorso del file con i fatti dell'installazione (hosting, CDN, reverse proxy, log del server), relativo alla cartella di global-settings.json o assoluto (es. '../hosting.json'). Un file per server, condiviso dai siti che ci girano; schema in frontend/src/app/core/engine/legal/hosting-info.schema.json. La Privacy Policy genera da qui la sezione 'Dati di navigazione'. Vive nel .local perché dipende da dove pubblichi. Assente o mancante = testo generico; indicato ma non valido = il frontend non parte.",
@@ -81,6 +87,12 @@
           "type": ["integer", "null"],
           "description": "Porta host su cui esporre il backend (usata solo se 'public: true').",
           "examples": [null, 8080]
+        },
+        "bind": {
+          "type": "string",
+          "description": "Indirizzo IPv4 dell'host su cui Docker pubblica backend.publicPort (solo con 'public: true'). Stesso default di frontend.bind: '127.0.0.1' con Security.BehindProxy true, '0.0.0.0' altrimenti. Vive nel .local.",
+          "pattern": "^\\d{1,3}(\\.\\d{1,3}){3}$",
+          "examples": ["127.0.0.1", "0.0.0.0"]
         }
       }
     },
@@ -115,6 +127,20 @@
         "Forms": { "type": "boolean", "default": false, "description": "Il sito raccoglie dati personali tramite form (contatti, newsletter, prenotazioni...). Accende la sezione dedicata della Privacy Policy." }
       }
     },
+    "Api": {
+      "type": "object",
+      "description": "Indirizzo delle API visto dal browser. Letto dal frontend a compilazione e dal backend all'avvio: solo in questo file, né in global-settings.local.json né in variabili d'ambiente, come Features.",
+      "additionalProperties": false,
+      "properties": {
+        "Prefix": {
+          "type": "string",
+          "pattern": "^/[a-z0-9]+(-[a-z0-9]+)*$",
+          "default": "/api",
+          "description": "Primo segmento degli indirizzi delle API (es. '/api' → https://sito/api/identity). Un segmento solo, minuscolo, lettere, cifre e trattini. Non può coincidere con una lingua, con il primo segmento di una pagina, con un percorso del server Node (assets, health, internal…) o con una rotta del backend: il build o l'avvio si fermano. Assente = '/api'.",
+          "examples": ["/api", "/servizi-api"]
+        }
+      }
+    },
     "Security": {
       "type": "object",
       "description": "Sicurezza specifica del progetto: chiavi API, origini CORS, reverse proxy e token JWT. Gli header di sicurezza fissi (uguali per ogni progetto) vivono in security-headers.json, file del template che il progetto figlio non gestisce.",
@@ -134,7 +160,7 @@
             },
             "RateLimiting": {
               "type": "object",
-              "description": "Rate limiting delle API: soglia globale (per IP) e soglia dedicata al login (POST /auth/login).",
+              "description": "Rate limiting delle API: soglia globale (per IP), soglia dedicata al login (POST /auth/login) e stream di notifiche aperti insieme per IP.",
               "additionalProperties": false,
               "properties": {
                 "Enabled": {
@@ -159,6 +185,12 @@
                     "PermitLimit": { "type": "integer", "description": "Richieste ammesse per finestra.", "default": 5, "minimum": 1 },
                     "WindowSeconds": { "type": "integer", "description": "Durata della finestra, in secondi.", "default": 60, "minimum": 1 }
                   }
+                },
+                "StreamConnections": {
+                  "type": "integer",
+                  "description": "Stream delle notifiche (GET /notifications/stream) aperti insieme da uno stesso IP client, uno per scheda: oltre, 429.",
+                  "default": 20,
+                  "minimum": 1
                 }
               }
             }
@@ -172,7 +204,7 @@
         },
         "BehindProxy": {
           "type": "boolean",
-          "description": "Indica se il backend è dietro un reverse proxy (es. nginx, Cloudflare). Se true, il backend legge l'IP reale da X-Forwarded-For. Impostare a true quando si usa frontend.hostname.",
+          "description": "Indica se il sito è dietro un reverse proxy (es. nginx, Cloudflare). Se true, il server Node si fida degli X-Forwarded-* delle reti private e le porte pubblicate di default si legano a 127.0.0.1. Il backend legge sempre l'IP del visitatore dal server Node del progetto; da un proxy dell'host verso la porta pubblicata del backend solo se è true. Impostare a true quando si usa frontend.hostname.",
           "default": false
         },
         "Token": {
@@ -241,7 +273,8 @@
           "type": "integer",
           "description": "Timeout di connessione/invio in secondi.",
           "default": 30,
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 300
         },
         "MaxAttachmentBytes": {
           "type": "integer",
@@ -270,7 +303,7 @@
     },
     "Backup": {
       "type": "object",
-      "description": "Copie di sicurezza dei dati del sito (volumi Docker uploads-data e db-data), fatte da scripts/backup.sh. Una sola fonte: lo script usa Retention come numero di copie da tenere (se non lo passi con la variabile RETENTION) e la Privacy Policy la scrive nella sezione 'Copie di sicurezza'. Dichiararlo ATTIVA il backup: deploy.sh e deploy-release.sh lanciano scripts/backup.sh prima di pubblicare il backend (un backup fallito avvisa ma non blocca il rilascio; al primo deploy i volumi non esistono e vengono saltati). Assente = nessun backup nel deploy e nessuna frase nella Privacy Policy: la policy non dichiara ciò che il deploy non fa. Per copie periodiche aggiungi il cron (vedi DOCKER_README). Committabile, senza segreti.",
+      "description": "Copie di sicurezza dei dati del sito (volumi Docker uploads-data e db-data), fatte da scripts/backup.sh. Una sola fonte: lo script usa Retention come numero di copie da tenere (se non lo passi con la variabile RETENTION) e la Privacy Policy la scrive nella sezione 'Copie di sicurezza'. Dichiararlo ATTIVA il backup: deploy.sh e deploy-release.sh lanciano scripts/backup.sh prima di pubblicare il backend (un backup fallito avvisa ma non blocca il rilascio; al primo deploy i volumi non esistono e vengono saltati). Assente = nessun backup nel deploy e nessuna frase nella Privacy Policy: la policy non dichiara ciò che il deploy non fa. Per copie periodiche, oltre a quella di ogni deploy, lancia scripts/backup.sh da cron. Committabile, senza segreti.",
       "additionalProperties": false,
       "required": ["Retention"],
       "properties": {
@@ -300,12 +333,14 @@
           "type": "integer",
           "description": "Intervallo (secondi) del commento di keep-alive che tiene viva la connessione attraverso proxy/idle-timeout. Un reverse proxy/CDN con idle-timeout più corto del default (alcuni tagliano a 15-20s) richiede un valore più basso.",
           "minimum": 1,
+          "maximum": 300,
           "default": 25
         },
         "ReconnectDelaySeconds": {
           "type": "integer",
           "description": "Delay di riconnessione (secondi) suggerito al browser (campo SSE `retry:`).",
           "minimum": 1,
+          "maximum": 300,
           "default": 5
         }
       }

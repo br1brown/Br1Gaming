@@ -17,10 +17,9 @@ import { ToggleIconComponent, type ToggleIconTone } from '../toggle-icon/toggle-
     selector: 'app-like-action',
     imports: [ToggleIconComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    templateUrl: './like-action.component.html',
+    templateUrl: '../base/base-toggle-action.component.html',
 })
 export class LikeActionComponent extends BaseToggleActionComponent {
-    protected readonly defaultLabelKey = 'mettiMiPiaceAzione';
     protected readonly defaultVariant = 'button';
     protected readonly labelKeys = { off: 'mettiMiPiaceAzione', onPermanent: 'miPiaceGia', onToggle: 'miPiaceTogli' };
 

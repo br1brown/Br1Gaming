@@ -8,7 +8,7 @@ namespace Backend.Tasks;
 // e hosted service che la consuma. Un endpoint accoda e risponde subito (202); il worker esegue
 // fuori dalla richiesta HTTP, ciascun task nel proprio scope DI.
 
-/// <summary>Coda di lavoro in background: accoda un task e rispondi subito (es. 202), l'esecuzione è dell'hosted service. Evita <c>Task.Run</c> diretto nei controller (distruggerebbe lo scope DI a metà).</summary>
+/// <summary>Coda di lavoro in background: accoda un task e rispondi subito (es. 202), l'esecuzione è dell'hosted service, un task alla volta in ordine d'arrivo (un lavoro lungo fa aspettare i successivi). Evita <c>Task.Run</c> diretto nei controller (distruggerebbe lo scope DI a metà).</summary>
 public interface IBackgroundTaskQueue
 {
     /// <summary>Accoda un lavoro (riceve uno scope DI proprio e il token di shutdown host). False se la coda è piena (backpressure, es. 503); non blocca.</summary>
@@ -63,7 +63,7 @@ internal sealed class BackgroundTaskHostedService : BackgroundService
             {
                 // Scope per task: i servizi scoped (store/DbContext) sono validi e rilasciati a fine
                 // task; i singleton (INotificationStream, IEmailQueue, IDeliveryService) restano ok.
-                using var scope = _scopeFactory.CreateScope();
+                await using var scope = _scopeFactory.CreateAsyncScope();
                 try
                 {
                     await work(scope.ServiceProvider, stoppingToken);

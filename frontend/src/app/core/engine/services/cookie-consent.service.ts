@@ -58,6 +58,15 @@ export function buildPhysicalCookieKey(rawKey: CookieKey | EngineCookieKey, conf
     return `${prefix}_${safeKey}`;
 }
 
+/** Le tre scelte del banner, coi nomi di `CONSENT_KEYS` e di `consent_log`. */
+type ConsentChoice = keyof typeof CONSENT_KEYS;
+const CONSENT_CHOICES: readonly ConsentChoice[] = ['technicalOptional', 'analytics', 'profiling'];
+
+/** Il progetto ha almeno una voce di `category` in COOKIE_MAP. */
+function projectUsesCategory(category: ConsentCategory): boolean {
+    return (Object.values(COOKIE_MAP) as CookieConfig[]).some(c => c.category === category);
+}
+
 /** Gestione centralizzata del consenso (ePrivacy + GDPR), "Privacy by Default": Technical è esente per legge (si dichiara, non si chiede); Analytics/Profiling/TechnicalOptional sbloccano la scrittura solo a consenso esplicito. */
 @Injectable({ providedIn: 'root' })
 export class CookieConsentService {
@@ -79,32 +88,20 @@ export class CookieConsentService {
 
     // ─── CATEGORIE: isNeeded ────────────────────────────────────────────
     //
-    // Ogni computed guarda esclusivamente la propria fetta di COOKIE_MAP.
+    // Dipendono solo dalla configurazione (COOKIE_MAP, site.ts): fisse per tutta la vita dell'app.
 
     /** True se c'è almeno una voce TechnicalOptional che richiede una VERA scelta (SW/PWA built-in o un cookie di progetto in quella categoria); tutte condividono lo stesso switch. Technical vero è esente per legge, non passa da qui — vedi `hasTechnicalCategory`. */
     readonly isTechnicalOptionalNeeded = computed(() =>
-        this.siteConfig.isWebApp
-        || (Object.values(COOKIE_MAP) as CookieConfig[]).some(c => c.category === ConsentCategory.TechnicalOptional)
-    );
+        this.siteConfig.isWebApp || projectUsesCategory(ConsentCategory.TechnicalOptional));
 
-    readonly isAnalyticsNeeded = computed(() =>
-        (Object.values(COOKIE_MAP) as CookieConfig[]).some(c => c.category === ConsentCategory.Analytics)
-    );
+    readonly isAnalyticsNeeded = computed(() => projectUsesCategory(ConsentCategory.Analytics));
 
-    readonly isProfilingNeeded = computed(() =>
-        (Object.values(COOKIE_MAP) as CookieConfig[]).some(c => c.category === ConsentCategory.Profiling)
-    );
+    readonly isProfilingNeeded = computed(() => projectUsesCategory(ConsentCategory.Profiling));
 
-    /** True se c'è almeno una voce Technical da dichiarare in banner e policy: cookie tecnici del progetto, `bearerToken` col login,
-     *  `smokePaused` con lo smoke acceso, le memorie del consenso con un'altra categoria attiva. Una nuova voce Technical dell'Engine va aggiunta qui. */
+    /** True se c'è almeno una voce Technical da dichiarare in banner e policy, del progetto o dell'Engine attiva in questa
+     *  configurazione (`bearerToken` col login, `smokePaused` con lo smoke, le memorie del consenso con un'altra categoria attiva). */
     readonly hasTechnicalCategory = computed(() =>
-        (Object.values(COOKIE_MAP) as CookieConfig[]).some(c => c.category === ConsentCategory.Technical)
-        || this.siteConfig.loginPage != null
-        || this.siteConfig.aspetto.smoke.enable
-        || this.isTechnicalOptionalNeeded()
-        || this.isAnalyticsNeeded()
-        || this.isProfilingNeeded()
-    );
+        Object.values(this._cm).some(c => c?.category === ConsentCategory.Technical));
 
     /** True se almeno una categoria richiede una scelta dell'utente (quindi il banner deve
      *  comparire). I cookie strettamente necessari NON bastano da soli a farlo comparire: non c'è
@@ -153,16 +150,9 @@ export class CookieConsentService {
             engine[CookieConsentService.NGSW_WORKER] = ENGINE_COOKIE_MAP['ngsw-worker.js'];
         }
 
-        // Architettura reattiva: le proprietà isXxxNeeded() sono computed signals.
-        // Durante la fase di costruttore (o init), chiamarle potrebbe restituire dati falsati o dare errore
-        // se altri signal di cui dipendono non si sono stabilizzati.
-        // Per questo motivo, qui ricalcoliamo la stessa logica "a mano" in modo sincrono usando i dati grezzi.
-        const isTechnicalOptionalNeededNow =
-            this.siteConfig.isWebApp
-            || (Object.values(COOKIE_MAP) as CookieConfig[]).some(c => c.category === ConsentCategory.TechnicalOptional);
-
-        const isAnalyticsNeededNow = (Object.values(COOKIE_MAP) as CookieConfig[]).some(c => c.category === ConsentCategory.Analytics);
-        const isProfilingNeededNow = (Object.values(COOKIE_MAP) as CookieConfig[]).some(c => c.category === ConsentCategory.Profiling);
+        const isTechnicalOptionalNeededNow = this.isTechnicalOptionalNeeded();
+        const isAnalyticsNeededNow = this.isAnalyticsNeeded();
+        const isProfilingNeededNow = this.isProfilingNeeded();
 
         // Se una categoria richiede consenso, registriamo i cookie built-in che memorizzano quel consenso
         if (isTechnicalOptionalNeededNow) engine[CONSENT_KEYS.technicalOptional] = CONSENT_COOKIE_MAP[CONSENT_KEYS.technicalOptional];
@@ -186,9 +176,20 @@ export class CookieConsentService {
 
         if (this.isBrowser) {
             try {
-                const technicalOptionalStored = this.get(CONSENT_KEYS.technicalOptional);
-                let analyticsStored = this.get(CONSENT_KEYS.analytics);
-                let profilingStored = this.get(CONSENT_KEYS.profiling);
+                // Una categoria le cui voci (chiave + provider) sono cambiate dall'ultima scelta torna senza risposta:
+                // il consenso dato valeva per le voci di allora. Le altre scelte restano.
+                const storedFingerprints = this.storedFingerprints();
+                const current = this.consentFingerprints();
+                const stillValid = (category: ConsentChoice): boolean | null => {
+                    const stored = this.get(CONSENT_KEYS[category]);
+                    const before = storedFingerprints?.[category];
+                    if (stored === null || typeof before !== 'string' || before === current[category]) return stored;
+                    this.remove(CONSENT_KEYS[category]);
+                    return null;
+                };
+                const technicalOptionalStored = stillValid('technicalOptional');
+                let analyticsStored = stillValid('analytics');
+                let profilingStored = stillValid('profiling');
 
                 // GPC: opt-out per Analytics/Profiling (mai Technical/TechnicalOptional, GPC riguarda
                 // solo vendita/condivisione dati), solo se l'utente non ha già risposto (una scelta dal
@@ -207,6 +208,21 @@ export class CookieConsentService {
                     (!isAnalyticsNeededNow || analyticsStored !== null) &&
                     (!isProfilingNeededNow || profilingStored !== null);
                 if (anyStored && allAnswered) this._responded.set(true);
+
+                // Un consenso salvato prima delle impronte (o appena registrato da GPC) vale per le voci di
+                // adesso: si annotano quelle, invece di riproporre il banner a tutti dopo l'aggiornamento.
+                const answered: Record<ConsentChoice, boolean | null> = {
+                    technicalOptional: technicalOptionalStored, analytics: analyticsStored, profiling: profilingStored,
+                };
+                const fingerprints = { ...storedFingerprints };
+                let missing = false;
+                for (const category of CONSENT_CHOICES) {
+                    if (answered[category] !== null && fingerprints[category] !== current[category]) {
+                        fingerprints[category] = current[category];
+                        missing = true;
+                    }
+                }
+                if (missing) this.writeConsentLog({ fingerprints });
 
                 // ─── PULIZIA DEI COOKIE REVOCATI ───
                 this.clearRevokedCookies();
@@ -302,6 +318,8 @@ export class CookieConsentService {
                 },
                 timestamp: new Date().toISOString(),
                 version: this.siteConfig.version,
+                // Le voci per cui vale la scelta: al prossimo avvio una categoria cambiata torna da chiedere.
+                fingerprints: this.consentFingerprints(),
             });
             localStorage.setItem('consent_log', logValue);
         } catch { }
@@ -330,6 +348,48 @@ export class CookieConsentService {
             // 2. Pulizia: rimuove attivamente tutti i cookie la cui categoria non è approvata
             this.clearRevokedCookies();
         } catch { }
+    }
+
+    /** Impronta delle voci di ogni categoria soggetta a consenso (chiave + provider, in ordine): cambia se se ne
+     *  aggiunge, toglie o rinomina una, o se cambia chi la scrive. FNV-1a a 32 bit: serve a confrontare, non a nascondere. */
+    private consentFingerprints(): Record<ConsentChoice, string> {
+        const of = (category: ConsentCategory): string => {
+            const text = (Object.entries(this._cm) as [string, CookieConfig | undefined][])
+                .filter(([, c]) => c?.category === category)
+                .map(([key, c]) => `${key}|${c?.provider ?? ''}`)
+                .sort()
+                .join('\n');
+            let hash = 0x811c9dc5;
+            for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+            return (hash >>> 0).toString(16).padStart(8, '0');
+        };
+        return {
+            technicalOptional: of(ConsentCategory.TechnicalOptional),
+            analytics: of(ConsentCategory.Analytics),
+            profiling: of(ConsentCategory.Profiling),
+        };
+    }
+
+    /** Le impronte salvate con l'ultima scelta in `consent_log`; null se il registro manca, non si legge o è di prima delle impronte. */
+    private storedFingerprints(): Partial<Record<ConsentChoice, string>> | null {
+        const log = this.readConsentLog();
+        const fingerprints = log?.['fingerprints'];
+        return fingerprints && typeof fingerprints === 'object' ? fingerprints as Partial<Record<ConsentChoice, string>> : null;
+    }
+
+    /** Il registro del consenso (`consent_log`) come oggetto, o null. */
+    private readConsentLog(): Record<string, unknown> | null {
+        const raw = this.readWebStorage('consent_log', 'local');
+        if (!raw) return null;
+        try {
+            const parsed: unknown = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : null;
+        } catch { return null; }
+    }
+
+    /** Aggiorna dei campi del registro del consenso lasciando gli altri come sono. */
+    private writeConsentLog(patch: Record<string, unknown>): void {
+        try { localStorage.setItem('consent_log', JSON.stringify({ ...this.readConsentLog(), ...patch })); } catch { }
     }
 
     // ─── GESTIONE ARCHIVIAZIONE (cookie + Web Storage) ──────────────────
@@ -459,7 +519,7 @@ export class CookieConsentService {
     // ─── HELPER INTERNI ───────────────────────────────────────────────
 
     /** Il consenso a una categoria è dato adesso? Legge i signal, quindi un `computed`/`effect` lo segue. Technical è sempre `true`
-     *  (esente per legge), indipendente da `hasTechnicalCategory()`, che non vede ogni voce Technical (es. `bearerToken`). */
+     *  (esente per legge), che ci siano voci Technical o no. */
     isCategoryAccepted(category: ConsentCategory): boolean {
         switch (category) {
             case ConsentCategory.Technical: return true;

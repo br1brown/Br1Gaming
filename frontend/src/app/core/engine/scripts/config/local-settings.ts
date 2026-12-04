@@ -3,7 +3,7 @@ import { randomBytes } from 'crypto';
 
 /** Contenuto di un `global-settings.local.json` di sviluppo: la stessa forma che scrive `setup.mjs`, coi segreti
  *  generati (API key e `SecretKey` del login). Il file non entra mai in git. */
-export function developmentLocalSettings(): string {
+function developmentLocalSettings(): string {
     return JSON.stringify({
         $schema: './global-settings.schema.json',
         frontend: { hostname: '', port: 3000 },

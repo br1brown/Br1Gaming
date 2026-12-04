@@ -1,9 +1,11 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using Backend.Models.Configuration;
 using Backend.Notifications;
+using Backend.Security;
 
 namespace Backend.Controllers;
 
@@ -37,6 +39,7 @@ public sealed class EngineNotificationStreamController : EngineApiController
 
     /// <summary>Apre lo stream SSE. Il primo frame comunica al client il suo connectionId, così può allegarlo alle richieste che avviano un job e ricevere la notifica mirata a fine elaborazione.</summary>
     [HttpGet("stream")]
+    [EnableRateLimiting(SecurityDefaults.NotificationStreamRateLimitPolicy)]
     public async Task Stream(CancellationToken cancellationToken)
     {
         var groupKey = _groupResolver.Resolve(HttpContext);

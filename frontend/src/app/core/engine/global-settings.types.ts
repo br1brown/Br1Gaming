@@ -19,7 +19,7 @@ export interface GlobalSettings {
    */
   _nota?: string;
   /**
-   * Identità dell'app — fonte unica. Nome e versione vivono SOLO qui: scripts/deploy.sh li slugifica per il nome progetto Docker e li passa come build ARG; il frontend li riceve iniettati in environment.ts (navbar, titolo, manifest PWA, meta app-version, rilevamento aggiornamenti).
+   * Identità dell'app — fonte unica. Nome e versione vivono SOLO qui: scripts/deploy.sh slugifica il nome per il progetto Docker e passa entrambi al build del frontend (BR1_PROJECT_JSON); il frontend li riceve iniettati in environment.ts (navbar, titolo, manifest PWA, meta app-version, rilevamento aggiornamenti).
    */
   project?: {
     /**
@@ -48,6 +48,10 @@ export interface GlobalSettings {
      */
     port?: number;
     /**
+     * Indirizzo IPv4 dell'host su cui Docker pubblica frontend.port. Assente: '127.0.0.1' con Security.BehindProxy true (il reverse proxy sta sulla stessa macchina, la porta non si raggiunge da fuori scavalcandolo), '0.0.0.0' altrimenti. Docker apre le porte pubblicate anche oltre il firewall dell'host (ufw compreso): con un proxy su un'altra macchina, o in un container che arriva alla porta dell'host, serve '0.0.0.0' o l'indirizzo della rete interna. Vive nel .local.
+     */
+    bind?: string;
+    /**
      * Percorso del file con i fatti dell'installazione (hosting, CDN, reverse proxy, log del server), relativo alla cartella di global-settings.json o assoluto (es. '../hosting.json'). Un file per server, condiviso dai siti che ci girano; schema in frontend/src/app/core/engine/legal/hosting-info.schema.json. La Privacy Policy genera da qui la sezione 'Dati di navigazione'. Vive nel .local perché dipende da dove pubblichi. Assente o mancante = testo generico; indicato ma non valido = il frontend non parte.
      */
     hostingInfo?: string;
@@ -64,6 +68,10 @@ export interface GlobalSettings {
      * Porta host su cui esporre il backend (usata solo se 'public: true').
      */
     publicPort?: number | null;
+    /**
+     * Indirizzo IPv4 dell'host su cui Docker pubblica backend.publicPort (solo con 'public: true'). Stesso default di frontend.bind: '127.0.0.1' con Security.BehindProxy true, '0.0.0.0' altrimenti. Vive nel .local.
+     */
+    bind?: string;
   };
   /**
    * Lingue del sito come codici a due lettere: SORGENTE UNICA, consumata in modo indipendente da entrambe le parti — il backend le arricchisce nelle culture .NET tipizzate (RequestLocalization, messaggi d'errore localizzati), il frontend deriva cultura e formattazione (BCP-47, nomi nativi, giorni) via Intl. Lette anche a build/module-load (routing per-lingua, fallback di pickLocaleText).
@@ -106,6 +114,15 @@ export interface GlobalSettings {
     Forms?: boolean;
   };
   /**
+   * Indirizzo delle API visto dal browser. Letto dal frontend a compilazione e dal backend all'avvio: solo in questo file, né in global-settings.local.json né in variabili d'ambiente, come Features.
+   */
+  Api?: {
+    /**
+     * Primo segmento degli indirizzi delle API (es. '/api' → https://sito/api/identity). Un segmento solo, minuscolo, lettere, cifre e trattini. Non può coincidere con una lingua, con il primo segmento di una pagina, con un percorso del server Node (assets, health, internal…) o con una rotta del backend: il build o l'avvio si fermano. Assente = '/api'.
+     */
+    Prefix?: string;
+  };
+  /**
    * Sicurezza specifica del progetto: chiavi API, origini CORS, reverse proxy e token JWT. Gli header di sicurezza fissi (uguali per ogni progetto) vivono in security-headers.json, file del template che il progetto figlio non gestisce.
    */
   Security?: {
@@ -120,7 +137,7 @@ export interface GlobalSettings {
        */
       Keys?: [string, ...string[]];
       /**
-       * Rate limiting delle API: soglia globale (per IP) e soglia dedicata al login (POST /auth/login).
+       * Rate limiting delle API: soglia globale (per IP), soglia dedicata al login (POST /auth/login) e stream di notifiche aperti insieme per IP.
        */
       RateLimiting?: {
         /**
@@ -153,6 +170,10 @@ export interface GlobalSettings {
            */
           WindowSeconds?: number;
         };
+        /**
+         * Stream delle notifiche (GET /notifications/stream) aperti insieme da uno stesso IP client, uno per scheda: oltre, 429.
+         */
+        StreamConnections?: number;
       };
     };
     /**
@@ -160,7 +181,7 @@ export interface GlobalSettings {
      */
     CorsOrigins?: string[];
     /**
-     * Indica se il backend è dietro un reverse proxy (es. nginx, Cloudflare). Se true, il backend legge l'IP reale da X-Forwarded-For. Impostare a true quando si usa frontend.hostname.
+     * Indica se il sito è dietro un reverse proxy (es. nginx, Cloudflare). Se true, il server Node si fida degli X-Forwarded-* delle reti private e le porte pubblicate di default si legano a 127.0.0.1. Il backend legge sempre l'IP del visitatore dal server Node del progetto; da un proxy dell'host verso la porta pubblicata del backend solo se è true. Impostare a true quando si usa frontend.hostname.
      */
     BehindProxy?: boolean;
     /**
@@ -232,7 +253,7 @@ export interface GlobalSettings {
     WebhookUrl?: string;
   };
   /**
-   * Copie di sicurezza dei dati del sito (volumi Docker uploads-data e db-data), fatte da scripts/backup.sh. Una sola fonte: lo script usa Retention come numero di copie da tenere (se non lo passi con la variabile RETENTION) e la Privacy Policy la scrive nella sezione 'Copie di sicurezza'. Dichiararlo ATTIVA il backup: deploy.sh e deploy-release.sh lanciano scripts/backup.sh prima di pubblicare il backend (un backup fallito avvisa ma non blocca il rilascio; al primo deploy i volumi non esistono e vengono saltati). Assente = nessun backup nel deploy e nessuna frase nella Privacy Policy: la policy non dichiara ciò che il deploy non fa. Per copie periodiche aggiungi il cron (vedi DOCKER_README). Committabile, senza segreti.
+   * Copie di sicurezza dei dati del sito (volumi Docker uploads-data e db-data), fatte da scripts/backup.sh. Una sola fonte: lo script usa Retention come numero di copie da tenere (se non lo passi con la variabile RETENTION) e la Privacy Policy la scrive nella sezione 'Copie di sicurezza'. Dichiararlo ATTIVA il backup: deploy.sh e deploy-release.sh lanciano scripts/backup.sh prima di pubblicare il backend (un backup fallito avvisa ma non blocca il rilascio; al primo deploy i volumi non esistono e vengono saltati). Assente = nessun backup nel deploy e nessuna frase nella Privacy Policy: la policy non dichiara ciò che il deploy non fa. Per copie periodiche, oltre a quella di ogni deploy, lancia scripts/backup.sh da cron. Committabile, senza segreti.
    */
   Backup?: {
     /**

@@ -3,8 +3,8 @@
 # run-all.sh  —  Orchestratore: esegue tutti gli script di test in sequenza
 #
 # Chiama ogni script di test uno per uno, raccoglie i fallimenti e riporta
-# il risultato complessivo. Progettato per scripts/deploy.sh (fase isolata di Pre-flight)
-# e per audit completi in locale.
+# il risultato complessivo. Per audit completi in locale, a richiesta: né il deploy né
+# la CI lo chiamano (la CI lancia i singoli script).
 #
 # Utilizzo:
 #   ./run-all.sh [BASE_URL]
@@ -18,17 +18,13 @@
 #
 # Come dichiarare un test obbligatorio:
 #   run_test --required "Nome" script.sh
-#   → se lo script non può girare (exit 2), il deploy viene bloccato.
+#   → se lo script non può girare (exit 2), il risultato complessivo è un fallimento.
 #   Senza --required il test è opzionale: salta senza bloccare.
 #
 # Limitazione nota — test sull'host, non nei container:
-#   Questo script gira sulla macchina host, non dentro Docker. Se sull'host
-#   mancano node/npm (scenario tipico su una VPS dove Node è solo nell'immagine
-#   del frontend), i test che li richiedono escono con exit 2 e vengono saltati.
-#   In CI non è un problema perché il workflow installa node prima di chiamare
-#   questo script. Sulla VPS i test statici (lint, tsc, i18n) saltano sempre;
-#   l'audit live (Pa11y + Lighthouse) salta se manca anche il server.
-#   Se un giorno node fosse installato sull'host, tutto girerebbe normalmente.
+#   Questo script gira sulla macchina host, non dentro Docker. Se mancano node/npm
+#   o le dipendenze del frontend (npm ci), i test che li richiedono escono con
+#   exit 2 e vengono saltati; l'audit live salta anche se il server non risponde.
 # =============================================================================
 
 set -euo pipefail

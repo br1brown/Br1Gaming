@@ -23,7 +23,7 @@ export type ToggleIconTone = 'warning' | 'danger' | 'primary' | 'success' | 'inf
     template: `
         @if (variant() === 'button') {
             <button type="button" class="btn btn-outline-secondary btn-touch" [class.w-100]="fullWidth()" [class.active]="active()"
-                    [attr.aria-pressed]="active()" [disabled]="loading() || disabled()" [attr.aria-busy]="loading() || null"
+                    [attr.aria-pressed]="pressed()" [disabled]="loading() || disabled()" [attr.aria-busy]="loading() || null"
                     [attr.title]="showLabel() ? null : name()" [attr.aria-label]="showLabel() ? null : name()"
                     [attr.tabindex]="tabbable() ? null : -1" (click)="toggle.emit(!active())">
                 <app-busy-icon [glyph]="icon()" [busy]="loading()" />
@@ -32,7 +32,7 @@ export type ToggleIconTone = 'warning' | 'danger' | 'primary' | 'success' | 'inf
         } @else {
             <button type="button" class="btn btn-touch btn-link p-0 toggle-icon" [class.toggle-icon--on]="active()"
                     [style.--toggle-icon-color]="'var(--bs-' + tone() + '-text-emphasis)'"
-                    [attr.aria-pressed]="active()" [disabled]="loading() || disabled()" [attr.aria-busy]="loading() || null"
+                    [attr.aria-pressed]="pressed()" [disabled]="loading() || disabled()" [attr.aria-busy]="loading() || null"
                     [attr.aria-label]="name()" [attr.title]="name()" [attr.tabindex]="tabbable() ? null : -1" (click)="toggle.emit(!active())">
                 <app-busy-icon [glyph]="icon()" [busy]="loading()" />
             </button>
@@ -44,6 +44,13 @@ export type ToggleIconTone = 'warning' | 'danger' | 'primary' | 'success' | 'inf
         .toggle-icon ::ng-deep i { font-size: 1.25rem; color: transparent; -webkit-text-stroke: 1.5px var(--bs-secondary-color); }
         .toggle-icon--on, .toggle-icon--on:hover { color: var(--toggle-icon-color); }
         .toggle-icon--on ::ng-deep i { color: var(--toggle-icon-color); -webkit-text-stroke: 0; }
+        /* Contrasto elevato: il sistema forzerebbe il colore del glifo e spento e acceso sarebbero uguali; contorno e pieno restano, nei colori di sistema. */
+        @media (forced-colors: active) {
+            .toggle-icon ::ng-deep i { forced-color-adjust: none; color: transparent; -webkit-text-stroke: 1.5px ButtonText; }
+            .toggle-icon--on ::ng-deep i { color: Highlight; -webkit-text-stroke: 0; }
+            .toggle-icon:disabled ::ng-deep i { -webkit-text-stroke-color: GrayText; }
+            .toggle-icon--on:disabled ::ng-deep i { color: GrayText; }
+        }
     `],
     // A tutta larghezza l'host diventa block, così il `w-100` del bottone riempie davvero il padre.
     host: { '[class.d-inline-block]': '!fullWidth()', '[class.d-block]': 'fullWidth()' },
@@ -54,7 +61,7 @@ export class ToggleIconComponent {
     readonly active = input(false);
     /** Nome accessibile da spento (già tradotto). Con `showLabel` è anche il testo. */
     readonly label = input('');
-    /** Nome accessibile da acceso (già tradotto); senza, resta `label`. */
+    /** Nome accessibile da acceso (già tradotto); senza, resta `label`. Se è diverso da `label` è il nome a dire lo stato, e `aria-pressed` non c'è. */
     readonly activeLabel = input('');
     readonly variant = input<'icon' | 'button'>('icon');
     readonly tone = input<ToggleIconTone>('warning');
@@ -71,4 +78,7 @@ export class ToggleIconComponent {
     readonly toggle = output<boolean>();
 
     protected name(): string { return this.active() && this.activeLabel() ? this.activeLabel() : this.label(); }
+
+    /** Lo stato in `aria-pressed` solo se il nome resta lo stesso: un nome che cambia lo dice già, e i due insieme si contraddicono («Togli…, premuto»). */
+    protected pressed(): boolean | null { return this.activeLabel() && this.activeLabel() !== this.label() ? null : this.active(); }
 }

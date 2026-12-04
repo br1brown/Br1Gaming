@@ -1,4 +1,4 @@
-import { Component, computed, input, inject, OnDestroy } from '@angular/core';
+import { Component, computed, input, inject, signal, OnDestroy } from '@angular/core';
 import { BaseActionComponent } from '../base/base-action.component';
 import { BusyIconComponent } from '../busy-icon/busy-icon.component';
 import { SpeechService } from '../../services/speech.service';
@@ -22,7 +22,12 @@ export class SpeechActionComponent extends BaseActionComponent implements OnDest
     /** Lingua di lettura (BCP-47, es. `es-ES`) quando il testo NON è nella lingua dell'app; assente = lingua corrente. */
     readonly lang = input<string | null>(null);
 
-    readonly isSpeaking = this.speech.isSpeaking;
+    /** Bottone che ha avviato l'ultima lettura: il servizio è uno per l'app, lo stato «in lettura» è solo di chi l'ha chiesta.
+     *  Si scrive soltanto al click, quindi solo nel browser. */
+    private static readonly owner = signal<SpeechActionComponent | null>(null);
+
+    /** Lettura in corso avviata da questo bottone (un altro bottone che parte la interrompe e la fa sua). */
+    readonly isSpeaking = computed(() => this.speech.isSpeaking() && SpeechActionComponent.owner() === this);
 
     override readonly displayLabel = computed(() =>
         this.isSpeaking()
@@ -37,11 +42,15 @@ export class SpeechActionComponent extends BaseActionComponent implements OnDest
         }
         void this.run(async () => {
             const text = await this.action()();
+            SpeechActionComponent.owner.set(this);
             this.speech.speak(text, this.lang() ? { lang: this.lang()! } : undefined);
         });
     }
 
+    /** Un bottone che sparisce ferma solo la lettura sua, non quella avviata da un altro. */
     ngOnDestroy(): void {
+        if (SpeechActionComponent.owner() !== this) return;
+        SpeechActionComponent.owner.set(null);
         this.speech.stop();
     }
 }

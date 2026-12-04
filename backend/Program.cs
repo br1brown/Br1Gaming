@@ -91,42 +91,50 @@ builder.Services.Configure<MediaOptions>(
     builder.Configuration.GetSection("Media"));
 builder.Services.Configure<NotificationsOptions>(
     builder.Configuration.GetSection("Notifications"));
+builder.Services.AddEngineOptionsValidation();
 
 var security = builder.Configuration
     .GetSection("Security")
     .Get<SecurityOptions>() ?? new SecurityOptions();
-// Lingue: codici a due lettere dichiarati in global-settings.json; EngineCultures li arricchisce
-// nelle CultureInfo tipizzate (qui per UseRequestLocalization, e in GET /localization per il frontend).
+// Lingue: codici a due lettere dichiarati in global-settings.json; EngineCultures li trasforma
+// nelle CultureInfo che alimentano UseRequestLocalization.
 var localization = builder.Configuration
     .GetSection("Localization")
     .Get<LocalizationOptions>() ?? new LocalizationOptions();
+// Una lingua di default fuori dalle supportate ferma l'avvio qui, prima di migrazioni e sweep.
+EngineCultures.Default(localization);
 var mail = builder.Configuration
     .GetSection("Mail")
     .Get<MailOptions>() ?? new MailOptions();
-// Features (global-settings.json) è l'interruttore, la configurazione il requisito. Solo da file JSON: il frontend lo
-// compila da global-settings.json, e una variabile d'ambiente accenderebbe qui ciò che navbar e privacy ignorano. Il
-// .local non si distingue qui (è JSON anche lui): Features lì lo rifiutano generate:statics e il deploy.
-// Qualunque chiave Features:* in una fonte non JSON ferma l'avvio, qualunque sia il valore.
-var featuresOutsideJson = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+// Features (global-settings.json) è l'interruttore, la configurazione il requisito. Features e Api solo da file JSON: il
+// frontend li compila da global-settings.json, e una variabile d'ambiente cambierebbe qui ciò che il frontend non sa. Il
+// .local non si distingue qui (è JSON anche lui): lì li rifiutano generate:statics e il deploy.
+// Qualunque chiave Features:* o Api:* in una fonte non JSON ferma l'avvio, qualunque sia il valore.
+var buildTimeOutsideJson = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 foreach (var provider in ((IConfigurationRoot)builder.Configuration).Providers)
 {
     if (provider is Microsoft.Extensions.Configuration.Json.JsonConfigurationProvider)
         continue;
-    if (provider.TryGet("Features", out _))
-        featuresOutsideJson.Add("Features");
-    foreach (var key in provider.GetChildKeys(Array.Empty<string>(), "Features"))
-        featuresOutsideJson.Add($"Features:{key}");
+    foreach (var section in new[] { "Features", "Api" })
+    {
+        if (provider.TryGet(section, out _))
+            buildTimeOutsideJson.Add(section);
+        foreach (var key in provider.GetChildKeys(Array.Empty<string>(), section))
+            buildTimeOutsideJson.Add($"{section}:{key}");
+    }
 }
-if (featuresOutsideJson.Count > 0)
+if (buildTimeOutsideJson.Count > 0)
     throw new InvalidOperationException(
-        $"{string.Join(", ", featuresOutsideJson)} arriva da variabili d'ambiente o riga di comando: Features va solo in global-settings.json, letto anche dal frontend.");
+        $"{string.Join(", ", buildTimeOutsideJson)} arriva da variabili d'ambiente o riga di comando: Features e Api vanno solo in global-settings.json, letto anche dal frontend.");
+var apiPrefix = ApiOptions.ReadPrefix(builder.Configuration);
 var features = builder.Configuration.GetSection("Features").Get<FeaturesOptions>() ?? new FeaturesOptions();
 features.EnsureRequirements(
     security,
     mail,
     builder.Configuration.GetSection("ErrorReporting").Get<ErrorReportingOptions>() ?? new ErrorReportingOptions());
+// Login acceso o spento: deciso qui una volta, e la stessa decisione arriva a IOptions<SecurityOptions>.
 security.LoginEnabled = features.LoginActive;
-builder.Services.PostConfigure<SecurityOptions>(o => o.LoginEnabled = features.LoginActive);
+builder.Services.PostConfigure<SecurityOptions>(o => o.LoginEnabled = security.LoginEnabled);
 builder.Services.Configure<FeaturesOptions>(builder.Configuration.GetSection("Features"));
 
 // ── SERVIZI APPLICATIVI ─────────────────────────────────────────────
@@ -161,8 +169,8 @@ builder.Services.AddStories();
 builder.Services.AddShares();
 
 // Storage dei file caricati: sorgente di PROGETTO (AppBlobStore) sopra il default file-based
-// dell'Engine. Vince sul default registrato da AddTemplateBlob (TryAdd) — stesso schema di
-// IIdentityStore/AppIdentityStore sotto.
+// dell'Engine. AddTemplateBlob registra il default con TryAdd qui; AppBlobStore, registrato più sotto,
+// vince perché chi chiede FileBlobStore riceve l'ultima registrazione.
 builder.Services.AddTemplateBlob();
 // AppBlobStore legge la sessione corrente (per il controllo di proprietà su DELETE) fuori da un
 // controller: le sostiene solo IHttpContextAccessor.
@@ -178,8 +186,8 @@ builder.Services.AddDbContextFactory<AppDbContext>(options =>
 // gestire lock/transazioni, non un JSON letto-modificato-riscritto a mano.
 builder.Services.AddSingleton<BlobOwnershipRegistry>();
 builder.Services.AddSingleton<FileBlobStore, AppBlobStore>();
-// Cache dei blob ridimensionati/riconvertiti al volo (GET /blob/{slug}?webopt=true): dedicata,
-// con SizeLimit proprio — vedi BoundedByteCache per il perchè non riusa la IMemoryCache condivisa.
+// Cache dei blob ridimensionati/riconvertiti al volo (GET /blob/{slug}?webopt=true): dedicata, con un
+// tetto in MB (BLOB_WEBOPT_CACHE_MAX_MB, default 500) che la IMemoryCache condivisa non ha.
 builder.Services.AddSingleton(_ => new BoundedByteCache("BLOB_WEBOPT_CACHE_MAX_MB"));
 
 // Identità del sito: sorgente di PROGETTO (AppIdentityStore) sopra il default file-based dell'Engine.
@@ -278,7 +286,7 @@ builder.Services.AddLocalization(options => options.ResourcesPath = "Resources")
 builder.Services.Configure<RequestLocalizationOptions>(options =>
 {
     var supported = EngineCultures.Supported(localization).ToArray();
-    options.DefaultRequestCulture = new RequestCulture(localization.DefaultLanguage);
+    options.DefaultRequestCulture = new RequestCulture(EngineCultures.Default(localization));
     options.SupportedCultures = supported;
     options.SupportedUICultures = supported;
     options.ApplyCurrentCultureToResponseHeaders = true;
@@ -294,6 +302,9 @@ builder.Services.AddTemplateSecurity(security);
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
+
+// Opzioni fuori dai limiti: fermano l'avvio qui, prima di migrazioni e sweep.
+app.Services.ValidateEngineOptions();
 
 // ── DATABASE ────────────────────────────────────────────────────────
 // Applica le migration pending all'avvio: db/app.db esiste/è aggiornato prima che arrivi la
@@ -327,6 +338,9 @@ app.Logger.LogInformation("Invalidazione cache sitemap sul frontend {State}.",
 
 // ── PIPELINE HTTP ───────────────────────────────────────────────────
 // L'ordine è critico.
+// `/api/x` vale `/x` (`Api.Prefix`): il Node SSR chiama il backend con lo stesso percorso del browser, che passa dal
+// proxy, e la cache HTTP di Angular riconosce così le risposte già ottenute dal server.
+app.UsePathBase(apiPrefix);
 app.UseTemplateSecurity(security);
 
 app.UseRequestLocalization(
@@ -336,5 +350,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHealthChecks("/health").AllowAnonymous();
+ApiOptions.EnsureNoRouteCollision(app, apiPrefix);
 
 app.Run();

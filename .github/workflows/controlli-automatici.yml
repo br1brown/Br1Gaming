@@ -6,9 +6,26 @@ on:
   # per `main` che per `master`. Branch di sessione (claude/**, ecc.) fuori, via pull_request.
   push:
   pull_request:
+  # Chiamata dalla Release sul commit del tag: `all` accende tutti i job senza guardare i file cambiati.
+  workflow_call:
+    inputs:
+      all:
+        description: "Esegue tutti i controlli, a prescindere dai file cambiati"
+        type: boolean
+        default: false
+      ref:
+        description: "Commit, branch o tag da controllare (vuoto = quello dell'evento)"
+        type: string
+        default: ""
 
+# Nessun job scrive sul repository: solo lettura, salvo dove un job dichiara altro.
+permissions:
+  contents: read
+
+# Chiamata dalla Release, `github.workflow` è il nome della Release: `controlli` tiene il gruppo distinto
+# da quello del chiamante (stesso nome = si annullerebbero a vicenda); `inputs.ref` separa i tag.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: ${{ github.workflow }}-controlli-${{ inputs.ref || github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -16,21 +33,29 @@ jobs:
     name: Rileva file cambiati (per gating live-tests)
     runs-on: ubuntu-latest
     if: >-
+      inputs.all ||
       (github.event_name == 'push' &&
        (github.ref_name == github.event.repository.default_branch || startsWith(github.ref_name, 'fix/'))) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.base.ref == github.event.repository.default_branch)
+    # paths-filter legge i file cambiati di una pull request dall'API.
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      backend: ${{ steps.filter.outputs.backend }}
-      frontend: ${{ steps.filter.outputs.frontend }}
-      i18n: ${{ steps.filter.outputs.i18n }}
-      infra: ${{ steps.filter.outputs.infra }}
+      backend: ${{ inputs.all && 'true' || steps.filter.outputs.backend }}
+      frontend: ${{ inputs.all && 'true' || steps.filter.outputs.frontend }}
+      i18n: ${{ inputs.all && 'true' || steps.filter.outputs.i18n }}
+      infra: ${{ inputs.all && 'true' || steps.filter.outputs.infra }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ !inputs.all }}
+        # Credenziali tenute: paths-filter può fare `git fetch` del commit base se manca dalla storia.
         with:
           fetch-depth: 0
 
-      - uses: dorny/paths-filter@v3
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: ${{ !inputs.all }}
         id: filter
         with:
           filters: |
@@ -42,10 +67,10 @@ jobs:
               - "global-settings.json"
               - "global-settings.schema.json"
               - ".nvmrc"
-              # titolare della Privacy Policy, controllato da generate:statics
+              # titolare della Privacy Policy: dato runtime (GET /identity), nessun controllo di build lo legge
               - "backend/data/identity.json"
               - "scripts/test/**"
-              - ".github/workflows/Controlli Automatici di Tutto.yml"
+              - ".github/workflows/controlli-automatici.yml"
             i18n:
               - "frontend/src/assets/i18n/**"
               - "global-settings.json"
@@ -55,7 +80,7 @@ jobs:
               - "docker/**"
               - "scripts/lib/**"
               - "scripts/test/**"
-              - ".github/workflows/Controlli Automatici di Tutto.yml"
+              - ".github/workflows/controlli-automatici.yml"
 
   backend:
     name: Backend — build e audit pacchetti
@@ -63,10 +88,13 @@ jobs:
     needs: [changes]
     if: needs.changes.outputs.backend == 'true'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
 
       - name: Configura .NET 9
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "9.0.x"
 
@@ -101,10 +129,13 @@ jobs:
     needs: [changes]
     if: needs.changes.outputs.frontend == 'true'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
 
       - name: Configura Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: ".nvmrc"
           cache: "npm"
@@ -142,6 +173,7 @@ jobs:
       - name: Analisi Lint
         run: bash scripts/test/lint-check.sh
 
+      # È anche il build di produzione (ng build --configuration production): nessun passo di build a parte.
       - name: Controllo dei tipi
         run: bash scripts/test/tsc-check.sh
 
@@ -170,20 +202,19 @@ jobs:
             exit 1
           fi
 
-      - name: Build produzione (ng build)
-        working-directory: frontend
-        run: npx ng build --configuration production
-
   i18n:
     name: i18n — completezza traduzioni
     runs-on: ubuntu-latest
     needs: [changes]
     if: needs.changes.outputs.i18n == 'true'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
 
       - name: Configura Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: ".nvmrc"
 
@@ -194,18 +225,22 @@ jobs:
     name: Sicurezza — secret scanning (gitleaks)
     runs-on: ubuntu-latest
     if: >-
+      inputs.all ||
       (github.event_name == 'push' &&
        (github.ref_name == github.event.repository.default_branch || startsWith(github.ref_name, 'fix/'))) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.base.ref == github.event.repository.default_branch)
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
 
       - name: Secret scanning (gitleaks)
         run: |
           source scripts/lib/gh-summary.sh
           GITLEAKS_LOG="$(mktemp)"
-          if docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:latest \
+          if docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:v8.30.1 \
             detect --source=/repo --no-git --redact --verbose --config=/repo/.gitleaks.toml 2>&1 | tee "$GITLEAKS_LOG"; then
             gh_summary_append "### 🔐 Secret scanning (gitleaks)
           ✅ Nessun segreto trovato"
@@ -234,12 +269,15 @@ jobs:
       (needs.backend.result == 'success' || needs.backend.result == 'skipped') &&
       (needs.frontend.result == 'success' || needs.frontend.result == 'skipped') &&
       (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.infra == 'true') &&
-      (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || github.event_name == 'pull_request')
+      (inputs.all || github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || github.event_name == 'pull_request')
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
 
       - name: Configura Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: ".nvmrc"
           cache: "npm"
@@ -250,17 +288,22 @@ jobs:
         run: npm ci
 
       - name: Configura Buildx (driver con supporto cache GitHub Actions)
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Pre-scalda la cache Docker di frontend/backend
         run: |
-          # Build parallela con cache BuildKit
+          # Build parallela con cache BuildKit. Il frontend riceve gli stessi build-arg che public-test.sh
+          # passa via compose (br1_load_config): così anche il suo passo di build resta in cache.
+          source scripts/lib/br1-config.sh
+          br1_load_config
           docker buildx build --file backend/Dockerfile \
             --cache-from "type=gha,scope=backend-live-test" \
             --cache-to   "type=gha,scope=backend-live-test,mode=max" \
             backend &
           backend_pid=$!
           docker buildx build --file frontend/Dockerfile \
+            --build-arg FRONTEND_BASE_URL="$FRONTEND_BASE_URL" \
+            --build-arg BR1_PROJECT_JSON="$BR1_PROJECT_JSON" \
             --cache-from "type=gha,scope=frontend-live-test" \
             --cache-to   "type=gha,scope=frontend-live-test,mode=max" \
             frontend &

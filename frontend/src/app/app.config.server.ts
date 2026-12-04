@@ -1,23 +1,27 @@
 import { RenderMode, provideServerRendering, type ServerRoute, withRoutes } from '@angular/ssr';
-import { ApplicationConfig, CSP_NONCE, REQUEST_CONTEXT, TransferState, mergeApplicationConfig, inject, provideAppInitializer, DOCUMENT } from '@angular/core';
+import { FetchBackend, HTTP_TRANSFER_CACHE_ORIGIN_MAP, HttpBackend, HttpErrorResponse } from '@angular/common/http';
+import { tap } from 'rxjs';
+import { ApplicationConfig, CSP_NONCE, REQUEST, REQUEST_CONTEXT, TransferState, mergeApplicationConfig, inject, provideAppInitializer, DOCUMENT } from '@angular/core';
 
 import { appConfig } from './app.config';
 import { ContestoSito } from './site';
 import type { SiteRenderMode } from './core/engine/siteBuilder';
 import { SSR_BACKEND_ORIGIN, SSR_API_KEY } from './core/engine/services/base-api.service';
+import { SSR_REQUEST_TIMEOUT } from './core/engine/interceptors/ssr-timeout.interceptor';
 import { LEGAL_FILE_READER } from './core/engine/pages/content.resolver';
 import { SSR_PREVIEW_ENCRYPT_FN, SSR_FRONTEND_ORIGIN } from './core/engine/services/page-meta.service';
 import { AppearanceService, siteOverrides } from './core/engine/services/appearance.service';
 import { serverEnv, getBr1Settings, computeLegalFacts } from './core/engine/server/server-env';
 import { PreviewCrypto } from './core/engine/server/preview-crypto.server';
-import { LOCALE_CONFIG, LOCALE_STATE_KEY, type LocaleConfig } from './core/engine/services/translate.service';
+import type { SsrRequestContext } from './core/engine/server/request-context';
+import { tryParseUrl } from './core/engine/utils/url-parse';
+import { CATALOG_READER, type CatalogReader } from './core/engine/services/translate.service';
 import { APP_CUSTOM, CUSTOM_STATE_KEY, type AppCustom } from './core/engine/app-custom';
 import { LEGAL_FACTS, LEGAL_FACTS_STATE_KEY, type LegalFacts } from './core/engine/legal/hosting-info';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve, sep } from 'node:path';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { normalizeLangTag } from './core/engine/utils/lang-tag';
 
 const serverDistFolder = dirname(fileURLToPath(import.meta.url));
 const browserDistFolder = resolve(serverDistFolder, '../browser');
@@ -40,6 +44,30 @@ async function readLegalFile(file: string): Promise<string | null> {
         return null;
     }
 }
+
+const i18nDistFolder = join(browserDistFolder, 'assets', 'i18n');
+/** Cataloghi su disco: vero nel build servito, falso in `ng serve`. */
+const i18nOnDisk = existsSync(i18nDistFolder);
+/** I cataloghi fanno parte del build e non cambiano finché il processo vive: ognuno si legge una volta. */
+const catalogs = new Map<string, Promise<Record<string, string> | null>>();
+
+/** Legge un catalogo del build (`basic.en.json`): null se manca, non si legge o il percorso esce da `assets/i18n`. */
+const readCatalog: CatalogReader = file => {
+    let catalog = catalogs.get(file);
+    if (!catalog) {
+        const path = resolve(i18nDistFolder, file);
+        catalog = !path.startsWith(i18nDistFolder + sep)
+            ? Promise.resolve(null)
+            : readFile(path, 'utf-8')
+                .then(text => JSON.parse(text) as Record<string, string>)
+                .catch((err: unknown) => {
+                    console.warn(`[CATALOG_READER] Lettura fallita per assets/i18n/${file}`, err);
+                    return null;
+                });
+        catalogs.set(file, catalog);
+    }
+    return catalog;
+};
 
 /** Funzione utility: pulisce i percorsi delle rotte per Angular (es: trasforma "/home" in "home") */
 const toAngularServerPath = (path: string): string =>
@@ -67,18 +95,63 @@ const serverRoutes: ServerRoute[] = [
     }
 ];
 
+/** Tetto alla risposta di una richiesta HttpClient fatta durante il render: oltre, la richiesta fallisce con
+ *  status 0. È il valore di serie di Angular (1 MB), dichiarato qui per renderlo visibile; un contenuto più
+ *  grande va paginato o servito a parte, non caricato intero nella pagina. */
+const SSR_MAX_RESPONSE_BODY_BYTES = 1024 * 1024;
+
+/** Backend HttpClient del server. Alle richieste verso il backend aggiunge `x-forwarded-for` con l'IP del
+ *  visitatore: il backend limita le richieste per IP, e senza l'header conterebbe ogni render come fatto dallo
+ *  stesso client (il server Node). Un errore con status 0 (backend irraggiungibile, risposta oltre il tetto qui
+ *  sopra) non arriva a nessun log: lo si scrive qui, con metodo e URL senza query, poi prosegue com'era. */
+function serverFetchBackend(): HttpBackend {
+    const fetchBackend = inject(FetchBackend);
+    const clientIp = (inject(REQUEST_CONTEXT, { optional: true }) as SsrRequestContext | null)?.clientIp;
+    const backendOrigin = tryParseUrl(inject(SSR_BACKEND_ORIGIN, { optional: true }) ?? '')?.origin;
+    return {
+        handle: (req) => {
+            const toBackend = !!backendOrigin && tryParseUrl(req.url)?.origin === backendOrigin;
+            const outgoing = clientIp && toBackend ? req.clone({ setHeaders: { 'x-forwarded-for': clientIp } }) : req;
+            return fetchBackend.handle(outgoing).pipe(tap({
+                error: (err: unknown) => {
+                    if (err instanceof HttpErrorResponse && err.status === 0) {
+                        const cause = err.error instanceof Error ? err.error.message : String(err.error ?? err.message);
+                        console.error(`[SSR http] ${req.method} ${req.url.split('?')[0]}: status 0 (${cause})`);
+                    }
+                },
+            }));
+        },
+    };
+}
+
 /** Configurazione specifica per il lato Server */
 const serverConfig: ApplicationConfig = {
-    providers: [provideServerRendering(withRoutes(serverRoutes)), {
+    providers: [provideServerRendering({ maxResponseBodySize: SSR_MAX_RESPONSE_BODY_BYTES }, withRoutes(serverRoutes)), {
+            // Sostituisce il backend di serie (FetchBackend, lo stesso che avvolge) solo sul server.
+            provide: HttpBackend,
+            useFactory: serverFetchBackend,
+        }, {
             provide: SSR_BACKEND_ORIGIN,
             useValue: serverEnv.backend.origin,
         }, {
             provide: SSR_API_KEY,
             useValue: serverEnv.backend.apiKey,
         }, {
+            provide: SSR_REQUEST_TIMEOUT,
+            useValue: serverEnv.server.proxyTimeout,
+        }, {
+            // Le risposte del backend entrano nella pagina con l'origine che vede il browser: lì la cache HTTP di Angular le
+            // riconosce e il client non ripete le richieste già fatte dal server (identità, contenuti, menu).
+            provide: HTTP_TRANSFER_CACHE_ORIGIN_MAP,
+            useFactory: (): Record<string, string> => {
+                const request = inject(REQUEST, { optional: true });
+                const backend = URL.canParse(serverEnv.backend.origin) ? new URL(serverEnv.backend.origin).origin : null;
+                return request && backend ? { [backend]: new URL(request.url).origin } : {};
+            },
+        }, {
             provide: CSP_NONCE,
             useFactory: () => {
-                const ctx = inject(REQUEST_CONTEXT, { optional: true }) as { nonce?: string } | null;
+                const ctx = inject(REQUEST_CONTEXT, { optional: true }) as SsrRequestContext | null;
                 return ctx?.nonce ?? null;
             },
         }, provideAppInitializer(() => {
@@ -118,26 +191,8 @@ const serverConfig: ApplicationConfig = {
             // Cartella assente (`ng serve`, nessun dist/browser): nessun lettore, il resolver usa l'HTTP.
             useValue: legalOnDisk ? readLegalFile : null,
         }, {
-            provide: LOCALE_CONFIG,
-            useFactory: (transferState: TransferState): LocaleConfig => {
-                // Codici lingua dichiarati in global-settings.json (Localization): seed sincrono per la
-                // risoluzione lingua (routing, hreflang, sitemap). I nomi nativi e i primitivi di
-                // cultura (BCP-47, giorni) li deriva il frontend via Intl (LocalizationService).
-                const s = getBr1Settings();
-                const loc = s['Localization'] as Record<string, unknown> | undefined;
-                const defaultLang = normalizeLangTag(loc?.['DefaultLanguage']) ?? 'it';
-                const rawLangs = loc?.['SupportedLanguages'] as string[] | undefined;
-                const availableLanguages = (rawLangs ?? [defaultLang])
-                    .map(normalizeLangTag)
-                    .filter((l): l is string => l !== null);
-                const config: LocaleConfig = {
-                    defaultLang,
-                    availableLanguages: availableLanguages.length > 0 ? availableLanguages : [defaultLang],
-                };
-                transferState.set(LOCALE_STATE_KEY, config);
-                return config;
-            },
-            deps: [TransferState],
+            provide: CATALOG_READER,
+            useValue: i18nOnDisk ? readCatalog : null,
         }, {
             // `Custom` letta dal file lato server.
             provide: APP_CUSTOM,

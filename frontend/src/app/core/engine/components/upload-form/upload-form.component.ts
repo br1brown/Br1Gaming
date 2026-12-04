@@ -2,8 +2,7 @@ import { Component, computed, inject, input, output, signal } from '@angular/cor
 import { TranslateService } from '../../services/translate.service';
 import { LocalizationService } from '../../services/localization.service';
 import { BusyIconComponent } from '../busy-icon/busy-icon.component';
-
-let nextUploadFormId = 0;
+import { injectUniqueId } from '../../services/unique-id.service';
 
 /** Override opzionale dei testi del form. */
 export interface UploadFormLabels {
@@ -37,7 +36,7 @@ export class UploadFormComponent {
     private readonly localization = inject(LocalizationService);
 
     /** Id del messaggio d'errore di validazione, collegato all'input (aria-describedby). */
-    protected readonly errorId = `upload-form-error-${nextUploadFormId++}`;
+    protected readonly errorId = injectUniqueId('upload-form-error');
     /** Oltre questo numero di file la lista scorre (e diventa raggiungibile da tastiera per scorrerla). */
     protected readonly scrollAfter = 6;
 

@@ -1,4 +1,4 @@
-import { Component, ViewEncapsulation, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, ViewEncapsulation, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { CookieConsentService } from '../../services/cookie-consent.service';
 import { AppearanceService } from '../../services/appearance.service';
@@ -7,6 +7,7 @@ import { PageMetaService } from '../../services/page-meta.service';
 import { ContestoSito } from '../../../../site';
 import { MarkdownLitePipe } from '../../pipes/markdown-lite.pipe';
 import { TranslatePipe } from '../../pipes/translate.pipe';
+import { injectIsBrowser } from '../../utils/platform';
 
 @Component({
     selector: 'app-cookie-banner',
@@ -38,25 +39,54 @@ export class CookieBannerComponent {
      */
     readonly panelMode = input<boolean>(false);
 
+    /** Consenso salvato, e se i toggle lo devono seguire: in modalità pannello, dopo una risposta
+     *  (prima vale il default, tutto spento), anche quando cambia altrove (banner fisso). `accepted*`
+     *  cambia solo al salvataggio, quindi le modifiche in corso non vengono toccate. */
+    private readonly savedConsent = computed(() => ({
+        sync: this.panelMode() && this.cookieConsent.responded(),
+        technicalOptional: this.cookieConsent.technicalOptionalAccepted(),
+        analytics: this.cookieConsent.analyticsAccepted(),
+        profiling: this.cookieConsent.profilingAccepted(),
+    }));
+
     /** Stato locale dei pending — inizializzati dal consenso già salvato, spenti alla prima apertura:
      *  TechnicalOptional è a consenso come Analytics/Profiling, e uno switch pre-attivato non è
      *  consenso valido (CGUE Planet49, C-673/17). */
-    readonly pendingTechnicalOptional = signal(this.cookieConsent.technicalOptionalAccepted());
-    readonly pendingAnalytics = signal(this.cookieConsent.analyticsAccepted());
-    readonly pendingProfiling = signal(this.cookieConsent.profilingAccepted());
+    readonly pendingTechnicalOptional = this.pendingFrom('technicalOptional');
+    readonly pendingAnalytics = this.pendingFrom('analytics');
+    readonly pendingProfiling = this.pendingFrom('profiling');
 
     /** Feedback "preferenze salvate" mostrato nel pannello dopo un salvataggio (nel banner non serve: sparisce). */
     readonly justSaved = signal(false);
 
+    /** Barra fissa in fondo, presente finché manca una risposta (mai in modalità pannello). */
+    private readonly barEl = viewChild<ElementRef<HTMLElement>>('barEl');
+
     constructor() {
-        // In modalità pannello i toggle seguono il consenso salvato anche se cambia altrove (banner fisso).
-        // Solo dopo una risposta (prima vale il default: tutto spento); `accepted*` cambia solo al
-        // salvataggio, quindi le modifiche in corso non vengono toccate.
-        effect(() => {
-            if (!this.panelMode() || !this.cookieConsent.responded()) return;
-            this.pendingTechnicalOptional.set(this.cookieConsent.technicalOptionalAccepted());
-            this.pendingAnalytics.set(this.cookieConsent.analyticsAccepted());
-            this.pendingProfiling.set(this.cookieConsent.profilingAccepted());
+        if (!injectIsBrowser()) return;
+        // Altezza reale della barra → --cookieBarOffset su <html>: lo scroll-padding in fondo tiene il
+        // focus fuori da sotto la barra (WCAG 2.4.11). Tolta quando la barra sparisce.
+        const rootStyle = document.documentElement.style;
+        effect((onCleanup) => {
+            if (this.panelMode()) return;
+            const el = this.barEl()?.nativeElement;
+            if (!el) { rootStyle.removeProperty('--cookieBarOffset'); return; }
+            const write = (): void => rootStyle.setProperty('--cookieBarOffset', `${el.offsetHeight}px`);
+            untracked(write);
+            const observer = new ResizeObserver(write);
+            observer.observe(el);
+            onCleanup(() => observer.disconnect());
+        });
+        inject(DestroyRef).onDestroy(() => {
+            if (!this.panelMode()) rootStyle.removeProperty('--cookieBarOffset');
+        });
+    }
+
+    /** Un pending che parte dal consenso salvato e lo riprende quando `savedConsent.sync` lo chiede. */
+    private pendingFrom(category: 'technicalOptional' | 'analytics' | 'profiling') {
+        return linkedSignal<ReturnType<typeof this.savedConsent>, boolean>({
+            source: this.savedConsent,
+            computation: (saved, prev) => prev === undefined || saved.sync ? saved[category] : prev.value,
         });
     }
 

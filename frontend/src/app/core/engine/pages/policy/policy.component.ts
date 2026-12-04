@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, inject, resource } from '@angular/core';
 import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { catchError, firstValueFrom, of } from 'rxjs';
@@ -11,7 +11,6 @@ import { ContestoSito } from '../../../../site';
 import { resolveFooterFields } from '../../footer-content';
 import { FooterField } from '../../footer-field';
 import { IdentityService } from '../../services/identity.service';
-import type { Identity } from '../../dto/identity.dto';
 import { SITE_CONFIG } from '../../siteBuilder';
 import { CookieBannerComponent } from '../../components/cookie-banner/cookie-banner.component';
 import { AccessibilityStatementComponent } from '../../components/accessibility-statement/accessibility-statement.component';
@@ -47,10 +46,20 @@ export class PolicyComponent extends PageBaseComponent<LegalContent> {
     private readonly localization = inject(LocalizationService);
     private readonly http = inject(HttpClient);
 
-    /** Fatti per la Privacy Policy: quelli passati dall'SSR in TransferState, o — se il primo
-     *  caricamento della sessione è stato una pagina senza SSR (`requiresAuth`) e TransferState
-     *  non li ha mai avuti — quelli chiesti a `/internal/legal-facts` (stessa fonte, lato server). */
-    private readonly legalFacts = signal(inject(LEGAL_FACTS));
+    /** Fatti passati dall'SSR in TransferState; null se la sessione non è mai passata da un render server
+     *  (primo caricamento su una pagina `requiresAuth`). */
+    private readonly serverFacts = inject(LEGAL_FACTS);
+
+    /** Ripiego una tantum, solo sulla Privacy (l'unica pagina che li usa) e solo senza i fatti dell'SSR:
+     *  `/internal/legal-facts`, stessa fonte lato server. Un errore di rete lascia null, cioè il testo
+     *  generico, mai un errore in pagina. */
+    private readonly fetchedFacts = resource({
+        params: () => this.serverFacts === null && this.legalPage()?.recipe.navigationData ? true : undefined,
+        loader: () => firstValueFrom(this.http.get<LegalFacts>('/internal/legal-facts').pipe(catchError(() => of(null)))),
+    });
+
+    /** Fatti per la Privacy Policy: dall'SSR, altrimenti dal ripiego. */
+    private readonly legalFacts = computed(() => this.serverFacts ?? this.fetchedFacts.value() ?? null);
 
     readonly ConsentCategory = ConsentCategory;
 
@@ -86,8 +95,8 @@ export class PolicyComponent extends PageBaseComponent<LegalContent> {
     readonly manageCookiesIntro = computed(() => this.translate.translate('introGestioneCookie'));
     readonly manageCookiesBrowsers = computed(() => this.translate.translate('browserGestioneCookie'));
 
-    /** Identità del sito (risorsa condivisa dell'Engine), per la sezione in coda. */
-    readonly identity = signal<Identity | null>(null);
+    /** Identità del sito (risorsa condivisa dell'Engine, già chiesta dal footer), per la sezione in coda. */
+    readonly identity = this.identityService.identity;
 
     /** Pagina legale corrente come risolta dalla sezione `legal` di site.ts (data di aggiornamento). */
     private readonly legalPage = computed(() => ContestoSito.getLegalPage(this.pageType()));
@@ -325,27 +334,4 @@ export class PolicyComponent extends PageBaseComponent<LegalContent> {
             sections: content.sections.filter((_, i) => !(content.sectionNames?.[i] === 'form/off' && !this.hasEmailContact())).map(links), outro: content.outro === null ? null : links(content.outro),
         };
     });
-
-    /** Un solo tentativo per istanza: un fetch fallito (`null`) non deve far ripartire la richiesta
-     *  a ogni ricalcolo dell'effect sotto (che legge `legalFacts()`, e la rimetterebbe a `null`). */
-    private fetchedFactsFallback = false;
-
-    constructor() {
-        super();
-        // L'identità arriva dalla risorsa condivisa dell'engine (già fetchata dal footer): qui la
-        // si rispecchia nel signal locale, senza un fetch dedicato. Null finché non risolta/assente.
-        effect(() => this.identity.set(this.identityService.identity()));
-
-        // Fallback una tantum, solo sulla Privacy (l'unica pagina che li usa): null qui significa
-        // che questa sessione non è mai passata da un render server (vedi commento su `legalFacts`
-        // sopra). Un errore di rete lascia null, cioè il testo generico — mai un errore in pagina.
-        effect(() => {
-            if (!this.legalPage()?.recipe.navigationData || this.legalFacts() !== null || this.fetchedFactsFallback) return;
-            this.fetchedFactsFallback = true;
-            firstValueFrom(this.http.get<LegalFacts>('/internal/legal-facts').pipe(catchError(() => of(null))))
-                .then(facts => this.legalFacts.set(facts));
-        });
-    }
-
-
 }

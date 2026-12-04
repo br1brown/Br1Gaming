@@ -9,7 +9,7 @@ app-cookie-banner .cookie-reopen-btn {
     z-index: var(--z-cookie-banner);
 }
 
-/* `'discreto'` (default): più piccolo del `.fab` standard, ma mai sotto il target di tocco
+/* `'discreto'` (default): più piccolo del `.btn-floating` standard, ma mai sotto il target di tocco
    (--touchTarget). Discreto per misura, non per trasparenza: resta un controllo, a contrasto pieno. */
 app-cookie-banner .cookie-reopen-btn:not(.cookie-reopen-btn--standard) {
     width: var(--touchTarget);

@@ -1,10 +1,11 @@
 // @ts-check
+import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 import angular from "@angular-eslint/eslint-plugin";
 import angularTemplate from "@angular-eslint/eslint-plugin-template";
 import angularTemplateParser from "@angular-eslint/template-parser";
 
-export default tseslint.config(
+export default defineConfig(
   {
     ignores: ["dist/**", "node_modules/**", "src/assets/**", "*.config.*", "src/app/core/engine/global-settings.types.ts"],
   },
@@ -13,6 +14,9 @@ export default tseslint.config(
   {
     files: ["**/*.ts"],
     extends: [...tseslint.configs.recommended],
+    // Estrae i template inline (`template:` nei componenti) come file .html virtuali: le regole del
+    // blocco template qui sotto valgono anche per loro.
+    processor: angularTemplate.processors["extract-inline-html"],
     plugins: {
       "@angular-eslint": angular,
     },

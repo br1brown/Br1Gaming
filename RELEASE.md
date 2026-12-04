@@ -5,7 +5,7 @@ Ci sono due modi di pubblicare, e convivono. Riassunto:
 | | `./deploy-release.sh` (artifact-based) | `./scripts/deploy.sh` (source-based) |
 |---|---|---|
 | **Quando usarlo** | **produzione** (consigliato) | **test / sviluppo**, o VPS senza CI |
-| Cosa serve sulla VPS | il *deploy bundle* + i tuoi segreti, nient'altro | tutto il sorgente (`git pull`) |
+| Cosa serve sulla VPS | Docker con compose, Node.js (gli script leggono la configurazione con `node`), il *deploy bundle* + i tuoi segreti | Docker con compose, Node.js, tutto il sorgente (`git pull`) |
 | Chi compila | la CI (GitHub Actions), una volta per tag | la VPS, a ogni deploy |
 | Unità di deploy | immagini Docker versionate (GHCR **o** file allegati alla Release) | codice sorgente |
 | Riproducibilità | l'immagine testata è quella che gira | dipende dalla macchina |
@@ -21,8 +21,11 @@ Il resto di questo documento riguarda il primo: fai una release, la produzione l
 1. Tagghi una versione → GitHub Actions builda le immagini `frontend` e `backend` e le rende
    disponibili in due forme sulla stessa Release: pubblicate su GHCR
    (`ghcr.io/<owner>/<repo>-frontend|-backend`) e allegate come file `.tar.gz`
-   (`<svc>-image-<tag>.tar.gz`). Alla Release è allegato anche un piccolo deploy bundle (i file
-   di orchestrazione).
+   (`<svc>-image-<tag>.tar.gz`). Alla Release è allegato anche un piccolo deploy bundle: i file
+   compose, `global-settings.json` e l'esempio del `.local`, `security-headers.json` e
+   `security-headers.override.json`, `deploy-release.sh` e `backup.sh` alla radice con
+   `scripts/lib/br1-config.sh`, `hosting-info.example.json`, `release.env` col tag, e la cartella
+   `fonts/` del progetto se c'è.
 2. Sulla VPS lanci `./deploy-release.sh`: prende le immagini (da GHCR con `pull`, oppure dai
    `.tar.gz` con `docker load` se li trova accanto a sé), le prova in isolamento (preflight con
    healthcheck) e, se sane, fa lo swap; altrimenti si ferma e la produzione resta com'è.
@@ -36,7 +39,7 @@ Lo script sceglie da sé, ma puoi forzarlo:
 - **B) Da file** (`--from-files`) — `docker load` dei `.tar.gz` che metti accanto allo script (o in
   `--images-dir DIR`). **Nessun registry, nessun `docker login`**: scarichi/scp i file e vai. In
   cambio scarichi l'**immagine intera** a ogni release (niente dedup dei layer).
-- **Default automatico:** se i `.tar.gz` delle immagini sono presenti → usa B; altrimenti A.
+- **Default automatico:** se ci sono i `.tar.gz` del tag che stai installando (`<svc>-image-<tag>.tar.gz`, per ogni servizio) → usa B; altrimenti A. Un `.tar.gz` di un'altra versione non conta. Dopo il `docker load` lo script controlla che ci siano le immagini attese, e si ferma se ne manca una.
 
 Regola pratica: deploy frequenti → A (GHCR); massima semplicità / repo privata senza voglia
 di gestire il login Docker → B (file).
@@ -71,6 +74,10 @@ Il workflow Release di Produzione parte da sé, builda, pubblica su GHCR e prepa
 `v1.2.3` con allegati: `deploy-bundle-1.2.3.tar.gz` (orchestrazione) e
 `frontend-image-1.2.3.tar.gz` / `backend-image-1.2.3.tar.gz` (immagini per il Modo B).
 (In alternativa: Actions → Release di Produzione → Run workflow, passando un tag già esistente.)
+
+Il tag è `vX.Y.Z` e nient'altro (`v1.2.3`; niente `v1.2`, `v1.2.3-rc1` o zeri iniziali): la versione finisce nei nomi delle immagini, degli allegati e in `release.env`, e un tag di altra forma ferma il workflow. Prima di buildare, il primo job chiama la CI intera (`.github/workflows/controlli-automatici.yml`, nome visualizzato «Controlli Automatici di Tutto», riusabile con `workflow_call`) sul commit del tag, con tutti i controlli accesi qualunque file sia cambiato: se uno fallisce non si builda né si pubblica nulla. Ciò che gira in produzione è ciò che è passato dai controlli su quel commit, non su un commit vicino.
+
+`latest` su GHCR si sposta solo quando il tag è la versione più alta fra i `vX.Y.Z` del repo: ripubblicare una versione vecchia (una correzione su `v1.2.4` dopo `v1.3.0`) non riporta indietro chi scarica `latest`. L'immagine col numero di versione si pubblica sempre.
 
 ## Pubblicare sulla VPS
 
@@ -117,8 +124,19 @@ resta dov'è. Se i file di orchestrazione non sono cambiati ti basta forzare il 
 ./deploy-release.sh --tag 1.3.0
 ```
 
-Opzioni utili: `./deploy-release.sh --frontend` / `--backend` (deploy parziale),
+Opzioni utili: `./deploy-release.sh --frontend` / `--backend` (deploy parziale), `--no-backup` (pubblica anche se il backup prima del rilascio non riesce),
 `./deploy-release.sh --help`.
+
+In un deploy parziale il lato non pubblicato resta alla versione in esecuzione: lo script legge
+repository e tag dell'immagine del suo container e li fissa in `RELEASE_IMAGE_FRONTEND`/`RELEASE_TAG_FRONTEND`
+(o `_BACKEND`), il preflight prova il lato nuovo contro quella versione, e lo swap ricrea il solo
+servizio pubblicato (`up --no-deps`). Con `--frontend` niente backup e niente aggiornamento del
+backend. Se l'altro lato non è in esecuzione lo script lo dice e non lo avvia: per pubblicarlo serve un
+deploy completo. Un lato in esecuzione con un'immagine senza tag leggibile (fissata per digest) non si
+tocca nemmeno per riallinearlo alla configurazione nuova: lo script lo segnala, e se la configurazione è
+cambiata serve un deploy completo. Le stesse due variabili valgono per un `docker compose` lanciato a mano con
+`docker-compose.release.yml`: senza, entrambi i servizi prendono `RELEASE_TAG`. `deploy-release.sh`
+le imposta da sé a ogni lancio.
 
 ## Repo privata
 
@@ -160,6 +178,7 @@ della Release restano comunque privati finché la repo è privata: vanno scarica
 ## Fork / progetti figli
 
 Le immagini derivano dal nome del repo (`ghcr.io/<owner>/<repo>-…`): un fork pubblica sotto
-il proprio namespace senza toccare nulla. Se sulla VPS vuoi puntare a immagini di un altro
-namespace, sovrascrivi in `release.env` (o come variabili d'ambiente) `RELEASE_IMAGE_FRONTEND` e
-`RELEASE_IMAGE_BACKEND`.
+il proprio namespace senza toccare nulla. `release.env` porta tre righe: `RELEASE_TAG`,
+`RELEASE_IMAGE_FRONTEND` e `RELEASE_IMAGE_BACKEND`. Se sulla VPS vuoi puntare a immagini di un altro
+namespace, sovrascrivi in `release.env` (o come variabili d'ambiente, che vincono sul file)
+`RELEASE_IMAGE_FRONTEND` e `RELEASE_IMAGE_BACKEND`.

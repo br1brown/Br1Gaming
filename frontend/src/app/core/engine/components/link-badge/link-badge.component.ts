@@ -17,6 +17,8 @@ import { TranslateService } from '../../services/translate.service';
         class: 'align-middle',
         '[class.d-inline-flex]': '!fullWidth()',
         '[class.d-flex]': 'fullWidth()',
+        '[class.mw-100]': 'truncate()',
+        '[style.min-width]': 'truncate() ? 0 : null',
     },
 })
 export class LinkBadgeComponent {
@@ -38,6 +40,8 @@ export class LinkBadgeComponent {
     /** Etichetta descrittiva per title/aria-label (es. "PEC"), distinta dal testo. */
     readonly ariaLabel = input<string>('');
     readonly fullWidth = input(false);
+    /** Testo su una riga sola, tagliato con «…» se non ci sta (il testo intero va nel `title`), allineato a sinistra anche con `fullWidth`. */
+    readonly truncate = input(false);
     /** Disposizione di icona e testo. 'row' (default): sempre riga. 'responsive': colonna su mobile, riga su sm+. */
     readonly layout = input<'responsive' | 'row'>('row');
 

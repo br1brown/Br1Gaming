@@ -252,7 +252,7 @@
   "consentTechnicalOptionalDescrizioneListaCookie": "Registra la preferenza espressa dall'utente riguardo ai cookie tecnici non obbligatori, applicata alle visite successive fino a un nuovo aggiornamento della scelta",
   "consentAnalyticsDescrizioneListaCookie": "Registra la preferenza espressa dall'utente riguardo ai cookie analitici, applicata alle visite successive fino a un nuovo aggiornamento della scelta",
   "consentProfilingDescrizioneListaCookie": "Registra la preferenza espressa dall'utente riguardo ai cookie di profilazione, applicata alle visite successive fino a un nuovo aggiornamento della scelta",
-  "consentLogDescrizioneListaCookie": "Memorizza sul tuo dispositivo l'ultima scelta espressa sui cookie (categorie accettate, data e versione del sito); resta sul dispositivo finché non la cancelli dal browser",
+  "consentLogDescrizioneListaCookie": "Memorizza sul tuo dispositivo l'ultima scelta espressa sui cookie (categorie accettate, data, versione del sito e un'impronta delle voci di ogni categoria, per riproporti la scelta se cambiano); resta sul dispositivo finché non la cancelli dal browser",
   "bearerTokenDescrizioneListaCookie": "Mantiene attiva la sessione di accesso su questo dispositivo, anche aprendo una nuova scheda o riaprendo il browser, finché la sessione non scade o non esci",
   "mezzoCookieListaCookie": "Cookie",
   "mezzoLocalStorageListaCookie": "Archiviazione locale",

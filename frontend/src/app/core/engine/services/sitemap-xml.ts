@@ -36,11 +36,38 @@ export interface SitemapBuildConfig {
     availableLangs: readonly string[];
 }
 
-/**
- * Escape XML per testo/attributi (`&` prima degli altri, altrimenti double-escape). `entry.path`/
- * `lastmod` possono arrivare da `dynamicParams` (dato di dominio dal backend): senza escaping,
- * uno slug con `&`/`<`/`>`/`"` renderebbe l'intera sitemap malformata.
- */
+/** Il path come va scritto in un URL: i caratteri fuori dall'insieme ammesso (lettere accentate, spazi…)
+ *  percent-encoded in UTF-8, le sequenze `%XX` già codificate (i parametri delle pagine dinamiche) lasciate come sono. */
+export function encodePath(path: string): string {
+    return path.replace(/%(?![0-9A-Fa-f]{2})|[^A-Za-z0-9\-._~!$&'()*+,;=:@/%]/gu, (c) => encodeURIComponent(c));
+}
+
+/** Un `lastmod` come va scritto: una data sola `YYYY-MM-DD` valida resta così, una data-ora valida diventa ISO in UTC, il resto `null`. */
+export function normalizeLastmod(value: string | null | undefined): string | null {
+    if (typeof value !== 'string' || !value.trim()) return null;
+    const v = value.trim();
+    const ms = Date.parse(v);
+    if (Number.isNaN(ms)) return null;
+    const iso = new Date(ms).toISOString();
+    // Data sola: valida solo se non scivola sul giorno dopo (`2026-02-31` per Date.parse è il 3 marzo).
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return iso.slice(0, 10) === v ? v : null;
+    return iso.replace(/\.000Z$/, 'Z');
+}
+
+/** Le voci con `lastmod` normalizzato; i valori che non sono date si tolgono, con un avviso solo per tutta la sitemap. */
+function withNormalizedLastmod(entries: readonly SitemapEntry[]): SitemapEntry[] {
+    const invalid: string[] = [];
+    const out = entries.map(entry => {
+        if (entry.lastmod == null || entry.lastmod === '') return entry;
+        const lastmod = normalizeLastmod(entry.lastmod);
+        if (lastmod === null) invalid.push(`${entry.path} ("${entry.lastmod}")`);
+        return lastmod === entry.lastmod ? entry : { ...entry, lastmod };
+    });
+    if (invalid.length > 0) {
+        console.warn(`[sitemap] ${invalid.length} lastmod non validi omessi (attesa una data ISO 8601), es. ${invalid[0]}.`);
+    }
+    return out;
+}
 
 /** Il testo di una sitemap come è servita: raggruppa le varianti-lingua di una stessa pagina, rende ogni `<url>` e li chiude in un `<urlset>`. */
 function renderer(entries: readonly SitemapEntry[], cfg: SitemapBuildConfig) {
@@ -61,18 +88,19 @@ function renderer(entries: readonly SitemapEntry[], cfg: SitemapBuildConfig) {
         }
     }
 
+    const urlOf = (entry: SitemapEntry): string => escapeXml(baseUrl + encodePath(entry.path));
     const renderUrl = (entry: SitemapEntry): string => {
-        const lines = ['  <url>', `    <loc>${escapeXml(baseUrl + entry.path)}</loc>`];
+        const lines = ['  <url>', `    <loc>${urlOf(entry)}</loc>`];
         if (multiLang) {
             // Blocchi hreflang incrociati verso ogni variante-lingua della stessa pagina
             // (raccomandazione Google per sitemap multilingua URL-based) + x-default.
             const siblings = groups.get(groupOf(entry)) ?? [entry];
             for (const sibling of siblings) {
-                lines.push(`    <xhtml:link rel="alternate" hreflang="${escapeXml(sibling.lang)}" href="${escapeXml(baseUrl + sibling.path)}" />`);
+                lines.push(`    <xhtml:link rel="alternate" hreflang="${escapeXml(sibling.lang)}" href="${urlOf(sibling)}" />`);
             }
             const defaultSibling = siblings.find(s => s.lang === defaultLang);
             if (defaultSibling) {
-                lines.push(`    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeXml(baseUrl + defaultSibling.path)}" />`);
+                lines.push(`    <xhtml:link rel="alternate" hreflang="x-default" href="${urlOf(defaultSibling)}" />`);
             }
         }
         // Nessuna data nota → `<lastmod>` OMESSO, mai un fallback sulla data generica del sito:
@@ -96,7 +124,8 @@ ${urls}
 }
 
 /** Una sola sitemap, qualunque sia la dimensione (con un avviso oltre i limiti del protocollo). Per un sito grande `buildSitemapSet`. */
-export function buildSitemapXml(entries: SitemapEntry[], cfg: SitemapBuildConfig): string {
+export function buildSitemapXml(sourceEntries: SitemapEntry[], cfg: SitemapBuildConfig): string {
+    const entries = withNormalizedLastmod(sourceEntries);
     const { renderUrl, wrap } = renderer(entries, cfg);
     const xml = wrap(entries.map(renderUrl).join('\n'));
 
@@ -116,10 +145,11 @@ export function buildSitemapXml(entries: SitemapEntry[], cfg: SitemapBuildConfig
 
 /** Le sitemap del sito: entro `limits` (di serie 50.000 URL e 50MB) una `<urlset>`, oltre un `<sitemapindex>` con più `<urlset>`.
  *  Le varianti-lingua di una pagina restano nello stesso file e l'ordine si conserva; `<lastmod>` nell'indice è la data più recente del file. */
-export function buildSitemapSet(entries: SitemapEntry[], cfg: SitemapBuildConfig, limits: SitemapLimits = SITEMAP_LIMITS): SitemapSet {
+export function buildSitemapSet(sourceEntries: SitemapEntry[], cfg: SitemapBuildConfig, limits: SitemapLimits = SITEMAP_LIMITS): SitemapSet {
     if (!Number.isInteger(limits.maxUrls) || limits.maxUrls < 1 || !(limits.maxBytes > SITEMAP_BYTES_MARGIN)) {
         throw new Error(`[sitemap] limiti non validi: maxUrls=${limits.maxUrls}, maxBytes=${limits.maxBytes}.`);
     }
+    const entries = withNormalizedLastmod(sourceEntries);
     const { renderUrl, wrap, units } = renderer(entries, cfg);
     const budget = limits.maxBytes - SITEMAP_BYTES_MARGIN;
 
@@ -144,7 +174,8 @@ export function buildSitemapSet(entries: SitemapEntry[], cfg: SitemapBuildConfig
 
     const parts = chunks.map(c => wrap(c.blocks.join('\n')));
     const items = chunks.map((c, i) => {
-        const lastmod = c.entries.reduce<string | null>((max, e) => e.lastmod && (max === null || e.lastmod > max) ? e.lastmod : max, null);
+        // Confronto sull'istante, non sulla stringa: date sole e date-ora convivono nello stesso file.
+        const lastmod = c.entries.reduce<string | null>((max, e) => e.lastmod && (max === null || Date.parse(e.lastmod) > Date.parse(max)) ? e.lastmod : max, null);
         return `  <sitemap>\n    <loc>${escapeXml(`${cfg.baseUrl}/sitemap-${i + 1}.xml`)}</loc>${lastmod ? `\n    <lastmod>${escapeXml(lastmod)}</lastmod>` : ''}\n  </sitemap>`;
     });
     const root = `<?xml version="1.0" encoding="UTF-8"?>

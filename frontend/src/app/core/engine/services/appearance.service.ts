@@ -1,4 +1,4 @@
-import { Injectable, Signal, WritableSignal, inject, isDevMode, signal, DOCUMENT } from '@angular/core';
+import { DestroyRef, Injectable, Signal, WritableSignal, inject, isDevMode, signal, DOCUMENT } from '@angular/core';
 import { ContestoSito } from '../../../site';
 import type { SiteConfig } from '../siteBuilder';
 import { CookieConsentService } from './cookie-consent.service';
@@ -211,7 +211,9 @@ export class AppearanceService {
             el.setAttribute('data-bs-theme', tone);
         };
         apply(query.matches);
-        query.addEventListener('change', e => apply(e.matches));
+        const onChange = (e: MediaQueryListEvent): void => apply(e.matches);
+        query.addEventListener('change', onChange);
+        inject(DestroyRef).onDestroy(() => query.removeEventListener('change', onChange));
     }
 
     /** La coppia di token per lo slot navbar/footer (alias, non nuova matematica): 'brand' = token immersivi dedicati, 'body' = stessi token dello sfondo pagina (nessuna cesura col contenuto). */
@@ -252,6 +254,9 @@ export class AppearanceService {
 
     /** Contrasto dei testi derivati: 4.8:1, un margine sopra il minimo AA (4.5:1). */
     private static readonly TARGET_TEXT_CONTRAST = 4.8;
+
+    /** Testo secondario (muted) a 7:1, AAA: compare in piccolo (didascalie, date), dove la leggibilità vale più della gerarchia tonale. */
+    private static readonly TARGET_MUTED_TEXT_CONTRAST = 7.0;
 
     /** Target contrasto NON-testo del boundary fill primary contro lo sfondo: 3.2:1 (sopra il minimo WCAG 1.4.11 3:1). Usato in dark da `computeColorPrimaryFillDk` (brand quasi-neri sarebbero altrimenti ~1:1, invisibili). */
     private static readonly TARGET_FILL_BOUNDARY = 3.2;
@@ -379,8 +384,8 @@ export class AppearanceService {
 
 
         // ── Structural Bootstrap vars ──────────────────────────────────────
-        // secondary-color: testo muted, TARGET_TEXT (4.8:1) cercato sulla superficie muted e poi
-        // verificato su tutte (sotto), dove compare: card, righe alternate, input disabilitati.
+        // secondary-color: punto di partenza a 4.8:1 sulla superficie muted (sempre raggiungibile), da cui
+        // `mutedOnSurfaces` sale a 7:1 su tutte le superfici dove compare (card, righe alternate, input disabilitati).
         const mutedTextLtBase = AppearanceService.findCompliantColor(Math.min(C_txt * 0.08, 0.012), H_txt, colorMutedBgLt, TARGET_TEXT, 0.65, -0.01);
         const mutedTextDkBase = AppearanceService.findCompliantColor(Math.min(C_txt * 0.08, 0.012), H_txt, colorMutedBgDk, TARGET_TEXT, 0.45, +0.01);
 
@@ -441,14 +446,14 @@ export class AppearanceService {
             const [L_tx, C_tx, H_tx] = AppearanceService.hexToOklch(testoHex);
             const [L_b] = AppearanceService.hexToOklch(baseHex);
             const step = L_tx > L_b ? +0.01 : -0.01;
-            return AppearanceService.findContrastOnSurfaces(C_tx, H_tx, surfaces, TARGET_TEXT, L_tx + (L_b - L_tx) * 0.25, step);
+            return AppearanceService.mutedOnSurfaces(AppearanceService.oklchToHex(L_tx + (L_b - L_tx) * 0.25, C_tx, H_tx), surfaces, step);
         };
         const colorMutedTextLt = testo
             ? mutedDaTesto(testo, baseLtHex, surfacesLt)
-            : AppearanceService.keepOnSurfaces(mutedTextLtBase, surfacesLt, TARGET_TEXT, -0.01);
+            : AppearanceService.mutedOnSurfaces(mutedTextLtBase, surfacesLt, -0.01);
         const colorMutedTextDk = testo
             ? mutedDaTesto(testo, baseDkHex, surfacesDk)
-            : AppearanceService.keepOnSurfaces(mutedTextDkBase, surfacesDk, TARGET_TEXT, +0.01);
+            : AppearanceService.mutedOnSurfaces(mutedTextDkBase, surfacesDk, +0.01);
         const colorPrimaryFgLt = AppearanceService.keepOnSurfaces(primaryFgLtBase, surfacesLt, TARGET_TEXT, -0.01);
         const colorPrimaryFgDk = AppearanceService.keepOnSurfaces(primaryFgDkBase, surfacesDk, TARGET_TEXT, +0.01);
         // Il fill primary (bottoni, checkbox spuntata) deve staccarsi dalle superfici su cui sta davvero:
@@ -612,6 +617,30 @@ export class AppearanceService {
         return AppearanceService.findContrastOnSurfaces(C, H, surfaces, target, L, step);
     }
 
+    /** La ricerca di `findContrastOnSurfaces` senza ripiego: `null` se nessuna L della tinta raggiunge `target` su tutte. */
+    private static searchContrastOnSurfaces(C: number, H: number, surfaces: string[], target: number, startL: number, step: number): string | null {
+        const ok = (hex: string): boolean => surfaces.every(s => AppearanceService.calcContrastRatio(hex, s) >= target);
+        const start = AppearanceService.oklchToHex(startL, C, H);
+        if (ok(start)) return start;
+        for (const dir of [step, -step]) {
+            for (let i = 1; i <= 100; i++) {
+                const L = startL + dir * i;
+                if (L < 0 || L > 1) break;
+                const hex = AppearanceService.oklchToHex(L, C, H);
+                if (ok(hex)) return hex;
+            }
+        }
+        return null;
+    }
+
+    /** Testo secondario a scalini: 7:1 se la tinta ci arriva, altrimenti 4.8:1 come gli altri testi, e solo dopo nero o bianco.
+     *  Senza il gradino intermedio una palette difficile lo porterebbe dritto a nero/bianco, identico al testo principale. */
+    private static mutedOnSurfaces(hex: string, surfaces: string[], step: number): string {
+        const [L, C, H] = AppearanceService.hexToOklch(hex);
+        return AppearanceService.searchContrastOnSurfaces(C, H, surfaces, AppearanceService.TARGET_MUTED_TEXT_CONTRAST, L, step)
+            ?? AppearanceService.findContrastOnSurfaces(C, H, surfaces, AppearanceService.TARGET_TEXT_CONTRAST, L, step);
+    }
+
     /** Ultima prova prima di nero/bianco: la stessa tinta nel verso opposto a quello cercato, da `fromL` in
      *  passi di `step`. Con la vividezza la base può stare dall'altra parte del brand (es. tono chiaro scuro). */
     private static searchOpposite(C: number, H: number, fromL: number, step: number, ok: (hex: string) => boolean): string | null {
@@ -624,18 +653,10 @@ export class AppearanceService {
 
     /** Primo piano OKLCH(L, C, H) con contrasto ≥ `target` su TUTTE le `surfaces` (testo, titoli, bordo: stanno sopra ognuna). Parte da `startL` (tenuto se già basta) e cerca prima nella direzione di `step` (più scuro in light, più chiaro in dark), poi in quella opposta: con `vividezza` alta le superfici convergono sulla lucentezza del brand e il primo piano deve poterle scavalcare. Nessuna L conforme: nero o bianco, il migliore sul caso peggiore. */
     private static findContrastOnSurfaces(C: number, H: number, surfaces: string[], target: number, startL: number, step: number): string {
+        const found = AppearanceService.searchContrastOnSurfaces(C, H, surfaces, target, startL, step);
+        if (found) return found;
         const worst = (hex: string): number =>
             Math.min(...surfaces.map(s => AppearanceService.calcContrastRatio(hex, s)));
-        const start = AppearanceService.oklchToHex(startL, C, H);
-        if (worst(start) >= target) return start;
-        for (const dir of [step, -step]) {
-            for (let i = 1; i <= 100; i++) {
-                const L = startL + dir * i;
-                if (L < 0 || L > 1) break;
-                const hex = AppearanceService.oklchToHex(L, C, H);
-                if (worst(hex) >= target) return hex;
-            }
-        }
         // Superfici a luminanza intermedia e distanti fra loro: né il nero né il bianco raggiungono
         // il target su tutte. Si tiene il migliore sul caso peggiore e lo si segnala.
         const fallback = worst('#000000') >= worst('#ffffff') ? '#000000' : '#ffffff';

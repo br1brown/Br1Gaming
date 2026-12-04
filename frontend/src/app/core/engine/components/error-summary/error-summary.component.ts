@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, DOCUMENT, ElementRef, Injector, afterNextRender, effect, inject, input, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, DOCUMENT, ElementRef, afterRenderEffect, computed, effect, inject, input, untracked, viewChild } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { TranslateService } from '../../services/translate.service';
@@ -30,7 +30,6 @@ import { focusElement, type FieldErrorItem } from './form-errors';
 })
 export class ErrorSummaryComponent {
     private readonly document = inject(DOCUMENT);
-    private readonly injector = inject(Injector);
     private readonly title = inject(Title);
     private readonly translate = inject(TranslateService);
 
@@ -42,14 +41,13 @@ export class ErrorSummaryComponent {
     readonly heading = input('errorSummaryTitolo');
 
     private readonly box = viewChild<ElementRef<HTMLElement>>('box');
-    protected readonly visible = () => this.items().length > 0 || this.general().length > 0;
+    protected readonly visible = computed(() => this.items().length > 0 || this.general().length > 0);
 
     constructor() {
         // Un nuovo elenco non vuoto: il focus al riepilogo, dopo che è stato disegnato.
-        effect(() => {
+        afterRenderEffect(() => {
             this.items(); this.general();
-            if (!untracked(this.visible)) return;
-            afterNextRender(() => this.box()?.nativeElement.focus({ preventScroll: false }), { injector: this.injector });
+            untracked(() => { if (this.visible()) this.box()?.nativeElement.focus({ preventScroll: false }); });
         });
         // «Errore: » davanti al titolo finché il riepilogo si vede.
         effect(() => {

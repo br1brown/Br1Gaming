@@ -7,7 +7,7 @@ import { ContactUrl } from '../../utils/contact-url';
 @Component({
     selector: 'app-telegram-contact',
     imports: [LinkBadgeComponent],
-    templateUrl: './telegram-contact.component.html',
+    templateUrl: '../base/base-link.component.html',
 })
 export class TelegramContactComponent extends BaseContactComponent {
     /** Username Telegram (con o senza @). */

@@ -2,8 +2,8 @@
 # =============================================================================
 # tsc-check.sh  —  Type-check del frontend via build di produzione
 #
-# Esegue `ng build --configuration production` sul progetto Angular — la
-# STESSA configurazione del passo CI "Build produzione (ng build)", non tsc --noEmit
+# Esegue `ng build --configuration production` sul progetto Angular (in CI è
+# anche il solo build di produzione del job frontend), non tsc --noEmit
 # puro. Motivo: tsc --noEmit compila solo i file .ts e non controlla i
 # binding nei template (es. un input tipizzato come [appAssetWidth] con
 # valore fuori whitelist) — quegli errori passano dal compilatore Angular

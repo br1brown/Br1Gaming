@@ -29,17 +29,17 @@
  *      repo open source: fork, PR pubbliche, issue tracker pubblico — morti in un
  *      figlio privato) e sfoltisce .github/SECURITY.md dell'header di reporting
  *      vulnerabilità (email dell'autore del template), tenendo features+checklist.
- *   8. Esegue i controlli statici disponibili (lint/tsc/i18n/cicli) come gate.
+ *   8. Esegue i controlli statici disponibili (lint/tsc/i18n/cicli, build del backend) come gate.
  *   9. Fa un commit locale "init <Nome>".
  *
  * Lo script RESTA nel repo dopo la cerimonia: cancellarlo produrrebbe un conflitto modify/delete a
  * ogni merge dal template che lo tocca. Un secondo lancio riconosce l'eject fatto (README.md
- * assente) e non fa nulla.
+ * assente) e si limita a impostare nel clone il driver merge=ours di .gitattributes.
  */
 
 import { readFileSync, writeFileSync, existsSync, renameSync, rmSync } from 'fs';
 import { randomBytes } from 'node:crypto';
-import { execSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { join, dirname } from 'path';
 import { createInterface } from 'readline';
 import { fileURLToPath } from 'url';
@@ -321,7 +321,7 @@ public class BaseController : EngineApiController
 `;
 
 // identity.json azzerato a scheletro, salvo titolare ed email chiesti alla cerimonia: la Privacy Policy
-// composta dall'Engine li vuole, e senza il build si ferma. Il resto il figlio lo riempie o lo lascia vuoto
+// composta dall'Engine li mostra, e senza la sezione identità non compare (non è un controllo di build). Il resto il figlio lo riempie o lo lascia vuoto
 // (footer e JSON-LD nascondono i campi assenti). Lo schema (engine, in Engine/Models/Identity/) dà
 // validazione e autocomplete su questo file.
 const minimalIdentityJson = (titolare, email) => `{
@@ -384,7 +384,8 @@ function ejectDemo(titolare, email) {
     // (tsconfig non ha un `include` che lo escluda), build rotta.
     rmSync(join(fe, 'app/pages/app.pages.ts'), { force: true });
     rmSync(join(fe, 'app/pages/social'), { recursive: true, force: true });
-    console.log('  ✓  rimosse: frontend/src/app/pages/{app.pages.ts, social}');
+    rmSync(join(fe, 'app/pages/impostazioni'), { recursive: true, force: true });
+    console.log('  ✓  rimosse: frontend/src/app/pages/{app.pages.ts, social, impostazioni}');
 
     // "Che faccio" NON si cancella: resta una rotta viva (site.ts sopra la instrada fuori menu)
     // per consultare dal vivo la vetrina delle funzionalità Engine mentre costruisci il sito —
@@ -421,26 +422,35 @@ function ejectDemo(titolare, email) {
 
 /**
  * Controlli statici disponibili come gate pre-commit. Ritorna true se si può committare.
- * Senza node_modules i controlli che richiedono i tool vengono saltati (non bloccano).
+ * Un controllo senza il suo strumento (node_modules, bash o dotnet assenti) viene saltato, non blocca.
  */
 function runChecks() {
-    if (!existsSync(join(ROOT, 'frontend/node_modules'))) {
-        console.warn('  ⚠  frontend/node_modules assente: salto i controlli statici (lancia `npm install` e ri-verifica).');
-        return true;
+    const checks = [];
+    if (existsSync(join(ROOT, 'frontend/node_modules'))) {
+        for (const [name, script] of [
+            ['lint', 'scripts/test/lint-check.sh'],
+            ['tsc', 'scripts/test/tsc-check.sh'],
+            ['i18n', 'scripts/test/i18n-check.sh'],
+            ['cicli', 'scripts/test/circular-deps-check.sh'],
+        ]) checks.push([name, 'bash', [script]]);
+    } else {
+        console.warn('  ⚠  frontend/node_modules assente: salto i controlli del frontend (lancia `npm install` e ri-verifica).');
     }
-    const checks = [
-        ['lint', 'bash scripts/test/lint-check.sh'],
-        ['tsc', 'bash scripts/test/tsc-check.sh'],
-        ['i18n', 'bash scripts/test/i18n-check.sh'],
-        ['cicli', 'bash scripts/test/circular-deps-check.sh'],
-    ];
+    if (spawnSync('dotnet', ['--version'], { stdio: 'ignore' }).status === 0) {
+        checks.push(['backend', 'dotnet', ['build', 'backend/backend.csproj', '--nologo']]);
+    } else {
+        console.warn('  ⚠  dotnet assente: salto il build del backend.');
+    }
     let ok = true;
-    for (const [name, cmd] of checks) {
+    for (const [name, cmd, args] of checks) {
         console.log(`\n  ▶ ${name}`);
-        try {
-            execSync(cmd, { cwd: ROOT, stdio: 'inherit' });
-        } catch (e) {
-            if (e && e.status === 2) { console.warn(`  ⚠  ${name}: saltato (tool non disponibile)`); continue; }
+        const r = spawnSync(cmd, args, { cwd: ROOT, stdio: 'inherit' });
+        // ENOENT o 127 = bash assente (Windows senza Git Bash); 2 = strumento mancante, convenzione degli script di controllo.
+        if (r.error?.code === 'ENOENT' || r.status === 127 || (cmd === 'bash' && r.status === 2)) {
+            console.warn(`  ⚠  ${name}: saltato (strumento non disponibile)`);
+            continue;
+        }
+        if (r.status !== 0) {
             console.error(`  ✗  ${name}: FALLITO`);
             ok = false;
         }
@@ -455,19 +465,20 @@ async function main() {
     console.log(' Setup progetto da template Br1WebEngine');
     console.log('──────────────────────────────────────────\n');
 
+    // Il driver `merge=ours` di .gitattributes (file interamente del figlio) non è built-in in git:
+    // senza questa config i file protetti andrebbero in conflitto a ogni merge dal template. Prima del
+    // controllo sull'eject: la config è del clone, e un altro clone del figlio la prende rilanciando lo script.
+    try {
+        execFileSync('git', ['config', 'merge.ours.driver', 'true'], { cwd: ROOT, stdio: 'ignore' });
+        console.log('  ✓  git config merge.ours.driver true (i file merge=ours restano del progetto ai merge dal template)');
+    } catch { /* repo non ancora inizializzato o git assente: lo dice QUICKSTART */ }
+
     // Eject già fatto (il README vetrina è l'unico file che la cerimonia toglie e nessun merge riporta):
     // niente da rifare, e soprattutto niente cerimonia distruttiva ripetuta.
     if (!existsSync(join(ROOT, 'README.md'))) {
         console.log('  =  Progetto già inizializzato (cerimonia fatta): niente da fare.\n');
         return;
     }
-
-    // Il driver `merge=ours` di .gitattributes (file interamente del figlio) non è built-in in git:
-    // senza questa config i file protetti andrebbero in conflitto a ogni merge dal template.
-    try {
-        execSync('git config merge.ours.driver true', { cwd: ROOT, stdio: 'ignore' });
-        console.log('  ✓  git config merge.ours.driver true (i file merge=ours restano del progetto ai merge dal template)');
-    } catch { /* repo non ancora inizializzato o git assente: lo dice QUICKSTART */ }
 
     const rawName = process.argv.slice(2).join(' ').trim() || await ask('Nome del progetto (es. MercatinoApp): ');
 
@@ -512,7 +523,7 @@ async function main() {
                     Keys: [randomBytes(32).toString('base64')],
                 },
                 CorsOrigins: [],
-                BehindProxy: false,
+                BehindProxy: true,
                 Token: { SecretKey: randomBytes(48).toString('base64') },
             },
         };
@@ -563,12 +574,12 @@ async function main() {
         return;
     }
 
-    // Titolare del trattamento: la Privacy Policy di serie lo mostra, e senza nome e recapito il build si ferma.
+    // Titolare del trattamento: la Privacy Policy di serie lo mostra; senza nome e recapito la sezione identità non compare (il build non si ferma).
     console.log('\n  La Privacy Policy vuole il titolare del trattamento (finisce in backend/data/identity.json).');
     const titolare = (await ask('  Ragione sociale, o nome e cognome: ')).trim();
     const email = (await ask('  Email di contatto del titolare: ')).trim();
     if (!titolare || !email) {
-        console.warn('  ⚠  Titolare o email vuoti: il build si fermerà finché non li scrivi in backend/data/identity.json.');
+        console.warn('  ⚠  Titolare o email vuoti: la Privacy Policy resterà senza titolare finché non li scrivi in backend/data/identity.json.');
     }
     ejectDemo(titolare, email);
 
@@ -601,8 +612,8 @@ async function main() {
     // ── Commit "init" ────────────────────────────────────────────────────
     // setup.mjs resta tracciato: è Scaffold e al merge dal template si aggiorna come il resto.
     try {
-        execSync('git add -A', { cwd: ROOT, stdio: 'inherit' });
-        execSync(`git commit -m ${JSON.stringify(`init ${displayName}`)}`, { cwd: ROOT, stdio: 'inherit' });
+        execFileSync('git', ['add', '-A'], { cwd: ROOT, stdio: 'inherit' });
+        execFileSync('git', ['commit', '-m', `init ${displayName}`], { cwd: ROOT, stdio: 'inherit' });
         console.log(`\n  ✅  Progetto inizializzato — commit "init ${displayName}" creato. Buon lavoro!\n`);
     } catch {
         console.warn('\n  ⚠  Commit non riuscito (git assente o niente da committare): committa a mano.\n');

@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "engines": {
-    "node": ">=22",
-    "npm": ">=10"
+    "node": "^24.18.0 || >=26.3.0",
+    "npm": ">=11.16.0"
   },
   "scripts": {
     "ng": "ng",
@@ -30,18 +30,17 @@
     "audit": "npm audit --audit-level=moderate"
   },
   "dependencies": {
-    "@angular/cdk": "^21.2.14",
-    "@angular/common": "^21.2.25",
-    "@angular/compiler": "^21.2.25",
-    "@angular/core": "^21.2.25",
-    "@angular/forms": "^21.2.25",
-    "@angular/platform-browser": "^21.2.25",
-    "@angular/platform-server": "^21.2.25",
-    "@angular/router": "^21.2.25",
-    "@angular/service-worker": "^21.2.25",
-    "@angular/ssr": "^21.2.26",
+    "@angular/cdk": "^22.3.2",
+    "@angular/common": "^22.3.2",
+    "@angular/compiler": "^22.3.2",
+    "@angular/core": "^22.3.2",
+    "@angular/forms": "^22.3.2",
+    "@angular/platform-browser": "^22.3.2",
+    "@angular/platform-server": "^22.3.2",
+    "@angular/router": "^22.3.2",
+    "@angular/service-worker": "^22.3.2",
+    "@angular/ssr": "^22.3.0",
     "@fortawesome/fontawesome-free": "^7.3.1",
-    "@types/express": "^5.0.6",
     "@types/mapbox-gl": "^3.4.1",
     "bootstrap": "~5.3.3",
     "compression": "^1.8.1",
@@ -58,13 +57,14 @@
     "web-vitals": "^6.2.1"
   },
   "devDependencies": {
-    "@angular-eslint/eslint-plugin": "^21.4.0",
-    "@angular-eslint/eslint-plugin-template": "^21.4.0",
-    "@angular-eslint/template-parser": "^21.4.0",
-    "@angular/build": "^21.2.26",
-    "@angular/cli": "^21.2.26",
-    "@angular/compiler-cli": "^21.2.25",
+    "@angular-eslint/eslint-plugin": "^22.8.0",
+    "@angular-eslint/eslint-plugin-template": "^22.8.0",
+    "@angular-eslint/template-parser": "^22.8.0",
+    "@angular/build": "^22.3.0",
+    "@angular/cli": "^22.3.0",
+    "@angular/compiler-cli": "^22.3.2",
     "@types/compression": "^1.8.1",
+    "@types/express": "^5.0.6",
     "@types/mime-types": "^3.0.1",
     "@types/qrcode": "^1.5.6",
     "cross-env": "^10.1.0",
@@ -74,15 +74,15 @@
     "lighthouse": "^13.4.0",
     "pa11y": "^10.0.0",
     "tsx": "^4.19.0",
-    "typescript": "~5.9.3",
+    "typescript": "~6.0.3",
     "typescript-eslint": "^8.59.4",
     "vitest": "^4.1.11"
   },
   "allowScripts": {
-    "@parcel/watcher@2.5.6": true,
-    "esbuild@0.28.1": true,
-    "lmdb@3.5.1": true,
-    "msgpackr-extract@3.0.4": true,
-    "puppeteer@25.18.1": true
+    "@parcel/watcher@2.6.0": true,
+    "esbuild@0.28.2": true,
+    "lmdb@3.5.9": true,
+    "msgpackr-extract@3.0.7": true,
+    "puppeteer@25.19.0": true
   }
 }

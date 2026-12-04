@@ -23,6 +23,9 @@ export abstract class BaseToggleActionComponent extends BaseActionComponent {
     /** Fuori dal Tab (negli elenchi). */
     readonly tabbable = input(true);
 
+    /** Non letto (le label vengono da `labelKeys`): dichiarato qui perché la base lo chiede, chi estende non deve più farlo.
+     *  Proprietà e non getter su `labelKeys.off`: chi lo dichiara ancora nella propria sottoclasse continua a compilare. */
+    protected readonly defaultLabelKey: string = '';
     protected abstract readonly defaultVariant: 'icon' | 'button';
     /** Lo stato che arriva da fuori (`[liked]` o `[favorite]`). */
     protected abstract externalState(): boolean;

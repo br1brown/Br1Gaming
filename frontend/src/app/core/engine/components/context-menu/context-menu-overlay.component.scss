@@ -61,13 +61,12 @@
 
 /* Focus: anello pieno nel colore del testo (già garantito sul fondo del menu), dentro la voce perché il
    menu scorre e taglierebbe un anello esterno. Non un alone sfumato: WCAG 2.4.7/2.4.11. */
-.context-menu-item:focus-visible:not(.disabled) {
+.context-menu-item:focus-visible {
     outline: var(--focusRingWidth) solid currentColor;
     outline-offset: calc(-1 * var(--focusRingWidth));
 }
 
-.context-menu-item.disabled,
-.context-menu-item:disabled {
+.context-menu-item.disabled {
     opacity: 0.5;
     cursor: not-allowed;
 }

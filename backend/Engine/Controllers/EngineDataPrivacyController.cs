@@ -35,7 +35,8 @@ public sealed class EngineDataPrivacyController : EngineProtectedController
     public async Task<IActionResult> Erase(CancellationToken cancellationToken)
     {
         await _store.EraseAsync(User, cancellationToken);
-        _revocation.Revoke(User);
+        // Dati già cancellati: la revoca va scritta anche se il client si è disconnesso nel frattempo.
+        await _revocation.RevokeAsync(User, CancellationToken.None);
         return NoContent();
     }
 }

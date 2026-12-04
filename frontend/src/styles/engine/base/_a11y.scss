@@ -1,8 +1,11 @@
 /* Alto contrasto di Windows: la modalità cancella sfondi e ombre forzando i bordi al colore di
    sistema, quindi dove un confine o uno stato erano dati solo da sfondo/ombra serve un bordo o un contorno vero. */
 @media (forced-colors: active) {
+    /* Contorno pieno, non solo il colore: dove il focus era un'ombra (.form-control, .btn) la modalità
+       la cancella, e senza un outline proprio non resterebbe nessun indicatore. */
     :focus-visible {
-        outline-color: Highlight;
+        outline: 2px solid Highlight !important;
+        outline-offset: 2px;
     }
     :where(a:not(.btn)) {
         color: LinkText;
@@ -28,9 +31,6 @@
 @media (prefers-reduced-motion: reduce) {
     .btn-floating { transition: none; }
     .btn-floating:hover, .btn-floating:focus-visible { transform: none; }
-    .shake-on-hover:hover { animation: none; }
-    .zoom-on-hover { transition: none; }
-    .zoom-on-hover:hover { transform: none; }
     .pulse-live { animation: none; }
 
     /* View Transitions API (transizioni di pagina del router): niente animazione.

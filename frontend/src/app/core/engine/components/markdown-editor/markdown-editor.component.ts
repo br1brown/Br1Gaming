@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, ElementRef, Injectable, computed, forwardRef, inject, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, forwardRef, inject, input, signal, viewChild } from '@angular/core';
 import { NG_VALUE_ACCESSOR, type ControlValueAccessor } from '@angular/forms';
 import { MarkdownPipe } from '../../pipes/markdown.pipe';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { TranslateService } from '../../services/translate.service';
+import { injectUniqueId } from '../../services/unique-id.service';
 import {
     continueList, highlightMarkdown, insertLink, normalizeNewlines, toggleLineFormat, toggleWrap,
     type EditorState, type LineFormat,
@@ -69,15 +70,6 @@ function typingKind(event: InputEvent): TypingKind | null {
     return null;
 }
 
-/** Contatore degli id generati, uno per applicazione: in SSR riparte a ogni richiesta, come nel browser. */
-@Injectable({ providedIn: 'root' })
-class MarkdownEditorIds {
-    private next = 0;
-    take(): string {
-        return `md-editor-${this.next++}`;
-    }
-}
-
 /** Campo di form Markdown (`[(ngModel)]`/`formControlName`): colori, barra e anteprima vengono da `MarkdownPipe`. */
 @Component({
     selector: 'app-markdown-editor',
@@ -91,7 +83,7 @@ export class MarkdownEditorComponent implements ControlValueAccessor {
     private readonly translate = inject(TranslateService);
 
     /** `id` della textarea, per un `<label for>` esterno. Default: generato. */
-    readonly inputId = input<string>(inject(MarkdownEditorIds).take());
+    readonly inputId = input<string>(injectUniqueId('md-editor'));
     /** Nome accessibile se manca un `<label for>` esterno. */
     readonly ariaLabel = input<string | null>(null);
     readonly placeholder = input<string>('');

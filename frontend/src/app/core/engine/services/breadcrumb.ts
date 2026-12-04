@@ -47,19 +47,27 @@ export class BreadcrumbService {
             }];
         }
 
-        let currentAbsPath = this.rootPath(ctx.lang);
+        const homePath = this.homePath(ctx.lang);
         const trail: BreadcrumbItem[] = [
-            { label: this.translate.translate('breadcrumbHome'), path: currentAbsPath },
+            { label: this.translate.translate('breadcrumbHome'), path: homePath },
         ];
 
-        const ancestors: SitePage[] = findAncestors(ContestoSito.pages, type) ?? [];
-        
+        // Gli antenati si compongono dalla radice della lingua ('' o '/en'), non dal path della home:
+        // la home può stare su un suo segmento.
+        const langPrefix = resolveLangPrefix(ctx.lang, this.translate.defaultLang);
+        let currentAbsPath = langPrefix || '/';
+
+        // `fullPath`: path dalla radice della lingua, solo per i genitori "virtuali" del fallback sotto.
+        const ancestors: { page: SitePage; fullPath?: string }[] =
+            (findAncestors(ContestoSito.pages, type) ?? []).map(page => ({ page }));
+
         // Fallback per rotte piatte con slash nel path: funziona solo se esiste un'altra pagina
         // dichiarata esattamente su ogni prefisso — avvisa in dev quando un prefisso resta senza
         // corrispondenza, così un buco nel trail non passa inosservato.
         if (ancestors.length === 0 && info.path) {
-            const targetStr = resolvePagePath(info.path, ctx.lang, this.translate.defaultLang);
-            if (targetStr && targetStr.includes('/')) {
+            // info.path è assoluto e porta il prefisso lingua: si confronta il resto con i segmenti dichiarati.
+            const targetStr = info.path.startsWith(`${langPrefix}/`) ? info.path.slice(langPrefix.length) : info.path;
+            if (targetStr.replace(/^\//, '').includes('/')) {
                 const segments = targetStr.split('/').filter(Boolean);
                 let currentPrefix = '';
                 for (let i = 0; i < segments.length - 1; i++) {
@@ -69,7 +77,7 @@ export class BreadcrumbService {
                         return resolvePagePath(p.path, ctx.lang, this.translate.defaultLang) === currentPrefix;
                     });
                     if (virtualParent) {
-                        ancestors.push(virtualParent);
+                        ancestors.push({ page: virtualParent, fullPath: currentPrefix });
                     } else if (isDevMode()) {
                         console.warn(`[BreadcrumbService] nessuna pagina dichiarata su "${currentPrefix}": il breadcrumb per "${targetStr}" salta questo livello.`);
                     }
@@ -80,12 +88,14 @@ export class BreadcrumbService {
         let prependTitle = '';
         const finalAbsPath = applyPathParams(info.path, ctx.params, 'BreadcrumbService.trailFor');
         
-        for (const parent of ancestors) {
-            let seg = parent.path ? resolvePagePath(parent.path, ctx.lang, this.translate.defaultLang) : '';
+        for (const { page: parent, fullPath } of ancestors) {
+            let seg = fullPath ?? (parent.path ? resolvePagePath(parent.path, ctx.lang, this.translate.defaultLang) : '');
             if (seg) seg = applyPathParams(seg, ctx.params, 'BreadcrumbService.trailFor');
 
             if (seg) {
-                currentAbsPath = `${currentAbsPath.replace(/\/$/, '')}/${seg}`;
+                // Un genitore virtuale porta il path intero dalla radice; uno annidato il solo suo segmento.
+                const base = fullPath !== undefined ? langPrefix : currentAbsPath.replace(/\/$/, '');
+                currentAbsPath = `${base}/${seg}`;
             }
 
             // Se non navigabile, collassa il titolo nel segmento successivo
@@ -114,8 +124,8 @@ export class BreadcrumbService {
         return trail;
     }
 
-    /** Path della radice per la lingua specificata. */
-    private rootPath(lang: string): string {
+    /** Path della home nella lingua; senza home, la radice della lingua. */
+    private homePath(lang: string): string {
         const { homePage } = ContestoSito.config;
         const fromHome = homePage ? ContestoSito.getPath(homePage, lang) : null;
         return fromHome ?? (resolveLangPrefix(lang, this.translate.defaultLang) || '/');

@@ -26,7 +26,7 @@ export interface ImgBuildOptions {
     fontFamily?: SystemFont;
     /** Rapporto d'aspetto dell'immagine finale. Default: '4:3'. */
     ratio?: '4:3' | '16:9' | '1:1' | '9:16';
-    /** Larghezza massima in pixel. Default: 1200. */
+    /** Larghezza massima in pixel. Default: 1000. */
     maxWidth?: number;
     /** Moltiplicatore di interlinea rispetto al fontSize. Default: 1.4. */
     lineHeight?: number;

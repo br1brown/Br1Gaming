@@ -80,7 +80,7 @@ public class AuthService
             NotBefore = now.UtcDateTime,
             IssuedAt = now.UtcDateTime,
             Expires = new[] { now.AddSeconds(_expirationSeconds), start.AddSeconds(_maxSessionSeconds) }.Min().UtcDateTime,
-            SigningCredentials = new SigningCredentials(_signingKey, SecurityAlgorithms.HmacSha256Signature)
+            SigningCredentials = new SigningCredentials(_signingKey, SecurityAlgorithms.HmacSha256)
         };
 
         var token = tokenHandler.CreateToken(descriptor);

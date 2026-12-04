@@ -1,4 +1,4 @@
-import { DestroyRef, Directive, ElementRef, inject, input } from '@angular/core';
+import { DestroyRef, Directive, ElementRef, inject, input, signal } from '@angular/core';
 import { Overlay, OverlayRef } from '@angular/cdk/overlay';
 import { ComponentPortal } from '@angular/cdk/portal';
 import { ContextMenuOption } from '../components/context-menu/context-menu.models';
@@ -25,6 +25,8 @@ import { injectIsBrowser } from '../utils/platform';
 })
 export class ContextMenuDirective {
     readonly options = input<ContextMenuOption[]>([], { alias: 'appContextMenu' });
+    /** `true` finché il menu è aperto: per `aria-expanded` sul bottone che lo apre. */
+    readonly isOpen = signal(false);
 
     private readonly isBrowser = injectIsBrowser();
     private readonly overlay = inject(Overlay);
@@ -164,6 +166,9 @@ export class ContextMenuDirective {
         });
 
         const ref = this.overlayRef.attach(new ComponentPortal(ContextMenuOverlayComponent));
+        this.isOpen.set(true);
+        // Anche la chiusura per navigazione (`disposeOnNavigation`) passa da qui.
+        this.overlayRef.detachments().subscribe(() => this.isOpen.set(false));
         ref.setInput('options', this.options());
         ref.setInput('presentation', presentation);
 
@@ -233,12 +238,16 @@ export class ContextMenuDirective {
         if (this.overlayRef) {
             this.suppressNextContextMenu = false;
             this.clearSuppressNextClick();
+            // Il focus torna al trigger solo se era nel menu o da nessuna parte: un clic fuori su un campo glielo lascia.
+            const active = document.activeElement;
+            const restoreFocus = !active || active === document.body || this.overlayRef.overlayElement.contains(active);
             this.overlayRef.dispose(); // completa anche outsidePointerEvents/keydownEvents
             this.overlayRef = null;
             this.anchorEl = null;
+            this.isOpen.set(false);
 
             // Ripristina il focus al trigger (tabindex="-1" temporaneo se non nativamente focusabile).
-            if (this.triggerEl) {
+            if (this.triggerEl && restoreFocus) {
                 const el = this.triggerEl as HTMLElement;
                 const addedTabIndex = !el.hasAttribute('tabindex');
                 if (addedTabIndex) el.setAttribute('tabindex', '-1');

@@ -30,7 +30,7 @@ interface ParsedFont {
 
 /** Tabelle decompresse: buffer e offset di ciascuna. `hmtxStride` 2 = hmtx trasformato WOFF2, 4 =
  *  normale. Esportata: `font-fallback-metrics.ts` riusa lo stesso decoder binario. */
-export interface FontTables {
+interface FontTables {
     b: Buffer;
     table: Record<string, number>;
     hmtxStart: number;

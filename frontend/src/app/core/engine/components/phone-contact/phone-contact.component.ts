@@ -6,7 +6,7 @@ import { ContactUrl } from '../../utils/contact-url';
 @Component({
     selector: 'app-phone-contact',
     imports: [LinkBadgeComponent],
-    templateUrl: './phone-contact.component.html',
+    templateUrl: '../base/base-link.component.html',
 })
 export class PhoneContactComponent extends BaseContactComponent {
     /** Numero di telefono (con eventuale prefisso internazionale). */

@@ -7,7 +7,7 @@ import { MailContactConfig } from '../mail-contact/mail-contact.component';
 @Component({
     selector: 'app-pec-contact',
     imports: [LinkBadgeComponent],
-    templateUrl: './pec-contact.component.html',
+    templateUrl: '../base/base-link.component.html',
 })
 export class PecContactComponent extends BaseContactComponent {
     readonly config = input.required<MailContactConfig>();

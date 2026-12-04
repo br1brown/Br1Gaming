@@ -1,6 +1,7 @@
 # Espone il backend verso l'host - da usare solo se necessario.
-# Uso: docker compose -f docker-compose.yml -f docker-compose.backend-exposed.yml up -d --build
+# Lo aggiungono da soli scripts/deploy.sh e deploy-release.sh con backend.public=true: non si lancia a mano.
 services:
   backend:
     ports:
-      - "${BACKEND_PORT:-8080}:8080"
+      # Indirizzo host come per il frontend (backend.bind, default da Security.BehindProxy).
+      - "${BACKEND_BIND:-127.0.0.1}:${BACKEND_PORT:-8080}:8080"

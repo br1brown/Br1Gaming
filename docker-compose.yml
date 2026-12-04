@@ -1,21 +1,16 @@
 # =============================================================================
 # Docker Compose - Frontend SSR Node + Backend (.NET) come servizi separati.
 #
-# Pubblicazione: usa ./scripts/deploy.sh (legge global-settings.json e orchestra build + up).
-#
-# PROD (stesso host):
-#   docker compose -f docker-compose.yml up -d --build
-#
-# PROD (backend esposto sull'host, es. API pubbliche o deploy separato):
-#   docker compose -f docker-compose.yml -f docker-compose.backend-exposed.yml up -d --build
+# Pubblicazione: solo tramite scripts/deploy.sh (build qui) o deploy-release.sh (immagini della CI).
+# Un `docker compose up` a mano partirebbe senza le variabili che gli script ricavano da
+# global-settings(.local).json (file effettivo, impronte, build-arg, porte) e senza preflight.
 #
 # Sviluppo locale: si usa lo script del frontend (Angular dev server) + Visual Studio
 # per il backend, non Docker.
 #
-# La configurazione proviene da global-settings.json, montato in entrambi i container.
-# Frontend e backend leggono direttamente il file JSON alla loro avvio.
-# scripts/deploy.sh legge global-settings.json per le poche variabili necessarie a docker-compose
-# (porta host, project name) e le passa come variabili d'ambiente inline.
+# La configurazione è il file effettivo (global-settings.json + .local) che gli script scrivono e
+# montano in entrambi i container (BR1_SETTINGS_FILE); frontend e backend lo leggono all'avvio.
+# Le impronte dei file montati ricreano i container quando cambiano.
 # =============================================================================
 
 services:
@@ -29,6 +24,9 @@ services:
     environment:
       BACKEND_ORIGIN: "http://backend:8080"
       GLOBAL_SETTINGS_PATH: /app/global-settings.json
+      # Impronte dei file montati (scripts/lib/br1-config.sh): cambia un file, `up` ricrea il container.
+      BR1_SETTINGS_FINGERPRINT: "${BR1_SETTINGS_FINGERPRINT:-}"
+      BR1_FRONTEND_FINGERPRINT: "${BR1_FRONTEND_FINGERPRINT:-}"
       SECURITY_HEADERS_PATH: /app/security-headers.json
       SECURITY_HEADERS_OVERRIDE_PATH: /app/security-headers.override.json
       # Letta a runtime da canonical/hreflang/sitemap.xml (server-env.ts), non dal bundle. Senza
@@ -38,16 +36,41 @@ services:
       # indicizzabile (default di produzione). Per una copia di staging che NON deve finire su
       # Google:  export SEO_NOINDEX=true; ./scripts/deploy.sh
       SEO_NOINDEX: "${SEO_NOINDEX:-}"
+      # Passthrough OPZIONALI (chiave senza valore): presa dall'ambiente di chi lancia il deploy, se non è
+      # impostata non arriva al container e vale il default del server. NG_ALLOWED_HOSTS la esporta sempre
+      # il deploy: frontend.hostname più gli host già nell'ambiente (es. export NG_ALLOWED_HOSTS=www.miodominio.it).
+      NG_ALLOWED_HOSTS:
+      TRUST_PROXY:
+      PREVIEW_CRYPTO_SECRET:
+      IMAGE_CACHE_MAX_MB:
+      # Cache delle immagini sul volume image-cache: resta fra i riavvii (un deploy la svuota) e il resto del filesystem è in sola lettura.
+      IMAGE_CACHE_DIR: ${IMAGE_CACHE_DIR:-/app/cache}
+      IMAGE_JOBS_MAX:
       # Fatti dell'installazione per la Privacy Policy (frontend.hostingInfo nel .local, risolto dal deploy).
       HOSTING_INFO_PATH: /app/hosting-info.json
     ports:
-      - "${FRONTEND_PORT:?ERRORE: impostare frontend.port in global-settings.json}:3000"
+      # Indirizzo host della porta (scripts/lib/br1-config.sh): 127.0.0.1 dietro un reverse proxy (Security.BehindProxy),
+      # 0.0.0.0 senza, frontend.bind per sceglierlo. Docker apre le porte pubblicate anche oltre il firewall dell'host.
+      - "${FRONTEND_BIND:-127.0.0.1}:${FRONTEND_PORT:?ERRORE: impostare frontend.port in global-settings.json}:3000"
     volumes:
-      - ${BR1_SETTINGS_FILE:-./global-settings.json}:/app/global-settings.json:ro
+      # Il file effettivo dell'ultimo deploy (base + .local), anche per un `up` lanciato a mano; se manca,
+      # Docker si ferma invece di creare una cartella al suo posto.
+      - type: bind
+        source: ${BR1_SETTINGS_FILE:-./.br1-settings.effective.json}
+        target: /app/global-settings.json
+        read_only: true
+        bind:
+          create_host_path: false
       - ./security-headers.json:/app/security-headers.json:ro
       # Estensioni CSP del progetto figlio (committabile, non un segreto) — vedi frontend/README.md
       # §"Estendere la CSP". Solo il frontend la legge: il backend ignora Content-Security-Policy.
-      - ./security-headers.override.json:/app/security-headers.override.json:ro
+      # Se manca, Docker si ferma invece di creare una cartella al suo posto (il deploy lo crea vuoto, {}).
+      - type: bind
+        source: ./security-headers.override.json
+        target: /app/security-headers.override.json
+        read_only: true
+        bind:
+          create_host_path: false
       # File dei font del progetto (woff2/woff/ttf/otf), usati dai font che il design system dichiara
       # per nome di file; cartella assente = nessun font di progetto (Docker la crea vuota da sola
       # se BR1_FONTS_DIR non esiste sull'host).
@@ -55,12 +78,17 @@ services:
       # File dei fatti dell'installazione, condiviso dai siti dello stesso server; non configurato =
       # /dev/null, letto come vuoto (Privacy Policy col testo generico).
       - ${BR1_HOSTING_INFO:-/dev/null}:/app/hosting-info.json:ro
+      - image-cache:/app/cache
     depends_on:
       backend:
         condition: service_healthy
         required: false
     # Hardening: nessun nuovo privilegio + zero capability Linux. Sicuro qui perché il
     # container gira già come utente non-root (vedi Dockerfile) e ascolta su porta > 1024.
+    # Filesystem in sola lettura: si scrive soltanto nei volumi dichiarati e in /tmp (in memoria).
+    read_only: true
+    tmpfs:
+      - /tmp
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -83,18 +111,31 @@ services:
       # dopo una scrittura che cambia un catalogo dietro dynamicParams. Sempre vero in questa
       # topologia — non un passthrough opzionale come Mail__Password sotto.
       - Frontend__Origin=http://frontend:3000
+      # Impronta dei file montati (scripts/lib/br1-config.sh): cambia un file, `up` ricrea il container.
+      - BR1_SETTINGS_FINGERPRINT=${BR1_SETTINGS_FINGERPRINT:-}
       # Passaggio OPZIONALE di segreti via variabile d'ambiente (precedenza sul JSON montato).
       # Senza valore = "passthrough": il valore arriva dall'ambiente di chi lancia il deploy; se la
       # variabile non è impostata non viene passata e resta il valore del JSON. Esempio per tenere
       # la password SMTP fuori dal file su disco:  export Mail__Password='...'; ./scripts/deploy.sh
       - Mail__Password
     volumes:
-      - ${BR1_SETTINGS_FILE:-./global-settings.json}:/app/global-settings.json:ro
+      # Il file effettivo dell'ultimo deploy (base + .local), anche per un `up` lanciato a mano; se manca,
+      # Docker si ferma invece di creare una cartella al suo posto.
+      - type: bind
+        source: ${BR1_SETTINGS_FILE:-./.br1-settings.effective.json}
+        target: /app/global-settings.json
+        read_only: true
+        bind:
+          create_host_path: false
       - ./security-headers.json:/app/security-headers.json:ro
       - uploads-data:/app/uploads
       - db-data:/app/db
     # Hardening: nessun nuovo privilegio + zero capability Linux. Sicuro qui perché il
     # container gira già come utente non-root (vedi Dockerfile) e ascolta su porta > 1024.
+    # Filesystem in sola lettura: si scrive soltanto nei volumi dichiarati e in /tmp (in memoria).
+    read_only: true
+    tmpfs:
+      - /tmp
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -116,4 +157,6 @@ volumes:
   uploads-data:
     driver: local
   db-data:
+    driver: local
+  image-cache:
     driver: local

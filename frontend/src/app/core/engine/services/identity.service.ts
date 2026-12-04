@@ -7,7 +7,7 @@ import { BaseApiService } from './base-api.service';
  *  backend è giù — i consumer nascondono da sé le sezioni relative. */
 @Injectable({ providedIn: 'root' })
 export class IdentityService extends BaseApiService {
-    private readonly resource = this.api_resource<Identity>('identity');
+    private readonly resource = this.api_resource<Identity>('identity', undefined, { auth: false });
 
     /**
      * Identità corrente, o `null` se non configurata / non ancora caricata / in errore.

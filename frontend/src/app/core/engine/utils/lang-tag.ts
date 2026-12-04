@@ -1,6 +1,6 @@
-/** Il sottotag lingua (ISO 639-1) di un tag BCP-47, o `null` se il valore non è una stringa, è vuoto o è malformato.
+/** Il sottotag lingua (ISO 639, di 2 o 3 lettere: `it`, `fil`) di un tag BCP-47, o `null` se il valore non è una stringa, è vuoto o è malformato.
  *  Senza Angular: lo usano la configurazione del server e del browser, il traduttore e lo script di build, con la stessa regola.
- *  Esempi: `"it-IT"` → `"it"`, `"en-US"` → `"en"`, `"it"` → `"it"`, `"it_IT"` (underscore) → `null`. */
+ *  Esempi: `"it-IT"` → `"it"`, `"en-US"` → `"en"`, `"pt-BR"` e `"pt-PT"` → `"pt"`, `"it_IT"` (underscore) → `null`. */
 export function normalizeLangTag(tag: unknown): string | null {
     if (typeof tag !== 'string' || !tag.trim()) return null;
     try { return new Intl.Locale(tag.trim()).language ?? null; } catch { return null; }

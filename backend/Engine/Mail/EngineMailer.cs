@@ -262,9 +262,8 @@ internal sealed class EngineMailer : IEngineMailer
     {
         var socketOptions = ResolveSocketOptions(options);
 
-        // Clamp difensivo: lo schema impone minimo 1, ma il binding IOptions non lo valida.
-        // Un valore 0/negativo finirebbe nel setter di Timeout (ms) con effetti indesiderati.
-        using var client = new SmtpClient { Timeout = Math.Max(1, options.TimeoutSeconds) * 1000 };
+        // TimeoutSeconds fra 1 e 300 lo garantisce MailOptionsValidator all'avvio.
+        using var client = new SmtpClient { Timeout = options.TimeoutSeconds * 1000 };
         try
         {
             await client.ConnectAsync(options.Host, options.Port, socketOptions, cancellationToken);
@@ -273,18 +272,30 @@ internal sealed class EngineMailer : IEngineMailer
                 await client.AuthenticateAsync(options.Username, options.Password, cancellationToken);
 
             await client.SendAsync(new SendRequest(message), cancellationToken);
-            await client.DisconnectAsync(quit: true, cancellationToken);
         }
         catch (Exception ex) when (ex is not ApiException and not OperationCanceledException)
         {
             // Dettaglio tecnico nei log del server; al client solo un 502 generico.
-            // OperationCanceledException (shutdown/timeout) propaga: non è un errore SMTP.
+            // OperationCanceledException (annullamento del chiamante) propaga: non è un errore SMTP.
             _logger.LogError(ex, "Invio email fallito tramite SMTP {Host}:{Port}.", options.Host, options.Port);
-            throw new MailSendException();
+            // Una risposta 5xx è un rifiuto definitivo; 4xx, rete e protocollo restano errori da ritentare.
+            throw new MailSendException(permanent: ex is SmtpCommandException { StatusCode: var status } && (int)status >= 500);
+        }
+
+        // Il messaggio è già consegnato: un errore nel chiudere la connessione va nel log e basta, altrimenti
+        // chi chiama (o il worker della coda, che ritenta) lo prenderebbe per un invio fallito e lo rimanderebbe.
+        try
+        {
+            await client.DisconnectAsync(quit: true, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Email inviata, ma la chiusura della connessione SMTP {Host}:{Port} è fallita.", options.Host, options.Port);
         }
     }
 
-    /// <summary>Impone SEMPRE TLS (465 → implicito, altrimenti STARTTLS): mai le varianti opportunistiche di MailKit.</summary>
+    /// <summary>Traduce <see cref="MailSecurity"/> per MailKit: <c>Auto</c> sceglie sempre TLS (465 → implicito, altrimenti STARTTLS), mai la
+    /// variante opportunistica che può ricadere in chiaro; il canale in chiaro c'è solo con <c>None</c> dichiarato.</summary>
     private static SecureSocketOptions ResolveSocketOptions(MailOptions options) => options.Security switch
     {
         MailSecurity.None => SecureSocketOptions.None,

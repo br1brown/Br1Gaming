@@ -2,20 +2,20 @@ import { inject, Injectable, isDevMode, REQUEST, signal, DOCUMENT } from '@angul
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { normalizeLangTag } from '../utils/lang-tag';
-import { InjectionToken, makeStateKey } from '@angular/core';
+import { InjectionToken } from '@angular/core';
+import { environment } from '../../../../environments/environment';
 
 export interface LocaleConfig {
     readonly defaultLang: string;
     readonly availableLanguages: readonly string[];
 }
 
-/** Token DI per la configurazione locale */
+/** Token DI per la configurazione locale: le lingue compilate in environment.ts da generate-statics
+ *  (`Localization` di global-settings.json, già normalizzate), le stesse di rotte e sitemap, uguali in
+ *  server e browser. */
 export const LOCALE_CONFIG = new InjectionToken<LocaleConfig>('LOCALE_CONFIG', {
-    factory: () => ({ defaultLang: 'it', availableLanguages: ['it'] })
+    factory: () => ({ defaultLang: environment.defaultLang, availableLanguages: environment.availableLanguages })
 });
-
-/** Chiave TransferState per propagare la config locale server→browser. */
-export const LOCALE_STATE_KEY = makeStateKey<LocaleConfig>('br1_locale');
 
 // Lingue RTL (right-to-left) note: arabo, ebraico, persiano, urdu, pashto, sindhi, yiddish,
 // divehi, curdo sorani. Confrontata sul sottotag base già normalizzato (es. "ar", non "ar-SA").
@@ -25,13 +25,24 @@ const RTL_LANGUAGES = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'sd', 'yi', 'dv', '
 
 type TranslationDictionary = Record<string, string>;
 
-/** Gestisce lingue, caricamento JSON e formattazione stringhe; punto canonico per le utility BCP-47 (`normalizeBcp47`). Lingue disponibili da `LOCALE_CONFIG` (global-settings.json); se un catalogo manca, `fetchCatalogs` fallisce silenziosamente e ricade su `defaultLang`. */
+/** Legge un catalogo del build (`file` come `basic.en.json`): null se manca o non si legge. */
+export type CatalogReader = (file: string) => Promise<TranslationDictionary | null>;
+
+/** Fornita da app.config.server.ts quando il build servito ha `assets/i18n` su disco: in SSR i cataloghi
+ *  si leggono da lì, non con una richiesta del server al dominio pubblico (che dal container può non
+ *  essere raggiungibile). Null nel browser e in `ng serve`: si usa l'HTTP. */
+export const CATALOG_READER = new InjectionToken<CatalogReader | null>(
+    'CatalogReader', { providedIn: 'root', factory: () => null }
+);
+
+/** Gestisce lingue, caricamento JSON e formattazione stringhe. Lingue disponibili da `LOCALE_CONFIG` (global-settings.json); se un catalogo manca, `fetchCatalogs` fallisce silenziosamente e ricade su `defaultLang`. */
 @Injectable({ providedIn: 'root' })
 export class TranslateService {
     private readonly localeConfig = inject(LOCALE_CONFIG);
     private readonly document = inject(DOCUMENT);
     private readonly http = inject(HttpClient);
     private readonly request = inject(REQUEST, { optional: true });
+    private readonly catalogReader = inject(CATALOG_READER);
 
     readonly currentLang = signal<string>(this.localeConfig.defaultLang);
     private translations = signal<TranslationDictionary>({});
@@ -42,36 +53,38 @@ export class TranslateService {
     // lang> allineati a una lingua diversa da quella dell'URL corrente finché una nuova navigazione
     // non li corregge per caso. Stesso pattern di `renderToken` in img-render.directive.ts.
     private setLanguageToken = 0;
+    /** Lingua dell'ultima `setLanguage` non ancora applicata; null quando non ce n'è una in corso. */
+    private pendingLang: string | null = null;
+
+    private readonly _catalogLoaded = signal(false);
+    /** True dalla prima `setLanguage` conclusa: prima, `translate()` restituisce le chiavi nude. */
+    readonly catalogLoaded = this._catalogLoaded.asReadonly();
 
     /** Lingua predefinita, come dichiarata in global-settings.json via LOCALE_CONFIG. */
     readonly defaultLang = this.localeConfig.defaultLang;
 
     /** Lingue disponibili, come dichiarate in global-settings.json via LOCALE_CONFIG. */
-    readonly availableLangs = signal<readonly string[]>(this.localeConfig.availableLanguages);
-
-    // ─── BCP-47 ───────────────────────────────────────────────────────────
-
-    /**
-     * Normalizza un tag lingua BCP-47 estraendo solo il sottotag lingua (ISO 639-1).
-     * Ritorna null se il tag è malformato (es. "it_IT", con l'underscore).
-     * Esempi: "it-IT" → "it", "en-US" → "en", "it" → "it". Vedi `normalizeLangTag`.
-     */
-    static normalizeBcp47(tag: string | null | undefined): string | null {
-        return normalizeLangTag(tag);
-    }
+    readonly availableLangs = signal<readonly string[]>(this.localeConfig.availableLanguages).asReadonly();
 
     // ─── Pubblico ─────────────────────────────────────────────────────────
 
+    /** Imposta la lingua quando i cataloghi sono arrivati; fra due richieste vince l'ultima, mai una risposta in ritardo. */
     async setLanguage(lang: string): Promise<void> {
         const resolved = this.resolveLanguage(lang);
         const token = ++this.setLanguageToken;
+        this.pendingLang = resolved;
         const merged = await this.fetchAndMergeCatalogs(resolved);
-        // Una setLanguage() più recente è partita (ed è magari già arrivata) nel frattempo: questa
-        // risposta è obsoleta, non deve sovrascrivere uno stato lingua già più aggiornato del suo.
         if (token !== this.setLanguageToken) return;
+        this.pendingLang = null;
         this.translations.set(merged);
+        this._catalogLoaded.set(true);
         this.currentLang.set(resolved);
         this.updateDocumentLanguage(resolved);
+    }
+
+    /** La lingua in cui si finirà: quella dell'ultima `setLanguage` ancora in corso, altrimenti la corrente. */
+    targetLang(): string {
+        return this.pendingLang ?? this.currentLang();
     }
 
     /** Cataloghi basic+addon di `resolved`, con fallback al defaultLang se mancanti, uniti in un unico dizionario. */
@@ -87,7 +100,7 @@ export class TranslateService {
         return Object.assign({}, ...catalogs);
     }
 
-    /** Chiamato una volta al bootstrap prima che il router attivi la prima route, così i cataloghi i18n sono già caricati. Risolve sempre alla lingua default: `PageBaseComponent` la corregge subito dopo leggendo `route.data.lang`. */
+    /** Cataloghi del default al bootstrap; la lingua della pagina la imposta poi il resolver della rotta, prima del primo render. */
     async setInitialLanguage(): Promise<void> {
         await this.setLanguage(this.localeConfig.defaultLang);
     }
@@ -124,6 +137,13 @@ export class TranslateService {
 
     private async fetchCatalogs(lang: string): Promise<TranslationDictionary[] | undefined> {
         if (!this.isSupportedLanguage(lang)) return undefined;
+        if (this.catalogReader) {
+            const [basic, addon] = await Promise.all([
+                this.catalogReader(`basic.${lang}.json`),
+                this.catalogReader(`addon.${lang}.json`),
+            ]);
+            return basic && addon ? [basic, addon] : undefined;
+        }
         try {
             const [basic, addon] = await Promise.all([
                 firstValueFrom(this.http.get<TranslationDictionary>(this.assetUrl(`/assets/i18n/basic.${lang}.json`))),
@@ -139,7 +159,7 @@ export class TranslateService {
         }
     }
 
-    /** Costruisce URL assoluti in SSR (REQUEST), relativi nel browser. */
+    /** Costruisce URL assoluti in SSR senza build su disco (`ng serve`), relativi nel browser. */
     private assetUrl(path: string): string {
         return this.request ? new URL(path, this.request.url).toString() : path;
     }
@@ -149,7 +169,7 @@ export class TranslateService {
     }
 
     private resolveLanguage(lang: string | null | undefined): string {
-        const normalized = TranslateService.normalizeBcp47(lang);
+        const normalized = normalizeLangTag(lang);
         return normalized && this.isSupportedLanguage(normalized)
             ? normalized
             : this.localeConfig.defaultLang;

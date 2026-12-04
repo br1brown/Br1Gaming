@@ -12,8 +12,6 @@ import { LandingPage } from '../dto/landing.dto';
 /** Endpoint backend. Aggiungere il path qui, poi il metodo pubblico sotto. */
 const API = {
     login: 'auth/login',
-    blob: (slug: string) => `blob/${encodeURIComponent(slug)}`,
-    blobUpload: 'blob/up',
     stories: 'stories',
     story: (slug: string) => `stories/${encodeURIComponent(slug)}`,
     storyPlay: (slug: string) => `stories/${encodeURIComponent(slug)}/play`,
@@ -36,46 +34,6 @@ const API = {
  */
 @Injectable({ providedIn: 'root' })
 export class ApiService extends BaseApiService {
-
-    /**
-     * Recupera un file dal volume uploads come oggetto `Blob` (immagini, documenti, ecc.).
-     * Utile quando il file deve essere elaborato in memoria (es. anteprima locale, download forzato).
-     * Per visualizzare un'immagine direttamente in un `<img>`, preferisci `getBlobUrl()`.
-     */
-    getBlob(slug: string): Promise<Blob> {
-        return this.api_get_blob(API.blob(slug));
-    }
-
-    /** URL relativo del blob (`/api/blob/{slug}`) per l'uso diretto in template, senza scaricarlo
-     *  in memoria — sempre relativo, anche in SSR: il browser lo raggiunge via proxy, non l'URL
-     *  interno. `webopt` (default true) = resize→WebP; `size` è una delle `ALLOWED_WIDTHS`
-     *  (ignorato se `webopt` è false), assente o fuori whitelist ricade sulla dimensione
-     *  intermedia lato server. */
-    getBlobUrl(slug: string, webopt = true, size?: number): string {
-        const base = `${this.apiProxyPrefix}/${API.blob(slug)}`;
-        if (!webopt) return base;
-        return size != null ? `${base}?webopt=true&size=${size}` : `${base}?webopt=true`;
-    }
-
-    /**
-     * Carica un file negli uploads e ne restituisce lo slug (poi `getBlob`/`getBlobUrl`).
-     * Richiede login (JWT): l'endpoint POST è `[Authorize(Policy = "RequireLogin")]`.
-     */
-    uploadBlob(file: File): Promise<{ slug: string }> {
-        const formData = new FormData();
-        formData.append('file', file);
-        return this.api_post_form<{ slug: string }>(API.blobUpload, formData);
-    }
-
-    /** Carica più file in sequenza (l'endpoint accetta un IFormFile alla volta) e ritorna gli slug nello stesso ordine. Se una richiesta fallisce si ferma lì: gli slug già caricati non vengono ripuliti dal server. */
-    async uploadBlobs(files: File[]): Promise<string[]> {
-        const slugs: string[] = [];
-        for (const file of files) {
-            const { slug } = await this.uploadBlob(file);
-            slugs.push(slug);
-        }
-        return slugs;
-    }
 
     /**
      * Login: invia le credenziali. `silent: true` → niente notifica automatica, l'esito (anche

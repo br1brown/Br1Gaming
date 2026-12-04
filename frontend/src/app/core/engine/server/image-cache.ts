@@ -1,7 +1,10 @@
-import { readdir, stat, unlink } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readdir, rename, stat, unlink } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { availableParallelism } from 'node:os';
+import { randomUUID } from 'node:crypto';
 import { cacheDir } from './server-paths';
+import { fileExists } from './fs-utils';
+import { recordCacheHit, recordCacheMiss } from './image-cache-metrics';
 
 /** Cap massimo della cache immagini su disco (MB → byte). Oltre questa soglia lo sweep
  *  LRU elimina i file meno recenti. Configurabile via IMAGE_CACHE_MAX_MB (default 500). */
@@ -13,14 +16,14 @@ export const CACHE_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 /** Job di generazione miniature attualmente in volo: richieste concorrenti per la stessa chiave
  *  riusano la stessa Promise invece di rilanciare sharp. Condiviso tra le rotte cdn-asset e og-preview. */
-export const inProgress = new Map<string, Promise<unknown>>();
+const inProgress = new Map<string, Promise<void>>();
 
 /** Tetto di job sharp eseguiti contemporaneamente. La dedup (inProgress) evita il lavoro
  *  duplicato sulla STESSA chiave; questo semaforo limita invece il numero di chiavi DIVERSE
  *  elaborate insieme, così una raffica di richieste con id/width differenti non fa esplodere
  *  CPU e RAM (ogni decode/resize alloca il bitmap in memoria). Configurabile via IMAGE_JOBS_MAX. */
 const _maxJobs = Number(process.env['IMAGE_JOBS_MAX']);
-export const IMAGE_JOBS_MAX = Number.isFinite(_maxJobs) && _maxJobs > 0
+const IMAGE_JOBS_MAX = Number.isFinite(_maxJobs) && _maxJobs > 0
     ? Math.floor(_maxJobs)
     : Math.max(2, availableParallelism());
 
@@ -50,13 +53,44 @@ function releaseJobSlot(): void {
  * Le richieste in eccesso aspettano in coda invece di lanciare tutte insieme operazioni
  * sharp che saturerebbero CPU e memoria. Lo slot viene sempre rilasciato (anche su errore).
  */
-export async function runImageJob<T>(task: () => Promise<T>): Promise<T> {
+async function runImageJob<T>(task: () => Promise<T>): Promise<T> {
     await acquireJobSlot();
     try {
         return await task();
     } finally {
         releaseJobSlot();
     }
+}
+
+/**
+ * Garantisce che `cacheFile` (nella cache, chiave `cacheKey`) sia completo su disco, e conta hit e miss.
+ * Prima i job in corso (un file che un job sta ancora scrivendo non si serve), poi il disco, altrimenti un
+ * job nuovo sotto il tetto IMAGE_JOBS_MAX: `write` scrive su un file temporaneo con la stessa estensione,
+ * rinominato sul nome finale solo a scrittura riuscita (rename atomico) e cancellato se il job fallisce.
+ * Lancia se il job fallisce.
+ */
+export async function ensureCachedImage(cacheFile: string, cacheKey: string, write: (tmpFile: string) => Promise<unknown>): Promise<void> {
+    let job = inProgress.get(cacheKey);
+    if (!job) {
+        if (await fileExists(cacheFile)) { recordCacheHit(); return; }
+        // Durante l'attesa del disco un'altra richiesta può aver avviato lo stesso job.
+        job = inProgress.get(cacheKey);
+    }
+    recordCacheMiss();
+    if (!job) {
+        const tmpFile = join(dirname(cacheFile), `.tmp-${randomUUID()}-${basename(cacheFile)}`);
+        job = runImageJob(async () => {
+            try {
+                await write(tmpFile);
+                await rename(tmpFile, cacheFile);
+            } catch (err) {
+                await unlink(tmpFile).catch(() => { /* mai creato, o già tolto */ });
+                throw err;
+            }
+        }).finally(() => inProgress.delete(cacheKey));
+        inProgress.set(cacheKey, job);
+    }
+    await job;
 }
 
 /** Sweep LRU della cache immagini: se supera CACHE_MAX_BYTES, elimina i file meno recenti (per
@@ -66,7 +100,8 @@ export async function runImageJob<T>(task: () => Promise<T>): Promise<T> {
  *  chiede più nessuno e sono le prime a uscire. Interamente asincrono (fs/promises): non blocca l'event loop. */
 export async function pruneImageCache(): Promise<void> {
     try {
-        const names = await readdir(cacheDir);
+        // Il segno di versione `.build` resta; i temporanei `.tmp-*` rimasti da un crash contano e si eliminano come gli altri.
+        const names = (await readdir(cacheDir)).filter(name => name !== '.build');
         const stats = await Promise.all(names.map(async (name) => {
             const full = join(cacheDir, name);
             try {
@@ -88,5 +123,16 @@ export async function pruneImageCache(): Promise<void> {
         }
     } catch (err) {
         console.error('[cache-prune]', err);
+    }
+}
+
+/** Toglie dalla cache le copie i cui nomi iniziano con `prefix` (le miniature di un blob cancellato):
+ *  un contenuto tolto dal backend non resta sul disco del Node fino allo sweep. */
+export async function dropCachedImages(prefix: string): Promise<void> {
+    try {
+        const names = (await readdir(cacheDir)).filter(name => name.startsWith(prefix));
+        await Promise.all(names.map(name => unlink(join(cacheDir, name)).catch(() => { /* già tolto */ })));
+    } catch (err) {
+        console.error('[cache-drop]', err);
     }
 }

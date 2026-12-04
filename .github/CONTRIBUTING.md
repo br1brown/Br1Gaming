@@ -14,7 +14,7 @@ Prima di scrivere codice, ti preghiamo di leggere le guide di sviluppo interne:
 
 ### Regole d'Oro
 
-1. **L'Engine è Sacro**: Le directory `backend/Engine/`, `frontend/src/app/core/engine/` e `frontend/src/styles/engine/` contengono le astrazioni centrali (sicurezza, parser DSL, routing, tema). Non aggiungere logica di business o funzionalità specifiche del cliente in queste cartelle. La regola pratica è il path: se è sotto un `engine/`, lo consumi, non lo modifichi.
+1. **L'Engine è Sacro**: `backend/Engine/`, `frontend/src/app/core/engine/`, `frontend/src/styles/engine/`, `frontend/src/app/components/shared/design-systems/engine/` e `frontend/src/assets/i18n/basic.*.json` contengono le astrazioni centrali (sicurezza, parser DSL, routing, tema, testi di serie). Non aggiungere logica di business o funzionalità specifiche del cliente in questi percorsi: si consumano, non si modificano. L'elenco completo, Scaffold compreso, è la tabella «Template vivo» di [AGENTS.md](../AGENTS.md).
 2. **Guidato dalla Configurazione (Frontend)**: Non aggiungere rotte manualmente in Angular. Tutte le nuove pagine, i metadati SEO e gli elementi di navigazione devono essere pilotati da `site.ts` usando `PageType`.
 3. **Guidato dall'Ereditarietà (Backend)**: Non ereditare dai controller standard di ASP.NET. Usa `EngineApiController` o `EngineProtectedController` per attivare automaticamente le funzionalità di sicurezza e rate-limiting.
 4. **Nessuna Manipolazione Diretta del DOM**: Il frontend è costruito rigorosamente con il Server-Side Rendering (SSR) in mente. Modifiche stile `document.getElementById` o manipolazioni jQuery-like romperanno il processo di Idratazione (Hydration) di Angular.
@@ -22,8 +22,8 @@ Prima di scrivere codice, ti preghiamo di leggere le guide di sviluppo interne:
 ## Processo di Pull Request
 
 1. Fai un fork della repository e crea il tuo branch partendo da `main`.
-2. Se hai aggiunto codice che dovrebbe essere testato, aggiungi i test.
-3. Assicurati che la test suite passi con successo.
+2. Il template non porta test unitari (sono di ogni progetto): fai girare i controlli in locale con `./scripts/test/run-all.sh`.
+3. Verifica che la CI della Pull Request sia verde.
 4. Aggiorna i file `README.md` se il tuo cambiamento altera significativamente il "Come si usa" dell'engine.
 5. Invia una Pull Request compilando il template fornito.
 

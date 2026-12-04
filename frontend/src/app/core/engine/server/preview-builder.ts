@@ -9,7 +9,7 @@ import { choiceKey, SystemFont, type FontChoice } from '../font-system';
 // Lato server le metriche vengono dai font reali installati (fallback alle tabelle se non leggibili).
 FontMetrics.configure(loadServerFontMetrics);
 
-export interface PreviewSvgOptions {
+interface PreviewSvgOptions {
     /** Titolo principale della preview. */
     title: string;
     /** Subline opzionale su riga singola (troncata con ellissi se eccede). */
@@ -38,7 +38,7 @@ export interface PreviewSvgOptions {
     titleLineHeight?: number;
 }
 
-export interface TitleBadgeOptions {
+interface TitleBadgeOptions {
     /** Larghezza del canvas SVG di output (deve combaciare con la cover OG). */
     canvasW: number;
     /** Altezza del canvas SVG di output. */
@@ -108,7 +108,7 @@ export class PreviewBuilder {
     static readonly FAVICON_SIZE = 72;
 
     /** Versione dell'impaginazione: entra nella chiave della cache delle anteprime, così un cambio di layout non resta
-     *  nascosto dietro le immagini già generate (anche con `IMAGE_CACHE_DIR` su un volume che sopravvive ai deploy). */
+     *  nascosto dietro le immagini già generate (anche fra due riavvii della stessa versione, quando la cache resta). */
     static readonly LAYOUT_VERSION = 2;
 
     // --- Limiti righe (anti-overflow verticale) ---

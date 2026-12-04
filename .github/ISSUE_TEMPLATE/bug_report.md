@@ -26,7 +26,7 @@ Se applicabile, aggiungi screenshot o log della console per aiutare a spiegare i
  - OS: [es. Windows, macOS, Linux]
  - Browser (se è un problema frontend): [es. chrome, safari]
  - Versione .NET: [es. .NET 9.0]
- - Versione Node/Angular: [es. Node 22, Angular 21]
+ - Versione Node/Angular: [es. Node 22, Angular 22]
 
 **Contesto aggiuntivo**
 Aggiungi qui qualsiasi altro contesto sul problema. Succede solo con il login acceso (`Features.Login` o `Features.PublicLogin` in `global-settings.json`)? Rompe l'idratazione (Hydration) dell'SSR?

@@ -29,9 +29,11 @@ ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false
 
 COPY --from=build /app/publish ./
 
+# Il codice resta di root, in sola lettura per appuser: sue solo le cartelle che scrive (file caricati e database,
+# montate sui volumi). UID 1000 invariato: è il proprietario dei volumi già esistenti.
 RUN mkdir -p /app/uploads /app/db && \
     adduser -D -u 1000 appuser && \
-    chown -R appuser:appuser /app
+    chown appuser:appuser /app/uploads /app/db
 USER appuser
 
 ENV ASPNETCORE_ENVIRONMENT=Production

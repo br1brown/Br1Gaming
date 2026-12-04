@@ -18,6 +18,7 @@
   "Security": {
     "BehindProxy": true
   },
+  "Api": { "Prefix": "/api" },
   "Custom": {
     "MapboxToken": ""
   }

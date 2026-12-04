@@ -14,10 +14,13 @@ import { normalizeLangTag, toOpenGraphLocale } from '../../utils/lang-tag';
 import { escapeHtml } from '../../utils/html-escape';
 import { fingerprintIdentitySections } from '../config/config-fingerprint';
 import { readFeaturesStrict } from '../config/features';
+import { apiPrefixCollisions, readApiPrefixStrict } from '../config/api-prefix';
+import { resolvePagePath } from '../../siteBuilder';
 import { ensureLocalSettings } from '../config/local-settings';
 import { checkLegalFolders, listLegalFiles } from './legal-check';
 import { activeLegalPartials } from '../../legal/legal-pages';
 import { deepMergeSettings } from '../config/settings-merge';
+import { readSettingsFile } from '../config/settings-file';
 import { getLastModifiedDate } from '../config/last-modified';
 import type { GlobalSettings } from '../../global-settings.types';
 
@@ -25,35 +28,35 @@ const ROOT = join(__dirname, '../../../../../../');
 
 // Config di progetto a build-time (global-settings.json). Nel build Docker il file non è nel
 // build context, quindi deploy.sh lo passa minificato come ARG BR1_PROJECT_JSON. Tipizzato con
-// GlobalSettings: un typo di chiave è errore a tsc.
+// GlobalSettings: un typo di chiave è errore a tsc. Nessun file, o un file (o BR1_PROJECT_JSON) non
+// valido, ferma il build: un sito compilato senza la sua configurazione uscirebbe "App".
 function readProjectSettings(): GlobalSettings {
     // BR1_PROJECT_JSON: SOLO il file base, mai fuso con .local.json — confine di sicurezza voluto,
     // i segreti di .local.json non devono finire in un build ARG.
     const inline = process.env['BR1_PROJECT_JSON'];
     if (inline) {
-        try { return JSON.parse(inline) as GlobalSettings; } catch { /* fallback al file */ }
+        let parsed: unknown;
+        try { parsed = JSON.parse(inline); } catch (err) {
+            throw new Error(`[statics] BR1_PROJECT_JSON non è JSON valido (${err instanceof Error ? err.message : String(err)}).`);
+        }
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+            throw new Error('[statics] BR1_PROJECT_JSON: atteso un oggetto JSON.');
+        }
+        return parsed as GlobalSettings;
     }
 
-    const candidates = [
+    const base = readSettingsFile([
         process.env['GLOBAL_SETTINGS_PATH'],
         join(ROOT, '../global-settings.json'), // host/CI: root del repo
         join(ROOT, 'global-settings.json'),
-    ].filter((p): p is string => Boolean(p));
-
-    let base: GlobalSettings | null = null;
-    for (const p of candidates) {
-        try {
-            if (existsSync(p)) {
-                base = JSON.parse(readFileSync(p, 'utf-8')) as GlobalSettings;
-                break;
-            }
-        } catch { /* file illeggibile: prova il prossimo candidato */ }
+    ]);
+    if (!base) {
+        throw new Error('[statics] global-settings.json non trovato (né GLOBAL_SETTINGS_PATH, né la root del repository, né frontend/).');
     }
-    if (!base) return {};
 
-    // Fusa con global-settings.local.json se presente (stessa deepMergeSettings di server-env.ts al
-    // boot): senza, un progetto con identità/tema in .local.json vedrebbe l'avviso "environment.ts
-    // disallineato" anche subito dopo un generate:statics pulito.
+    // Fusa con global-settings.local.json se presente, con la stessa deepMergeSettings di server-env.ts al boot.
+    // Le sezioni che finiscono in environment.ts lì sono vietate (sotto): il build Docker legge il solo file
+    // base (BR1_PROJECT_JSON), e una di quelle nel .local darebbe in locale un sito diverso da quello in produzione.
     const localCandidates = [
         join(ROOT, '../global-settings.local.json'),
         join(ROOT, 'global-settings.local.json'),
@@ -65,20 +68,14 @@ function readProjectSettings(): GlobalSettings {
         ensureLocalSettings(localCandidates[0]);
         console.log('[statics] global-settings.local.json creato accanto a global-settings.json, con API key e SecretKey generate (gitignored).');
     }
-    for (const p of localCandidates) {
-        let local: Record<string, unknown>;
-        try {
-            if (!existsSync(p)) continue;
-            local = JSON.parse(readFileSync(p, 'utf-8')) as Record<string, unknown>;
-        } catch { continue; /* file illeggibile: ignora l'override, resta il solo base */ }
-        // Il build Docker legge il solo file base (BR1_PROJECT_JSON): Features nel .local
-        // funzionerebbe in locale e dividerebbe frontend e backend in produzione.
-        if (Object.keys(local).some(k => k.toLowerCase() === 'features')) {
-            throw new Error('[statics] Features sta in global-settings.local.json: va solo in global-settings.json.');
+    const local = readSettingsFile(localCandidates);
+    if (!local) return base.data as GlobalSettings;
+    for (const section of ['project', 'Localization', 'site', 'Features', 'Api']) {
+        if (Object.keys(local.data).some(k => k.toLowerCase() === section.toLowerCase())) {
+            throw new Error(`[statics] ${section} sta in global-settings.local.json: va solo in global-settings.json.`);
         }
-        return deepMergeSettings(base as unknown as Record<string, unknown>, local) as GlobalSettings;
     }
-    return base;
+    return deepMergeSettings(base.data, local.data) as GlobalSettings;
 }
 
 const _settings = readProjectSettings();
@@ -90,6 +87,8 @@ const _fileProject = _settings.project ?? {};
 // Features decide login e sezioni della Privacy Policy. Lettura rigorosa: una forma che il backend
 // leggerebbe diversamente (chiave in minuscolo, "true" come stringa, chiave ignota) ferma il build.
 const FEATURES = readFeaturesStrict(_settings as Record<string, unknown>);
+// Prefisso delle API: compilato nel bundle (browser e proxy Node), letto dal backend all'avvio dallo stesso file.
+const API_PREFIX = readApiPrefixStrict(_settings as Record<string, unknown>);
 // Login acceso senza una pagina di login: il backend lo attiverebbe, ma nessuno potrebbe usarlo.
 if (FEATURES.login && !ContestoSito.hasLoginPageSlot) {
     throw new Error('[statics] Features.Login/PublicLogin è acceso ma site.ts non valorizza loginPage.');
@@ -171,13 +170,47 @@ const IS_WEBAPP = ContestoSito.config.isWebApp;
 const _defaultRaw   = _fileLoc.DefaultLanguage;
 const _supportedRaw = _fileLoc.SupportedLanguages;
 
+// Un tag malformato o una lingua di default fuori da SupportedLanguages fermano il build: scartarli in silenzio
+// toglierebbe rotte e cataloghi senza dirlo.
+if (_defaultRaw != null && normalizeLangTag(_defaultRaw) === null) {
+    throw new Error(`[statics] Localization.DefaultLanguage "${_defaultRaw}" non è un tag lingua valido (es. "it", "en-GB") in global-settings.json.`);
+}
 const DEFAULT_LANG = normalizeLangTag(_defaultRaw) ?? 'it';
-// Anche un `SupportedLanguages: []` o tutto malformato ricade sulla lingua di default: zero lingue = zero rotte.
-const _normalizedSupported = (_supportedRaw && _supportedRaw.length > 0 ? _supportedRaw : [DEFAULT_LANG])
-    .map(normalizeLangTag)
-    .filter((l): l is string => l !== null)
+const _malformedSupported = (_supportedRaw ?? []).filter(tag => normalizeLangTag(tag) === null);
+if (_malformedSupported.length > 0) {
+    throw new Error(`[statics] Localization.SupportedLanguages contiene tag lingua non validi (${_malformedSupported.map(t => `"${t}"`).join(', ')}) in global-settings.json.`);
+}
+// Due tag diversi con la stessa lingua (pt-BR e pt-PT, zh-Hans e zh-Hant) finirebbero sullo stesso prefisso e
+// sullo stesso catalogo: gli URL distinguono solo la lingua, quindi il build si ferma invece di tenerne uno a caso.
+const _byLanguage = new Map<string, string[]>();
+for (const tag of _supportedRaw ?? []) {
+    const lang = normalizeLangTag(tag)!;
+    const tags = _byLanguage.get(lang) ?? [];
+    if (!tags.some(t => t.trim().toLowerCase() === tag.trim().toLowerCase())) tags.push(tag);
+    _byLanguage.set(lang, tags);
+}
+const _collidingLangs = [..._byLanguage].filter(([, tags]) => tags.length > 1);
+if (_collidingLangs.length > 0) {
+    throw new Error(`[statics] Localization.SupportedLanguages: ${_collidingLangs.map(([lang, tags]) => `${tags.map(t => `"${t}"`).join(' e ')} sono entrambe "${lang}"`).join('; ')}. `
+        + 'Gli URL e i cataloghi distinguono solo la lingua, non la regione o la scrittura: tienine una per lingua in global-settings.json.');
+}
+// Un `SupportedLanguages` assente o vuoto vale la sola lingua di default: zero lingue = zero rotte.
+const AVAILABLE_LANGS = (_supportedRaw && _supportedRaw.length > 0 ? _supportedRaw : [DEFAULT_LANG])
+    .map(tag => normalizeLangTag(tag)!)
     .filter((v, i, a) => a.indexOf(v) === i); // deduplication
-const AVAILABLE_LANGS = _normalizedSupported.length > 0 ? _normalizedSupported : [DEFAULT_LANG];
+if (!AVAILABLE_LANGS.includes(DEFAULT_LANG)) {
+    throw new Error(`[statics] Localization.DefaultLanguage "${DEFAULT_LANG}" non è fra le SupportedLanguages (${AVAILABLE_LANGS.join(', ')}) in global-settings.json.`);
+}
+
+// Solo la lingua di default: le altre stanno sotto il loro prefisso, e lì una pagina "api" non tocca il proxy.
+const _apiPrefixErrors = apiPrefixCollisions(
+    API_PREFIX,
+    AVAILABLE_LANGS,
+    ContestoSito.pages.map(page => resolvePagePath(page.path, DEFAULT_LANG, DEFAULT_LANG).split('/')[0]),
+);
+if (_apiPrefixErrors.length > 0) {
+    throw new Error(`[statics] Api.Prefix "${API_PREFIX}" ${_apiPrefixErrors.join('; ')}: scegline un altro in global-settings.json.`);
+}
 
 // Pagine legali: cartelle assets/legal/<pagina>/<parte>/<lingua>.md (intro, outro, parti della ricetta),
 // verificate sulle stesse lingue che il sito serve (AVAILABLE_LANGS, scritte in environment.ts).
@@ -332,6 +365,8 @@ export interface AppEnvironment {
     availableLanguages: string[];
     config: AppSiteConfig;
     features: AppFeatures;
+    /** Primo segmento degli indirizzi delle API (Api.Prefix), es. "/api". */
+    apiPrefix: string;
     /** Impronta della config alla generazione: server.ts la confronta al boot per scoprire un global-settings.json non rigenerato. */
     configFingerprint: string;
     /** File presenti per pagina legale (cartella → nomi senza lingua): il resolver carica solo questi. */
@@ -345,6 +380,7 @@ export const environment: AppEnvironment = {
     availableLanguages: ${JSON.stringify(AVAILABLE_LANGS)},
     config: ${JSON.stringify(SITE_CONFIG_OUT, null, 8).replace(/\n/g, '\n    ')},
     features: ${JSON.stringify(FEATURES)},
+    apiPrefix: ${JSON.stringify(API_PREFIX)},
     configFingerprint: ${JSON.stringify(CONFIG_FINGERPRINT)},
     legalFiles: ${JSON.stringify(LEGAL_FILES)}
 };

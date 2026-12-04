@@ -22,7 +22,7 @@
         </div>
     </section>
 } @else if (!cookieConsent.responded()) {
-    <div class="cookie-banner cookie-banner-modern"
+    <div #barEl class="cookie-banner cookie-banner-modern"
          role="region"
          [attr.aria-label]="'titoloPannelloCookie' | translate"
          aria-live="polite">

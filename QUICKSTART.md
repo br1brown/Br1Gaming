@@ -2,6 +2,12 @@
 
 Zero teoria: i comandi per avere un progetto in piedi. Per il *perché* delle cose, la mappa completa è in [README.md](README.md).
 
+## 0. Cosa serve
+
+- Node `^24.18.0` o `>=26.3.0` con npm `>=11.16.0` (`engines` di `frontend/package.json`, con `engine-strict`: una versione fuori intervallo ferma `npm install`; Node 22 non basta più).
+- .NET 9 SDK per il backend (`global.json`).
+- Per pubblicare: Docker con compose; consigliato Engine 28 o successivo (sotto, una porta pubblicata su `127.0.0.1` resta raggiungibile dalla rete locale, e il deploy lo avvisa).
+
 ## 1. Nasci dal template
 
 Il tuo progetto vive in un repo tuo: il template entra come secondo remote e resta la sorgente da cui, con un `merge`, tirerai gli aggiornamenti dell'Engine. Non cloni il template come punto di partenza, lo innesti nel tuo repo, una volta per tutte.
@@ -11,7 +17,7 @@ Il tuo progetto vive in un repo tuo: il template entra come secondo remote e res
 git remote add template https://github.com/br1brown/Br1WebEngine.git
 git fetch template
 git merge template/main --allow-unrelated-histories   # alla nascita, mai più dopo
-git config merge.ours.driver true   # i file marcati merge=ours in .gitattributes restano tuoi ai merge (lo fa anche setup.mjs; in ogni altro clone va rifatto)
+git config merge.ours.driver true   # i file marcati merge=ours in .gitattributes restano tuoi ai merge (lo fa anche setup.mjs; in un altro clone del figlio basta rilanciare `node setup.mjs`)
 ```
 
 Per aggiornare l'Engine in futuro, niente `--allow-unrelated-histories`: dopo l'innesto la storia è collegata.
@@ -35,9 +41,9 @@ Risponde `[s/N]`: `N` tiene la demo (comoda per esplorare), `s` parte puliti (ej
 
 | File | Cosa ci metti |
 | :--- | :--- |
-| `global-settings.json` | Nome, lingue, colore del brand, interruttori `Features` (login, mail, segnalazione errori, form) |
-| `global-settings.local.json` | Porte e segreti (già generato da `setup.mjs`, `Security.Token.SecretKey` compresa); il login si accende in `Features` di `global-settings.json` (`PublicLogin` o `Login`) |
-| `frontend/src/app/pages/*.pages.ts` + `site.ts` | Le tue pagine (path, titolo, componente) nei file di area; slot globali in `site.ts`, menu in `nav.ts` |
+| `global-settings.json` | Nome, lingue, interruttori `Features` (login, mail, segnalazione errori, form) |
+| `global-settings.local.json` | Dominio, porte e segreti (già generato da `setup.mjs`, `Security.Token.SecretKey` compresa). `frontend.hostname` nasce vuoto e il deploy si ferma finché non ci scrivi il tuo dominio (`localhost` per una prova in locale). Il login si accende in `Features` di `global-settings.json` (`PublicLogin` o `Login`). `Security.BehindProxy` nasce `true`: la porta esce su `127.0.0.1`, per il reverse proxy della stessa macchina; senza proxy davanti, `false` (o `frontend.bind: "0.0.0.0"`) |
+| `frontend/src/app/pages/*.pages.ts` + `site.ts` | Le tue pagine (path, titolo, componente) nei file di area; slot globali e design system (tono, colore del brand, font) in `site.ts`, menu in `nav.ts` |
 | `backend/data/identity.json` | Dati legali e social del sito (servito su `GET /identity`) |
 
 ## 4. Su
@@ -46,13 +52,13 @@ Risponde `[s/N]`: `N` tiene la demo (comoda per esplorare), `s` parte puliti (ej
 ./scripts/deploy.sh
 ```
 
-Valida la configurazione, fonde `global-settings.json` col `.local` in un file effettivo, lo monta nei container e fa `docker compose up` con gli health check. Un `docker compose up` lanciato a mano non passa da quella fusione: i container vedrebbero il solo file base, senza chiavi, e non partirebbero. Il deploy è lo script, non il compose.
+Valida la configurazione, fonde `global-settings.json` col `.local` in un file effettivo, builda e prova le immagini su porte effimere, poi lo monta nei container e fa `docker compose up` con gli health check. Un `docker compose up` lanciato a mano non ha nulla di tutto ciò (porta, nome del progetto, file effettivo con le chiavi, configurazione per il build): si ferma, o parte col solo file base, senza chiavi. Il deploy è lo script, non il compose.
 
 > In produzione, invece di buildare sulla VPS, il modello consigliato è la release artifact-based: la CI builda le immagini e la VPS le scarica. Vedi [RELEASE.md](RELEASE.md). `./scripts/deploy.sh` qui sopra resta perfetto per provare in locale.
 
 ## Fatto
 
-Frontend su `http://localhost:3000` (o la porta scelta in `global-settings.local.json`).
+Frontend sulla porta 3000 (o su `frontend.port`), al dominio di `frontend.hostname`: con `localhost` è `http://localhost:3000`. Un host diverso da quello dichiarato riceve `421`.
 
 Da qui in poi, il primo task guidato passo-passo (non il README intero):
 - Frontend → [frontend/README.md](frontend/README.md), sezione «Developer Journey: Aggiungere una Pagina»

@@ -12,7 +12,7 @@ export interface MailContactConfig {
 @Component({
     selector: 'app-mail-contact',
     imports: [LinkBadgeComponent],
-    templateUrl: './mail-contact.component.html',
+    templateUrl: '../base/base-link.component.html',
 })
 export class MailContactComponent extends BaseContactComponent {
     readonly config = input.required<MailContactConfig>();

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Options;
 namespace Backend.Models.Configuration;
 
 /// <summary>
@@ -14,5 +15,6 @@ public class ApiConfigOptions
     /// <summary>
     /// Configurazione del rate limiting (soglie globale e login, on/off).
     /// </summary>
+    [ValidateObjectMembers]
     public RateLimitingOptions RateLimiting { get; set; } = new();
 }

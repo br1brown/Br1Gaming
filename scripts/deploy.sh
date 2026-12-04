@@ -12,6 +12,7 @@
 #   ./deploy.sh --frontend           Pubblica solo il frontend
 #   ./deploy.sh --backend            Pubblica solo il backend (privato o pubblico secondo config)
 #   ./deploy.sh --no-cache           Forza la build Docker ignorando la cache
+#   ./deploy.sh --no-backup          Pubblica anche se il backup prima del rilascio non riesce
 #   ./deploy.sh --help               Mostra questo messaggio
 #
 # Modello: leggi la config, controlla i segreti, poi un preflight isolato (build +
@@ -19,7 +20,7 @@
 # si fa lo swap in produzione: se non compila o non parte, il sito attuale resta intatto.
 # I conflitti di porta vengono solo segnalati: nessun container viene fermato automaticamente.
 #
-# Backend privato vs pubblico: si decide con 'backend.public' in global-settings.json
+# Backend privato vs pubblico: si decide con 'backend.public' in global-settings.local.json
 # (true -> esposto sull'host tramite docker-compose.backend-exposed.yml).
 #
 # Sviluppo locale: usa lo script del frontend + Visual Studio per il backend
@@ -51,6 +52,7 @@ while [[ $# -gt 0 ]]; do
         --frontend) DEPLOY_FRONTEND=true; shift ;;
         --backend)  DEPLOY_BACKEND=true; shift ;;
         --no-cache) NO_CACHE=true; shift ;;
+        --no-backup) export BR1_BACKUP_OPTIONAL=true; shift ;;
         *) echo "  WARN opzione sconosciuta ignorata: $1" >&2; shift ;;
     esac
 done
@@ -71,24 +73,6 @@ info() { echo -e "  ${BOLD}[info]${RESET} $*"; }
 ok()   { echo -e "  ${GREEN}OK${RESET} $*"; }
 warn() { echo -e "  ${YELLOW}WARN${RESET} $*"; }
 fail() { echo -e "  ${RED}ERR${RESET} $*" >&2; ERRORS=$((ERRORS + 1)); }
-
-# Riavvia un servizio compose SOLO se è attualmente in esecuzione (restart, non rebuild).
-# Usato per riallineare all'ApiKey nuova il lato NON toccato da un deploy parziale, senza
-# che tu debba ricordartene: se non gira, non c'è nulla da riallineare.
-restart_if_running() {
-    local svc="$1" cid
-    cid="$(docker compose "${compose_files[@]}" ps -q "$svc" 2>/dev/null || true)"
-    if [[ -n "$cid" && "$(docker inspect -f '{{.State.Running}}' "$cid" 2>/dev/null)" == "true" ]]; then
-        info "Riavvio '$svc' per riallineare la chiave..."
-        if docker compose "${compose_files[@]}" restart "$svc" >/dev/null 2>&1; then
-            ok "'$svc' riavviato: chiave riallineata"
-        else
-            warn "Riavvio di '$svc' fallito: riavvialo a mano ('docker compose ${compose_files[*]} restart $svc') per evitare 401"
-        fi
-    else
-        info "'$svc' non in esecuzione: nessun riallineamento necessario"
-    fi
-}
 
 ERRORS=0
 
@@ -116,29 +100,18 @@ if [[ ! -f global-settings.local.json ]]; then
     fi
 fi
 
-# Legge Security.ApiConfig.Keys[0] da un file JSON (vuoto se il file non c'è o è illeggibile).
-_read_api_key() {
-    [[ -f "$1" ]] || { printf ''; return 0; }
-    BR1_KEYFILE="$1" node --input-type=module --eval "
-import { readFileSync } from 'fs';
-try { const s = JSON.parse(readFileSync(process.env.BR1_KEYFILE, 'utf-8')); process.stdout.write(String(s.Security?.ApiConfig?.Keys?.[0] ?? '')); }
-catch { process.stdout.write(''); }
-" 2>/dev/null || true
-}
+# Il compose monta security-headers.override.json senza crearlo: se manca, un file vuoto {} (nessuna estensione
+# della CSP). Prima della lettura della configurazione, che ne calcola l'impronta.
+if [[ ! -e security-headers.override.json ]]; then
+    printf '{}\n' > security-headers.override.json && info "security-headers.override.json non c'era: creato vuoto ({}), la CSP resta quella del template"
+fi
 
-# ApiKey ATTUALE, catturata dal file effective del deploy precedente PRIMA di rigenerarlo:
-# è esattamente la chiave che i container già in esecuzione hanno in cache (l'hanno letta
-# all'avvio dallo stesso file e non la rileggono più).
-OLD_API_KEY="$(_read_api_key "./.br1-settings.effective.json")"
-
-br1_load_config || { echo -e "  ${RED}ERR${RESET} Lettura/merge di global-settings(.local).json fallito (JSON non valido?)" >&2; exit 1; }
+# La configurazione nuova si scrive in un file candidato, montato dal preflight: quella di produzione si
+# sostituisce solo dopo un preflight riuscito (br1_promote_config), così un deploy fallito non la tocca.
+BR1_CANDIDATE="./.br1-settings.candidate.json"
+trap 'rm -f "$BR1_CANDIDATE"' EXIT
+br1_load_config "$BR1_CANDIDATE" || { echo -e "  ${RED}ERR${RESET} Lettura/merge di global-settings(.local).json fallito (JSON non valido?)" >&2; exit 1; }
 ok "Configurazione letta (${BR1_SETTINGS_FILE})"
-
-# ApiKey NUOVA (dopo la rigenerazione). Se differisce, il lato non deployato ma in esecuzione
-# ha la chiave vecchia in cache e va riavviato per riallinearsi (vedi fondo script).
-NEW_API_KEY="$(_read_api_key "$BR1_SETTINGS_FILE")"
-KEY_CHANGED=false
-[[ "$OLD_API_KEY" != "$NEW_API_KEY" ]] && KEY_CHANGED=true
 
 [[ -z "$COMPOSE_PROJECT_NAME" ]] && fail "COMPOSE_PROJECT_NAME non derivabile (project.name in global-settings.json, deploy-istanza nel .local)"
 [[ -n "$COMPOSE_PROJECT_NAME" && ! "$COMPOSE_PROJECT_NAME" =~ ^[a-z0-9_-]+$ ]] && fail "COMPOSE_PROJECT_NAME contiene caratteri non validi (ammessi: a-z, 0-9, - e _)"
@@ -153,8 +126,8 @@ fi
 if [[ "$DEPLOY_FRONTEND" == true && -z "${FRONTEND_BASE_URL:-}" ]]; then
     fail "frontend.hostname non impostato in global-settings.local.json: il sito risponderebbe 421 al dominio reale e gli URL SEO userebbero example.com. Imposta es. \"frontend\": { \"hostname\": \"miodominio.it\" }."
 fi
-# Un bind mount Docker su un file assente crea una DIRECTORY con quel nome: l'SSR troverebbe
-# security-headers.override.json "esistente" ma illeggibile e ignorerebbe la CSP del progetto in silenzio.
+# Una DIRECTORY con quel nome resta dai deploy di prima, quando il mount di un file assente la creava: il mount
+# fallirebbe (o l'SSR ignorerebbe la CSP del progetto), quindi va tolta a mano.
 if [[ -d security-headers.override.json ]]; then
     fail "security-headers.override.json e una directory (creata da un mount Docker su file assente): rimuovila e rimetti il file del progetto, o un file vuoto {} se non estendi la CSP."
 fi
@@ -164,20 +137,21 @@ if (( ERRORS > 0 )); then
     exit 1
 fi
 ok "COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME}"
-ok "FRONTEND_PORT=${FRONTEND_PORT}"
+ok "FRONTEND_PORT=${FRONTEND_PORT} (su ${FRONTEND_BIND})"
 # Avviso (non bloccante): dietro un reverse proxy serve BehindProxy=true, altrimenti il rate
 # limiter del backend vede l'IP del proxy per OGNI utente → li conta come uno solo → 500 req/min
 # condivise da tutti (429 intermittenti sotto traffico modesto). Se NON usi un proxy, ignora.
 if [[ "$DEPLOY_BACKEND" == true && "${BEHIND_PROXY:-no}" != "yes" ]]; then
     warn "Security.BehindProxy non è true: se pubblichi dietro un reverse proxy (es. nginx) il rate limiter conterà tutti gli utenti come un solo IP. Imposta \"Security\": { \"BehindProxy\": true } in global-settings.local.json."
 fi
+br1_check_loopback_bind
 
 # File compose: base + (se il backend è pubblico) l'override che lo espone sull'host.
 compose_files=(-f docker-compose.yml)
 if [[ "${EXPOSE_BACKEND:-no}" == "yes" ]]; then
     if [[ -f docker-compose.backend-exposed.yml ]]; then
         compose_files+=(-f docker-compose.backend-exposed.yml)
-        ok "Backend pubblico sulla porta host ${BACKEND_PORT}"
+        ok "Backend pubblico sulla porta host ${BACKEND_PORT} (su ${BACKEND_BIND})"
     else
         warn "backend.public=true ma docker-compose.backend-exposed.yml non trovato, continuo senza"
     fi
@@ -196,52 +170,7 @@ info "Pubblico: ${services[*]}"
 # pubblicare per sbaglio col segnaposto dell'esempio.
 echo
 echo -e "${BOLD}Controllo segreti${RESET}"
-_secret_errs="$(mktemp)"
-if node --input-type=module --eval "
-import { readFileSync } from 'fs';
-const s = JSON.parse(readFileSync('${BR1_SETTINGS_FILE}','utf-8'));
-// Segnaposto dell'esempio letto dal file stesso (se c'è), così resta allineato a quello.
-let EXAMPLE = 'INCOLLA-QUI-openssl-rand-base64-48';
-try { EXAMPLE = JSON.parse(readFileSync('global-settings.local.example.json','utf-8')).Security?.Token?.SecretKey || EXAMPLE; } catch {}
-// Stessa regola del backend all'avvio, e come lui solo col login acceso: chiave presa così com'è (niente trim), almeno 32 byte UTF-8.
-const sk = String(s.Security?.Token?.SecretKey ?? '');
-const feat = s.Features || {};
-const loginOn = feat.Login === true || feat.PublicLogin === true;
-const keys = Array.isArray(s.Security?.ApiConfig?.Keys) ? s.Security.ApiConfig.Keys : [];
-const errs = [];
-if (sk && loginOn) {
-  if (sk !== sk.trim()) errs.push('Security.Token.SecretKey ha spazi o a capo all\'inizio o alla fine: il backend la rifiuta. Toglili.');
-  else if (sk === EXAMPLE) errs.push('Security.Token.SecretKey e ancora il segnaposto dell\'esempio. Generane uno: openssl rand -base64 48');
-  else if (Buffer.byteLength(sk, 'utf8') < 32) errs.push('Security.Token.SecretKey e troppo corta (<32 byte UTF-8). Generane una robusta: openssl rand -base64 48');
-}
-if (keys.length === 0) errs.push('Security.ApiConfig.Keys e vuoto: il frontend non puo autenticarsi col backend.');
-// Segnaposto dell'example: INCOLLA-QUI-… è lungo abbastanza da passare i minimi, quindi va rifiutato per nome.
-const placeholder = v => /^INCOLLA-QUI-/i.test(String(v ?? ''));
-if (placeholder(sk)) errs.push('Security.Token.SecretKey e ancora il segnaposto dell\'esempio. Generane uno: openssl rand -base64 48');
-keys.forEach((k, i) => {
-  if (k === 'frontend') errs.push('Security.ApiConfig.Keys contiene la chiave segnaposto \"frontend\". Sostituiscila: openssl rand -base64 32');
-  else if (placeholder(k)) errs.push('Security.ApiConfig.Keys[' + i + '] e ancora il segnaposto dell\'esempio (pubblico nel repo). Sostituiscila: openssl rand -base64 32');
-  else if (String(k).length < 32) errs.push('Security.ApiConfig.Keys[' + i + '] e troppo corta (<32 caratteri). Generane una: openssl rand -base64 32');
-});
-if (feat.Mail === true && placeholder(s.Mail?.Password)) errs.push('Mail.Password e ancora il segnaposto dell\'esempio.');
-const host = String(s.frontend?.hostname ?? '').trim().toLowerCase();
-if (host === 'miodominio.it' || host === 'example.com') errs.push('frontend.hostname e ancora il segnaposto dell\'esempio (' + host + '): il sito risponderebbe 421 al dominio vero. Imposta il tuo dominio.');
-// Una funzione accesa in Features (global-settings.json) deve avere la sua configurazione: stesso controllo del backend all'avvio.
-const has = v => String(v ?? '').trim() !== '';
-for (const [name, configured, what, on] of [
-  ['Login', has(sk), 'Security.Token.SecretKey', loginOn],
-  ['Mail', has(s.Mail?.Host) && has(s.Mail?.FromAddress), 'Mail.Host e Mail.FromAddress', feat.Mail === true],
-  ['ErrorReporting', has(s.ErrorReporting?.WebhookUrl), 'ErrorReporting.WebhookUrl', feat.ErrorReporting === true],
-]) {
-  if (on && !configured) errs.push('Features.' + name + ' e acceso ma manca ' + what + ' in global-settings.local.json.');
-}
-if (errs.length) { console.error(errs.join('\n')); process.exit(1); }
-" 2>"$_secret_errs"; then
-    ok "Segreti di produzione validi"
-else
-    while IFS= read -r _err; do [[ -n "$_err" ]] && fail "$_err"; done < "$_secret_errs"
-fi
-rm -f "$_secret_errs"
+br1_check_secrets
 if (( ERRORS > 0 )); then
     echo
     echo -e "  ${RED}ERR${RESET} Correggi i segreti in global-settings.local.json prima di pubblicare" >&2
@@ -249,29 +178,7 @@ if (( ERRORS > 0 )); then
 fi
 
 # ── MAILER (informativo) ─────────────────────────────────────────────────────
-# Mailer: Features.Mail + Mail.Host/FromAddress. La password può stare nel JSON o, meglio, in Mail__Password
-# (variabile d'ambiente, mai su disco). Qui solo la fonte, senza bloccare: un relay può non autenticare.
-_mail_state="$(BR1_EFFECTIVE="$BR1_SETTINGS_FILE" node --input-type=module --eval "
-import { readFileSync } from 'fs';
-const s = JSON.parse(readFileSync(process.env.BR1_EFFECTIVE, 'utf-8'));
-const m = s.Mail || {};
-const on = s.Features?.Mail === true && Boolean(String(m.Host||'').trim() && String(m.FromAddress||'').trim());
-const jsonPwd = Boolean(String(m.Password||'').trim());
-process.stdout.write((on?'on':'off') + ' ' + (jsonPwd?'json':'nojson'));
-")"
-read -r _mail_on _mail_pwd <<< "${_mail_state:-off nojson}"
-if [[ "$_mail_on" == "on" ]]; then
-    if [[ -n "${Mail__Password:-}" ]]; then
-        ok "Mailer attivo (password SMTP da variabile d'ambiente: fuori dal file su disco)"
-    elif [[ "$_mail_pwd" == "json" ]]; then
-        ok "Mailer attivo (password SMTP dal JSON montato)"
-        info "Per tenerla fuori dal disco: export Mail__Password='...' prima di ./deploy.sh"
-    else
-        warn "Mailer attivo ma senza password SMTP (né JSON né Mail__Password): ok solo se il relay non la richiede"
-    fi
-else
-    info "Mailer spento (Features.Mail spento, o sezione Mail assente o incompleta): invio email disattivato"
-fi
+br1_mailer_state
 
 # ── CONTENUTI ANCORA SEGNAPOSTO (informativo, non bloccante) ─────────────────
 # Checklist di pre-lancio incorporata qui invece che in un documento a parte: un promemoria letto
@@ -290,24 +197,8 @@ fi
 # ── CONTROLLO PORTE (solo avviso, nessuna chiusura automatica) ───────────────
 echo
 echo -e "${BOLD}Controllo porte${RESET}"
-check_port() {
-    local port="$1" conflicting project_label normalized
-    conflicting=$(docker ps --format '{{.Names}}\t{{.Ports}}\t{{.Label "com.docker.compose.project"}}' \
-        | grep -E ":${port}->" | head -n1 || true)
-    if [[ -z "$conflicting" ]]; then
-        ok "Porta ${port} libera"
-        return
-    fi
-    project_label=$(printf '%s' "$conflicting" | awk -F'\t' '{print $3}')
-    normalized=$(printf '%s' "$COMPOSE_PROJECT_NAME" | tr '[:upper:]' '[:lower:]')
-    if [[ -n "$project_label" && "$project_label" == "$normalized" ]]; then
-        ok "Porta ${port} in uso da questo stesso progetto (verrà aggiornato)"
-    else
-        warn "Porta ${port} occupata da '${project_label:-container esterno}'. Procedo comunque: se il bind fallisce, Docker lo segnala. Per liberarla: docker stop <container>."
-    fi
-}
-[[ "$DEPLOY_FRONTEND" == true ]] && check_port "${FRONTEND_PORT}"
-[[ "$DEPLOY_BACKEND" == true && "${EXPOSE_BACKEND:-no}" == "yes" && -n "${BACKEND_PORT:-}" ]] && check_port "${BACKEND_PORT}"
+[[ "$DEPLOY_FRONTEND" == true ]] && br1_check_port "${FRONTEND_PORT}"
+[[ "$DEPLOY_BACKEND" == true && "${EXPOSE_BACKEND:-no}" == "yes" && -n "${BACKEND_PORT:-}" ]] && br1_check_port "${BACKEND_PORT}"
 
 # ── BUILD + PREFLIGHT (la produzione non viene toccata finché la nuova build non è sana) ──
 # Costruiamo e avviamo le NUOVE immagini in una copia isolata su porte effimere
@@ -321,24 +212,27 @@ preflight() {
         docker compose "${compose_files[@]}" "$@"
 }
 preflight down -v >/dev/null 2>&1 || true
+# --pull: riscarica le immagini base (node, dotnet) invece di usare una copia vecchia in cache, che
+# potrebbe non soddisfare più le versioni richieste dalle dipendenze. La build di produzione sotto
+# trova poi la base già aggiornata.
 if [[ "$NO_CACHE" == true ]]; then
-    preflight build --no-cache "${services[@]}"
+    preflight build --pull --no-cache "${services[@]}"
 else
-    preflight build "${services[@]}"
+    preflight build --pull "${services[@]}"
 fi
 info "Avvio isolato delle nuove immagini e attesa che siano sane..."
 if preflight up -d --wait --wait-timeout 120 "${services[@]}"; then
     ok "Nuova build sana (verificata in isolamento)"
     preflight down -v >/dev/null 2>&1 || true
+    # Backup prima di toccare la configurazione o i container: se fallisce, la produzione resta com'è.
+    if [[ "$DEPLOY_BACKEND" == true ]]; then br1_backup_before_deploy || exit 1; fi
+    br1_promote_config || { echo -e "  ${RED}ERR${RESET} Configurazione verificata ma non sostituibile (${BR1_SETTINGS_FILE}): la produzione NON è stata toccata" >&2; exit 1; }
 else
     fail "La nuova build non è sana: la produzione NON è stata toccata"
     preflight logs --tail 20 || true
     preflight down -v >/dev/null 2>&1 || true
     exit 1
 fi
-
-# ── BACKUP (solo se `Backup` è dichiarato in global-settings; i dati sono del backend) ──
-if [[ "$DEPLOY_BACKEND" == true ]]; then br1_backup_before_deploy; fi
 
 # ── PUBBLICAZIONE (swap) ─────────────────────────────────────────────────────
 # Il preflight ha buildato sotto il progetto "-pf", quindi le immagini di produzione
@@ -350,10 +244,11 @@ echo -e "${BOLD}Pubblicazione${RESET}"
 info "Build delle immagini di produzione (dalla cache del preflight)..."
 docker compose "${compose_files[@]}" build "${services[@]}"
 info "Sostituzione dei container di produzione..."
-# Se l'ApiKey è ruotata, un servizio con immagine invariata NON verrebbe ricreato da `up`
-# e terrebbe in cache la chiave vecchia (→ 401 su ogni /api). Forziamo la ricreazione.
+# Il file di configurazione è montato, non nell'immagine: `up` ricrea anche un servizio con immagine invariata
+# quando la sua impronta (BR1_SETTINGS_FINGERPRINT, scripts/lib/br1-config.sh) è cambiata.
 up_flags=(-d --wait --wait-timeout 120)
-[[ "$KEY_CHANGED" == true ]] && up_flags+=(--force-recreate)
+# Deploy parziale: senza --no-deps `up` ricreerebbe anche la dipendenza (il backend), senza backup.
+[[ "$DEPLOY_FRONTEND" == false || "$DEPLOY_BACKEND" == false ]] && up_flags+=(--no-deps)
 docker compose "${compose_files[@]}" up "${up_flags[@]}" "${services[@]}"
 ok "Container avviati e sani"
 
@@ -365,23 +260,21 @@ ok "Immagini orfane rimosse"
 br1_cleanup_preflight_images
 ok "Immagini di preflight e build cache orfana rimosse"
 
-# ── COERENZA CHIAVE FRONTEND↔BACKEND (deploy parziale + ApiKey ruotata) ──────
-# Frontend SSR e backend leggono l'ApiKey dal file effective (montato read-only) UNA sola
-# volta all'avvio e la tengono in cache (frontend: _br1/_backend ??=; backend: ValidKeys
-# catturate alla registrazione DI). Se la chiave è cambiata e hai deployato UN SOLO lato,
-# quello NON deployato ma in esecuzione ha ancora la chiave vecchia → ogni /api va in 401.
-# Il file è montato (non baked): basta riavviare quel lato (restart, non rebuild) perché
-# rilegga la config e si riallinei. Simmetrico: vale in entrambe le direzioni.
-if [[ "$KEY_CHANGED" == true ]]; then
+# ── COERENZA FRONTEND↔BACKEND (configurazione cambiata + deploy parziale) ──────
+# Frontend SSR e backend leggono il file effective (montato read-only) una sola volta all'avvio. Se è
+# cambiato e hai deployato UN SOLO lato, quello non deployato ma in esecuzione ha la configurazione
+# vecchia: ApiKey diversa → 401 su ogni /api, Api.Prefix diverso → 404. Il file è montato, non nell'immagine:
+# `up` lo ricrea con la stessa immagine, e solo se la sua impronta è cambiata. Se il frontend compilato non
+# coincide più (Features, Api.Prefix), il suo controllo d'avvio lo ferma e va ripubblicato.
+if [[ "$DEPLOY_FRONTEND" == false || "$DEPLOY_BACKEND" == false ]]; then
     echo
     echo -e "${BOLD}Coerenza frontend↔backend${RESET}"
-    info "ApiKey cambiata rispetto al deploy precedente: riallineo i lati non deployati"
-    [[ "$DEPLOY_FRONTEND" == false ]] && restart_if_running frontend
-    [[ "$DEPLOY_BACKEND"  == false ]] && restart_if_running backend
+    [[ "$DEPLOY_FRONTEND" == false ]] && br1_align_if_running frontend
+    [[ "$DEPLOY_BACKEND"  == false ]] && br1_align_if_running backend
 fi
 
 echo
 echo -e "  ${GREEN}OK${RESET} Pubblicazione completata (${services[*]})"
-echo "  Log:   docker compose ${compose_files[*]} logs -f"
-echo "  Stato: docker compose ${compose_files[*]} ps"
+echo "  Log:   FRONTEND_PORT=${FRONTEND_PORT} COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME} docker compose ${compose_files[*]} logs -f"
+echo "  Stato: FRONTEND_PORT=${FRONTEND_PORT} COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME} docker compose ${compose_files[*]} ps"
 echo

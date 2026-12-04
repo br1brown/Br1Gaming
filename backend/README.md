@@ -17,7 +17,7 @@ L'Engine si estende ereditando o registrando servizi in DI, mai modificando `Eng
 - **Sostituire un servizio**: Rimpiazza `IContentStore` (es. DB), `IEngineMailer`, `INotificationStream` (es. Redis), `IDeliveryService` registrandoli in DI in `Program.cs`. Lo storage binario (`FileBlobStore`) è classe concreta: si estende/override in `Store/AppBlobStore.cs`, non si sostituisce via interfaccia. (Ricetta: [AGENTS.md](../AGENTS.md#sostituire-un-servizio-dellengine)).
 - **Validazione ed errori**: Usa `AbstractValidator<T>` (auto-registrato). Lancia eccezioni derivate da `ApiException` per restituire JSON strutturati. Usa `CurrentSession<T>()` per il payload JWT. (Ricette: [AGENTS.md](../AGENTS.md#errori), [AGENTS.md](../AGENTS.md#leggere-la-sessione)).
 - **Dati personali (Oblio/Export)**: Riempi `Store/AppPersonalDataStore.cs`, l'`IPersonalDataStore` del sito. Gli endpoint `GET/DELETE /me/data` sono già pronti e protetti. (Ricetta: [AGENTS.md](../AGENTS.md#esportare-e-cancellare-i-dati-personali)).
-- **Configurazione**: `Features`, `Localization.*`, `Custom:` in `global-settings.json`; `Security.*`, `Mail.*`, `ErrorReporting.*` in `global-settings.local.json`. Header web in `security-headers.json`.
+- **Configurazione**: `Features`, `Api.Prefix`, `Localization.*`, `Custom:` in `global-settings.json`; `Security.*`, `Mail.*`, `ErrorReporting.*` in `global-settings.local.json`. Header web in `security-headers.json`.
 - **Servizi esterni**: Registra un `HttpClient` tipizzato. Per i webhook, usa `EngineApiController` con `[AllowAnonymous]` e valida la firma sul body grezzo.
 - **Funzioni opzionali (`Features`)**: `Login`, `PublicLogin`, `Mail`, `ErrorReporting`, `Forms` in `global-settings.json` (committato, voce assente = spenta). Il flag accende, la configurazione in `global-settings.local.json` è il requisito: configurazione presente con flag spento = funzione spenta; flag acceso senza configurazione = il backend non parte (`FeaturesOptions.EnsureRequirements`). Il frontend compila gli stessi flag, per questo `Features` sta esclusivamente in `global-settings.json`: una chiave `Features`/`Features:*` in variabili d'ambiente o riga di comando ferma l'avvio del backend qualunque sia il valore; `Features` nel `.local` ferma `generate:statics` e il deploy. Dettaglio in [Funzioni opzionali (`Features`)](#funzioni-opzionali-features).
 - **Error reporting**: `Features.ErrorReporting: true` più `ErrorReporting.WebhookUrl` in `global-settings.local.json`: POST automatici sugli errori ≥500 (server) e sulle eccezioni JS non gestite nel browser (client, via `EngineClientErrorController`). Dettaglio in [§10](#10-error-reporting-webhook).
@@ -29,7 +29,7 @@ L'Engine si estende ereditando o registrando servizi in DI, mai modificando `Eng
 ### 1. Sicurezza e Protezione Preconfigurate
 
 - **`X-Api-Key` obbligatoria**: la esige ogni controller derivato per l'accesso base.
-- **Rate Limiter automatico**: 500 req/min globali, 5 req/min per i login (default, configurabili in `Security.ApiConfig.RateLimiting`). Risponde con HTTP 429 e `ProblemDetails` JSON.
+- **Rate Limiter automatico**: 500 req/min globali, 5 req/min per i login, 20 stream di notifiche aperti insieme per IP (default, configurabili in `Security.ApiConfig.RateLimiting`). Risponde con HTTP 429 e `ProblemDetails` JSON.
 - **CORS e Header di Sicurezza**: `WithExposedHeaders("Retry-After")` attivato; `security-headers.json` applicato a ogni risposta del backend quando il file è presente (esposto al web o no).
 - **Ordine Middleware**: `UseExceptionHandler` sta prima di `UseRateLimiter`, così cattura anche le eccezioni interne del limiter (dettaglio in [Ordine della pipeline HTTP](#ordine-della-pipeline-http)).
 
@@ -40,7 +40,8 @@ L'API key identifica l'applicativo client (es. Node SSR), non l'utente finale.
 Meccanismo in `Security/ApiKeyAuthentication.cs`:
 - **Match sicuro**: la chiave inviata viene controllata contro l'array `Security.ApiConfig.Keys` (`global-settings.local.json`) tramite `CryptographicOperations.FixedTimeEquals`.
 - **Preflight CORS**: ignorano l'autenticazione.
-- **Fallimento**: JSON `ProblemDetails` 401 immediato.
+- **Fallimento**: JSON `ProblemDetails` 401 immediato, con `detail` localizzato come gli altri errori.
+- **`WWW-Authenticate`**: ogni 401 lo porta (RFC 9110 §15.5.2): `ApiKey header="X-Api-Key"` per la chiave mancante, `Bearer` per un 401 applicativo (`UnauthorizedException`) col login acceso, i due insieme quando una policy a due schemi li rifiuta entrambi.
 
 Aggiungere o ruotare una chiave:
 ```json
@@ -58,20 +59,20 @@ Più chiavi coesistono; elimina quella vecchia quando tutti i client hanno aggio
 
 | Campo | Tipo | Default | Comportamento |
 | :--- | :--- | :--- | :--- |
-| `ApiConfig.Keys` | `string[]` | obbligatorio | Chiavi accettate nell'header `X-Api-Key`. Case-sensitive. |
+| `ApiConfig.Keys` | `string[]` | `[]` | Chiavi accettate nell'header `X-Api-Key`. Case-sensitive. Vuoto, il backend parte ma ogni chiamata tranne `/health` risponde `401`: frontend e SSR ne hanno bisogno. |
 | `ApiConfig.RateLimiting.*` | — | vedi sotto | Soglie del rate limiter (globale, login) e interruttore `Enabled` — dettaglio nella nota sotto la tabella. |
 | `CorsOrigins` | `string[]` | `[]` | Origins CORS consentite. **Vuoto = `AllowAnyOrigin`** — la protezione è la API key. Valorizzare per multi-tenant o API admin separata. |
-| `Headers` | `Dictionary<string,string>` | vedi `security-headers.json` | Header di sicurezza browser (dal file del template `security-headers.json`, non da `global-settings.json`). Il backend li applica a ogni risposta quando il file è presente, esposto o no. `Content-Security-Policy` è ignorata (irrilevante su JSON) e `Strict-Transport-Security` è esclusa dal loop perché già emessa da `UseHsts()`. |
-| `BehindProxy` | `bool` | `false` | Se `true`, abilita `ForwardedHeaders` che legge l'IP reale da `X-Forwarded-For`. **Impostare `true` in produzione se c'è un reverse proxy** — altrimenti il rate limiter vede l'IP del proxy, non del client, e il limite per-IP diventa inutile. Trusted per reti RFC 1918 (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16) e per loopback (nginx sulla stessa macchina → `127.0.0.1`), il deploy non-Docker più comune: senza, tutti i visitatori finirebbero nel bucket di `127.0.0.1`. |
+| `Headers` | `Dictionary<string,string>` | vedi `security-headers.json` | Header di sicurezza browser (dal file del template `security-headers.json`, non da `global-settings.json`). Il backend li applica a ogni risposta quando il file è presente, esposto o no. `Content-Security-Policy` è ignorata (irrilevante su JSON). `Strict-Transport-Security` è la stessa del frontend, emessa sulle sole richieste HTTPS, mai per `localhost`/`127.0.0.1`/`[::1]` e mai nell'ambiente Development (il browser la ricorderebbe per l'host di sviluppo): le risposte `/api` arrivano al browser sullo stesso host delle pagine, e l'HSTS di serie di ASP.NET (30 giorni, senza sottodomini) sostituiva quella del sito. Senza la voce nel file resta `UseHsts()` di serie. |
+| `BehindProxy` | `bool` | `false` | `true` quando davanti al sito c'è un reverse proxy sulla stessa macchina. Decide l'indirizzo di default delle porte pubblicate dagli script di deploy (`frontend.bind`/`backend.bind`: `127.0.0.1` invece di `0.0.0.0`) e di quali proxy si fida il Node SSR (`trust proxy`), vedi [DOCKER_README.md](../DOCKER_README.md). Nel backend decide soltanto se il gateway della rete Docker (un proxy dell'host verso il backend esposto) è fidato per gli `X-Forwarded-For`/`Proto`, che dal Node SSR del progetto si leggono sempre (vedi «Ordine della pipeline», passo 2). |
 | `Token.SecretKey` | `string` | `""` | Chiave di firma JWT (HMAC-SHA256). Requisito del login, non l'interruttore: senza `Features.Login`/`PublicLogin` il login resta spento anche con la chiave. Con il login acceso deve avere almeno 32 byte UTF-8, niente spazi o a capo ai bordi (rifiutata, non ripulita in silenzio) ed essere diversa dal segnaposto di `global-settings.local.example.json`; altrimenti il backend non parte. |
-| `Token.ExpirationSeconds` | `int` | `3000` (50 min) | Durata del token JWT. `ClockSkew = TimeSpan.Zero`: scaduto = subito rifiutato, senza margine di grazia. La sessione si prolunga con `POST /session/refresh` (sotto), non con un refresh token a parte (frontend: [Ciclo di Vita del Token](../frontend/README.md#ciclo-di-vita-del-token)). |
+| `Token.ExpirationSeconds` | `int` | `3000` (50 min) | Durata del token JWT, minimo 60. `ClockSkew = TimeSpan.Zero`: scaduto = subito rifiutato, senza margine di grazia. La sessione si prolunga con `POST /session/refresh` (sotto), non con un refresh token a parte (frontend: [Ciclo di Vita del Token](../frontend/README.md#ciclo-di-vita-del-token)). |
 | *(derivato)* `MaxSessionSeconds` | — | `ExpirationSeconds × 9,5` | Non si configura: tetto della sessione dal login anche rinnovandola, calcolato dalla durata del token (50 minuti di serie → 7 ore e 55). Raggiunto il tetto, `POST /session/refresh` risponde `403` e serve un nuovo login. |
 
 > Con il login acceso, una `SecretKey` vuota, con spazi o a capo iniziali/finali, uguale al segnaposto dell'esempio o sotto i 32 byte UTF-8 ferma l'avvio (`FeaturesOptions.EnsureRequirements`) con un messaggio esplicito. Gli script di deploy applicano la stessa regola. `openssl rand -base64 48` genera una chiave valida.
 
 > Ruotare `Token.SecretKey` invalida all'istante tutti i token già emessi (la firma non corrisponde più): ogni utente loggato esce al primo 401, senza altro preavviso lato client. Non c'è un periodo di grazia con doppia chiave valida: la rotazione è la risposta a un sospetto di compromissione, non un'igiene periodica.
 
-> Configurazione del rate limiter: soglie in `Security.ApiConfig.RateLimiting` — `Global.PermitLimit`/`WindowSeconds` per il limite generale, `Login.PermitLimit`/`WindowSeconds` per `POST /auth/login`, `Enabled: false` per disattivare del tutto l'enforcement (le policy restano registrate e `[EnableRateLimiting("login")]` continua a risolvere, senza effetto: serve dietro un WAF/reverse proxy che applica già le proprie soglie). Oltre le soglie (partizionare per utente invece che per IP, un algoritmo diverso, policy aggiuntive) `AddTemplateSecurity` accetta un `Action<RateLimiterOptions>` opzionale, invocato per ultimo: da `Program.cs`, `AddTemplateSecurity(security, options => { /* ... */ })`.
+> Configurazione del rate limiter: soglie in `Security.ApiConfig.RateLimiting` — `Global.PermitLimit`/`WindowSeconds` per il limite generale, `Login.PermitLimit`/`WindowSeconds` per `POST /auth/login`, `StreamConnections` (default 20) per gli stream `GET /notifications/stream` aperti insieme da uno stesso IP (conta le connessioni aperte, non le richieste al minuto; oltre, 429), `Enabled: false` per disattivare del tutto l'enforcement (le policy restano registrate e `[EnableRateLimiting("login")]` continua a risolvere, senza effetto: serve dietro un WAF/reverse proxy che applica già le proprie soglie). Oltre le soglie (partizionare per utente invece che per IP, un algoritmo diverso, policy aggiuntive) `AddTemplateSecurity` accetta un `Action<RateLimiterOptions>` opzionale, invocato per ultimo: da `Program.cs`, `AddTemplateSecurity(security, options => { /* ... */ })`.
 >
 > I contatori vivono in memoria, per istanza (`RateLimitPartition.GetFixedWindowLimiter`, stato nel processo): con più repliche del backend dietro un bilanciatore ogni istanza conta per conto proprio, e il limite effettivo per IP si moltiplica per il numero di repliche. Stesso limite di `IContentStore` ([cache](#invalidare-la-cache-dei-contenuti)) e `INotificationStream`: il template non fornisce un backplane condiviso, scalare orizzontalmente è compito del progetto.
 
@@ -90,13 +91,13 @@ Si lancia un'eccezione (`throw new NotFoundException("utente")`) e l'`ApiExcepti
 
 ### 4. Lo Store Basato su File (`FileContentStore`)
 
-- Legge file JSON da `data/`, cacha i risultati in `IMemoryCache` (TTL 1h) e risolve la lingua via header `Accept-Language`.
+- Legge file JSON da `data/` con `FileUtils.ReadStaticFileAsync` (Engine), che li tiene in `IMemoryCache` (TTL 1h). `FileContentStore` è Dominio (`Store/`, demo): la lettura e la cache sono dell'Engine, la forma dei dati è del progetto.
 - I contenuti di `data/` sono **parte del codice** (richiedono un deploy per cambiare). Dati mutabili vivono in `db/` o `uploads/` (il contenuto è ignorato da git tramite `!.gitignore`).
 - Sostituibile agilmente da un DB reale implementando `IContentStore`. La cartella `db/` fa già da mount point in Docker. Per un sito dove il dato è il prodotto (molte righe, filtri, storico) il database c'è già (EF Core + SQLite) e la ricetta con le scelte che reggono la scala e il metodo di test è in [AGENTS.md](../AGENTS.md#un-sito-con-molti-dati-database-ricerca-test).
 
 #### `LocalizedJsonDeserializer` — regole dettagliate della risoluzione i18n
 
-Il deserializzatore interno di `FileContentStore` risolve ricorsivamente i campi localizzati dei file JSON. Le sue regole esatte:
+`FileUtils.LocalizedJsonDeserializer` (`Engine/FileUtils.cs`) risolve ricorsivamente i campi localizzati di un file JSON nella lingua passata dal chiamante. Lo usa `FileIdentityStore` per `data/identity.json`; uno store di progetto lo usa allo stesso modo (`new FileUtils.LocalizedJsonDeserializer(lingua di default).Deserialize<T>(json, CurrentLanguage, lingueSupportate)`). Le sue regole esatte:
 
 Quando un oggetto è "localizzato": un oggetto è un blocco i18n quando tutte le sue chiavi sono codici lingua riconosciuti da `CultureInfo` e presenti in `SupportedLanguages`. Se anche una chiave non è un tag lingua (es. `"name"`, `"url"`), l'oggetto è trattato come un oggetto di dominio normale e tutte le sue chiavi vengono processate ricorsivamente.
 
@@ -109,11 +110,11 @@ Quando un oggetto è "localizzato": un oggetto è un blocco i18n quando tutte le
 ```
 
 Priorità nella selezione della lingua:
-1. Lingua del chiamante (dall'header `Accept-Language`)
+1. Lingua passata dal chiamante (di norma `CurrentLanguage`, cioè la cultura che `UseRequestLocalization` ricava da `Accept-Language`)
 2. `Localization.DefaultLanguage` (es. `"it"`)
 3. Primo valore non vuoto trovato nell'oggetto
 
-Normalizzazione: `Accept-Language: it-IT,it;q=0.9` → prima preferenza `"it-IT"` → `CultureInfo.TwoLetterISOLanguageName` → `"it"`. Tag non riconosciuti da `CultureInfo` (es. `"xyz"`) ricadono sulla lingua di default.
+Normalizzazione: un valore in forma di header (`it-IT,it;q=0.9`) → prima preferenza `"it-IT"` → `CultureInfo.TwoLetterISOLanguageName` → `"it"`. Tag non riconosciuti da `CultureInfo` (es. `"xyz"`) ricadono sulla lingua di default.
 
 Pruning dei valori vuoti: dopo la risoluzione, i campi il cui valore diventa stringa vuota, array vuoto o oggetto vuoto vengono rimossi dall'output. Il campo corrispondente nel modello risultante sarà `null`, non una stringa vuota.
 
@@ -129,8 +130,8 @@ Task<string> ReadStaticFileAsync(string name, string dataPath, IMemoryCache cach
     TimeSpan? cacheDuration = null, bool forceReload = false, CancellationToken cancellationToken = default);
 ```
 
-- **Chiave di cache = nome file senza estensione** (`"irl"`, `"social"`): è il parametro `name`, non il path. Stesso `name` letto da due punti = un'unica entry condivisa.
-- **`forceReload: true`** fa `cache.Remove(name)` prima di rileggere: la prossima `GetOrCreateAsync` ricarica dal disco. È il gancio per un endpoint admin tipo "ricarica contenuti": gli passi `forceReload: true` e il file viene riletto senza riavviare.
+- **Chiave di cache = `engine-data:` + nome file senza estensione** (`engine-data:irl`, `engine-data:social`): conta il parametro `name`, non il path. Stesso `name` letto da due punti = un'unica entry condivisa. Anche un file assente resta in cache per la stessa durata (poi `NotFoundException`), così non si torna sul disco a ogni richiesta.
+- **`forceReload: true`** toglie la voce dalla cache prima di rileggere: la prossima `GetOrCreateAsync` ricarica dal disco. È il gancio per un endpoint admin tipo "ricarica contenuti": gli passi `forceReload: true` e il file viene riletto senza riavviare.
 - **`cacheDuration`** sovrascrive il TTL di default (1 ora) per quella entry.
 
 > La cache è per-istanza (RAM del singolo processo): un `forceReload` su un'istanza non tocca le altre dietro un bilanciatore. Con più istanze, l'invalidazione coordinata è uno dei motivi per cui si passerebbe a un `IContentStore` su DB/cache distribuita: lo stesso seam (`IContentStore`) resta il punto di sostituzione, vedi [Sostituire un servizio dell'Engine](#sostituire-un-servizio-dellengine-override-via-di).
@@ -138,9 +139,9 @@ Task<string> ReadStaticFileAsync(string name, string dataPath, IMemoryCache cach
 ### 5. Mailer (`IEngineMailer`)
 
 Unico punto d'invio email del template (`MailKit`/`MimeKit`), iniettato come singleton. Esiste per dare al progetto un invio SMTP già blindato senza scrivere cablaggio.
-- **Accensione**: `IsEnabled` è vero con `Features.Mail` acceso e `Mail.Host`+`Mail.FromAddress` presenti nel `.local`. Flag acceso senza configurazione = il backend non parte; configurazione presente con flag spento = mailer spento. Da spento, l'invio diretto (`SendAsync`) lancia `MailNotConfiguredException` (503, `error_mail_disabled`) e un messaggio accodato viene scartato dal worker con un avviso nel log. All'avvio il log dice "Mailer attivo" o "Mailer spento".
-- **Sicurezza e Hardening**: TLS di default (`Auto` sceglie tra `StartTls` e `SslOnConnect`, mai le varianti opportunistiche; `Security: None` esiste solo per relay locali fidati), subject sanitizzato, allegati limitati, e check sul dominio `To` (se `VerifyRecipientDomain` è true). `MailKit`/`MimeKit` fissati a ≥ 4.17.0 (fix CVE-2026-30227/CVE-2026-41319).
-- **In background**: la via raccomandata non blocca la chiamata HTTP: `IEmailQueue.TryEnqueue` accoda e un worker spedisce in asincrono (3 tentativi, backoff 2 s e 4 s). `IEngineMailer.SendAsync` resta per l'invio diretto.
+- **Accensione**: `IsEnabled` è vero con `Features.Mail` acceso e `Mail.Host`+`Mail.FromAddress` presenti nel `.local`. Flag acceso senza configurazione = il backend non parte; configurazione presente con flag spento = mailer spento. Da spento, l'invio diretto (`SendAsync`) lancia `MailNotConfiguredException` (503, `error_mail_disabled`) e `IEmailQueue.TryEnqueue` risponde `false` senza accodare. All'avvio il log dice "Mailer attivo" o "Mailer spento".
+- **Sicurezza e Hardening**: TLS di default (`Auto` sceglie tra `StartTls` e `SslOnConnect`, mai le varianti opportunistiche; `Security: None` esiste solo per relay locali fidati), subject sanitizzato, allegati limitati, e check sul dominio `To` (se `VerifyRecipientDomain` è true). `MailKit` 5.0.0 (porta con sé `MimeKit`), oltre le versioni corrette per CVE-2026-30227/CVE-2026-41319.
+- **In background**: la via raccomandata non blocca la chiamata HTTP: `IEmailQueue.TryEnqueue` accoda e un worker spedisce in asincrono (3 tentativi, backoff 2 s e 4 s; gli errori non recuperabili, come un indirizzo non valido o un rifiuto definitivo del server SMTP, risposta 5xx (RFC 5321, `MailSendException.Permanent`), si scartano subito con un avviso nel log; un 4xx o un errore di rete si ritenta). La coda tiene 1000 messaggi: piena, `TryEnqueue` risponde `false` e il chiamante lo traduce in 503. `IEngineMailer.SendAsync` resta per l'invio diretto.
 
 ```csharp
 // In un worker/service:
@@ -172,7 +173,7 @@ await _mailer.SendAsync(
 | `Password` | string | **Segreto**: esclusivamente in `global-settings.local.json`. |
 | `FromAddress` | string | Mittente di default. **Deve stare sul tuo dominio** (SPF/DKIM). |
 | `FromName` | string | Nome visualizzato del mittente (opzionale). |
-| `TimeoutSeconds` | int | Timeout connessione/invio. Default 30. |
+| `TimeoutSeconds` | int | Timeout connessione/invio. Default 30, fra 1 e 300 (fuori, il backend non parte). |
 | `MaxAttachmentBytes` | long | Dimensione massima totale allegati. Default 10 MB. 0 = nessun limite. |
 | `VerifyRecipientDomain` | bool | Se `true`, check MX via DNS sul dominio dei destinatari prima di inviare: typo/domini inesistenti → 400 (`MailInvalidAddressException`) senza connettersi all'SMTP. Default `false`. |
 
@@ -186,6 +187,7 @@ Verifica del destinatario: `Mail.VerifyRecipientDomain` (default `false`) accend
 - **Accesso**: basta la API key, anche senza login (utenti anonimi).
 - **Targeting**: Puoi inviare a tutti (`All`), a una specifica connessione (`Connection`, leggendo l'header `X-Connection-Id`), o a un gruppo/tenant (`Group`).
 - **Recupero messaggi**: Storico in memoria. Supporta replay se cade la connessione.
+- **Endpoint `GET /notifications/stream`** (`EngineNotificationStreamController`, Engine, `sealed`): apre lo stream `text/event-stream`. Il primo frame (`event: connection`) porta il `connectionId` del client, da rimandare nell'header `X-Connection-Id` delle chiamate che avviano un lavoro; poi `event: notification` con un `id:` per messaggio. Alla riconnessione il browser rimanda `Last-Event-ID` e riceve i messaggi persi dallo storico. Heartbeat e `retry:` da `Notifications` ([riferimento](#riferimento-mediaoptions-e-notificationsoptions-global-settingsjson)). Oltre `Security.ApiConfig.RateLimiting.StreamConnections` stream aperti insieme dallo stesso IP (20 di serie) risponde 429.
 
 ```csharp
 // In un controller, "Notifications" è proprietà di base:
@@ -198,7 +200,7 @@ Notifications.Publish(
 ```
 Ricetta rapida: [AGENTS.md](../AGENTS.md#pubblicare-una-notifica-realtime).
 
-- **EventSource ed Header**: `EventSource` non invia l'header `Authorization`. Il targeting per utente si basa sul token in querystring, risolto da `INotificationGroupResolver`.
+- **EventSource ed Header**: `EventSource` non invia l'header `Authorization`. Il gruppo di una connessione lo decide `INotificationGroupResolver` dalla richiesta dello stream: il default (`NullNotificationGroupResolver`) non assegna gruppi, e il targeting per utente o tenant passa da un resolver del progetto (es. che legge un cookie di sessione `HttpOnly`; mai un token in querystring, che finisce nei log degli accessi).
 - **Nessuna risposta da SSE**: SSE è monodirezionale. Per l'interattività, invia un normale POST.
 - **Implementazione (Scala)**: il registro è in-memory. Per bilanciare su più istanze, sostituisci `INotificationStream` con un backplane (es. Redis).
 
@@ -227,9 +229,9 @@ Ricetta rapida: [AGENTS.md](../AGENTS.md#pubblicare-una-notifica-realtime).
 
 Buffer per-connessione (implementazione in memoria): ogni connessione SSE ha un canale bounded da 100 messaggi (`PerConnectionBuffer`, `BoundedChannelFullMode.DropOldest`) — oltre la soglia i messaggi più vecchi non ancora letti vengono scartati per tenere il consumo di memoria costante, mai un leak su un client lento. `Publish` continua a ritornare `true` in questo caso (`TryWrite` in modalità `DropOldest` fallisce a canale chiuso, non a canale pieno): il valore di ritorno garantisce "una connessione viva ha accettato il messaggio", non "il client lo vedrà" — per un client connesso ma lento (tab in background, main thread occupato) uno scarto è possibile e silenzioso, distinto dal caso di riconnessione vera che `Last-Event-ID`/storico coprono.
 
-Storico recuperabile: `GET /notifications/history` restituisce le notifiche recenti rilevanti per il chiamante (broadcast + suo eventuale gruppo), il campanellino frontend (opt-in via `shell.showNotifications`) lo usa per popolarsi al primo caricamento o su una nuova scheda. Lo storico è bounded e in memoria, e contiene broadcast e gruppo: le notifiche mirate a una connessione sono effimere e non incluse. È il punto in cui, col login, lo storico per-utente persistente sostituirebbe questa struttura con uno store (DB) interrogato per id utente: il resto (resolver di gruppo, endpoint) resta invariato.
+Storico recuperabile: `GET /notifications/history` (basta la API key) restituisce le notifiche recenti rilevanti per il chiamante (broadcast + suo eventuale gruppo), il campanellino frontend (opt-in via `shell.showNotifications`) lo usa per popolarsi al primo caricamento o su una nuova scheda. Lo storico è bounded (100 messaggi) e in memoria, e contiene broadcast e gruppo: le notifiche mirate a una connessione sono effimere e non incluse. È il punto in cui, col login, lo storico per-utente persistente sostituirebbe questa struttura con uno store (DB) interrogato per id utente: il resto (resolver di gruppo, endpoint) resta invariato.
 
-Demo: `POST /notifications/demo/ping[?message=...]` (in `BaseController`) pubblica una notifica di prova. Se la chiamata porta l'header `X-Connection-Id` (aggiunto dal frontend quando lo stream è attivo) la manda a quel client, altrimenti fa broadcast. Senza `?message=` invia una chiave i18n (`notificaDemoPing`), col parametro un testo letterale. Il lato browser è il `NotificationStreamService`, vedi [frontend/README.md](../frontend/README.md).
+Demo: `POST /notifications/demo/ping` (in `BaseController`) pubblica una notifica di prova con una chiave i18n fissa (`notificaDemoPing`) alla sola connessione del chiamante, quella dell'header `X-Connection-Id` (aggiunto dal frontend quando lo stream è attivo); senza l'header non parte niente. Mai testo libero né broadcast: chiunque abbia la API key passa da lì, e non deve poter scrivere un toast a tutti i visitatori. Il lato browser è il `NotificationStreamService`, vedi [frontend/README.md](../frontend/README.md).
 
 ### 7. Task in Background e Delivery (notifica/email)
 
@@ -267,7 +269,7 @@ La firma è `DeliverAsync(DeliveryMessage message, DeliveryChannel channel = Del
 | `Body` | `string` | Corpo dell'email e testo del toast realtime. |
 | `Icon` | `string` | Icona del toast (`success` \| `error` \| `info` \| `warning`, default `info`). |
 
-Demo: `POST /tasks/demo/import[?email=...]` accoda un import simulato (3 s), risponde `202` (`503` se la coda è satura), e a fine task consegna l'esito scegliendo esplicitamente `Auto` (per mostrare il fallback email): toast realtime se la scheda che ha avviato il job è ancora connessa (header `X-Connection-Id`), altrimenti email a `?email=...`. Il `GET /social[?nomi=...]` invece, se il chiamante ha lo stream attivo (header `X-Connection-Id`), consegna col default `Realtime`: notifica quel client e nessun altro, senza email. In entrambi il connectionId arriva dall'header `X-Connection-Id`.
+Demo: `POST /tasks/demo/import` accoda un import simulato (3 s), risponde `202` (`503` se la coda è satura), e a fine task consegna l'esito con `Auto` alla scheda che ha avviato il job (header `X-Connection-Id`; senza, a nessuno). Nessun indirizzo dalla richiesta: in un progetto vero il ripiego email di `Auto` va all'indirizzo dell'utente in sessione, che il `SessionInfo` d'esempio non ha, e nella demo resta nel log. Il `GET /social[?nomi=...]` invece, se il chiamante ha lo stream attivo (header `X-Connection-Id`), consegna col default `Realtime`: notifica quel client e nessun altro, senza email. In entrambi il connectionId arriva dall'header `X-Connection-Id`.
 
 ### 8. Integrazioni con servizi esterni
 
@@ -350,7 +352,7 @@ public interface IPersonalDataStore
   2. poi cancella l'account con `AccountService.DeleteAccountAsync`.
 
   I file caricati restano (la Privacy Policy lo dichiara).
-- **Revoca della sessione**: un JWT non si ritira, ma si può respingere. Dopo `EraseAsync` il controller chiama `ISessionRevocation.Revoke` (`Engine/Security/SessionRevocation.cs`): da quell'istante ogni token della stessa sessione (claim `session`) emesso prima (claim `loginTime`, scritto da `AuthService`) è respinto dal middleware JWT con `401` al prossimo uso, quindi nessun upload con il vecchio token può registrare di nuovo l'id reale. Il default è `MemorySessionRevocation` (`IMemoryCache`, una voce per la durata di un token): vive nel backend, l'unico che valida i token, quindi vale con frontend su un altro server e dietro un reverse proxy; un riavvio lo perde e i token emessi prima del riavvio tornano validi fino a scadenza; due istanze del backend non si vedono. Registrato con `TryAddSingleton`: un progetto con più istanze registra la propria `ISessionRevocation` (es. Redis) nel blocco "SERVIZI APPLICATIVI" di `Program.cs` e vince sul default, con le chiavi condivise di `SessionRevocation.SessionKey`/`LoginTimeMs`. Il payload di sessione deve restare deterministico per utente (solo dati identificativi, è già il contratto): è la chiave della revoca. Il client scarta comunque il token alla risposta 204, e gli store di dominio tollerano un `UserId` orfano come "nessun dato". Il frontend del template non chiama `/me/data`: un progetto che lo espone nell'interfaccia gestisce anche il logout dopo la `DELETE`.
+- **Revoca della sessione**: un JWT non si ritira, ma il backend lo respinge. Dopo `EraseAsync` il controller chiama `ISessionRevocation.RevokeAsync` (`Engine/Security/SessionRevocation.cs`), anche se nel frattempo il client si è disconnesso: da quell'istante ogni token della stessa sessione (claim `session`) emesso fino ad allora (claim `loginTimeMs`/`loginTime`, scritti da `AuthService`) è respinto dal middleware JWT con `401` al prossimo uso: nessun upload con il vecchio token registra di nuovo l'id reale. Il default è `MemorySessionRevocation` (`IMemoryCache`, una voce per la durata di un token): vive nel backend, l'unico che valida i token, e vale con frontend su un altro server e dietro un reverse proxy; un riavvio lo perde e i token emessi prima del riavvio tornano validi fino a scadenza; due istanze del backend non si vedono. Registrato con `TryAddSingleton`: un progetto con più istanze registra la propria `ISessionRevocation` (es. Redis) nel blocco "SERVIZI APPLICATIVI" di `Program.cs` e vince sul default, con le chiavi condivise di `SessionRevocation.SessionKey`/`LoginTimeMs`. Il payload di sessione deve restare deterministico per utente (solo dati identificativi, è già il contratto): è la chiave della revoca. Il client scarta comunque il token alla risposta 204, e gli store di dominio tollerano un `UserId` orfano come "nessun dato". Il frontend del template non chiama `/me/data`: un progetto che lo espone nell'interfaccia gestisce anche il logout dopo la `DELETE`.
 
 ---
 
@@ -360,17 +362,17 @@ Il minimo "avvisami quando qualcosa si rompe", senza SDK di vendor: un POST JSON
 
 - **Accensione**: `Features.ErrorReporting: true` in `global-settings.json` più `ErrorReporting.WebhookUrl` nel `.local`. Flag acceso senza URL = il backend non parte; URL presente con flag spento = nessuna chiamata uscente. `IErrorReportingService.IsEnabled` è vero con entrambi; il log di avvio dice "Error reporting attivo" o "spento".
 - **Lato server**: `ApiExceptionHandler` accoda in background una segnalazione per ogni eccezione non applicativa o applicativa con status ≥ 500. Nessuna chiamata da scrivere.
-- **Lato client**: `EngineClientErrorController` (`POST diagnostics/ui-fault`, basta la API key: vale anche per visitatori anonimi) riceve le eccezioni JavaScript non gestite nel browser e le accoda allo stesso `IErrorReportingService`; `source: "client"` le distingue da quelle server nello stesso canale. Il frontend registra `ClientErrorReportingService` con il flag acceso (vedi [frontend/README.md](../frontend/README.md#-error-tracking-clienterrorreportingservice)).
+- **Lato client**: `EngineClientErrorController` (`POST /diagnostics/ui-fault`, basta la API key: vale anche per visitatori anonimi; corpo al massimo 64 KB; al massimo 10 richieste al minuto per IP, oltre `429`, policy `SecurityDefaults.ClientErrorRateLimitPolicy`; per il resto risponde sempre `202`, anche con il reporting spento) riceve le eccezioni JavaScript non gestite nel browser e le accoda allo stesso `IErrorReportingService`; `source: "client"` le distingue da quelle server nello stesso canale. Il frontend registra `ClientErrorReportingService` con il flag acceso (vedi [frontend/README.md](../frontend/README.md#-error-tracking-clienterrorreportingservice)).
 - **`project`**: il payload porta `project.name` di `global-settings.json`, così più progetti sulla stessa VPS puntano allo **stesso** webhook restando distinguibili. Lo stack trace oltre 4000 caratteri arriva troncato.
-- **Nessun throttling né deduplica**, né qui né in `ClientErrorReportingService` lato browser: ogni occorrenza (anche la stessa eccezione ripetuta in rapida successione, uno script di terze parti in loop, un `effect()` che rientra) produce un POST a sé. Le segnalazioni passano da una coda propria (`ErrorReportQueue`, 256 voci, la più vecchia cade quando è piena) con un worker dedicato a quattro invii in parallelo (`ErrorReportDispatcher`), separata dalla coda dei task di dominio ([§7](#7-task-in-background-e-delivery-notificaemail)): un webhook lento non mette in fila import ed email, e un visitatore che spara `ui-fault` non satura i lavori veri. Sotto tempesta si perdono alert, mai il sito.
-- **Payload dal browser troncato**: `message` a 1000 caratteri, `exceptionType` a 200, `stackTrace` a 4000; `path` solo se è un pathname relativo (`/pagina`), altrimenti scartato. Il payload è di chiunque abbia la API key, e il webhook lo rende nel canale degli alert: un URL assoluto diventerebbe un link cliccabile.
+- **Deduplica**: la stessa segnalazione (fonte, tipo, path e messaggio) ripetuta entro un minuto dalla prima parte una volta sola; a fine minuto, se si è ripetuta, parte l'ultima copia con il conteggio nel campo `occurrences` e «(×N nell'ultimo minuto)» in coda al messaggio. Un errore isolato porta `occurrences: 1`. Il browser (`ClientErrorReportingService`) non deduplica: ogni occorrenza è una `POST`, frenata dal limite per IP sopra. Le segnalazioni passano da una coda propria (`ErrorReportQueue`, 256 voci, la più vecchia cade quando è piena) con un worker dedicato a quattro invii in parallelo (`ErrorReportDispatcher`), separata dalla coda dei task di dominio ([§7](#7-task-in-background-e-delivery-notificaemail)): un webhook lento non mette in fila import ed email, e un visitatore che spara `ui-fault` non satura i lavori veri. Sotto tempesta si perdono alert, mai il sito.
+- **Payload dal browser troncato**: `message` a 1000 caratteri, `exceptionType` a 200, `stackTrace` a 4000; `path` solo se è un pathname relativo (`/pagina`, al massimo 500 caratteri), altrimenti scartato. Il payload è di chiunque abbia la API key, e il webhook lo rende nel canale degli alert: un URL assoluto diventerebbe un link cliccabile.
 
 ```json
 {
   "project": "Nome Progetto", "source": "server",
   "message": "...", "exceptionType": "System.NullReferenceException",
   "statusCode": 500, "path": "/api/v1/orders", "method": "POST",
-  "stackTrace": "...", "timestamp": "2026-08-24T10:00:00Z"
+  "stackTrace": "...", "occurrences": 1, "timestamp": "2026-08-24T10:00:00Z"
 }
 ```
 
@@ -405,6 +407,8 @@ Ereditando da queste classi ogni controller riceve, senza nulla nel costruttore,
 | `User` | `ClaimsPrincipal` | I claim della sessione. |
 
 I servizi sopra (`Notifications`, `BackgroundQueue`, `Delivery`, `SitemapNotifier`) sono singleton risolti pigramente da `HttpContext.RequestServices`: il getter scatta quando lo invochi dentro un'azione, e non vanno iniettati nel costruttore.
+
+`SitemapNotifier.NotifyChangedAsync(ct)` va chiamato dopo una scrittura che cambia un catalogo dietro `dynamicParams`: manda `POST {Frontend.Origin}/internal/revalidate-sitemap` al Node SSR, con la prima chiave di `Security.ApiConfig.Keys` come `x-api-key`. Non lancia mai: un fallimento (timeout compreso) finisce nel log e non fa fallire la scrittura. `Frontend.Origin` vuoto = spento (`IsEnabled` falso, nessuna chiamata); in Docker lo imposta il compose (`Frontend__Origin=http://frontend:3000`). Il log di avvio dice se l'invalidazione è attiva.
 
 `EngineProtectedController` aggiunge `CurrentSession<T>()`: rilegge il payload di sessione tipizzato (`User.GetSession<T>()`) senza importare l'extension method, vedi [Sistema di Login e Sessioni JWT](#-sistema-di-login-e-sessioni-jwt).
 
@@ -442,7 +446,8 @@ Per segnalare un errore, lancia l'eccezione appropriata: `ApiExceptionHandler` l
 | :--- | :---: | :--- | :--- |
 | `DecodingException()` | 400 | `error_decoding` | Body o file di dati non decodificabile |
 | `InvalidParametersException()` | 400 | `error_invalid_parameters` | Parametri mancanti o non validi |
-| `InvalidImageException()` | 400 | `error_invalid_image` | JPEG/PNG/WebP caricato con struttura illeggibile (upload, vedi `EngineBlobController`) |
+| `InvalidImageException()` | 400 | `error_invalid_image` | JPEG/PNG/WebP caricato con struttura illeggibile, o file con estensione d'immagine senza la firma di quel formato (upload, vedi `EngineBlobController`) |
+| `FileTypeNotAllowedException()` | 400 | `error_file_type_not_allowed` | Upload con un'estensione fuori da `FileBlobStore.AllowedExtensions` |
 | `UnauthorizedException()` | 401 | `error_unauthorized` | Utente non autenticato |
 | `UnauthorizedException("error_invalid_credentials")` | 401 | `error_invalid_credentials` | Credenziali errate (login) |
 | `ForbiddenException()` | 403 | `error_forbidden` | Autenticato ma senza permessi |
@@ -476,16 +481,17 @@ Per segnalare un errore, lancia l'eccezione appropriata: `ApiExceptionHandler` l
 >
 > **503 vs 502**: `ServiceUnavailableException` (503) = servizio non raggiungibile. `BadGatewayException` (502) = servizio raggiungibile ma ha restituito una risposta non valida.
 >
-> **429 applicativo vs rate limiter infrastrutturale**: il middleware blocca di default 500 req/min globali e 5/min sul login (soglie nella nota sotto il [riferimento `SecurityOptions`](#riferimento-completo-securityoptions-global-settingslocaljson--security)). Quando scatta, produce anch'esso un `ProblemDetails` JSON con `Retry-After` (via callback `OnRejected`), nello stesso formato di `ApiExceptionHandler`. `TooManyRequestsException` serve per limiti di dominio più granulari (es. max 3 tentativi OTP per sessione); usa `TooManyRequestsException(60)` per includere i secondi di attesa nel messaggio e nell'header.
+> **429 applicativo vs rate limiter infrastrutturale**: il middleware blocca di default 500 req/min globali e 5/min sul login (soglie nella nota sotto il [riferimento `SecurityOptions`](#riferimento-completo-securityoptions-global-settingslocaljson--security)). Quando scatta, produce anch'esso un `ProblemDetails` JSON con `Retry-After` (via callback `OnRejected`, secondi arrotondati per eccesso: chi riprova allo scadere non prende un altro 429), nello stesso formato di `ApiExceptionHandler`. La lingua del messaggio è la prima di `Accept-Language`, in ordine di `q`, fra le lingue supportate (`en-GB` vale `en`), altrimenti la default. `TooManyRequestsException` serve per limiti di dominio più granulari (es. max 3 tentativi OTP per sessione); usa `TooManyRequestsException(60)` per includere i secondi di attesa nel messaggio e nell'header.
 
 **Formato della risposta al client:**
 ```json
 {
     "status": 404,
-    "detail": "Impossibile trovare l'utente richiesto"
+    "detail": "Impossibile trovare l'utente richiesto",
+    "requestId": "…"
 }
 ```
-Il campo `detail` arriva già localizzato nella lingua del chiamante (`Accept-Language`). Il frontend lo mostra così com'è oppure lo ignora e usa la propria traduzione i18n in base allo `status`.
+Oltre ai campi di serie di ASP.NET (`type`, `title`, `traceId`), ogni `ProblemDetails` porta `requestId`, lo stesso valore dell'header `X-Request-Id` (vedi [Ordine della pipeline HTTP](#ordine-della-pipeline-http)). Il campo `detail` arriva già localizzato nella lingua del chiamante (`Accept-Language`). Il frontend lo mostra così com'è oppure lo ignora e usa la propria traduzione i18n in base allo `status`.
 
 **Esempio in un Service:**
 ```csharp
@@ -528,7 +534,7 @@ public class PaymentRequiredException : ApiException
 
 Se hai bisogno del pattern `_named` (nome risorsa variabile) o `_timed` (secondi variabili), guarda come è implementato `NotFoundException` o `TooManyRequestsException` in `ApiException.cs`: il costruttore riceve il parametro nullable e sceglie la chiave resx in base alla sua presenza.
 
-Le eccezioni non-`ApiException` (es. `NullReferenceException`, errori di database) vengono ignorate dall'handler: ASP.NET restituisce un 500 generico senza esporre stack trace né dettagli interni.
+Le eccezioni non-`ApiException` (es. `NullReferenceException`, errori di database) l'handler non le converte (con l'error reporting acceso le segnala soltanto, [§10](#10-error-reporting-webhook)): ASP.NET restituisce un 500 generico senza esporre stack trace né dettagli interni.
 
 #### `SharedResource` e la localizzazione dei messaggi
 
@@ -557,8 +563,8 @@ public class LoginRequestValidator : AbstractValidator<LoginRequest>
 {
     public LoginRequestValidator()
     {
-        RuleFor(x => x.Username).NotEmpty().MaximumLength(64);
-        RuleFor(x => x.Pwd).NotEmpty().MinimumLength(8);
+        RuleFor(x => x.Username).NotEmpty();
+        RuleFor(x => x.Pwd).NotEmpty();
     }
 }
 
@@ -581,13 +587,14 @@ public async Task<ActionResult<LoginResult>> Login([FromBody] LoginRequest reque
 
 #### Il Validator di Login Incluso
 
-Il template include già `Validation/LoginRequestValidator.cs`, auto-registrato, con tre regole predefinite:
+Il template include già `Validation/LoginRequestValidator.cs`, auto-registrato, con due regole predefinite:
 
 | Campo | Regola | Chiave resx |
 | :--- | :--- | :--- |
 | `Username` | `NotEmpty` | `username_required` |
 | `Pwd` | `NotEmpty` | `pwd_required` |
-| `Pwd` | `MinimumLength(8)` | `pwd_length` |
+
+Al login basta che i campi ci siano: la lunghezza minima della password è una regola di chi la sceglie (registrazione, cambio password, dove la chiave `pwd_length` resta pronta), non di chi accede. Lo stesso vale per il form di login del frontend.
 
 Eredita direttamente da `AbstractValidator<LoginRequest>`: per adattare la validazione alle policy del progetto, modifica questo file aggiungendo o cambiando le regole.
 
@@ -601,8 +608,7 @@ public class LoginRequestValidator : AbstractValidator<LoginRequest>
             .NotEmpty().WithMessage(_ => localizer["username_required"].Value);
 
         RuleFor(x => x.Pwd)
-            .NotEmpty().WithMessage(_ => localizer["pwd_required"].Value)
-            .MinimumLength(8).WithMessage(_ => localizer["pwd_length"].Value);
+            .NotEmpty().WithMessage(_ => localizer["pwd_required"].Value);
 
         // Regole aggiuntive del progetto, es:
         RuleFor(x => x.Username)
@@ -654,7 +660,7 @@ I file vengono cercati e fusi in quest'ordine (gli ultimi vincono, lo stesso dee
 1. `../global-settings.json` poi `global-settings.json` — base committata (dev `cwd=backend/` → `../`; Docker `cwd=/app`)
 2. `../global-settings.local.json` poi `global-settings.local.json` — override coi segreti (gitignored)
 3. `../security-headers.json` poi `security-headers.json` — header del template (sezione `Security.Headers`)
-4. variabili d'ambiente (`Mail__Password` → `Mail:Password`), con precedenza sui file: il posto per iniettare un segreto dalla piattaforma. Eccezione: una chiave `Features`/`Features:*` qui ferma l'avvio (vedi [Funzioni opzionali](#funzioni-opzionali-features)).
+4. variabili d'ambiente (`Mail__Password` → `Mail:Password`), con precedenza sui file: il posto per iniettare un segreto dalla piattaforma. Eccezione: una chiave `Features`/`Features:*` o `Api`/`Api:*` qui ferma l'avvio (vedi [Funzioni opzionali](#funzioni-opzionali-features)).
 
 I file sono `optional: true` (se uno manca valgono i default dei modelli `*Options`). In dev locale è il punto 2 a portare `Security.ApiConfig.Keys` al backend senza env var né deploy. In Docker/prod il `.local` non esiste (i segreti sono già fusi nel file effettivo montato) e il punto 2 non ha effetto.
 
@@ -693,27 +699,30 @@ Le funzioni che toccano dati personali o servizi esterni partono spente e si acc
 
 **Il backend non parte** (`InvalidOperationException` con messaggio esplicito) se:
 - un flag è acceso senza la sua configurazione (`FeaturesOptions.EnsureRequirements`), compresa una `SecretKey` non valida ([regole](#riferimento-completo-securityoptions-global-settingslocaljson--security));
-- una chiave `Features` o `Features:*` arriva da variabili d'ambiente o riga di comando, **qualunque sia il valore**: il frontend compila i flag dal file e non vedrebbe l'override.
+- una chiave `Features`/`Features:*` o `Api`/`Api:*` arriva da variabili d'ambiente o riga di comando, **qualunque sia il valore**: il frontend le compila dal file e non vedrebbe l'override;
+- un valore numerico è fuori dai limiti dello schema (`OptionsValidationException` col nome del campo): soglie e finestre del rate limiter e `StreamConnections` almeno 1, `Token.ExpirationSeconds` almeno 60, `Mail.Port` 1–65535, `Mail.TimeoutSeconds` 1–300, `Mail.MaxAttachmentBytes` non negativo, `Media.WebOptQuality` 1–100, `Notifications.*Seconds` 1–300. Il controllo gira prima delle migrazioni del database.
 
-`Features` nel `.local` lo rifiutano `generate:statics` e gli script di deploy, prima che il backend parta.
+`Features`, `Api`, `project`, `Localization` o `site` nel `.local` li rifiutano `generate:statics` e gli script di deploy, prima che il backend parta: sono sezioni che il frontend compila, e il build Docker legge il solo file base.
 
 **Due proprietà distinte su `SecurityOptions`**: `LoginEnabled` riflette i flag (`Login` o `PublicLogin`) ed è ciò che decide rotte, `AuthService` e `AccountService`; `HasSecretKey` dice soltanto se la chiave c'è. Codice di progetto che chiede "il login è acceso?" legge `LoginEnabled`.
 
-**Credenziali demo**: la verifica demo di `Services/AccountService.cs` (`admin`/`Password1!`) vale in Development e in nessun altro ambiente, Staging compreso: fuori da Development, finché le costanti demo restano nel file, ogni tentativo di login è rifiutato (401, errore nel log).
+**Credenziali demo**: la verifica demo di `Services/AccountService.cs` (`admin`/`Password1!`) vale in Development e in nessun altro ambiente, Staging compreso: fuori da Development, finché nel file resta l'hash della password demo, ogni tentativo di login è rifiutato (401, errore nel log).
 
 ### Ordine della pipeline HTTP
 
 L'ordine dei middleware è critico e va mantenuto. I primi 6 vivono dentro `UseTemplateSecurity()` (`Engine/Security/SecurityExtensions.cs`), gli altri in `Program.cs`:
 
+Prima di tutti, `UsePathBase` col prefisso delle API (`Api.Prefix` di `global-settings.json`, `/api` se assente): `/api/x` vale `/x`. Il Node SSR chiama il backend con lo stesso percorso del browser (che passa dal proxy del frontend), così la cache HTTP di Angular riconosce nel browser le risposte già ottenute dal server. Il percorso senza prefisso resta valido. Il prefisso lo compila anche il frontend: per questo sta solo in `global-settings.json`, come `Features` (in variabili d'ambiente ferma l'avvio, nel `.local` ferma build e deploy), e il backend non parte se non è un segmento solo, minuscolo, o se coincide col primo segmento di una sua rotta (`ApiOptions`).
+
 | # | Middleware | Perché in questa posizione |
 | :-- | :--- | :--- |
-| 1 | Request-id | Riusa `X-Request-Id` in ingresso (dall'SSR Node, se valido) come `TraceIdentifier`, altrimenti tiene quello di default; lo riflette in risposta. **Per primo**: ogni log/middleware successivo — inclusi quelli dei passi sotto — lo eredita. Aggiunto anche ai `ProblemDetails` via `CustomizeProblemDetails`. |
-| 2 | `UseForwardedHeaders` (con `BehindProxy`) | Ricostruisce l'IP reale da `X-Forwarded-For`: il rate limiter partiziona per IP. Trusted da reti private RFC 1918 e da loopback; se `BehindProxy` è `false` il middleware non viene proprio registrato (niente spoofing). |
+| 1 | Request-id | Riusa `X-Request-Id` in ingresso (dall'SSR Node, se valido) come `TraceIdentifier`, altrimenti tiene quello di default; lo riflette in risposta, anche su quelle d'errore (scritto all'avvio della risposta, dopo che `UseExceptionHandler` ha svuotato gli header). **Per primo**: ogni log/middleware successivo — inclusi quelli dei passi sotto — lo eredita. Aggiunto anche ai `ProblemDetails` via `CustomizeProblemDetails`. |
+| 2 | `UseForwardedHeaders` (sempre) | Ricostruisce l'IP del visitatore da `X-Forwarded-For` (e lo schema da `X-Forwarded-Proto`): il rate limiter partiziona per IP. Accettati soltanto da loopback e dalla rete Docker del progetto (le reti delle interfacce del container, lette all'avvio), cioè dal Node SSR, con un hop (`ForwardLimit = 1`): il Node li riscrive con un IP già risolto. Il gateway della rete, da cui arriva un proxy dell'host verso il backend esposto, è fidato solo con `BehindProxy: true`. Da un IP pubblico o da un altro progetto sulla stessa macchina si ignorano, niente spoofing. Senza, tutti i visitatori finirebbero nel bucket del container frontend. |
 | 3 | `UseCors` | I preflight `OPTIONS` che il browser manda prima delle chiamate cross-origin vengono gestiti qui e **non consumano il budget del rate limiter**. |
 | 4 | `UseExceptionHandler` + `UseStatusCodePages` | Prima del rate limiter: cattura anche eventuali eccezioni interne del limiter. I 429 di `OnRejected` non passano da qui (non sono eccezioni). |
-| 5 | Security headers (se `Security.Headers` presente) | Header browser-facing da `security-headers.json`, applicati a ogni risposta. **Prima del rate limiter**, così li porta anche il 429 di `OnRejected`. CSP esclusa (irrilevante su JSON, gestita dall'SSR), HSTS escluso dal loop perché emesso da `UseHsts()`. |
+| 5 | Security headers (se `Security.Headers` presente) | Header browser-facing da `security-headers.json`, applicati a ogni risposta. **Prima del rate limiter**, così li porta anche il 429 di `OnRejected`. CSP esclusa (irrilevante su JSON, gestita dall'SSR). HSTS col valore del file, sulle sole richieste HTTPS, non per un host di loopback né in Development. |
 | 6 | `UseRateLimiter` | Fail fast: un client abusivo viene bloccato subito, senza sprecare i middleware successivi. |
-| 6b | `UseHsts` | Subito dopo il rate limiter. |
+| 6b | `UseHsts` | Subito dopo il rate limiter, solo se `security-headers.json` non porta `Strict-Transport-Security` e mai in Development. |
 | 7 | `UseRequestLocalization` | Da qui in poi `IStringLocalizer` risolve nella lingua di `Accept-Language`. Per questo `OnRejected` del limiter (che sta **prima**) ricava la cultura a mano, e `ApiExceptionHandler` la rilegge da `IRequestCultureFeature`. |
 | 8 | `UseAuthentication` → `UseAuthorization` | API key e JWT validati dopo i filtri "di costo" (CORS, rate limit). |
 | 9 | `MapControllers` + `MapHealthChecks("/health")` | `/health` è `AllowAnonymous`. |
@@ -747,8 +756,8 @@ Le lingue sono codici a due lettere dichiarati in `global-settings.json` → `Lo
 
 | Chiave | Tipo | Default | Comportamento |
 | :--- | :--- | :--- | :--- |
-| `DefaultLanguage` | `string` | `"it"` | Lingua di fallback (codice ISO 639-1): usata quando `Accept-Language` non corrisponde, e seconda priorità nella risoluzione i18n dei file `data/*.json`. |
-| `SupportedLanguages` | `string[]` | `[]` (il template dichiara `["it","en"]`) | Lingue riconosciute: un oggetto JSON è un blocco i18n quando *tutte* le sue chiavi sono fra queste (vedi `LocalizedJsonDeserializer`). |
+| `DefaultLanguage` | `string` | `"it"` | Lingua di fallback (codice ISO 639-1): usata quando `Accept-Language` non corrisponde, e seconda priorità nella risoluzione i18n dei file `data/*.json`. Deve stare fra le `SupportedLanguages`: altrimenti il backend non parte (`EngineCultures.Default`) e il build del frontend si ferma. |
+| `SupportedLanguages` | `string[]` | `[]` (il template dichiara `["it","en"]`) | Lingue riconosciute: un oggetto JSON è un blocco i18n quando *tutte* le sue chiavi sono fra queste (vedi `LocalizedJsonDeserializer`). Nella scelta della lingua della richiesta un codice regionale vale per la sua lingua (`pt-BR` → `pt`), come nel frontend, che manda `Accept-Language` col solo codice di lingua. |
 
 > `LocalizationOptions.SupportedLanguages` ha default vuoto di proposito: il binder di config .NET appende l'array bound al default della proprietà: un default non vuoto si sommerebbe ai codici di `global-settings.json` (`["it","en"]` default + `["it","en"]` config ⇒ 4 voci duplicate). Con default vuoto il config sostituisce pulito.
 
@@ -767,8 +776,9 @@ Altre opzioni di configurazione infrastrutturale configurabili in `global-settin
   - `WebOptQuality` (`number`, default `85`): Qualità WebP usata dal converter.
   - Le dimensioni ammesse per `?webopt=true&size=N` NON sono qui: sono una whitelist fissa dell'Engine (`AllowedWebOptSizes` in `EngineBlobController.cs`, rispecchiata lato frontend da `ALLOWED_WIDTHS` in `asset-config.ts`), non una scelta per-progetto.
 - **`Notifications`**: controlla i parametri di streaming (SSE).
-  - `HeartbeatSeconds` (`number`, default `25`): Frequenza in secondi dei frame keep-alive di `EngineNotificationStreamController`, per impedire il drop della connessione da parte del CDN/reverse proxy.
-  - `ReconnectDelaySeconds` (`number`, default `5`): Tempo suggerito al browser per la riconnessione (`retry:`).
+  - `HeartbeatSeconds` (`number`, default `25`, fra 1 e 300): Frequenza in secondi dei frame keep-alive di `EngineNotificationStreamController`, per impedire il drop della connessione da parte del CDN/reverse proxy.
+  - `ReconnectDelaySeconds` (`number`, default `5`, fra 1 e 300): Tempo suggerito al browser per la riconnessione (`retry:`).
+  - Un valore oltre 300 ferma l'avvio, come quelli sotto 1.
 
 ### Sezione `Custom` (Configurazione Libera)
 
@@ -836,9 +846,7 @@ Il `CancellationToken` arriva dal controller (basta dichiararlo come parametro d
 
 > L'identità del sito è un sottosistema a parte dell'Engine, non passa da `IContentStore`. Vedi [L'Identità del Sito](#lidentità-del-sito-iidentitystore-get-identity-dataidentityjson) qui sotto.
 
-#### `social.json` → `Dictionary<string,string>` (mappa piatta, demo)
-
-`social.json` è una mappa piatta `nomeLogico → url` (es. `"facebook": "https://…"`) deserializzata direttamente con `EngineJson.Web`, senza passaggio i18n (gli URL non hanno lingua). È la galleria di icone esercitata dalla pagina demo Social via `GET /social` (filtro per nome, `case-insensitive`, in `SiteService.GetSocialAsync`). È demo: il `setup.mjs` la brucia (pagina + endpoint + `social.json` + store/SiteService) inizializzando un progetto figlio. Da non confondere con i social del brand, che stanno nell'identità (sotto).
+`social.json` (mappa `nome → url` per la pagina demo Social, `GET /social`) è demo e `setup.mjs` la toglie: i social del brand stanno nell'identità, sotto.
 
 Aggiungere un nuovo file di dati:
 1. Metti il JSON in `data/` (es. `data/products.json`)
@@ -854,7 +862,7 @@ Task<UserResponseDto> GetUserAsync(string id);
 
 L'identità (dati legali/anagrafici, profili social del brand, natura dell'entità) è un sottosistema dell'Engine, offerto ai figli: un progetto non scrive controller né service per servirla, l'Engine espone `GET /identity` e il figlio riempie soltanto `data/identity.json` (validato e auto-completato dallo schema dell'Engine `Engine/Models/Identity/identity.schema.json`, referenziato via `$schema`). La sorgente è il seam `IIdentityStore` (default file-based `FileIdentityStore`), sostituibile via DI per leggere da DB/API esterna (`AddTemplateIdentity` in `Program.cs`; vedi [Sostituire un servizio dell'Engine](#sostituire-un-servizio-dellengine-override-via-di)). È la sorgente unica di footer, pagine legali e dati strutturati SEO (JSON-LD: `sameAs` dai social, `@type` da `personal`).
 
-File assente o non valorizzato: `GET /identity` risponde `null` (non un errore), footer, social e JSON-LD relativi spariscono in automatico lato frontend. Schema di `SiteIdentity` (tutti i campi opzionali; i campi testuali accettano stringa o blocco localizzato `{ "it": …, "en": … }`, risolto da `LocalizedJsonDeserializer`):
+`GET /identity` esige la API key, nessun login, e risolve i testi nella lingua di `Accept-Language`. File assente o non valorizzato (e nulla composto in `ComposeIdentityAsync`): risponde `204` senza corpo (non un errore), footer, social e JSON-LD relativi spariscono in automatico lato frontend. Un valore presente ma malformato (email o PEC, telefono, `nazione` non ISO 3166-1 alpha-2, `currency` non ISO 4217) fa rispondere `GET /identity` con 500 e lascia l'errore nel log: `identity.json` è configurazione committata, e un dato sbagliato non passa in silenzio. Schema di `SiteIdentity` (tutti i campi opzionali; i campi testuali accettano stringa o blocco localizzato `{ "it": …, "en": … }`, risolto da `LocalizedJsonDeserializer`):
 
 ```csharp
 SiteIdentity {
@@ -910,7 +918,7 @@ SiteIdentity {
 Esempio `data/identity.json`:
 ```json
 {
-    "$schema": "./identity.schema.json",
+    "$schema": "../Engine/Models/Identity/identity.schema.json",
     "personal": false,
     "ragioneSociale": "Acme Srl",
     "partitaIva": "IT12345678901",
@@ -953,7 +961,7 @@ Esempio `data/identity.json`:
 > mai compilato nell'assembly. `data/` (asset di build, parte del codice) e `uploads/` (volume runtime,
 > dati dell'utente) hanno ruoli opposti e il `.csproj` li tratta in modo opposto.
 
-> Nota sulla lingua: `FileIdentityStore` (e `SiteService`) ricavano la lingua da `CultureInfo.CurrentCulture`, impostato da `UseRequestLocalization` all'inizio della pipeline. Se leggi fuori da un contesto HTTP (es. job in background), la cultura usata è quella di default del processo.
+> Nota sulla lingua: `GET /identity` passa a `IIdentityStore.GetIdentityAsync` la lingua `CurrentLanguage` del controller, cioè `CultureInfo.CurrentCulture` impostato da `UseRequestLocalization` all'inizio della pipeline. Se leggi fuori da un contesto HTTP (es. job in background), passa la lingua esplicitamente: lì la cultura è quella di default del processo.
 
 ### Passo 3: La Business Logic (Services)
 Tutta la logica va qui. Inietta lo store, manipola i dati, lancia eccezioni personalizzate se necessario.
@@ -982,7 +990,8 @@ public class UsersController : EngineProtectedController
 {
     private readonly UserService _userService;
 
-    public UsersController(UserService userService) => _userService = userService;
+    public UsersController(UserService userService, ILogger<UsersController> logger)
+        : base(logger) => _userService = userService;
 
     [HttpGet("{id}")]
     public async Task<IActionResult> GetUser(string id)
@@ -1067,7 +1076,7 @@ var session = new SessionInfo
 return Ok(new LoginResult(true, Token: Auth.GenerateToken(new[] { SessionPayload.Claim(session) })));
 ```
 
-La verifica delle credenziali è logica di dominio del progetto e vive in `Services/AccountService.cs`, l'unico posto del progetto che conosce gli account degli utenti: `AuthController` le delega la verifica (e resta il punto HTTP: input, esito, emissione del token), `AppPersonalDataStore` le delega la cancellazione dell'account per il diritto all'oblio (vedi [§9](#9-dati-personali-export--diritto-alloblio)). Quando la sorgente cambia (Identity Provider, DB, file utenti) si riscrive l'interno di questa classe e nient'altro. Nella demo le credenziali (`admin`/`Password1!`) vivono hardcoded lì e il confronto è in tempo costante, come per le API key. Valgono in Development e in nessun altro ambiente (Staging compreso): altrove, finché le costanti demo restano nel file, ogni login è rifiutato con 401. È una classe concreta senza contratto engine-side, di proposito: le sue firme parlano `SessionInfo`, che l'Engine non conosce, i confini contrattuali restano `EngineAuthController` e `IPersonalDataStore`. (Da non confondere con l'identità del sito, `IIdentityStore`: quella sono i dati legali del brand, non gli utenti.) Il meccanismo di emissione del token (`Auth.GenerateToken`, `SessionPayload.Claim`) è invece fornito dall'Engine.
+La verifica delle credenziali è logica di dominio del progetto e vive in `Services/AccountService.cs`, l'unico posto del progetto che conosce gli account degli utenti: `AuthController` le delega la verifica (e resta il punto HTTP: input, esito, emissione del token), `AppPersonalDataStore` le delega la cancellazione dell'account per il diritto all'oblio (vedi [§9](#9-dati-personali-export--diritto-alloblio)). Quando la sorgente cambia (Identity Provider, DB, file utenti) si riscrive l'interno di questa classe e nient'altro. Nella demo le credenziali vivono hardcoded lì: lo username `admin`, confrontato in tempo costante come le API key, e l'hash `PasswordHasher` di `Password1!`, verificato con `PasswordHasher.Verify` anche a username sbagliato (il tempo di risposta non dice quale dei due non corrisponde). Valgono in Development e in nessun altro ambiente (Staging compreso): altrove, finché resta l'hash demo, ogni login è rifiutato con 401. È una classe concreta senza contratto engine-side, di proposito: le sue firme parlano `SessionInfo`, che l'Engine non conosce, i confini contrattuali restano `EngineAuthController` e `IPersonalDataStore`. (Da non confondere con l'identità del sito, `IIdentityStore`: quella sono i dati legali del brand, non gli utenti.) Il meccanismo di emissione del token (`Auth.GenerateToken`, `SessionPayload.Claim`) è invece fornito dall'Engine.
 
 Le due firme da rispettare (le stesse della demo, cambia il corpo):
 ```csharp
@@ -1086,7 +1095,7 @@ public Task DeleteAccountAsync(SessionInfo session, CancellationToken ct = defau
 
 #### `AuthService` — Claim Impliciti in Ogni Token
 
-`AuthService.GenerateToken` include automaticamente due claim in ogni token emesso, indipendentemente da quelli passati dal controller:
+`AuthService.GenerateToken` include automaticamente questi claim in ogni token emesso, indipendentemente da quelli passati dal controller:
 
 | Claim | Valore | Perché |
 | :--- | :--- | :--- |
@@ -1095,7 +1104,7 @@ public Task DeleteAccountAsync(SessionInfo session, CancellationToken ct = defau
 | `"loginTimeMs"` | Millisecondi Unix UTC | Lo stesso istante al millisecondo: la revoca confronta questo (`SessionRevocation.LoginTimeMs`), così un login subito dopo «esci da tutti i dispositivi» non cade nello stesso secondo della revoca. Un token che ha solo `loginTime` vale come emesso all'inizio del secondo: una revoca nello stesso secondo lo respinge. |
 | `"sessionStart"` | Timestamp Unix UTC | Il login originale, uguale a ogni rinnovo: fissa il tetto di `POST /session/refresh`. |
 
-Il token è firmato con HMAC-SHA256. La scadenza assoluta è `Security.Token.ExpirationSeconds`. Il middleware JWT Bearer ha `ClockSkew = TimeSpan.Zero`: un token scaduto è immediatamente rifiutato, senza margine di grazia.
+Il token è firmato con HMAC-SHA256, e il middleware accetta quell'algoritmo e nessun altro (`ValidAlgorithms = HS256`, RFC 8725 §3.1): l'`alg` dell'header del token non sceglie niente. La scadenza assoluta è `Security.Token.ExpirationSeconds`. Il middleware JWT Bearer ha `ClockSkew = TimeSpan.Zero`: un token scaduto è immediatamente rifiutato, senza margine di grazia.
 
 **Rinnovo: `POST /session/refresh`.** `EngineSessionController` (Engine, `sealed`, dietro login: con il login spento non esiste) rilascia un token nuovo a chi ne ha uno valido: `AuthService.Refresh(user)` ricopia i soli claim di dominio (payload `session` e ruoli), riscrive `loginTime` e dà una nuova scadenza, mai oltre `sessionStart + ExpirationSeconds × 9,5`. Risponde `{ "token": … }`; se non c'è più niente da guadagnare (tetto raggiunto) `403`, non `401`, perché il client non deve scartare una sessione ancora valida. È il «Resta connesso» dell'avviso di scadenza (WCAG 2.2.1). Un token scaduto o revocato non arriva al controller (`401` dal middleware), quindi un account disabilitato o una sessione revocata non si rinnova; chi ha account nel database e vuole ricontrollare altro al rinnovo lo fa in `ISessionRevocation` (`CachedSessionRevocation`), che il middleware consulta a ogni richiesta.
 
@@ -1160,9 +1169,9 @@ Ricetta rapida: [AGENTS.md](../AGENTS.md#leggere-la-sessione).
 
 Il JWT è stateless: il logout sul client (rimozione del token) non invalida il token sul backend, che resta valido fino alla scadenza (`exp`, al massimo `Security.Token.ExpirationSeconds`). L'Engine porta però il meccanismo per respingerlo prima: `ISessionRevocation` (`Engine/Security/SessionRevocation.cs`).
 
-**Cosa garantisce.** `Revoke(user)` segna l'istante per la sessione dell'utente (claim `session`); da lì il middleware JWT (`OnTokenValidated` in `SecurityExtensions`) respinge con `401` ogni token di quella sessione il cui claim `loginTime` (scritto da `AuthService` a ogni emissione) è precedente. Un login successivo alla revoca produce un token con `loginTime` più recente e passa. Un token senza `loginTime` (emesso fuori da `AuthService`) è respinto se la sua sessione è revocata: non può dimostrare di essere nato dopo. La chiave è il payload di sessione, che per contratto è deterministico per utente (solo dati identificativi): due login dello stesso utente hanno la stessa chiave, quindi una revoca li copre entrambi. Un payload con un valore che cambia a ogni login (un timestamp, un nonce) rompe questa proprietà: la revoca coprirebbe il solo token che l'ha chiesta.
+**Cosa garantisce.** `RevokeAsync(user, ct)` segna l'istante per la sessione dell'utente (claim `session`); da lì il middleware JWT (`OnTokenValidated` in `SecurityExtensions`, che chiama `IsRevokedAsync`) respinge con `401` ogni token di quella sessione emesso fino a quell'istante, al millisecondo (claim `loginTimeMs`, o l'inizio del secondo di `loginTime` per un token che ha solo quello; entrambi scritti da `AuthService` a ogni emissione). Un login successivo alla revoca produce un token con `loginTimeMs` più recente e passa. Un token senza `loginTimeMs` né `loginTime` (emesso fuori da `AuthService`) è respinto se la sua sessione è revocata: non ha modo di dimostrare di essere nato dopo. La chiave è il payload di sessione, che per contratto è deterministico per utente (solo dati identificativi): due login dello stesso utente hanno la stessa chiave, e una revoca li copre entrambi. Un payload con un valore che cambia a ogni login (un timestamp, un nonce) rompe questa proprietà: la revoca coprirebbe il solo token che l'ha chiesta. Lo stesso vale per un campo che cambia fra un login e l'altro: il `SessionInfo` della demo porta anche `DisplayName` e `Roles`, comodi ma non identificativi, e con account a cui cambiano nome o ruoli la revoca va fatta per account (`CachedSessionRevocation`, chiave l'id dell'account).
 
-**Chi la chiama.** `DELETE /me/data` ([§9](#9-dati-personali-export--diritto-alloblio)), dopo `EraseAsync`. Un logout "con effetto sul server" del progetto è la stessa chiamata da un endpoint proprio: inietti `ISessionRevocation` e chiami `Revoke(User)` (ricetta in [AGENTS.md](../AGENTS.md#revocare-una-sessione-logout-con-effetto-sul-server)). Non serve per il logout ordinario: lì basta scartare il token sul client.
+**Chi la chiama.** `DELETE /me/data` ([§9](#9-dati-personali-export--diritto-alloblio)), dopo `EraseAsync`. Un logout "con effetto sul server" del progetto è la stessa chiamata da un endpoint proprio: inietti `ISessionRevocation` e chiami `await RevokeAsync(User, ct)` (ricetta in [AGENTS.md](../AGENTS.md#revocare-una-sessione-logout-con-effetto-sul-server)). Non serve per il logout ordinario: lì basta scartare il token sul client.
 
 **Dove vive e dove si rompe.** Il default `MemorySessionRevocation` è un registro in `IMemoryCache` del processo backend, con una voce per la durata di un token (dopo, il token è scaduto da sé). Vale con il frontend su un altro server e dietro un reverse proxy, perché la revoca sta dove si validano i token, cioè nel backend, e il Node SSR fa solo da proxy. Non vale con due o più istanze del backend dietro un bilanciatore: ognuna ha la sua memoria, la revoca fatta su una non si vede sull'altra. Un riavvio del backend perde il registro: i token emessi prima del riavvio tornano validi fino a `exp`. Chi supera l'istanza singola registra la propria `ISessionRevocation` (Redis, o la SQLite già presente per il registro dei blob) nel blocco `── SERVIZI APPLICATIVI ──` di `Program.cs`, e vince sul default (`TryAddSingleton`); `SessionRevocation.SessionKey`/`LoginTimeMs` sono le chiavi condivise da riusare, così il middleware e `/me/data` non cambiano.
 
@@ -1176,24 +1185,25 @@ public sealed class AccountSessionRevocation : CachedSessionRevocation
 
     protected override string? AccountKey(ClaimsPrincipal user) => user.GetSession<SessionInfo>()?.UserId;   // null = token di nessun account noto: respinto
 
-    protected override AccountSessionState? LoadState(string key)                                            // null = account inesistente: respinto
+    protected override async Task<AccountSessionState?> LoadStateAsync(string key, CancellationToken ct)      // null = account inesistente: respinto
     {
-        using var db = _db.CreateDbContext();
-        return db.Utenti.AsNoTracking().Where(u => u.Id == key).Select(u => new { u.Abilitato, u.SessioniValideDal })
-            .AsEnumerable().Select(u => new AccountSessionState(u.Abilitato, u.SessioniValideDal)).FirstOrDefault();
+        await using var db = await _db.CreateDbContextAsync(ct);
+        var u = await db.Utenti.AsNoTracking().Where(u => u.Id == key)
+            .Select(u => new { u.Abilitato, u.SessioniValideDal }).FirstOrDefaultAsync(ct);
+        return u is null ? null : new AccountSessionState(u.Abilitato, u.SessioniValideDal);
     }
 
-    protected override void SaveValidFrom(string key, DateTimeOffset validFrom)
+    protected override async Task SaveValidFromAsync(string key, DateTimeOffset validFrom, CancellationToken ct)
     {
-        using var db = _db.CreateDbContext();
-        db.Utenti.Where(u => u.Id == key).ExecuteUpdate(s => s.SetProperty(u => u.SessioniValideDal, validFrom));
+        await using var db = await _db.CreateDbContextAsync(ct);
+        await db.Utenti.Where(u => u.Id == key).ExecuteUpdateAsync(s => s.SetProperty(u => u.SessioniValideDal, validFrom), ct);
     }
 }
 // Program.cs, blocco "── SERVIZI APPLICATIVI ──"
 builder.Services.AddSingleton<AccountSessionRevocation>();
 builder.Services.AddSingleton<ISessionRevocation>(sp => sp.GetRequiredService<AccountSessionRevocation>());   // vince sul default; lo stesso oggetto serve anche ad AccountService
 ```
-Cosa garantisce la base: `IsRevoked` (sincrono, a ogni richiesta) legge lo stato in cache per `CacheDuration` (30 s, `virtual`), quindi lo store si interroga al più una volta ogni 30 secondi per account; un token senza payload di sessione non è un login del progetto e non si revoca; un token con payload ma senza account noto, o di un account inesistente o disabilitato, è respinto; un token emesso fino a `ValidFrom` (compreso) è respinto, e uno senza `loginTime` non può dimostrare di essere successivo. Chi cambia un account dall'app chiama `Forget(key)` (o `RevokeAccount(key)`, che scrive e dimentica) e l'effetto è immediato; un cambio fatto da fuori (uno script, un altro nodo) vale entro la durata.
+Cosa garantisce la base: `IsRevokedAsync` (a ogni richiesta autenticata) legge lo stato in cache per `CacheDuration` (30 s, `virtual`) e, con lo stato in cache, risponde senza attese; lo store si interroga al più una volta ogni 30 secondi per account; un token senza payload di sessione non è un login del progetto e non si revoca; un token con payload ma senza account noto, o di un account inesistente o disabilitato, è respinto; un token emesso fino a `ValidFrom` (compreso) è respinto, e uno senza `loginTime` non può dimostrare di essere successivo. Chi cambia un account dall'app chiama `Forget(key)` (o `await RevokeAccountAsync(key, ct)`, che scrive e dimentica) e l'effetto è immediato; un cambio fatto da fuori (uno script, un altro nodo) vale entro la durata.
 
 ---
 
@@ -1224,25 +1234,26 @@ Classe concreta dell'Engine (`Backend.Blob.FileBlobStore`, `Engine/Blob/Blob.cs`
 | `DeleteAsync(slug)` | `File.Delete` | passa sempre dalla guardia path-traversal |
 | `ReplaceAsync(oldSlug, stream, ext)` | — | "modifica": salva il nuovo (nuovo slug), poi cancella il vecchio, in quest'ordine |
 | `MaxUploadSizeBytes` | — | proprietà, non metodo: limite upload in byte, default 10 MB |
+| `AllowedExtensions` | — | proprietà `virtual`: estensioni ammesse (minuscole, senza punto). Di serie immagini raster (`jpg jpeg png gif webp bmp`: quelle a cui l'upload toglie la posizione, o che non la portano; HEIC, AVIF e TIFF restano fuori perché arriverebbero col GPS, e un progetto che le riammette lo fa sapendolo), documenti (`pdf txt csv md doc docx xls xlsx ppt pptx odt ods odp rtf`), archivi (`zip 7z rar`), audio/video (`mp3 mp4 webm ogg wav m4a mov flac aac mkv avi`): niente che il browser esegua o legga come pagina (html, svg, xml, js). Un'estensione fuori elenco: 400 `error_file_type_not_allowed` (`FileTypeNotAllowedException`) |
 
-Lo slug resta immutabile anche per `ReplaceAsync`: il contenuto esistente non si sovrascrive (romperebbe `Cache-Control: immutable` della GET), il rimpiazzo è un blob a sé e il vecchio si cancella DOPO. Se il salvataggio fallisce il vecchio resta intatto; se fallisce la cancellazione del vecchio, il nuovo blob resta comunque salvato e nessun dato va perso, ma il vecchio può restare orfano finché lo sweep all'avvio non lo rimuove, e la chiamata può rispondere con un errore.
+Lo slug resta immutabile anche per `ReplaceAsync`: il contenuto esistente non si sovrascrive (un client che ha l'ETag di quello slug riceverebbe un 304 sul corpo vecchio), il rimpiazzo è un blob a sé e il vecchio si cancella DOPO. Se il salvataggio fallisce il vecchio resta intatto; se fallisce la cancellazione del vecchio, il nuovo blob resta comunque salvato e nessun dato va perso, ma il vecchio può restare orfano finché lo sweep all'avvio non lo rimuove, e la chiamata può rispondere con un errore.
 
-`Store/AppBlobStore.cs` è il file di progetto (come `AppIdentityStore.cs`): estende `FileBlobStore`, di serie registra il proprietario a ogni `SaveAsync` e applica il controllo di proprietà su `DeleteAsync`/`ReplaceAsync`. Sovrascrivi i membri che ti servono (es. `SaveAsync` per antivirus o quote, `MaxUploadSizeBytes`), gli altri restano il default Engine. I metodi sono `virtual` e la classe non è `sealed`: uno storage diverso (es. S3) si ottiene estraendo un'interfaccia il giorno in cui serve.
+`Store/AppBlobStore.cs` è il file di progetto (come `AppIdentityStore.cs`): estende `FileBlobStore`, di serie registra il proprietario a ogni `SaveAsync` e applica il controllo di proprietà su `DeleteAsync`/`ReplaceAsync`. Sovrascrivi i membri che ti servono (es. `SaveAsync` per antivirus o quote, `MaxUploadSizeBytes`, `AllowedExtensions` per allargare o stringere l'elenco), gli altri restano il default Engine. I metodi sono `virtual` e la classe non è `sealed`: uno storage diverso (es. S3) si ottiene estraendo un'interfaccia il giorno in cui serve.
 
 #### `EngineBlobController` — Upload, Download, Cancellazione
 
 `EngineBlobController` (`Engine/Controllers/EngineBlobController.cs`) è `sealed` ed espone `GET {slug}`, `POST up`, `PUT {slug}`, `DELETE {slug}` su `/blob`. Nessun controller di dominio da scrivere né sottoclasse: il punto di contatto col dominio è `FileBlobStore`/`AppBlobStore`; la parte HTTP (verbo, pulizia dei metadati, resize on-demand, difesa XSS, ETag, limite di dimensione) resta nel controller.
 
-**`GET /blob/{slug}[?webopt=true[&size=N]]`** esige la API key, nessun login. Senza `webopt` serve l'originale. Con `webopt=true` un'immagine raster viene ridimensionata (lato più lungo = `size`) e convertita in WebP; gli altri tipi tornano invariati. `size` è una delle larghezze di `AllowedWebOptSizes` (da 125 a 1920); assente o fuori lista vale la mediana (1024), e un valore fuori lista lascia un avviso nel log.
+**`GET /blob/{slug}[?webopt=true[&size=N]]`** esige la API key, nessun login. Senza `webopt` serve l'originale. Con `webopt=true` un'immagine raster (JPEG, PNG, WebP, BMP) viene ridimensionata (lato più lungo = `size`), raddrizzata secondo l'orientamento EXIF (le foto da telefono sono salvate ruotate) e convertita in WebP; un AVIF si serve originale (le librerie native di SkiaSharp non lo decodificano), e gli altri tipi tornano invariati. `size` è una delle larghezze di `AllowedWebOptSizes` (da 125 a 1920); assente o fuori lista vale la mediana (1024), e un valore fuori lista lascia un avviso nel log.
 
 - **Tetto di decodifica**: `?webopt=true` rifiuta con 422 un'immagine oltre 40 megapixel (`MaxDecodePixels`, guardia "decompression bomb" prima di allocare il raster). Il tetto è indipendente da `MaxUploadSizeBytes`: un PNG di pochi MB o uno scan lo superano in risoluzione, l'upload riesce ma ogni `?webopt=true` su quello slug fallisce. Il ripiego sull'originale (senza `webopt`) spetta al chiamante. Le decodifiche in corso sono al massimo una per core (`SemaphoreSlim`): il tetto sui megapixel protegge la singola richiesta, questo la somma, perché ogni raster costa ~4 byte/pixel e chiunque passi dal proxy SSR può chiederne molti in parallelo.
-- **Cache HTTP**: lo slug è immutabile (ogni upload conia un GUID nuovo), la risposta porta `Cache-Control: public, max-age=31536000, immutable` e un ETag da `mtime`+`size`+variante (`r` per l'originale, `w<size>` per ogni larghezza ottimizzata). Con un `If-None-Match` corrispondente la GET risponde 304 senza rileggere né ridecodificare il file. `immutable` regge finché lo slug non si sovrascrive: è l'invariante che `ReplaceAsync` rispetta.
+- **Cache HTTP**: lo slug non cambia mai contenuto (ogni upload conia un GUID nuovo) ma può essere cancellato, quindi la risposta porta `Cache-Control: no-cache` e un ETag da `mtime`+`size`+variante (`r` per l'originale, `w<size>o` per ogni larghezza ottimizzata e raddrizzata: le copie di prima, non raddrizzate, avevano `w<size>` e le cache le riscaricano). Il browser rivalida a ogni vista: con un `If-None-Match` corrispondente (anche `*`) la GET risponde 304 senza rileggere né ridecodificare il file, e un blob cancellato risponde 404 anche a chi l'aveva già scaricato. Lo slug che non si sovrascrive è l'invariante che `ReplaceAsync` rispetta.
 - **Cache server-side del resize** (`BoundedByteCache`, `Engine/BoundedByteCache.cs`): l'ETag risparmia il resize a un client che ha già visto quel blob; il primo visitatore, e ogni client dietro una cache condivisa che ignora `Cache-Control`, farebbero scattare un decode+resize+encode SkiaSharp completo. Per questo `?webopt=true` tiene una `MemoryCache` dedicata in-process, chiave `slug:size`, popolata al primo miss. È separata dalla `IMemoryCache` condivisa (JSON di config) e ha un proprio `SizeLimit` (`BLOB_WEBOPT_CACHE_MAX_MB`, default 500 MB, vedi [DOCKER_README.md](../DOCKER_README.md)): oltre il tetto `MemoryCache` fa eviction da sé. Chiamate concorrenti sullo stesso `slug:size` condividono un unico resize (un `Lazy<Task<byte[]>>` per chiave).
-- **Difesa XSS (Stored)**: vanno inline le immagini raster di una whitelist propria (jpeg/png/webp/bmp/avif, verificata sul content-type restituito da `FileBlobStore`). Ogni altro formato, compresi HTML, SVG o XML caricati dagli utenti, è forzato al download (`Content-Disposition: attachment`, `application/octet-stream`): nessuno script gira sull'origin dell'API, e `nosniff` resta attivo dagli header di sicurezza. Lato client quei file si leggono come dati grezzi con `fetch`.
-- **Range**: il file è servito con `enableRangeProcessing: true` (header `Range` per streaming video/audio e download riprendibili).
+- **Difesa XSS (Stored)**: vanno inline le immagini raster di una whitelist propria (jpeg/png/webp/bmp/avif, verificata sul content-type restituito da `FileBlobStore`), con `Content-Disposition: inline` e lo slug come nome del file (con `webopt` l'estensione diventa `.webp`): chi apre il blob in una scheda e lo salva ha un nome col formato giusto. Ogni altro formato, compresi HTML, SVG o XML caricati prima dell'elenco delle estensioni o ammessi da un progetto, è forzato al download (`Content-Disposition: attachment`, `application/octet-stream`): nessuno script gira sull'origin dell'API, e `nosniff` resta attivo dagli header di sicurezza. Ogni risposta della GET (304 compreso) porta in più `Content-Security-Policy: default-src 'none'; sandbox`: aperto come documento, il file non carica nulla e non esegue script. Lato client quei file si leggono come dati grezzi con `fetch`.
+- **Range**: il file è servito con `enableRangeProcessing: true` (header `Range` per streaming video/audio e download riprendibili), con ETag e `Last-Modified` sulla risposta: un `If-Range` combacia e la ripresa scarica il resto e non l'intero file.
 - **Content-Type**: dedotto dall'estensione (`FileExtensionContentTypeProvider`), `application/octet-stream` se non riconosciuta.
 
-**`POST /blob/up`** esige API key e JWT valido (`[Authorize(Policy = RequireLogin)]`). Riceve un `IFormFile`, lo salva con `FileBlobStore.SaveAsync` e restituisce lo slug: `{ "slug": "abc123.jpg" }`. Limite di dimensione: `FileBlobStore.MaxUploadSizeBytes`, `virtual`, default 10 MB. Non è config: `AppBlobStore` lo sovrascrive con un numero o con una logica (ruolo utente, piano). `DynamicUploadSizeLimitFilter` (`Engine/Blob/Blob.cs`) alza il tetto del server (Kestrel/IIS, ~28-30 MB di default) al valore corrente prima del model binding; oltre il limite la risposta è 413 `error_payload_too_large`.
+**`POST /blob/up`** esige API key e JWT valido (`[Authorize(Policy = RequireLogin)]`). Riceve un `IFormFile` (campo `file`; assente o vuoto = 400 `error_invalid_parameters`), lo salva con `FileBlobStore.SaveAsync` e restituisce lo slug: `{ "slug": "abc123.jpg" }`. L'estensione del nome del file deve stare in `AllowedExtensions` (altrimenti 400 `error_file_type_not_allowed`); un file con estensione `jpg`/`jpeg`/`png`/`gif`/`webp`/`avif`/`bmp` deve cominciare con la firma di quel formato (`ImageSignature`, `Engine/Blob/ImageSignature.cs`), altrimenti 400 `error_invalid_image`: verrebbe servito inline come immagine. Limite di dimensione: `FileBlobStore.MaxUploadSizeBytes`, `virtual`, default 10 MB. Non è config: `AppBlobStore` lo sovrascrive con un numero o con una logica (ruolo utente, piano). `DynamicUploadSizeLimitFilter` (`Engine/Blob/Blob.cs`) alza il tetto del server (Kestrel/IIS, ~28-30 MB di default) al valore corrente prima del model binding; oltre il limite la risposta è 413 `error_payload_too_large`.
 
 **Pulizia dei metadati di posizione** (art. 5.1.c GDPR): upload e sostituzione passano da `ImageLocationScrubber` (`Engine/Blob/ImageLocationScrubber.cs`), senza ricodifica. Pixel, profilo ICC e orientamento restano intatti.
 
@@ -1252,19 +1263,19 @@ Lo slug resta immutabile anche per `ReplaceAsync`: il contenuto esistente non si
 | PNG | Sezione GPS di `eXIf` svuotata (CRC ricalcolato); `tEXt`/`zTXt`/`iTXt` con parola chiave `XML:com.adobe.xmp` o `Raw profile type` exif/APP1/xmp/iptc/8bim scartati; byte dopo `IEND` troncati. |
 | WebP | Sezione GPS dell'EXIF svuotata; chunk XMP scartato e flag XMP di `VP8X` spento; dimensione RIFF ricalcolata; byte oltre il RIFF troncati. |
 
-- **Resta**: il resto dell'EXIF (seriale del dispositivo, nome del proprietario, `DateTimeOriginal`, MakerNote). HEIC, AVIF, TIFF e ogni altro formato passano invariati.
+- **Resta**: il resto dell'EXIF (seriale del dispositivo, nome del proprietario, `DateTimeOriginal`, MakerNote). Ogni altro formato passa invariato: per questo HEIC, AVIF e TIFF non sono fra le estensioni ammesse di serie. Un iPhone con `accept="image/*"` converte da sé le foto HEIC in JPEG prima di caricarle.
 - **Rifiuto**: un file riconosciuto come JPEG (bastano i byte iniziali `FF D8`), PNG o WebP la cui struttura non si legge fino in fondo non viene salvato: 400 `error_invalid_image` (`InvalidImageException`). Un'immagine oltre ~2 GB (`Array.MaxLength`) riceve 413 `error_payload_too_large`.
 - **File già presenti**: la pulizia agisce su upload e sostituzione; i file già nel volume non vengono ripuliti.
 
 **`PUT /blob/{slug}`** sostituisce il contenuto e restituisce il NUOVO slug: `{ "slug": "def456.jpg" }`. Stessa policy, limite e pulizia dell'upload; il controllo di proprietà della `DELETE` (sotto) scatta PRIMA di salvare il nuovo file, così un rifiuto non lascia blob orfani. Lo slug nel path è quello da sostituire.
 
-**`DELETE /blob/{slug}`** esige API key e JWT valido, **più** il controllo di proprietà di `AppBlobStore`: cancella chi ha caricato lo slug o un utente con ruolo `admin`, altrimenti 403. Uno slug senza proprietario registrato non blocca nessuno.
+**`DELETE /blob/{slug}`** esige API key e JWT valido, **più** il controllo di proprietà di `AppBlobStore`: cancella chi ha caricato lo slug o un utente con ruolo `admin`, altrimenti 403. Risponde `204`, o `404` se lo slug non esiste. Uno slug senza proprietario registrato (un file messo nel volume a mano, o caricato prima del registro) lo cancella o sostituisce solo un `admin`.
 - **Registro**: `BlobOwnershipRegistry` (`Store/BlobOwnershipRegistry.cs`) traccia chi ha caricato cosa e dove vive (colonna `Location`), su `AppDbContext` (`Store/AppDbContext.cs`), EF Core + SQLite (`db/app.db`, cartella separata da `uploads/`). Le righe restano alla cancellazione (`DeletedBy`/`DeletedAt` valorizzati): la tabella tiene traccia di chi ha fatto cosa. Per le proprie entità il progetto aggiunge un `DbSet` allo stesso `AppDbContext`, senza un secondo ORM.
 - **Ordine**: in `DeleteAsync` (e in `ReplaceAsync` sul vecchio slug) prima il commit su database (`MarkDeletedAsync`, il punto di non ritorno), POI la cancellazione fisica. Se il processo muore fra i due passi resta un file orfano, mai una riga "presente" per un file sparito. `AppBlobStore.CleanupOrphanedFilesAsync()` gira una volta all'avvio, rimuove i file che il database segna cancellati e scrive il conteggio nel log quando ne trova; un blob senza riga nel registro non viene mai toccato.
 
 > Migration EF Core: le migration stanno in `Migrations/` e si applicano in automatico all'avvio (`Database.Migrate()` in `Program.cs`, prima di servire traffico). Dopo aver aggiunto/cambiato un'entità in `AppDbContext`: `dotnet ef migrations add NomeMigrazione` (serve il tool `dotnet-ef`: `dotnet tool install --global dotnet-ef`).
 
-Slug: identificativo univoco del file inclusa l'estensione (es. `abc123.jpg`), assegnato dallo store all'upload (`{GUID}.{ext}`). L'estensione arriva dal nome file del client e passa solo se è 1–16 alfanumerici (400 altrimenti): finisce nel nome su disco. `PUT` su uno slug inesistente risponde 404, non crea un blob nuovo; una copia interrotta a metà cancella il file parziale. L'estensione serve alla GET per il content-type; il GUID rende lo slug immutabile (la cache di cui sopra).
+Slug: identificativo univoco del file inclusa l'estensione (es. `abc123.jpg`), assegnato dallo store all'upload (`{GUID}.{ext}`). L'estensione arriva dal nome file del client e passa solo se è 1–16 alfanumerici (400 altrimenti): finisce nel nome su disco. `PUT` su uno slug inesistente risponde 404, non crea un blob nuovo; una copia interrotta a metà cancella il file parziale. L'estensione serve alla GET per il content-type; il GUID fa sì che uno slug non cambi mai contenuto (la cache di cui sopra).
 
 Percorso fisico (default `FileBlobStore`): `{ContentRootPath}/uploads/{slug}`. In Docker (`cwd=/app`) diventa `/app/uploads`, in dev locale `backend/uploads/`. La cartella nasce al primo `SaveAsync` (`Directory.CreateDirectory`), nessuna preparazione a mano.
 
@@ -1284,9 +1295,9 @@ Body: Healthy
 
 **Aggiungere check custom** (es. database, servizio esterno):
 ```csharp
-// Program.cs, dopo AddHealthChecks()
+// Program.cs, al posto di AddHealthChecks()
 builder.Services.AddHealthChecks()
-    .AddUrlGroup(new Uri("https://api.esempio.com/health"), name: "external-api")
+    .AddUrlGroup(new Uri("https://api.esempio.com/health"), name: "external-api")   // pacchetto NuGet AspNetCore.HealthChecks.Uris
     .AddCheck("custom", () => HealthCheckResult.Healthy("tutto ok"));
 ```
 

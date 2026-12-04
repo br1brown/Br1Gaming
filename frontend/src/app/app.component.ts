@@ -1,11 +1,10 @@
-import { Component, computed, effect, inject, makeStateKey, PLATFORM_ID, TransferState } from '@angular/core';
-import { isPlatformBrowser, isPlatformServer } from '@angular/common';
+import { Component, computed, effect, inject, makeStateKey, TransferState } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { filter, skip } from 'rxjs';
+import { filter } from 'rxjs';
 
 import { ContestoSito } from './site';
-import { RouteChrome, CHROME_DATA_KEY } from './core/engine/siteBuilder';
+import { RouteChrome, CHROME_DATA_KEY, chromeShowsSmoke } from './core/engine/siteBuilder';
 import { CONTENT_WIDTH_CLASSES, CONTENT_WIDTH_OFFSET_LG, CONTENT_WIDTH_SHELL_MAX } from './core/engine/design-system-presets';
 import { onNavigationEnd } from './core/engine/routing';
 import { AppearanceService } from './core/engine/services/appearance.service';
@@ -22,6 +21,7 @@ import { PageMetaService } from './core/engine/services/page-meta.service';
 import { VersionCheckService } from './core/engine/services/version-check.service';
 import { WebVitalsService } from './core/engine/services/web-vitals.service';
 import { TranslatePipe } from './core/engine/pipes/translate.pipe';
+import { injectIsBrowser } from './core/engine/utils/platform';
 
 /** Chiave TransferState della chrome risolta: l'SSR la serializza, il client la rilegge come valore iniziale del signal, così il primo render combacia con l'HTML SSR senza flash navbar/pannello. */
 const ROUTE_CHROME_STATE_KEY = makeStateKey<RouteChrome>(CHROME_DATA_KEY);
@@ -41,7 +41,7 @@ const aspetto = ContestoSito.config.aspetto;
     }
 })
 export class AppComponent {
-    private readonly platformId = inject(PLATFORM_ID);
+    private readonly isBrowser = injectIsBrowser();
     private readonly transferState = inject(TransferState);
     readonly theme = inject(AppearanceService);
     readonly pageMeta = inject(PageMetaService);
@@ -97,19 +97,15 @@ export class AppComponent {
 
     readonly showBreadcrumb = computed(() => aspetto.breadcrumb.show && (this.routeChrome().showBreadcrumb ?? true));
 
-    // Stesso gate su `smoke.enable`; un ruolo che non nomina `showSmoke` ha lo smoke dove c'è il
-    // pannello e la vista non è full-bleed.
+    // Stesso gate su `smoke.enable`, poi la stessa regola del build (`chromeShowsSmoke`).
     // Nota: prefers-reduced-motion è delegata internamente allo SmokeEffectComponent per non rompere l'idratazione.
-    readonly showSmoke = computed(() =>
-        this.smoke.enable &&
-        (this.routeChrome().showSmoke ?? (this.showPanel() && !this.fitViewport()))
-    );
+    readonly showSmoke = computed(() => this.smoke.enable && chromeShowsSmoke(this.routeChrome(), aspetto.pannello));
 
     constructor() {
         // SSR: serializza i flag risolti in TransferState così il client li ha già al primo render.
         // L'effect riscrive ad ogni cambio rotta; in SSR l'ultimo valore prima della serializzazione
         // è quello della pagina richiesta. Solo server: nel browser sarebbe inutile.
-        if (isPlatformServer(this.platformId)) {
+        if (!this.isBrowser) {
             effect(() => this.transferState.set(ROUTE_CHROME_STATE_KEY, this.routeChrome()));
         }
 
@@ -118,7 +114,7 @@ export class AppComponent {
 
         // Riapre temporaneamente in stampa i tag <details> chiusi (es. Cookie Policy) 
         // per renderne visibile l'intero contenuto.
-        if (isPlatformBrowser(this.platformId)) {
+        if (this.isBrowser) {
             let reopenedByPrint: HTMLDetailsElement[] = [];
             window.matchMedia('print').addEventListener('change', ({ matches }) => {
                 if (matches) {
@@ -130,13 +126,19 @@ export class AppComponent {
                 }
             });
 
-            // Ripristina il focus su #main-content al cambio pagina (A11y), saltando il load iniziale.
-            inject(Router).events.pipe(
+            // Focus su #main-content al cambio pagina (A11y): solo se cambia il percorso, non per query o
+            // frammento (filtri, schede, ancore), e mai al load iniziale. Senza scroll: lo gestisce il router.
+            const router = inject(Router);
+            const pathOf = (url: string): string => url.split(/[?#]/, 1)[0];
+            let lastPath: string | null = router.navigated ? pathOf(router.url) : null;
+            router.events.pipe(
                 filter((e): e is NavigationEnd => e instanceof NavigationEnd),
-                skip(1),
                 takeUntilDestroyed()
-            ).subscribe(() => {
-                document.getElementById('main-content')?.focus();
+            ).subscribe(e => {
+                const path = pathOf(e.urlAfterRedirects);
+                const changed = lastPath !== null && path !== lastPath;
+                lastPath = path;
+                if (changed) document.getElementById('main-content')?.focus({ preventScroll: true });
             });
         }
     }

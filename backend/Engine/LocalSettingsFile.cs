@@ -34,9 +34,18 @@ public static class LocalSettingsFile
         };
         var json = JsonSerializer.Serialize(content, new JsonSerializerOptions { WriteIndented = true })
             .Replace("\"schema\":", "\"$schema\":", StringComparison.Ordinal);
-        using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        using var writer = new StreamWriter(stream);
-        writer.Write(json + Environment.NewLine);
+        FileStream stream;
+        try
+        {
+            stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        }
+        catch (IOException) when (File.Exists(path))
+        {
+            // Creato nel frattempo dal frontend (generate:statics): vale il suo.
+            return null;
+        }
+        using (var writer = new StreamWriter(stream))
+            writer.Write(json + Environment.NewLine);
         return path;
     }
 }

@@ -4,10 +4,10 @@
  */
 
 import { ApplicationConfig, ErrorHandler, TransferState, inject, isDevMode, provideAppInitializer, provideZonelessChangeDetection } from '@angular/core';
-import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
-import { provideClientHydration, withEventReplay, withIncrementalHydration } from '@angular/platform-browser';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { provideClientHydration, withEventReplay } from '@angular/platform-browser';
 import { provideServiceWorker } from '@angular/service-worker';
-import { provideRouter, RouteReuseStrategy, withComponentInputBinding, withInMemoryScrolling, withViewTransitions } from '@angular/router';
+import { provideRouter, RouteReuseStrategy, withComponentInputBinding, withEnabledBlockingInitialNavigation, withInMemoryScrolling, withViewTransitions } from '@angular/router';
 import { routes } from './core/engine/routing';
 import { EngineRouteReuseStrategy } from './core/engine/route-reuse';
 import { AuthService } from './core/services/auth.service';
@@ -17,17 +17,16 @@ import { PagePrefetchService } from './core/engine/services/page-prefetch.servic
 import { TranslateService } from './core/engine/services/translate.service';
 import { SSR_API_PREFIX } from './core/engine/services/base-api.service';
 import { apiErrorInterceptor } from './core/engine/interceptors/api-error.interceptor';
+import { ssrTimeoutInterceptor } from './core/engine/interceptors/ssr-timeout.interceptor';
 import { isTechnicalOptionalConsentGiven } from './core/engine/services/cookie-consent.service';
 import { ClientErrorReportingService } from './core/engine/services/client-error-reporting.service';
 import { ContestoSito } from './site';
 import { SITE_CONFIG } from './core/engine/siteBuilder';
-import { SHELL_NAV_RESOLVER, ShellNavService } from './core/engine/services/shell-nav.service';
+import { SHELL_NAV_RESOLVER } from './core/engine/services/shell-nav.service';
 import { navResolver } from './nav';
-import { LOCALE_CONFIG, LOCALE_STATE_KEY, type LocaleConfig } from './core/engine/services/translate.service';
 import { APP_CUSTOM, CUSTOM_STATE_KEY, type AppCustom } from './core/engine/app-custom';
 import { LEGAL_FACTS, LEGAL_FACTS_STATE_KEY, type LegalFacts } from './core/engine/legal/hosting-info';
 import { API_PREFIX } from './core/engine/asset-config';
-import { normalizeLangTag } from './core/engine/utils/lang-tag';
 import { environment } from '../environments/environment';
 
 export const appConfig: ApplicationConfig = {
@@ -35,15 +34,18 @@ export const appConfig: ApplicationConfig = {
         // Zoneless: niente zone.js. La change detection è guidata dai signal e dagli
         // eventi gestiti da Angular (template/host). L'app è interamente signal-based.
         provideZonelessChangeDetection(),
-        // Idratazione incrementale: i blocchi `@defer (hydrate ...)` vengono comunque
+        // Idratazione incrementale (di serie): i blocchi `@defer (hydrate ...)` vengono comunque
         // renderizzati dall'SSR (SEO invariata) ma idratati solo al trigger — sotto,
         // l'event replay conserva i click avvenuti prima dell'idratazione.
-        provideClientHydration(withEventReplay(), withIncrementalHydration()),
+        provideClientHydration(withEventReplay()),
 
         provideRouter(
             routes,
             // Collega piu' facilmente input componente e stato router.
             withComponentInputBinding(),
+            // La prima navigazione, resolver di lingua compreso, finisce prima che il componente radice si crei:
+            // senza, il primo render uscirebbe nella lingua di default e cambierebbe subito dopo.
+            withEnabledBlockingInitialNavigation(),
             // Gestisce il ripristino scroll quando si passa tra pagine diverse del sito.
             withInMemoryScrolling({
                 scrollPositionRestoration: 'enabled',
@@ -60,14 +62,13 @@ export const appConfig: ApplicationConfig = {
         // HttpClient con supporto fetch (migliore performance/compatibilità) e l'interceptor
         // che normalizza gli errori HTTP in ApiError e li notifica in automatico (opt-out via
         // { silent: true } per chi ha una UI d'errore propria, es. il login).
-        provideHttpClient(withFetch(), withInterceptors([apiErrorInterceptor])),
+        provideHttpClient(withInterceptors([apiErrorInterceptor, ssrTimeoutInterceptor])),
 
         /** Inizializzazione app: sessione, traduzioni, tema */
         provideAppInitializer(async () => {
             const translateService = inject(TranslateService);
             const authService = inject(AuthService);
             // inject() PRIMA di ogni await: dopo il primo, l'injection context non è più garantito.
-            const shellNavService = inject(ShellNavService);
             // Istanzia AppearanceService subito così il listener prefersReducedMotion
             // è attivo prima che i componenti inizino a leggerne il signal.
             inject(AppearanceService);
@@ -76,18 +77,12 @@ export const appConfig: ApplicationConfig = {
             // Precaricamento delle pagine per intento (`prefetchOnIntent` in site.ts): non fa niente se è spento.
             inject(PagePrefetchService);
 
-            // I titoli delle pagine nelle route sono chiavi di traduzione
-            // La lingua iniziale va quindi caricata prima che l'app cominci a usarli
-            await translateService.setInitialLanguage();
-
-            // Navigazione di header/footer (ShellNavService): attesa qui, PRIMA che un componente
-            // si costruisca — NavbarComponent la legge anche in un field initializer sincrono
-            // (altroDropdownIndex), deve già essere pronta al primo render, non arrivare dopo.
-            await shellNavService.resolve(translateService.currentLang());
-
-            // Il ripristino sessione arriva subito dopo, cosi' le pagine protette custom
-            // partono gia' con uno stato auth coerente
+            // Sessione ripristinata in modo sincrono PRIMA di ogni await: la navigazione iniziale bloccante
+            // parte in parallelo agli initializer, e authGuard/roleGuard devono già vedere il token salvato.
             authService.restoreSession();
+
+            // I cataloghi del default, per ciò che traduce prima che il resolver della rotta dica la lingua della pagina.
+            await translateService.setInitialLanguage();
         }),
 
         /** PWA: abilitato solo se isWebApp, fuori da devMode e con consenso tecnico già salvato.
@@ -114,28 +109,6 @@ export const appConfig: ApplicationConfig = {
         {
             provide: SHELL_NAV_RESOLVER,
             useValue: navResolver,
-        },
-        {
-            provide: LOCALE_CONFIG,
-            useFactory: (transferState: TransferState): LocaleConfig => {
-                const normalize = (raw: LocaleConfig): LocaleConfig => {
-                    const defaultLang = normalizeLangTag(raw.defaultLang) ?? 'it';
-                    const langs = (raw.availableLanguages ?? [defaultLang])
-                        .map(normalizeLangTag)
-                        .filter((l): l is string => l !== null);
-                    return { defaultLang, availableLanguages: langs.length > 0 ? langs : [defaultLang] };
-                };
-
-                // Caso normale (SSR): il server ha già serializzato la config in TransferState.
-                if (transferState.hasKey(LOCALE_STATE_KEY)) {
-                    return normalize(transferState.get(LOCALE_STATE_KEY, { defaultLang: 'it', availableLanguages: ['it'] }));
-                }
-                
-                // Fallback per ng serve e route RenderMode.Client navigate direttamente:
-                // usa la configurazione generata a build time da generate-statics.ts
-                return normalize(environment as LocaleConfig);
-            },
-            deps: [TransferState],
         },
         {
             // Sezione `Custom` serializzata dall'SSR: la rileggiamo in idratazione.

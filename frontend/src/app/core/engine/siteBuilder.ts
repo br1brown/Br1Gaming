@@ -94,7 +94,7 @@ export interface SiteConfig {
     isWebApp: boolean;
     /** Chrome del ruolo 'error', già risolta dal design system: `routing.ts` la applica alle rotte di errore (404/401...), che restano nell'Engine e non passano dalla DSL delle pagine. */
     errorChrome: SpecRuoloPagina;
-    /** Pagina a cui reindirizzare l'utente se non autenticato (default /error/401). */
+    /** Pagina a cui reindirizzare l'utente se non autenticato; senza, la guard mostra una modale d'errore. */
     loginPage?: PageType | null;
     /** Pagina home usata dal logo nella navbar. */
     homePage?: PageType | null;
@@ -373,6 +373,15 @@ const normalizeSitePage = (
     if (isParentPageInput(page)) {
         assertDeclaredKind(page, 'parent', context);
 
+        // Un figlio pubblico sotto un contenitore riservato resterebbe dietro il guard del padre, ma SSR, in sitemap e indicizzabile.
+        if (page.requiresAuth) {
+            page.children.forEach((child, index) => {
+                if (!isExternalPageInput(child) && child.requiresAuth === false) {
+                    throw new Error(`[SiteBuilder] Pagina non valida in ${context}.children[${index}]: requiresAuth è false, ma il contenitore richiede il login. Togli requiresAuth dal figlio o spostalo fuori dal contenitore.`);
+                }
+            });
+        }
+
         return {
             ...page,
             enabled: page.enabled ?? true,
@@ -612,12 +621,6 @@ function hasUnresolvedPathParam(path: string): boolean {
 /** Restituisce il prefisso di rotta per la lingua ('/en' o stringa vuota per default). */
 export function resolveLangPrefix(lang: string, defaultLang: string): string {
     return lang === defaultLang ? '' : `/${lang}`;
-}
-
-/** Ricava il tag lingua dal primo segmento dell'URL o usa la lingua di default. */
-export function detectLangFromPath(path: string, availableLanguages: readonly string[], defaultLang: string): string {
-    const firstSegment = path.split('/').filter(Boolean)[0];
-    return firstSegment && availableLanguages.includes(firstSegment) ? firstSegment : defaultLang;
 }
 
 /** Chiave di lookup in `pageMap`: PageType per lingua default, `type::lang` per altre lingue. */
@@ -928,7 +931,11 @@ export interface DynamicParamsContext {
 /** Contesto passato a `LeafPageInput.contentLoader`. */
 export interface ContentLoaderContext {
     lang: string;
+    /** I valori dei `:segmenti` della rotta. */
     params: Record<string, string>;
+    /** I parametri di query dell'indirizzo (il primo valore per chiave), come al momento della risoluzione:
+     *  un cambio della sola query sulla stessa pagina non rilancia il `contentLoader`. */
+    query: Record<string, string>;
 }
 
 /** Esito di `LeafPageInput.contentLoader`. */
@@ -1109,9 +1116,14 @@ function anyPageShowsSmoke(pages: readonly SitePage[], pannello: boolean): boole
         if (!page.enabled) return false;
         if (isParentPage(page)) return anyPageShowsSmoke(page.children, pannello);
         if (page.kind !== 'leaf') return false;
-        const { showSmoke, showPanel, fitViewport } = page.chrome;
-        return showSmoke ?? (pannello && (showPanel ?? true) && !(fitViewport ?? false));
+        return chromeShowsSmoke(page.chrome, pannello);
     });
+}
+
+/** Lo smoke su una rotta, a smoke acceso nel design system: `showSmoke` del ruolo, altrimenti dove c'è il pannello e la
+ *  vista non è full-bleed. Regola unica per il build (`anyPageShowsSmoke`) e per la shell (`AppComponent.showSmoke`). */
+export function chromeShowsSmoke(chrome: RouteChrome, pannello: boolean): boolean {
+    return chrome.showSmoke ?? (pannello && (chrome.showPanel ?? true) && !(chrome.fitViewport ?? false));
 }
 
 /** Spegne (`enabled: false`) la pagina con quel PageType, ovunque sia nell'albero. */

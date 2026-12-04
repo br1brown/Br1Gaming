@@ -35,15 +35,19 @@ export const apiErrorInterceptor: HttpInterceptorFn = (req, next) => {
 
             // Il server ha respinto il nostro token (revocato dopo DELETE /me/data o un logout con
             // effetto sul server, scaduto): tenerlo lascerebbe navbar e guard convinti di una sessione
-            // che non c'è più, con una modale a ogni chiamata. Via subito, in ogni scheda.
-            if (error.status === 401 && req.headers.has('Authorization')) token.clear();
+            // che non c'è più, con una modale a ogni chiamata. Via subito, in ogni scheda, marcato come respinto:
+            // SessionExpiryNoticeService lo tratta come una scadenza (avviso e ritorno al login), non come un logout.
+            // Sessione attiva (o appena respinta da un'altra chiamata in volo): l'avviso di scadenza basta, niente modale 401.
+            const sessionRejected = error.status === 401 && req.headers.has('Authorization') && (token.isLoggedIn() || token.rejected);
+            if (error.status === 401 && req.headers.has('Authorization')) token.clear('rejected');
 
             const problem = extractProblemDetails(error.error);
-            // Niente modale quando sarebbe un doppione: offline (lo dice già OfflineBannerComponent)
-            // o un problema di disponibilità durante una navigazione (la pagina "Riprova" lo dice già).
+            // Niente modale quando sarebbe un doppione: offline (lo dice già OfflineBannerComponent),
+            // un problema di disponibilità durante una navigazione (la pagina "Riprova" lo dice già)
+            // o una sessione respinta (lo dice l'avviso di scadenza).
             const offline = error.status === 0 && typeof navigator !== 'undefined' && navigator.onLine === false;
             const pageWillSayIt = isAvailabilityError(error.status) && router.currentNavigation() !== null;
-            if (mode && !offline && !pageWillSayIt) {
+            if (mode && !offline && !pageWillSayIt && !sessionRejected) {
                 /* try/catch: degrado grazioso se la NotificationService non riesce a mostrare
                    l'errore (es. SweetAlert2 non ancora caricato) — non blocca il flusso. */
                 try {

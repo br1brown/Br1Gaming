@@ -55,8 +55,8 @@ export class ContentResolver {
     // await (contentLoaderResolver), che di suo non ne ha uno attivo per un eventuale inject() nell'hook.
     private readonly injector = inject(EnvironmentInjector);
 
-    /** `params`: i valori dei `:segmenti` della rotta corrente, passati tali e quali al `contentLoader`. */
-    async loadResolved(pageType: PageType, lang?: string, params: Record<string, string> = {}): Promise<ResolvedPage> {
+    /** `params` e `query`: i valori dei `:segmenti` e i parametri di query della rotta corrente, passati tali e quali al `contentLoader`. */
+    async loadResolved(pageType: PageType, lang?: string, params: Record<string, string> = {}, query: Record<string, string> = {}): Promise<ResolvedPage> {
 
         const language = lang ?? this.translate.currentLang();
 
@@ -73,7 +73,7 @@ export class ContentResolver {
             } else {
                 const loader = ContestoSito.getContentLoader(pageType);
                 if (loader) {
-                    const result = await runInInjectionContext(this.injector, () => loader({ lang: language, params }));
+                    const result = await runInInjectionContext(this.injector, () => loader({ lang: language, params, query }));
                     content = result.content;
                     structuredData = result.structuredData ?? null;
                     if (result.info && info) {
@@ -84,10 +84,12 @@ export class ContentResolver {
             }
         } catch (error) {
             // 404 e problemi di disponibilità risalgono a contentLoaderResolver, che li trasforma in
-            // un redirect verso una pagina d'errore vera. Ogni altro errore l'ha già notificato
-            // l'apiErrorInterceptor: torniamo null content e il router completa comunque.
+            // un redirect verso una pagina d'errore vera. Gli altri errori HTTP li ha già notificati
+            // l'apiErrorInterceptor; un errore del codice (contentLoader, testo legale) non passa da lì e
+            // va nel log. In ogni caso content è null e il router completa comunque.
             if (error instanceof ApiError && !(error instanceof SsrBackendUnconfiguredError)
                 && (error.status === 404 || isAvailabilityError(error.status))) throw error;
+            if (!(error instanceof ApiError)) console.error(`[ContentLoader] "${pageType}": caricamento fallito, la pagina esce senza contenuto.`, error);
             content = null;
         }
 
@@ -148,7 +150,8 @@ export const contentLoaderResolver = (pageType: PageType, lang: string): Resolve
         const router = inject(Router);
         const onServer = isPlatformServer(inject(PLATFORM_ID));
         const params = Object.fromEntries(route.paramMap.keys.map(key => [key, route.paramMap.get(key)!]));
-        return contentResolver.loadResolved(pageType, lang, params)
+        const query = Object.fromEntries(route.queryParamMap.keys.map(key => [key, route.queryParamMap.get(key)!]));
+        return contentResolver.loadResolved(pageType, lang, params, query)
             .catch(error => {
                 if (error instanceof ApiError && error.status === 404) return new RedirectCommand(router.parseUrl('/error/404'));
                 // URL da ritentare in query string, non nello state di navigazione: in SSR il redirect
