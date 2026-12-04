@@ -2,9 +2,15 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
-### Risposta oltre il tetto dell'SSR scritta nel log
+### Logout che vale anche sul server, cambio password che chiude le altre sessioni, risposta oltre il tetto dell'SSR scritta nel log
 
+- Il logout toglieva il token solo dal browser: per il server restava valido fino alla scadenza (50 minuti di serie, e rinnovabile). Ora `SessionLogoutService` chiama `POST /session/logout`, che chiude il login di quel dispositivo (`LoginRevocation`, chiave payload di sessione + `sessionStart`); gli altri dispositivi restano collegati. La chiamata non si aspetta: si esce anche offline. Come la revoca di serie vive in memoria, per istanza: un riavvio la perde.
+- `AuthService.RevokeOtherSessionsAsync(User, ct)`: per un cambio password o un «esci dagli altri dispositivi». Revoca tutte le sessioni dell'utente e restituisce un token nuovo per chi l'ha chiesto, nato dopo la revoca.
 - Una risposta del backend oltre 1 MB durante il render fa fallire la pagina (502), e il log diceva solo `status 0 (NG02825)`: in produzione Angular non dà altro testo. Ora dice `status 0 (risposta oltre 1048576 byte)`. Il tetto resta quello, ed è il figlio a non salvare contenuti che lo superano.
+
+Al merge
+- `core/services/auth.service.ts` è di Dominio: nel suo `logout()` la riga `this.tokenService.clear()` diventa `this.sessionLogout.logout()`, con `private readonly sessionLogout = inject(SessionLogoutService)` (da `../engine/services/session-logout.service`).
+- Un cambio password del progetto chiama `RevokeOtherSessionsAsync` e restituisce il token nuovo, che il client salva con `TokenService.store`.
 
 ### Blob cancellati non più serviti, upload senza posizione, backup che ferma il rilascio, corpo troppo grande come 413
 

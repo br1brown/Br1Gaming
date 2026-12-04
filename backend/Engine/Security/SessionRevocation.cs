@@ -95,3 +95,44 @@ public sealed class MemorySessionRevocation : ISessionRevocation
         return ValueTask.FromResult(loginTime is null || loginTime <= revokedAt);
     }
 }
+
+/// <summary>Revoca di un solo login (logout da un dispositivo, <c>POST /session/logout</c>): i token di quel login emessi fino al logout,
+/// rinnovati compresi (stesso <c>sessionStart</c>), sono respinti; gli altri login dello stesso utente restano validi. Una voce per logout, in memoria,
+/// che vive quanto un token: dopo, i token di quel login sono scaduti da sé. Per istanza come <see cref="MemorySessionRevocation"/>:
+/// un riavvio la perde.</summary>
+public sealed class LoginRevocation
+{
+    private readonly IMemoryCache _cache;
+    private readonly TimeSpan _lifetime;
+    private readonly TimeProvider _clock;
+
+    /// <inheritdoc cref="LoginRevocation"/>
+    public LoginRevocation(IMemoryCache cache, IOptions<SecurityOptions> security, TimeProvider? clock = null)
+    {
+        _cache = cache;
+        _clock = clock ?? TimeProvider.System;
+        _lifetime = TimeSpan.FromSeconds(security.Value.Token.ExpirationSeconds + 1);
+    }
+
+    /// <summary>Respinge da ora i token del login di <paramref name="user"/>. False se il token non dice a quale login appartiene.</summary>
+    public bool Revoke(ClaimsPrincipal user)
+    {
+        if (Key(user) is not { } key) return false;
+        _cache.Set(key, _clock.GetUtcNow().ToUnixTimeMilliseconds(), _lifetime);
+        return true;
+    }
+
+    /// <summary>True se il token di <paramref name="user"/> è nato prima del logout del suo login. Un nuovo login nello stesso secondo
+    /// ha lo stesso <c>sessionStart</c>, ma nasce dopo e passa.</summary>
+    public bool IsRevoked(ClaimsPrincipal user)
+    {
+        if (Key(user) is not { } key || !_cache.TryGetValue(key, out long revokedAt)) return false;
+        return SessionRevocation.LoginTimeMs(user) is not { } issued || issued <= revokedAt;
+    }
+
+    private static string? Key(ClaimsPrincipal user)
+    {
+        var start = user.FindFirst(Backend.Services.AuthService.SessionStartClaimType)?.Value;
+        return string.IsNullOrEmpty(start) || SessionRevocation.SessionKey(user) is not { } session ? null : $"login-revoked:{start}:{session}";
+    }
+}

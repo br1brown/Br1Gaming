@@ -5,6 +5,7 @@ import { SessionInfo } from '../dto/session.dto';
 import { ApiError } from '../engine/services/base-api.service';
 import { TranslateService } from '../engine/services/translate.service';
 import { TokenService } from '../engine/services/token.service';
+import { SessionLogoutService } from '../engine/services/session-logout.service';
 
 /** Facciata dell'autenticazione: coordina le chiamate API e lo stato nel TokenService. */
 @Injectable({ providedIn: 'root' })
@@ -12,6 +13,7 @@ export class AuthService {
     private readonly api = inject(ApiService);
     private readonly tokenService = inject(TokenService);
     private readonly translate = inject(TranslateService);
+    private readonly sessionLogout = inject(SessionLogoutService);
 
     // Proxy verso le proprietà reattive del TokenService
     readonly isLoggedIn = this.tokenService.isLoggedIn;
@@ -58,11 +60,9 @@ export class AuthService {
         return this.translate.translate('erroreImprevisto');
     }
 
-    /** Termina la sessione dell'utente. */
+    /** Termina la sessione dell'utente, anche sul server (solo su questo dispositivo). */
     logout(): void {
-        // Azzerare il token sul client non lo invalida sul backend (valido fino a exp). Per un logout che valga
-        // anche lì: un endpoint del progetto che chiama `ISessionRevocation.RevokeAsync`, invocato qui prima di clear().
-        this.tokenService.clear();
+        this.sessionLogout.logout();
     }
 
     /** Carica il token salvato precedentemente in localStorage. */
