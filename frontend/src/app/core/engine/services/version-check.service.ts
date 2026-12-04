@@ -1,7 +1,7 @@
-import { Injectable, OnDestroy, inject, DOCUMENT, DestroyRef } from '@angular/core';
+import { Injectable, inject, DOCUMENT, DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { SwUpdate } from '@angular/service-worker';
-import { Subscription, filter, interval } from 'rxjs';
+import { SwUpdate, type VersionReadyEvent } from '@angular/service-worker';
+import { filter, interval } from 'rxjs';
 import { ContestoSito } from '../../../site';
 import { NotificationService } from './notification.service';
 import { TranslateService } from './translate.service';
@@ -13,7 +13,7 @@ const DEFAULT_CHECK_INTERVAL_MS = 10 * 60 * 1000;
 
 /** Monitora gli aggiornamenti dell'app: SwUpdate (PWA/Service Worker attivo) + polling del meta `app-version` in index.html (fallback o `isWebApp:false`). Propone il reload se rileva una nuova versione. */
 @Injectable({ providedIn: 'root' })
-export class VersionCheckService implements OnDestroy {
+export class VersionCheckService {
     private readonly document = inject(DOCUMENT);
     private readonly translate = inject(TranslateService);
     private readonly notify = inject(NotificationService);
@@ -23,8 +23,9 @@ export class VersionCheckService implements OnDestroy {
     private readonly isBrowser = injectIsBrowser();
 
     private currentVersion: string | null = null;
-    private swSub: Subscription | null = null;
     private updateShown = false;
+    /** Versione che l'utente ha rimandato: non la si ripropone, una successiva sì. */
+    private postponed: string | null = null;
 
     /**
      * Inizializza il monitoraggio.
@@ -48,8 +49,7 @@ export class VersionCheckService implements OnDestroy {
         if (!this.currentVersion) return;
 
         // Zoneless: l'observable non innesca change detection da solo (check() aggiorna i signal,
-        // che la innescano da soli). takeUntilDestroyed pulisce la sottoscrizione da sola, coerente
-        // con la subscription SwUpdate qui sotto — nessun timer/cleanup manuale da tracciare.
+        // che la innescano da soli). takeUntilDestroyed pulisce le due sottoscrizioni.
         interval(ContestoSito.config.versionCheckIntervalMs ?? DEFAULT_CHECK_INTERVAL_MS)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe(() => void this.check());
@@ -58,9 +58,9 @@ export class VersionCheckService implements OnDestroy {
         // versione, emette VERSION_READY. Il polling sul manifest non funziona
         // dentro la PWA perché il SW serve il manifest dalla cache.
         if (this.swUpdate.isEnabled) {
-            this.swSub = this.swUpdate.versionUpdates
-                .pipe(filter(e => e.type === 'VERSION_READY'))
-                .subscribe(() => void this.showUpdateDialog('sw'));
+            this.swUpdate.versionUpdates
+                .pipe(filter((e): e is VersionReadyEvent => e.type === 'VERSION_READY'), takeUntilDestroyed(this.destroyRef))
+                .subscribe(e => void this.showUpdateDialog('sw', `sw:${e.latestVersion.hash}`));
         }
     }
 
@@ -78,9 +78,9 @@ export class VersionCheckService implements OnDestroy {
             const html = await response.text();
             const latestVersion = /<meta\s+name="app-version"\s+content="([^"]*)"/i.exec(html)?.[1];
 
-            // Se la versione servita è diversa da quella caricata in memoria...
-            if (latestVersion && latestVersion !== this.currentVersion) {
-                void this.showUpdateDialog('poll');
+            // Versione servita diversa da quella in memoria, e non già rimandata dall'utente.
+            if (latestVersion && latestVersion !== this.currentVersion && latestVersion !== this.postponed) {
+                void this.showUpdateDialog('poll', latestVersion);
             }
         } catch {
             // Silenzioso in caso di errori di rete (es. utente offline)
@@ -88,8 +88,8 @@ export class VersionCheckService implements OnDestroy {
     }
 
     /** Notifica l'aggiornamento: dialog di default, o `SiteConfig.onVersionUpdateAvailable` se dichiarato. `source: 'sw'` fa attivare da `apply()` la nuova versione prima del reload (altrimenti il SW servirebbe ancora la cache), incapsulato: chi riceve `apply` non deve saperlo. */
-    private async showUpdateDialog(source: 'sw' | 'poll'): Promise<void> {
-        if (this.updateShown) return;
+    private async showUpdateDialog(source: 'sw' | 'poll', version: string): Promise<void> {
+        if (this.updateShown || version === this.postponed) return;
         this.updateShown = true;
 
         const apply = (): void => {
@@ -112,7 +112,7 @@ export class VersionCheckService implements OnDestroy {
                 if (result instanceof Promise) {
                     result.catch((err: unknown) => {
                         console.error('[VersionCheckService] onVersionUpdateAvailable (async) ha lanciato, ricado sul dialog di default:', err);
-                        void this.showDefaultUpdateDialog(apply);
+                        void this.showDefaultUpdateDialog(apply, version);
                     });
                 }
                 return;
@@ -121,13 +121,13 @@ export class VersionCheckService implements OnDestroy {
             }
         }
 
-        await this.showDefaultUpdateDialog(apply);
+        await this.showDefaultUpdateDialog(apply, version);
     }
 
     /** Dialog bloccante di default (Rifiuta/Accetta, `allowOutsideClick: false`): estratto a parte
      *  perché va invocato sia dal percorso sincrono di `showUpdateDialog` sia dal `.catch` asincrono
      *  di un `onVersionUpdateAvailable` che ha già superato il `try/catch` sincrono (vedi sopra). */
-    private async showDefaultUpdateDialog(apply: () => void): Promise<void> {
+    private async showDefaultUpdateDialog(apply: () => void, version: string): Promise<void> {
         const confirmed = await this.notify.confirm(
             this.translate.translate('nuovaVersioneTitoloStato'),
             this.translate.translate('nuovaVersioneDescrizioneStato'),
@@ -141,18 +141,10 @@ export class VersionCheckService implements OnDestroy {
         if (confirmed) {
             apply();
         } else {
-            // L'utente ha posticipato: chiude la subscription SW per non riproporre
-            // il dialog da VERSION_READY nello stesso ciclo. Il polling di index.html
-            // continuerà ogni intervallo configurato e mostrerà un nuovo dialog se esce
-            // un aggiornamento successivo.
-            this.swSub?.unsubscribe();
-            this.swSub = null;
+            // L'utente ha rimandato: questa versione non si ripropone (né dal polling a ogni intervallo,
+            // né da SwUpdate); una successiva sì, da qualunque delle due strade arrivi.
+            this.postponed = version;
             this.updateShown = false;
         }
-    }
-
-    /** Pulizia della sottoscrizione SwUpdate alla distruzione (il polling si pulisce da solo via takeUntilDestroyed). */
-    ngOnDestroy(): void {
-        this.swSub?.unsubscribe();
     }
 }

@@ -35,9 +35,9 @@ Risponde `[s/N]`: `N` tiene la demo (comoda per esplorare), `s` parte puliti (ej
 
 | File | Cosa ci metti |
 | :--- | :--- |
-| `global-settings.json` | Nome, lingue, colore del brand, interruttori `Features` (login, mail, segnalazione errori, form) |
+| `global-settings.json` | Nome, lingue, interruttori `Features` (login, mail, segnalazione errori, form) |
 | `global-settings.local.json` | Porte e segreti (già generato da `setup.mjs`, `Security.Token.SecretKey` compresa); il login si accende in `Features` di `global-settings.json` (`PublicLogin` o `Login`) |
-| `frontend/src/app/pages/*.pages.ts` + `site.ts` | Le tue pagine (path, titolo, componente) nei file di area; slot globali in `site.ts`, menu in `nav.ts` |
+| `frontend/src/app/pages/*.pages.ts` + `site.ts` | Le tue pagine (path, titolo, componente) nei file di area; slot globali e design system (tono, colore del brand, font) in `site.ts`, menu in `nav.ts` |
 | `backend/data/identity.json` | Dati legali e social del sito (servito su `GET /identity`) |
 
 ## 4. Su

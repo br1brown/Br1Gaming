@@ -1493,7 +1493,7 @@ Senza `silent: true`, l'`apiErrorInterceptor` chiama `NotificationService.handle
 La convenzione vive inline in `api.service.ts`. Tre passi:
 
 1. **Path**: aggiungi la voce alla costante `API` in cima al file (stringa, o funzione per i path parametrici come `blob`).
-2. **Metodo pubblico**: esponi un metodo dedicato che chiama l'helper protetto del `BaseApiService`: `api_get<T>()` / `api_post<T>()` per le chiamate una-tantum, `api_resource<T>()` per i dati reattivi (si ri-fetchano al cambio di signal, es. lingua).
+2. **Metodo pubblico**: esponi un metodo dedicato che chiama l'helper protetto del `BaseApiService`: `api_get<T>()`, `api_post<T>()`, `api_put<T>()` e `api_delete<T>()` per le chiamate una-tantum (i parametri in query string sono `HttpParams`: secondo argomento di `api_get`/`api_delete`, `{ params }` nelle opzioni di `api_post`/`api_put`, mai una stringa composta a mano), `api_resource<T>()` per i dati reattivi (si ri-fetchano al cambio di signal, es. lingua).
 3. **(Opzionale) `contentLoader`**: se l'endpoint alimenta una pagina al primo render, dichiaralo sulla pagina in `pages/*.pages.ts` (vedi «Developer Journey», passo 6).
 
 Esempio (path parametrico + metodo che ne consuma il risultato): [AGENTS.md](../AGENTS.md#aggiungere-un-endpoint-al-client).
@@ -1738,7 +1738,7 @@ buildSite({
 
 I dati strutturati della pagina si dichiarano in un campo, `otherSEO.structuredData`, in tre forme (combinabili in una lista):
 - una **stringa** → il `@type` della pagina (es. `'AboutPage'`, per i tipi non coperti; default `WebPage`);
-- un **oggetto** `{ kind, … }` con campi parlanti (`article` / `faq` / `product` / `event`) → **senza conoscere schema.org**, tradotto dall'Engine in JSON-LD valido;
+- un **oggetto** `{ kind, … }` con campi parlanti (`article` / `faq` / `product` / `event` / `profile`, la pagina di una persona o di un portfolio) → **senza conoscere schema.org**, tradotto dall'Engine in JSON-LD valido;
 - un **array** → più entità sulla stessa pagina (es. un Article + una FAQ + un `raw`).
 
 La traduzione vive in un punto (`structured-data.ts`): se schema.org cambia si tocca quello, non la config dei figli. Si impostano statici nella dichiarazione della pagina o dinamici dal `contentLoader` (derivati dal contenuto, es. autore e data di un Article, con la precedenza). Per i tipi non coperti c'è la via di fuga `kind: 'raw'` (JSON-LD grezzo). I campi non impostati ricadono sui dati esistenti (titolo, og:image, ultima modifica, Organization del sito): anche un semplice `{ kind: 'article' }` produce un'entità completa, e senza dichiarare nulla ogni pagina ha il grafo base `Organization`+`WebSite`+`WebPage`. Per gli articoli (`kind: 'article'`) l'Engine emette anche i meta Open Graph `article:*` (`published_time`, `modified_time`, `author`, `section`, un `tag` per voce), gemelli dei dati JSON-LD, da abbinare a `ogType: 'article'`. Esempi in [AGENTS.md](../AGENTS.md).
@@ -1995,7 +1995,7 @@ export const navResolver: ShellNavResolver = {
 - **`addCustom(component, { inputs?, itemClass?, authOnly?, key? })`**: via di fuga per contenuto arbitrario, reso via `NgComponentOutlet`, stesso ruolo di `kind: 'raw'` in `structured-data.ts`: quando le altre forme non bastano.
 - **`FooterSectionBuilder.hideLegalStrip()`** (a livello di `footer`, non di gruppo): spegne la fascia automatica delle pagine legali, per chi le inserisce a mano in un gruppo.
 
-Senza `footer` in `nav.ts` vale il footer di serie dell'Engine (`defaultFooterResolver` in `shell-nav.ts`): dati societari, dati legali, contatti e, se l'identità li ha, i social. Un `footer` di progetto lo sostituisce per intero. La riga "small print" in fondo si cambia con `footerCopyright` (default: `© anno appName | diritti riservati`).
+Senza `footer` in `nav.ts` vale il footer di serie dell'Engine (`defaultFooterResolver` in `shell-nav.ts`): dati societari, dati legali, contatti e, se l'identità li ha, i social. Un `footer` di progetto lo sostituisce per intero; per aggiungere una colonna e tenere il resto, il `footer` chiama prima `defaultFooterResolver(f, ctx)` e poi aggiunge i suoi gruppi. La riga "small print" in fondo si cambia con `footerCopyright` (default: `© anno appName | diritti riservati`).
 
 `ctx` nel resolver del footer include `identity: Identity | null` (oltre a lingua e login), risolto una volta insieme al resto: serve a filtrare `identity.social` come nell'esempio sopra, senza una seconda chiamata API.
 
@@ -2466,6 +2466,7 @@ Componente presentazionale di basso livello: un `<a>` (in nuova scheda se è un 
 | `showText` | `boolean` | Rende il testo (default `false`) |
 | `ariaLabel` | `string` | Etichetta per `title`/`aria-label`, distinta dal testo |
 | `fullWidth` | `boolean` | `true` → host `display: block` a tutta larghezza (default `false`, inline-block) |
+| `truncate` | `boolean` | `true` → testo su una riga, tagliato con «…» se non ci sta (intero nel `title`), allineato a sinistra; vale anche per i contatti e `app-social-link` (default `false`, va a capo) |
 | `layout` | `'responsive' \| 'row'` | Disposizione icona/testo: `'responsive'` (colonna su mobile, riga su sm+) o `'row'` (riga in ogni caso) |
 | `action` | `() => void \| Promise<void>` | Override opzionale: se presente, al click sostituisce il link |
 

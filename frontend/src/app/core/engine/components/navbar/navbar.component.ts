@@ -1,4 +1,4 @@
-import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, input, isDevMode, signal, untracked, viewChild, viewChildren } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, isDevMode, signal, untracked, viewChild, viewChildren } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
@@ -51,6 +51,7 @@ export class NavbarComponent {
     private readonly router = inject(Router);
     private readonly elRef = inject(ElementRef);
     private readonly destroyRef = inject(DestroyRef);
+    private readonly injector = inject(Injector);
     private readonly tokenService = inject(TokenService);
     private readonly shellNav = inject(ShellNavService);
     private readonly menuState = inject(NavMenuState);
@@ -201,9 +202,9 @@ export class NavbarComponent {
             untracked(() => {
                 this.setBackgroundInert(open);
                 if (open) {
-                    requestAnimationFrame(() => this.menuEl()?.nativeElement
+                    afterNextRender(() => this.menuEl()?.nativeElement
                         .querySelector<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])')
-                        ?.focus());
+                        ?.focus(), { injector: this.injector });
                 }
             });
         });
@@ -259,7 +260,7 @@ export class NavbarComponent {
             this.translate.currentLang();
             this.tokenService.isLoggedIn();
             this.menuItems();
-            queueMicrotask(() => this.recomputeOverflow());
+            afterNextRender(() => this.recomputeOverflow(), { injector: this.injector });
         });
         // Gli elementi della riga possono nascere, sparire o cambiare dopo il primo render: la lista delle
         // voci arriva con un menu risolto in ritardo, il marchio cambia con il ruolo della rotta (`<span>` sulla
@@ -272,7 +273,7 @@ export class NavbarComponent {
                 .map(ref => ref?.nativeElement)
                 .filter((el): el is HTMLElement => !!el);
             for (const el of els) observer.observe(el);
-            queueMicrotask(() => this.recomputeOverflow());
+            afterNextRender(() => this.recomputeOverflow(), { injector: this.injector });
             onCleanup(() => els.forEach(el => observer.unobserve(el)));
         });
     }

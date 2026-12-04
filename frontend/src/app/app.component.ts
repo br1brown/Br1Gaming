@@ -1,5 +1,4 @@
-import { Component, computed, effect, inject, makeStateKey, PLATFORM_ID, TransferState } from '@angular/core';
-import { isPlatformBrowser, isPlatformServer } from '@angular/common';
+import { Component, computed, effect, inject, makeStateKey, TransferState } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter, skip } from 'rxjs';
@@ -22,6 +21,7 @@ import { PageMetaService } from './core/engine/services/page-meta.service';
 import { VersionCheckService } from './core/engine/services/version-check.service';
 import { WebVitalsService } from './core/engine/services/web-vitals.service';
 import { TranslatePipe } from './core/engine/pipes/translate.pipe';
+import { injectIsBrowser } from './core/engine/utils/platform';
 
 /** Chiave TransferState della chrome risolta: l'SSR la serializza, il client la rilegge come valore iniziale del signal, così il primo render combacia con l'HTML SSR senza flash navbar/pannello. */
 const ROUTE_CHROME_STATE_KEY = makeStateKey<RouteChrome>(CHROME_DATA_KEY);
@@ -41,7 +41,7 @@ const aspetto = ContestoSito.config.aspetto;
     }
 })
 export class AppComponent {
-    private readonly platformId = inject(PLATFORM_ID);
+    private readonly isBrowser = injectIsBrowser();
     private readonly transferState = inject(TransferState);
     readonly theme = inject(AppearanceService);
     readonly pageMeta = inject(PageMetaService);
@@ -109,7 +109,7 @@ export class AppComponent {
         // SSR: serializza i flag risolti in TransferState così il client li ha già al primo render.
         // L'effect riscrive ad ogni cambio rotta; in SSR l'ultimo valore prima della serializzazione
         // è quello della pagina richiesta. Solo server: nel browser sarebbe inutile.
-        if (isPlatformServer(this.platformId)) {
+        if (!this.isBrowser) {
             effect(() => this.transferState.set(ROUTE_CHROME_STATE_KEY, this.routeChrome()));
         }
 
@@ -118,7 +118,7 @@ export class AppComponent {
 
         // Riapre temporaneamente in stampa i tag <details> chiusi (es. Cookie Policy) 
         // per renderne visibile l'intero contenuto.
-        if (isPlatformBrowser(this.platformId)) {
+        if (this.isBrowser) {
             let reopenedByPrint: HTMLDetailsElement[] = [];
             window.matchMedia('print').addEventListener('change', ({ matches }) => {
                 if (matches) {

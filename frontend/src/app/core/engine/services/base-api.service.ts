@@ -71,6 +71,11 @@ export interface ApiCallOptions {
     silent?: boolean;
 }
 
+/** Opzioni per le chiamate con un corpo (`api_post`, `api_put`): in più i parametri in query string, che `HttpParams` codifica. */
+export interface ApiBodyCallOptions extends ApiCallOptions {
+    params?: HttpParams;
+}
+
 // URL assoluto del backend (usato solo lato server)
 export const SSR_BACKEND_ORIGIN = new InjectionToken<string>('SSR_BACKEND_ORIGIN');
 // Prefisso API (es. /api/v1)
@@ -155,11 +160,36 @@ export abstract class BaseApiService {
     }
 
     /** Esegue una richiesta POST inviando un body JSON. */
-    protected api_post<T>(url: string, body: unknown, opts?: ApiCallOptions): Promise<T> {
+    protected api_post<T>(url: string, body: unknown, opts?: ApiBodyCallOptions): Promise<T> {
         if (this.ssrBackendUnconfigured) return Promise.reject(new SsrBackendUnconfiguredError());
         return firstValueFrom(
             this.http.post<T>(this.resolveUrl(url), body, {
                 headers: this.build_api_Headers(),
+                params: opts?.params,
+                context: this.apiContext(opts),
+            })
+        );
+    }
+
+    /** Esegue una richiesta PUT inviando un body JSON. */
+    protected api_put<T>(url: string, body: unknown, opts?: ApiBodyCallOptions): Promise<T> {
+        if (this.ssrBackendUnconfigured) return Promise.reject(new SsrBackendUnconfiguredError());
+        return firstValueFrom(
+            this.http.put<T>(this.resolveUrl(url), body, {
+                headers: this.build_api_Headers(),
+                params: opts?.params,
+                context: this.apiContext(opts),
+            })
+        );
+    }
+
+    /** Esegue una richiesta DELETE. */
+    protected api_delete<T = void>(url: string, params?: HttpParams, opts?: ApiCallOptions): Promise<T> {
+        if (this.ssrBackendUnconfigured) return Promise.reject(new SsrBackendUnconfiguredError());
+        return firstValueFrom(
+            this.http.delete<T>(this.resolveUrl(url), {
+                headers: this.build_api_Headers(),
+                params,
                 context: this.apiContext(opts),
             })
         );

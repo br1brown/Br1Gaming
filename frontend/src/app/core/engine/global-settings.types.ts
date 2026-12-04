@@ -241,7 +241,7 @@ export interface GlobalSettings {
     WebhookUrl?: string;
   };
   /**
-   * Copie di sicurezza dei dati del sito (volumi Docker uploads-data e db-data), fatte da scripts/backup.sh. Una sola fonte: lo script usa Retention come numero di copie da tenere (se non lo passi con la variabile RETENTION) e la Privacy Policy la scrive nella sezione 'Copie di sicurezza'. Dichiararlo ATTIVA il backup: deploy.sh e deploy-release.sh lanciano scripts/backup.sh prima di pubblicare il backend (un backup fallito avvisa ma non blocca il rilascio; al primo deploy i volumi non esistono e vengono saltati). Assente = nessun backup nel deploy e nessuna frase nella Privacy Policy: la policy non dichiara ciò che il deploy non fa. Per copie periodiche aggiungi il cron (vedi DOCKER_README). Committabile, senza segreti.
+   * Copie di sicurezza dei dati del sito (volumi Docker uploads-data e db-data), fatte da scripts/backup.sh. Una sola fonte: lo script usa Retention come numero di copie da tenere (se non lo passi con la variabile RETENTION) e la Privacy Policy la scrive nella sezione 'Copie di sicurezza'. Dichiararlo ATTIVA il backup: deploy.sh e deploy-release.sh lanciano scripts/backup.sh prima di pubblicare il backend (un backup fallito avvisa ma non blocca il rilascio; al primo deploy i volumi non esistono e vengono saltati). Assente = nessun backup nel deploy e nessuna frase nella Privacy Policy: la policy non dichiara ciò che il deploy non fa. Per copie periodiche, oltre a quella di ogni deploy, lancia scripts/backup.sh da cron. Committabile, senza segreti.
    */
   Backup?: {
     /**

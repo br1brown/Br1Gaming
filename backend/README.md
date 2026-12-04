@@ -58,7 +58,7 @@ Più chiavi coesistono; elimina quella vecchia quando tutti i client hanno aggio
 
 | Campo | Tipo | Default | Comportamento |
 | :--- | :--- | :--- | :--- |
-| `ApiConfig.Keys` | `string[]` | obbligatorio | Chiavi accettate nell'header `X-Api-Key`. Case-sensitive. |
+| `ApiConfig.Keys` | `string[]` | `[]` | Chiavi accettate nell'header `X-Api-Key`. Case-sensitive. Vuoto, il backend parte ma ogni chiamata tranne `/health` risponde `401`: frontend e SSR ne hanno bisogno. |
 | `ApiConfig.RateLimiting.*` | — | vedi sotto | Soglie del rate limiter (globale, login) e interruttore `Enabled` — dettaglio nella nota sotto la tabella. |
 | `CorsOrigins` | `string[]` | `[]` | Origins CORS consentite. **Vuoto = `AllowAnyOrigin`** — la protezione è la API key. Valorizzare per multi-tenant o API admin separata. |
 | `Headers` | `Dictionary<string,string>` | vedi `security-headers.json` | Header di sicurezza browser (dal file del template `security-headers.json`, non da `global-settings.json`). Il backend li applica a ogni risposta quando il file è presente, esposto o no. `Content-Security-Policy` è ignorata (irrilevante su JSON) e `Strict-Transport-Security` è esclusa dal loop perché già emessa da `UseHsts()`. |
@@ -693,9 +693,9 @@ Le funzioni che toccano dati personali o servizi esterni partono spente e si acc
 
 **Il backend non parte** (`InvalidOperationException` con messaggio esplicito) se:
 - un flag è acceso senza la sua configurazione (`FeaturesOptions.EnsureRequirements`), compresa una `SecretKey` non valida ([regole](#riferimento-completo-securityoptions-global-settingslocaljson--security));
-- una chiave `Features` o `Features:*` arriva da variabili d'ambiente o riga di comando, **qualunque sia il valore**: il frontend compila i flag dal file e non vedrebbe l'override.
+- una chiave `Features`/`Features:*` o `Api`/`Api:*` arriva da variabili d'ambiente o riga di comando, **qualunque sia il valore**: il frontend le compila dal file e non vedrebbe l'override.
 
-`Features` nel `.local` lo rifiutano `generate:statics` e gli script di deploy, prima che il backend parta.
+`Features` o `Api` nel `.local` li rifiutano `generate:statics` e gli script di deploy, prima che il backend parta.
 
 **Due proprietà distinte su `SecurityOptions`**: `LoginEnabled` riflette i flag (`Login` o `PublicLogin`) ed è ciò che decide rotte, `AuthService` e `AccountService`; `HasSecretKey` dice soltanto se la chiave c'è. Codice di progetto che chiede "il login è acceso?" legge `LoginEnabled`.
 
@@ -838,9 +838,7 @@ Il `CancellationToken` arriva dal controller (basta dichiararlo come parametro d
 
 > L'identità del sito è un sottosistema a parte dell'Engine, non passa da `IContentStore`. Vedi [L'Identità del Sito](#lidentità-del-sito-iidentitystore-get-identity-dataidentityjson) qui sotto.
 
-#### `social.json` → `Dictionary<string,string>` (mappa piatta, demo)
-
-`social.json` è una mappa piatta `nomeLogico → url` (es. `"facebook": "https://…"`) deserializzata direttamente con `EngineJson.Web`, senza passaggio i18n (gli URL non hanno lingua). È la galleria di icone esercitata dalla pagina demo Social via `GET /social` (filtro per nome, `case-insensitive`, in `SiteService.GetSocialAsync`). È demo: il `setup.mjs` la brucia (pagina + endpoint + `social.json` + store/SiteService) inizializzando un progetto figlio. Da non confondere con i social del brand, che stanno nell'identità (sotto).
+`social.json` (mappa `nome → url` per la pagina demo Social, `GET /social`) è demo e `setup.mjs` la toglie: i social del brand stanno nell'identità, sotto.
 
 Aggiungere un nuovo file di dati:
 1. Metti il JSON in `data/` (es. `data/products.json`)

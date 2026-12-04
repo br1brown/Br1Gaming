@@ -2,6 +2,16 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Il deploy sostituisce la configurazione solo dopo il preflight; il backup copia il database acceso senza perdere scritture
+
+`deploy.sh` e `deploy-release.sh` scrivevano `.br1-settings.effective.json` prima del preflight: un preflight fallito lasciava sul disco la configurazione nuova sotto ai container vecchi, che la rileggevano al primo riavvio. Ora la configurazione unita va in un file candidato e prende il posto dell'effettiva solo a preflight riuscito. I container si ricreano anche quando cambia un file montato oltre alle impostazioni: `security-headers.override.json`, i font in `fonts/`, il file `hostingInfo` (prima un font nuovo restava fuori finché non cambiava altro). Una chiave `deploy-istanza` scritta con le maiuscole ferma il deploy con un messaggio, invece di essere ignorata.
+
+`backup.sh` archiviava `db-data` con `tar`: con SQLite in WAL le scritture ancora nel file `-wal` potevano mancare o arrivare a metà. Ora i database passano dall'API di backup di SQLite (copia coerente, come l'utente proprietario dei dati), gli altri file restano copiati come prima.
+
+Il servizio di consegna registra un avviso anche quando l'email di ripiego non entra perché la coda è piena, invece di perderla in silenzio.
+
+**Al merge**: niente da fare.
+
 ### Il server non resta appeso e non tace gli errori
 
 - Durante il render sul server ogni richiesta HTTP ha un tetto, lo stesso del proxy `/api` (`PROXY_TIMEOUT_MS`): un backend che non risponde fa uscire la pagina d'errore con «Riprova» come un 504, invece di tenere ferma la richiesta senza limite.
@@ -12,13 +22,13 @@ Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspetta
 
 **Al merge**: niente da fare. Un `global-settings.local.json` con un numero fuori dai limiti dello schema, prima tollerato, ora ferma il backend con il campo da correggere.
 
-### Il deploy sostituisce la configurazione solo dopo il preflight; il backup copia il database acceso senza perdere scritture
+### Client API con PUT e DELETE, link troncabili, aggiornamento rimandato davvero
 
-`deploy.sh` e `deploy-release.sh` scrivevano `.br1-settings.effective.json` prima del preflight: un preflight fallito lasciava sul disco la configurazione nuova sotto ai container vecchi, che la rileggevano al primo riavvio. Ora la configurazione unita va in un file candidato e prende il posto dell'effettiva solo a preflight riuscito. I container si ricreano anche quando cambia un file montato oltre alle impostazioni: `security-headers.override.json`, i font in `fonts/`, il file `hostingInfo` (prima un font nuovo restava fuori finché non cambiava altro). Una chiave `deploy-istanza` scritta con le maiuscole ferma il deploy con un messaggio, invece di essere ignorata.
-
-`backup.sh` archiviava `db-data` con `tar`: con SQLite in WAL le scritture ancora nel file `-wal` potevano mancare o arrivare a metà. Ora i database passano dall'API di backup di SQLite (copia coerente, come l'utente proprietario dei dati), gli altri file restano copiati come prima.
-
-Il servizio di consegna registra un avviso anche quando l'email di ripiego non entra perché la coda è piena, invece di perderla in silenzio.
+- `BaseApiService` ha `api_put` e `api_delete`, e `api_post` accetta `params` per i query param.
+- `app-link-badge` e i contatti che lo usano (mail, PEC, telefono, Telegram, WhatsApp, social) hanno `[truncate]`: il testo resta su una riga con i puntini invece di andare a capo; il testo intero resta nel tooltip.
+- Rimandare l'aggiornamento di versione nascondeva per sempre quelli successivi arrivati dal service worker. Ora si salta solo la versione rimandata; una nuova si ripropone.
+- Il guscio (`app.component.ts`) è del template, come navbar e footer; la documentazione lo elenca fra i file Scaffold.
+- Pulizie senza effetti visibili: timer di riconnessione delle notifiche e listener del tema rilasciati alla distruzione, misure della navbar dopo il disegno (`afterNextRender`), pagina delle policy con `resource()` al posto di effect e sottoscrizioni manuali.
 
 **Al merge**: niente da fare.
 

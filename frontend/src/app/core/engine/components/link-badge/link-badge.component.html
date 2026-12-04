@@ -11,12 +11,14 @@
    [class.flex-row]="layout() === 'row'"
    [class.text-start]="layout() === 'row'"
    [class.w-100]="fullWidth()"
-   [class.justify-content-center]="fullWidth()"
+   [class.justify-content-center]="fullWidth() && !truncate()"
+   [class.mw-100]="truncate()"
+   [style.min-width]="truncate() ? 0 : null"
    [href]="href()"
    [attr.target]="opensNewTab() ? '_blank' : null"
    [attr.rel]="opensNewTab() ? 'noopener noreferrer' : null"
    (click)="handleClick($event)"
-   [attr.title]="showText() ? null : ariaLabel()"
+   [attr.title]="showText() ? (truncate() ? text() : null) : ariaLabel()"
    [attr.aria-label]="showText() ? null : accessibleLabel()">
     <app-icon [glyph]="glyph()"
               [color]="variant() === 'badge' ? color() : 'transparent'"
@@ -26,7 +28,7 @@
               shape="circle"
               [animation]="variant() === 'badge' ? 'lift' : 'none'" />
     @if (showText()) {
-        <span class="text-break">{{ text() }}</span>
+        <span [class.text-break]="!truncate()" [class.text-truncate]="truncate()" [style.min-width]="truncate() ? 0 : null">{{ text() }}</span>
         @if (opensNewTab()) {
             <span class="visually-hidden"> ({{ 'apreNuovaSchedaNav' | translate }})</span>
         }

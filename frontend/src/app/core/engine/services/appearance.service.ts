@@ -1,4 +1,4 @@
-import { Injectable, Signal, WritableSignal, inject, isDevMode, signal, DOCUMENT } from '@angular/core';
+import { DestroyRef, Injectable, Signal, WritableSignal, inject, isDevMode, signal, DOCUMENT } from '@angular/core';
 import { ContestoSito } from '../../../site';
 import type { SiteConfig } from '../siteBuilder';
 import { CookieConsentService } from './cookie-consent.service';
@@ -211,7 +211,9 @@ export class AppearanceService {
             el.setAttribute('data-bs-theme', tone);
         };
         apply(query.matches);
-        query.addEventListener('change', e => apply(e.matches));
+        const onChange = (e: MediaQueryListEvent): void => apply(e.matches);
+        query.addEventListener('change', onChange);
+        inject(DestroyRef).onDestroy(() => query.removeEventListener('change', onChange));
     }
 
     /** La coppia di token per lo slot navbar/footer (alias, non nuova matematica): 'brand' = token immersivi dedicati, 'body' = stessi token dello sfondo pagina (nessuna cesura col contenuto). */

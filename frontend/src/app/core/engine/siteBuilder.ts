@@ -614,12 +614,6 @@ export function resolveLangPrefix(lang: string, defaultLang: string): string {
     return lang === defaultLang ? '' : `/${lang}`;
 }
 
-/** Ricava il tag lingua dal primo segmento dell'URL o usa la lingua di default. */
-export function detectLangFromPath(path: string, availableLanguages: readonly string[], defaultLang: string): string {
-    const firstSegment = path.split('/').filter(Boolean)[0];
-    return firstSegment && availableLanguages.includes(firstSegment) ? firstSegment : defaultLang;
-}
-
 /** Chiave di lookup in `pageMap`: PageType per lingua default, `type::lang` per altre lingue. */
 function pageMapKey(type: PageType, lang: string, defaultLang: string): string {
     return lang === defaultLang ? type : `${type}::${lang}`;

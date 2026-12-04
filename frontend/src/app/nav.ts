@@ -23,7 +23,8 @@ export const navResolver: ShellNavResolver = {
     },
 
     // Pagine legali: fascia automatica dalla sezione `legal` di site.ts. Ogni `addGroup` è una colonna
-    // (`addField` per l'identità, `addText` per testo). Definirlo qui RIMPIAZZA il footer di serie.
+    // (`addField` per l'identità, `addText` per testo). Definirlo qui RIMPIAZZA il footer di serie
+    // (per tenerlo e aggiungere colonne: chiamare prima `defaultFooterResolver(f, ctx)`).
     footer: (f, ctx) => {
         f.addGroup('footerProgettoAzienda', g => {
             g.addField(FooterField.RagioneSociale);

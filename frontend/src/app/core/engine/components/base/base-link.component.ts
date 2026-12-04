@@ -10,6 +10,8 @@ import { Directive, Signal, computed, input } from '@angular/core';
         class: 'align-middle',
         '[class.d-inline-flex]': '!fullWidth()',
         '[class.d-flex]': 'fullWidth()',
+        '[class.mw-100]': 'truncate()',
+        '[style.min-width]': 'truncate() ? 0 : null',
     },
 })
 export abstract class BaseLinkComponent {
@@ -22,6 +24,9 @@ export abstract class BaseLinkComponent {
     readonly showValue = input(false);
     /** Occupa tutta la larghezza del contenitore. */
     readonly fullWidth = input(false);
+    /** Testo su una riga sola, tagliato con «…» se non ci sta (il testo intero resta nel `title`), allineato a
+     *  sinistra anche con `fullWidth`. Di serie va a capo. */
+    readonly truncate = input(false);
 
     /** Override opzionale: se fornita, al click esegue questa funzione invece di navigare (es. modale
      *  mail); `href` resta come fallback per no-JS, click destro e "copia indirizzo link". */

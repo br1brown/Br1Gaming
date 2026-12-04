@@ -7,7 +7,7 @@
     pointer-events: none;
     bottom: calc(env(safe-area-inset-bottom, 0px) + var(--mp-lift) + var(--bottomBarOffset, 0px));
 }
-/* `'standard'` (`fab.cookie`): la misura di `.fab`; `'discreto'`: il target di tocco, come il pulsante dei cookie. */
+/* `'standard'` (`fab.cookie`): la misura di `.btn-floating`; `'discreto'`: il target di tocco, come il pulsante dei cookie. */
 :host(.motion-pause--standard) { --mp-size: var(--fabSize); }
 
 .motion-pause-btn {

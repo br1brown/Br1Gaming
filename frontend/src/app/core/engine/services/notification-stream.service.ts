@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { NotificationService } from './notification.service';
 import { TranslateService } from './translate.service';
 import { SSR_API_PREFIX } from './base-api.service';
@@ -66,11 +66,14 @@ export class NotificationStreamService {
     readonly lastLive = this._lastLive.asReadonly();
 
     private source?: EventSource;
+    /** Riconnessione programmata dopo un errore terminale: `disconnect()` la annulla. */
+    private retry?: ReturnType<typeof setTimeout>;
     private readonly handlers = new Map<string, NotificationHandler>();
 
     constructor() {
         // Connessione lazy: parte solo se iniettato lato browser. In SSR resta inerte.
         if (this.isBrowser) this.connect();
+        inject(DestroyRef).onDestroy(() => this.disconnect());
     }
 
     /** Apre lo stream SSE (idempotente). No-op in SSR o se già connesso. */
@@ -109,7 +112,7 @@ export class NotificationStreamService {
             if (source.readyState === EventSource.CLOSED) {
                 source.close();
                 this.source = undefined;
-                setTimeout(() => this.connect(), 3000);
+                this.retry = setTimeout(() => { this.retry = undefined; this.connect(); }, 3000);
             }
         };
     }
@@ -141,6 +144,8 @@ export class NotificationStreamService {
 
     /** Chiude lo stream e azzera lo stato di connessione. */
     disconnect(): void {
+        clearTimeout(this.retry);
+        this.retry = undefined;
         this.source?.close();
         this.source = undefined;
         this._connected.set(false);
