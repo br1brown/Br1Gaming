@@ -22,7 +22,7 @@ Il resto di questo documento riguarda il primo: fai una release, la produzione l
    disponibili in due forme sulla stessa Release: pubblicate su GHCR
    (`ghcr.io/<owner>/<repo>-frontend|-backend`) e allegate come file `.tar.gz`
    (`<svc>-image-<tag>.tar.gz`). Alla Release è allegato anche un piccolo deploy bundle (i file
-   di orchestrazione).
+   di orchestrazione, più la cartella `fonts/` del progetto se c'è).
 2. Sulla VPS lanci `./deploy-release.sh`: prende le immagini (da GHCR con `pull`, oppure dai
    `.tar.gz` con `docker load` se li trova accanto a sé), le prova in isolamento (preflight con
    healthcheck) e, se sane, fa lo swap; altrimenti si ferma e la produzione resta com'è.
@@ -36,7 +36,7 @@ Lo script sceglie da sé, ma puoi forzarlo:
 - **B) Da file** (`--from-files`) — `docker load` dei `.tar.gz` che metti accanto allo script (o in
   `--images-dir DIR`). **Nessun registry, nessun `docker login`**: scarichi/scp i file e vai. In
   cambio scarichi l'**immagine intera** a ogni release (niente dedup dei layer).
-- **Default automatico:** se i `.tar.gz` delle immagini sono presenti → usa B; altrimenti A.
+- **Default automatico:** se ci sono i `.tar.gz` del tag che stai installando (`<svc>-image-<tag>.tar.gz`, per ogni servizio) → usa B; altrimenti A. Un `.tar.gz` di un'altra versione non conta. Dopo il `docker load` lo script controlla che ci siano le immagini attese, e si ferma se ne manca una.
 
 Regola pratica: deploy frequenti → A (GHCR); massima semplicità / repo privata senza voglia
 di gestire il login Docker → B (file).

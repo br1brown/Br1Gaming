@@ -83,10 +83,11 @@ echo
 echo -e "${BOLD}Public test${RESET}"
 info "URL pubblico: http://${PUBLIC_HOST}:${PUBLIC_PORT}"
 
+# --pull: immagini base (node, dotnet) aggiornate, non una copia vecchia in cache.
 if [[ "$NO_CACHE" == true ]]; then
-    compose_test build --no-cache
+    compose_test build --pull --no-cache
 else
-    compose_test build
+    compose_test build --pull
 fi
 
 # --wait usa gli HEALTHCHECK di frontend/backend; il proxy parte dopo il frontend.

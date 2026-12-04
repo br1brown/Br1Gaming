@@ -2,6 +2,19 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Deploy e CI: Node giusto per Angular 22, gate della release vero, cache del build, release coi font
+
+- `deploy.sh` e `public-test.sh` costruiscono con `--pull`: una VPS con un `node:24-alpine` vecchio in cache (sotto la 24.15, che Angular 22 rifiuta) riscarica la base invece di fallire nel build. Il `Dockerfile` del frontend copia `.npmrc` prima di `npm ci`, così `engine-strict` vale anche nel container; `engines.node` dice quello che Angular accetta (`^22.22.3 || ^24.15.0 || >=26`).
+- `FRONTEND_BASE_URL` e `BR1_PROJECT_JSON` arrivano al `Dockerfile` subito prima del build: prima stavano sopra `npm ci` e una modifica a `global-settings.json` (a ogni release cambia almeno la versione) rifaceva installazione e lint. `BR1_PROJECT_JSON` porta le sole sezioni che il build legge (`project`, `Localization`, `site`, `Features`, `Api`), calcolate in un punto solo (`br1_project_json` in `br1-config.sh`) che usa anche la Release.
+- Il gate della Release accettava il run della CI partito sul tag stesso, verde perché tutti i job lì sono saltati. Ora vuole un run verde di un push sul branch di default.
+- La Release non metteva `fonts/` nel bundle: in modalità release i font di progetto sparivano e sito e og:image tornavano al font di sistema.
+- `deploy-release.sh` con i file sceglie solo i `.tar.gz` del tag che installa (prima, se mancava, prendeva il primo in ordine alfabetico, spesso una versione vecchia) e dopo il `docker load` controlla che ci siano le immagini attese.
+- Controllo dei segreti, stato del mailer, controllo delle porte e riallineamento dei container stanno in `br1-config.sh`, condivisi dai due deploy (prima copiati): la release guadagna gli ultimi due. Una `SecretKey` uguale al segnaposto con il login spento non ferma più il deploy, e con il login acceso dà un errore solo, non due.
+- `backup.sh` lanciato da cron legge `Backup.Retention` anche dal `.local`, come il deploy e come la Privacy Policy.
+- CI: tolto il secondo build di produzione del job frontend (lo fa già `tsc-check.sh`); il pre-scaldamento della cache Docker usa gli stessi argomenti dei test live, che così la trovano. Action della Release allineate a quelle della CI, `nginx:1.28-alpine` nel test pubblico, gitleaks a versione fissa.
+
+**Al merge** (breaking): `project`, `Localization` e `site` nel `global-settings.local.json` fermano build e deploy, come già `Features` e `Api`: vanno in `global-settings.json`. In produzione erano già ignorati dal build Docker, che legge il solo file base.
+
 ### Il server SSR: sitemap rivalidata davvero, immagini mai a metà, configurazione rotta che si fa vedere
 
 - In Docker il backend avvisa il frontend di rigenerare la sitemap con `POST http://frontend:3000/internal/revalidate-sitemap`, ma il controllo dell'host rispondeva 421 prima della rotta: la sitemap restava vecchia fino alla scadenza di 7 giorni. La rotta ora salta il controllo dell'host, come `/health`; resta protetta dalla chiave API. Una rivalidazione durante un calcolo in corso non viene più sovrascritta dal risultato vecchio.

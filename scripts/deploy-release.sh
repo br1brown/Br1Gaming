@@ -21,8 +21,8 @@
 # Come arrivano le immagini (due modi, entrambi ok):
 #   A) da GHCR      -> docker compose pull (deploy incrementali; login se il registry è privato)
 #   B) da file      -> docker load dei .tar.gz allegati alla Release (nessun registry né login)
-# Default AUTOMATICO: se accanto allo script (o in --images-dir) ci sono i .tar.gz delle immagini
-# li usa (B); altrimenti fa il pull da GHCR (A). Forzabile con --from-files / --from-ghcr.
+# Default AUTOMATICO: se accanto allo script (o in --images-dir) ci sono i .tar.gz di RELEASE_TAG per
+# ogni servizio li usa (B); altrimenti fa il pull da GHCR (A). Forzabile con --from-files / --from-ghcr.
 #
 # Versione delle immagini: presa da release.env (scritto dalla CI nel deploy bundle) oppure
 # dalla variabile d'ambiente RELEASE_TAG, oppure --tag. Default: latest.
@@ -90,23 +90,6 @@ info() { echo -e "  ${BOLD}[info]${RESET} $*"; }
 ok()   { echo -e "  ${GREEN}OK${RESET} $*"; }
 warn() { echo -e "  ${YELLOW}WARN${RESET} $*"; }
 fail() { echo -e "  ${RED}ERR${RESET} $*" >&2; ERRORS=$((ERRORS + 1)); }
-
-# Allinea alla configurazione nuova il lato NON toccato da un deploy parziale, se è in esecuzione: se non gira,
-# non c'è nulla da riallineare (vedi fondo script).
-align_if_running() {
-    local svc="$1" cid
-    cid="$(docker compose "${compose_files[@]}" ps -q "$svc" 2>/dev/null || true)"
-    if [[ -n "$cid" && "$(docker inspect -f '{{.State.Running}}' "$cid" 2>/dev/null)" == "true" ]]; then
-        # Stessa immagine; ricreato solo se la sua impronta di configurazione (BR1_SETTINGS_FINGERPRINT) è cambiata.
-        if docker compose "${compose_files[@]}" up -d --no-build --no-deps --wait --wait-timeout 120 "$svc" >/dev/null 2>&1; then
-            ok "'$svc' allineato alla configurazione"
-        else
-            warn "'$svc' non riparte con la configurazione nuova: se è il frontend e sono cambiati Features o Api.Prefix va ripubblicato ('--frontend'), altrimenti guarda 'docker compose ${compose_files[*]} logs $svc'"
-        fi
-    else
-        info "'$svc' non in esecuzione: nessun riallineamento necessario"
-    fi
-}
 
 ERRORS=0
 
@@ -195,52 +178,7 @@ info "Pubblico: ${services[*]} (tag ${RELEASE_TAG})"
 # Come deploy.sh: se hai lasciato i segreti segnaposto/deboli, ci fermiamo qui.
 echo
 echo -e "${BOLD}Controllo segreti${RESET}"
-_secret_errs="$(mktemp)"
-if node --input-type=module --eval "
-import { readFileSync } from 'fs';
-const s = JSON.parse(readFileSync('${BR1_SETTINGS_FILE}','utf-8'));
-// Segnaposto dell'esempio letto dal file stesso (se c'è), così resta allineato a quello.
-let EXAMPLE = 'INCOLLA-QUI-openssl-rand-base64-48';
-try { EXAMPLE = JSON.parse(readFileSync('global-settings.local.example.json','utf-8')).Security?.Token?.SecretKey || EXAMPLE; } catch {}
-// Stessa regola del backend all'avvio, e come lui solo col login acceso: chiave presa così com'è (niente trim), almeno 32 byte UTF-8.
-const sk = String(s.Security?.Token?.SecretKey ?? '');
-const feat = s.Features || {};
-const loginOn = feat.Login === true || feat.PublicLogin === true;
-const keys = Array.isArray(s.Security?.ApiConfig?.Keys) ? s.Security.ApiConfig.Keys : [];
-const errs = [];
-if (sk && loginOn) {
-  if (sk !== sk.trim()) errs.push('Security.Token.SecretKey ha spazi o a capo all\'inizio o alla fine: il backend la rifiuta. Toglili.');
-  else if (sk === EXAMPLE) errs.push('Security.Token.SecretKey e ancora il segnaposto dell\'esempio. Generane uno: openssl rand -base64 48');
-  else if (Buffer.byteLength(sk, 'utf8') < 32) errs.push('Security.Token.SecretKey e troppo corta (<32 byte UTF-8). Generane una robusta: openssl rand -base64 48');
-}
-if (keys.length === 0) errs.push('Security.ApiConfig.Keys e vuoto: il frontend non puo autenticarsi col backend.');
-// Segnaposto dell'example: INCOLLA-QUI-… è lungo abbastanza da passare i minimi, quindi va rifiutato per nome.
-const placeholder = v => /^INCOLLA-QUI-/i.test(String(v ?? ''));
-if (placeholder(sk)) errs.push('Security.Token.SecretKey e ancora il segnaposto dell\'esempio. Generane uno: openssl rand -base64 48');
-keys.forEach((k, i) => {
-  if (k === 'frontend') errs.push('Security.ApiConfig.Keys contiene la chiave segnaposto \"frontend\". Sostituiscila: openssl rand -base64 32');
-  else if (placeholder(k)) errs.push('Security.ApiConfig.Keys[' + i + '] e ancora il segnaposto dell\'esempio (pubblico nel repo). Sostituiscila: openssl rand -base64 32');
-  else if (String(k).length < 32) errs.push('Security.ApiConfig.Keys[' + i + '] e troppo corta (<32 caratteri). Generane una: openssl rand -base64 32');
-});
-if (feat.Mail === true && placeholder(s.Mail?.Password)) errs.push('Mail.Password e ancora il segnaposto dell\'esempio.');
-const host = String(s.frontend?.hostname ?? '').trim().toLowerCase();
-if (host === 'miodominio.it' || host === 'example.com') errs.push('frontend.hostname e ancora il segnaposto dell\'esempio (' + host + '): il sito risponderebbe 421 al dominio vero. Imposta il tuo dominio.');
-// Una funzione accesa in Features (global-settings.json) deve avere la sua configurazione: stesso controllo del backend all'avvio.
-const has = v => String(v ?? '').trim() !== '';
-for (const [name, configured, what, on] of [
-  ['Login', has(sk), 'Security.Token.SecretKey', loginOn],
-  ['Mail', has(s.Mail?.Host) && has(s.Mail?.FromAddress), 'Mail.Host e Mail.FromAddress', feat.Mail === true],
-  ['ErrorReporting', has(s.ErrorReporting?.WebhookUrl), 'ErrorReporting.WebhookUrl', feat.ErrorReporting === true],
-]) {
-  if (on && !configured) errs.push('Features.' + name + ' e acceso ma manca ' + what + ' in global-settings.local.json.');
-}
-if (errs.length) { console.error(errs.join('\n')); process.exit(1); }
-" 2>"$_secret_errs"; then
-    ok "Segreti di produzione validi"
-else
-    while IFS= read -r _err; do [[ -n "$_err" ]] && fail "$_err"; done < "$_secret_errs"
-fi
-rm -f "$_secret_errs"
+br1_check_secrets
 if (( ERRORS > 0 )); then
     echo
     echo -e "  ${RED}ERR${RESET} Correggi i segreti in global-settings.local.json prima di pubblicare" >&2
@@ -255,27 +193,36 @@ if [[ -n "$_content_warns" ]]; then
     while IFS= read -r _w; do [[ -n "$_w" ]] && warn "$_w"; done <<< "$_content_warns"
 fi
 
+# ── MAILER (informativo) ─────────────────────────────────────────────────────
+br1_mailer_state
+
+# ── CONTROLLO PORTE (solo avviso, nessuna chiusura automatica) ───────────────
+echo
+echo -e "${BOLD}Controllo porte${RESET}"
+[[ "$DEPLOY_FRONTEND" == true ]] && br1_check_port "${FRONTEND_PORT}"
+[[ "$DEPLOY_BACKEND" == true && "${EXPOSE_BACKEND:-no}" == "yes" && -n "${BACKEND_PORT:-}" ]] && br1_check_port "${BACKEND_PORT}"
+
 # ── ACQUISIZIONE IMMAGINI (da GHCR o da file .tar.gz) ────────────────────────
 # Due modi, stessa destinazione: le immagini finiscono nel docker locale col nome che
 # docker-compose.release.yml si aspetta, così preflight e swap non fanno alcun pull.
 #   - da file: docker load dei .tar.gz (nessun registry né login). I file sono quelli
 #     allegati alla Release ('<svc>-image-<tag>.tar.gz'), scaricati/scp accanto allo script.
 #   - da GHCR: docker compose pull (login 'docker login ghcr.io' se il registry è privato).
-# In 'auto' usiamo i file se presenti, altrimenti GHCR.
+# In 'auto' usiamo i file se c'è quello del tag esatto per ogni servizio richiesto, altrimenti GHCR.
 
-# Cerca il .tar.gz dell'immagine di un servizio in IMAGES_DIR (prima quello del tag esatto).
+# Il .tar.gz dell'immagine di un servizio per RELEASE_TAG in IMAGES_DIR: solo quello del tag esatto,
+# mai un file di un'altra release (caricherebbe un'immagine diversa da quella che compose si aspetta).
 _image_tar_for() {
-    local svc="$1" exact
-    exact="${IMAGES_DIR}/${svc}-image-${RELEASE_TAG}.tar.gz"
-    if [[ -f "$exact" ]]; then printf '%s' "$exact"; return 0; fi
-    ls -1 "${IMAGES_DIR}/${svc}-image-"*.tar.gz 2>/dev/null | head -n1 || true
+    local exact="${IMAGES_DIR}/${1}-image-${RELEASE_TAG}.tar.gz"
+    [[ -f "$exact" ]] && printf '%s' "$exact"
+    return 0
 }
 
-# Risolvi 'auto': file se c'è ALMENO un tar per i servizi richiesti, altrimenti GHCR.
+# Risolvi 'auto': file solo se ci sono quelli del tag per TUTTI i servizi richiesti, altrimenti GHCR.
 if [[ "$SOURCE_MODE" == auto ]]; then
-    SOURCE_MODE=ghcr
+    SOURCE_MODE=files
     for _svc in "${services[@]}"; do
-        [[ -n "$(_image_tar_for "$_svc")" ]] && { SOURCE_MODE=files; break; }
+        [[ -n "$(_image_tar_for "$_svc")" ]] || { SOURCE_MODE=ghcr; break; }
     done
 fi
 
@@ -286,7 +233,7 @@ if [[ "$SOURCE_MODE" == files ]]; then
     for _svc in "${services[@]}"; do
         _tar="$(_image_tar_for "$_svc")"
         if [[ -z "$_tar" ]]; then
-            fail "Immagine per '${_svc}' non trovata in ${IMAGES_DIR} (${_svc}-image-*.tar.gz). Scaricala dalla Release o usa --from-ghcr."
+            fail "Immagine per '${_svc}' non trovata in ${IMAGES_DIR} (${_svc}-image-${RELEASE_TAG}.tar.gz). Scaricala dalla Release ${RELEASE_TAG} o usa --from-ghcr."
             exit 1
         fi
         info "docker load '${_svc}' da ${_tar}"
@@ -297,6 +244,16 @@ if [[ "$SOURCE_MODE" == files ]]; then
             exit 1
         fi
     done
+    # Un archivio rinominato o di un fork carica un'immagine con un altro nome: compose non la troverebbe e
+    # la cercherebbe su GHCR durante il preflight. Qui si controlla che ci siano proprio quelle attese.
+    _expected="$(docker compose "${compose_files[@]}" config --images "${services[@]}")"         || { fail "Impossibile ricavare le immagini attese da docker compose config"; exit 1; }
+    while IFS= read -r _img; do
+        [[ -z "$_img" ]] && continue
+        if ! docker image inspect "$_img" >/dev/null 2>&1; then
+            fail "Dopo il load manca l'immagine ${_img}: gli archivi in ${IMAGES_DIR} non sono quelli della release ${RELEASE_TAG} (o RELEASE_IMAGE_FRONTEND/BACKEND puntano altrove)."
+            exit 1
+        fi
+    done <<< "$_expected"
     ok "Immagini caricate dai file (tag ${RELEASE_TAG})"
 else
     info "Modalità 'da GHCR': docker compose pull"
@@ -362,13 +319,13 @@ if (( ${#_current_images[@]} > 0 )); then
 fi
 
 # ── COERENZA FRONTEND↔BACKEND (configurazione cambiata + deploy parziale) ──────
-# Identica a deploy.sh: se il file effective è cambiato e hai deployato UN SOLO lato, l'altro (in
+# Come deploy.sh: se il file effective è cambiato e hai deployato UN SOLO lato, l'altro (in
 # esecuzione) ha la configurazione vecchia (ApiKey → 401, Api.Prefix → 404). `up` lo ricrea se la sua impronta è cambiata.
 if [[ "$DEPLOY_FRONTEND" == false || "$DEPLOY_BACKEND" == false ]]; then
     echo
     echo -e "${BOLD}Coerenza frontend↔backend${RESET}"
-    [[ "$DEPLOY_FRONTEND" == false ]] && align_if_running frontend
-    [[ "$DEPLOY_BACKEND"  == false ]] && align_if_running backend
+    [[ "$DEPLOY_FRONTEND" == false ]] && br1_align_if_running frontend
+    [[ "$DEPLOY_BACKEND"  == false ]] && br1_align_if_running backend
 fi
 
 echo

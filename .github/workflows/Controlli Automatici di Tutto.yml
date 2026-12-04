@@ -142,6 +142,7 @@ jobs:
       - name: Analisi Lint
         run: bash scripts/test/lint-check.sh
 
+      # È anche il build di produzione (ng build --configuration production): nessun passo di build a parte.
       - name: Controllo dei tipi
         run: bash scripts/test/tsc-check.sh
 
@@ -169,10 +170,6 @@ jobs:
             git --no-pager diff -- frontend/src/app/core/engine/global-settings.types.ts
             exit 1
           fi
-
-      - name: Build produzione (ng build)
-        working-directory: frontend
-        run: npx ng build --configuration production
 
   i18n:
     name: i18n — completezza traduzioni
@@ -205,7 +202,7 @@ jobs:
         run: |
           source scripts/lib/gh-summary.sh
           GITLEAKS_LOG="$(mktemp)"
-          if docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:latest \
+          if docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:v8.30.1 \
             detect --source=/repo --no-git --redact --verbose --config=/repo/.gitleaks.toml 2>&1 | tee "$GITLEAKS_LOG"; then
             gh_summary_append "### 🔐 Secret scanning (gitleaks)
           ✅ Nessun segreto trovato"
@@ -254,13 +251,18 @@ jobs:
 
       - name: Pre-scalda la cache Docker di frontend/backend
         run: |
-          # Build parallela con cache BuildKit
+          # Build parallela con cache BuildKit. Il frontend riceve gli stessi build-arg che public-test.sh
+          # passa via compose (br1_load_config): così anche il suo passo di build resta in cache.
+          source scripts/lib/br1-config.sh
+          br1_load_config
           docker buildx build --file backend/Dockerfile \
             --cache-from "type=gha,scope=backend-live-test" \
             --cache-to   "type=gha,scope=backend-live-test,mode=max" \
             backend &
           backend_pid=$!
           docker buildx build --file frontend/Dockerfile \
+            --build-arg FRONTEND_BASE_URL="$FRONTEND_BASE_URL" \
+            --build-arg BR1_PROJECT_JSON="$BR1_PROJECT_JSON" \
             --cache-from "type=gha,scope=frontend-live-test" \
             --cache-to   "type=gha,scope=frontend-live-test,mode=max" \
             frontend &

@@ -1,13 +1,9 @@
 # =============================================================================
 # Docker Compose - Frontend SSR Node + Backend (.NET) come servizi separati.
 #
-# Pubblicazione: usa ./scripts/deploy.sh (legge global-settings.json e orchestra build + up).
-#
-# PROD (stesso host):
-#   docker compose -f docker-compose.yml up -d --build
-#
-# PROD (backend esposto sull'host, es. API pubbliche o deploy separato):
-#   docker compose -f docker-compose.yml -f docker-compose.backend-exposed.yml up -d --build
+# Pubblicazione: solo tramite scripts/deploy.sh (build qui) o deploy-release.sh (immagini della CI).
+# Un `docker compose up` a mano partirebbe senza le variabili che gli script ricavano da
+# global-settings(.local).json (file effettivo, impronte, build-arg, porte) e senza preflight.
 #
 # Sviluppo locale: si usa lo script del frontend (Angular dev server) + Visual Studio
 # per il backend, non Docker.

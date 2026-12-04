@@ -7,7 +7,7 @@
 # archivio .tar.gz datato e tiene solo gli ultimi N backup.
 #
 # Uso:
-#   ./backup.sh                    Backup in ./backups, retention da Backup.Retention (global-settings.json), altrimenti 14
+#   ./backup.sh                    Backup in ./backups, retention da Backup.Retention (global-settings(.local).json), altrimenti 14
 #   BACKUP_DIR=/mnt/dati ./backup.sh
 #   RETENTION=30 ./backup.sh       La variabile vince su global-settings.json
 #
@@ -25,7 +25,7 @@
 set -euo pipefail
 
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
-# Quante copie tenere: la variabile RETENTION, altrimenti Backup.Retention di global-settings.json (la stessa fonte
+# Quante copie tenere: la variabile RETENTION, altrimenti Backup.Retention della configurazione (la stessa fonte
 # che la Privacy Policy scrive nella sezione "Copie di sicurezza"), altrimenti 14. Risolta dopo la lettura del progetto.
 RETENTION="${RETENTION:-}"
 
@@ -52,10 +52,16 @@ source "$_root/scripts/lib/br1-config.sh"
 PROJ="$(br1_compose_project_name)" || { echo -e "  ${RED}ERR${RESET} Impossibile derivare il nome del progetto Docker" >&2; exit 1; }
 [[ -n "$PROJ" ]] || { echo -e "  ${RED}ERR${RESET} Impossibile derivare il nome del progetto Docker" >&2; exit 1; }
 
+# Backup.Retention dalla configurazione effettiva: il file montato dall'ultimo deploy se c'è, altrimenti
+# global-settings.json con sopra il .local (stessa precedenza di br1_load_config).
 if [[ -z "$RETENTION" ]]; then
     RETENTION="$(node --input-type=module --eval "
-import { readFileSync } from 'fs';
-const r = JSON.parse(readFileSync('global-settings.json','utf-8')).Backup?.Retention;
+import { readFileSync, existsSync } from 'fs';
+const read = f => existsSync(f) ? JSON.parse(readFileSync(f, 'utf-8')) : {};
+const eff = '.br1-settings.effective.json';
+const r = existsSync(eff)
+    ? read(eff).Backup?.Retention
+    : (read('global-settings.local.json').Backup?.Retention ?? read('global-settings.json').Backup?.Retention);
 process.stdout.write(Number.isInteger(r) ? String(r) : '14');
 ")"
 fi

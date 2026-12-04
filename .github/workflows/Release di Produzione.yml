@@ -12,8 +12,9 @@ name: Release di Produzione
 # Manuale: da "Run workflow" passando il tag (deve già esistere come tag git).
 #
 # Config baked nel frontend (identica a ./scripts/deploy.sh in locale):
-#   BR1_PROJECT_JSON   -> global-settings.json committato, minificato (NIENTE segreti):
-#                         identità/versione/lingue/tema congelate nel bundle Angular.
+#   BR1_PROJECT_JSON   -> sezioni project/Localization/site/Features/Api del global-settings.json
+#                         committato, minificate (NIENTE segreti): identità/versione/lingue/flag
+#                         congelate nel bundle Angular (br1_project_json in scripts/lib/br1-config.sh).
 #   FRONTEND_BASE_URL  -> dominio pubblico, dalla repository variable omonima. Finisce nei
 #                         canonical/sitemap prerenderizzati. NON è un segreto (è il tuo URL).
 #                         DEVE combaciare con frontend.hostname nel global-settings.local.json
@@ -48,31 +49,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout del tag
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ github.event.inputs.tag || github.ref_name }}
 
       - name: Configura Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version-file: ".nvmrc"
 
       # «Ciò che gira è ciò che è passato dai controlli»: senza questo gate un tag su un commit mai
-      # verificato (o rosso) diventerebbe comunque un'immagine di produzione.
+      # verificato (o rosso) diventerebbe comunque un'immagine di produzione. Conta solo un run partito
+      # dal push sul branch di default: anche il push del tag avvia la CI, ma lì i job sono tutti saltati
+      # e il run risulterebbe verde senza aver controllato nulla.
       - name: Verifica che la CI sia verde sul commit del tag
         env:
           GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           SHA="$(git rev-parse HEAD)"
-          RUNS="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "Controlli Automatici di Tutto.yml" --commit "$SHA" --status success --json databaseId --jq 'length')"
+          RUNS="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "Controlli Automatici di Tutto.yml" --commit "$SHA" --event push --branch "$DEFAULT_BRANCH" --status success --json databaseId --jq 'length')"
           if [ "${RUNS:-0}" -eq 0 ]; then
-            echo "::error::Nessun run verde di «Controlli Automatici di Tutto» sul commit ${SHA}: tagga un commit di main già verificato (o aspetta che la CI finisca) prima di pubblicare."
+            echo "::error::Nessun run verde di «Controlli Automatici di Tutto» sul commit ${SHA} (push su ${DEFAULT_BRANCH}): tagga un commit di main già verificato (o aspetta che la CI finisca) prima di pubblicare."
             exit 1
           fi
 
       # Ricava versione, nomi immagine (GHCR vuole tutto minuscolo) e valida il dominio.
-      # BR1_PROJECT_JSON è il global-settings.json committato minificato: stessa fonte che
-      # scripts/lib/br1-config.sh passa a ./scripts/deploy.sh, così l'immagine è identica al locale.
+      # BR1_PROJECT_JSON viene da br1_project_json (scripts/lib/br1-config.sh), la stessa funzione che
+      # usa ./scripts/deploy.sh, così l'immagine è identica al locale.
       - name: Prepara variabili di build
         env:
           # Passato come variabile d'ambiente invece di interpolato direttamente nello script:
@@ -94,24 +98,25 @@ jobs:
             exit 1
           fi
 
-          # global-settings.json minificato → build ARG del frontend (nessun segreto: quelli
+          # Sezioni di progetto di global-settings.json → build ARG del frontend (nessun segreto: quelli
           # vivono solo in global-settings.local.json, non committato).
+          source scripts/lib/br1-config.sh
+          PROJECT_JSON="$(br1_project_json)"
           {
             echo "BR1_PROJECT_JSON<<__BR1_EOF__"
-            node --input-type=module --eval "import{readFileSync}from'fs';process.stdout.write(JSON.stringify(JSON.parse(readFileSync('global-settings.json','utf-8'))))"
-            echo ""
+            echo "$PROJECT_JSON"
             echo "__BR1_EOF__"
           } >> "$GITHUB_ENV"
 
       - name: Login su GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Builda e pubblica il backend
         uses: docker/build-push-action@v6
@@ -176,6 +181,8 @@ jobs:
           # Docker creerebbe una directory al posto dell'override CSP e il backup non esisterebbe.
           cp scripts/backup.sh hosting-info.example.json "${BUNDLE_DIR}/"
           [ -f security-headers.override.json ] && cp security-headers.override.json "${BUNDLE_DIR}/"
+          # Font del progetto: il compose monta ./fonts nel frontend (font del design system per nome di file).
+          [ -d fonts ] && cp -r fonts "${BUNDLE_DIR}/"
           # Fissa nel bundle il tag e le immagini di QUESTA release, così sulla VPS basta
           # lanciare ./deploy-release.sh senza dover ricordare la versione.
           cat > "${BUNDLE_DIR}/release.env" <<EOF

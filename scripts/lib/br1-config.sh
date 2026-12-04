@@ -3,9 +3,8 @@
 # br1-config.sh — Lettura della configurazione condivisa (da "sourcare", non eseguire).
 #
 # Un solo posto legge global-settings.json (+ override global-settings.local.json) e
-# ne ricava le variabili che servono a Docker Compose. Lo usano scripts/deploy.sh e
-# scripts/test/public-test.sh, così la logica di merge e lo slug del progetto non
-# vengono duplicati.
+# ne ricava le variabili che servono a Docker Compose. Lo usano gli script di deploy e di backup,
+# scripts/test/public-test.sh e le CI, così la logica di merge e lo slug del progetto non vengono duplicati.
 #
 # Uso (chiamare con la working directory sulla root del repo):
 #   cd "$ROOT"
@@ -26,8 +25,8 @@
 #   FRONTEND_BASE_URL     https://<hostname> (se impostato)
 #   NG_ALLOWED_HOSTS      hostname consentito
 #   BEHIND_PROXY          yes|no (da Security.BehindProxy)
-#   BR1_PROJECT_JSON      global-settings.json minificato (project/Localization/site/Features/Api/Custom, NO segreti),
-#                         build arg per iniettare l'identità e la config nel bundle frontend
+#   BR1_PROJECT_JSON      sezioni project/Localization/site/Features/Api di global-settings.json, minificate
+#                         (br1_project_json, NO segreti): build arg che congela identità e config nel bundle frontend
 #
 # Path RELATIVI di proposito: Node li risolve dalla cwd (la root del repo) e
 # docker-compose risolve BR1_SETTINGS_FILE rispetto al file compose. Evita anche i
@@ -102,8 +101,8 @@ br1_load_config() {
     # Config EFFETTIVA = global-settings.json + .local (merge profondo, array sostituiti). Senza .local
     # (CI, primo avvio) genera valori usa-e-getta: ApiKey sempre, e la configurazione delle funzioni
     # accese in Features. Così git resta senza segreti e lo stack parte comunque.
-    # Rifiuta Features e Api nel .local (il build del frontend legge solo il file base: frontend e backend
-    # si dividerebbero, stessa regola di generate-statics) e chiavi che differiscono solo per le
+    # Rifiuta nel .local le sezioni che il build del frontend legge dal solo file base (project, Localization,
+    # site, Features, Api: frontend compilato e server si dividerebbero, stessa regola di generate-statics) e chiavi che differiscono solo per le
     # maiuscole nello stesso oggetto: .NET legge la configurazione senza distinguerle e si fermerebbe
     # all'avvio con un errore di chiave duplicata.
     BR1_EFFECTIVE="$effective" node --input-type=module --eval "
@@ -115,7 +114,7 @@ const fail = msg => { console.error('[br1-config] ' + msg); process.exit(1); };
 let cfg = JSON.parse(readFileSync('global-settings.json', 'utf-8'));
 if (existsSync('global-settings.local.json')) {
     const local = JSON.parse(readFileSync('global-settings.local.json', 'utf-8'));
-    for (const section of ['Features', 'Api'])
+    for (const section of ['project', 'Localization', 'site', 'Features', 'Api'])
         if (isObj(local) && Object.keys(local).some(k => k.toLowerCase() === section.toLowerCase()))
             fail(section + ' sta in global-settings.local.json: va solo in global-settings.json.');
     cfg = merge(cfg, local);
@@ -219,13 +218,22 @@ process.stdout.write(print([[e.BR1_EFFECTIVE, 'settings'], ['security-headers.js
     export BR1_SETTINGS_FINGERPRINT="${_prints%% *}"
     export BR1_FRONTEND_FINGERPRINT="${_prints##* }"
 
-    # Config di PROGETTO (project/Localization/site/Features/Api/Custom) minificata per il build del frontend.
-    # È global-settings.json grezzo: NON contiene segreti (quelli sono in .local, non qui),
-    # quindi è sicuro passarlo come build ARG. generate-statics lo legge da BR1_PROJECT_JSON.
-    export BR1_PROJECT_JSON="$(node --input-type=module --eval "
+    # Config di progetto per il build del frontend (generate-statics la legge da BR1_PROJECT_JSON).
+    local _project_json
+    _project_json="$(br1_project_json)" || return 1
+    export BR1_PROJECT_JSON="$_project_json"
+}
+
+# br1_project_json — stampa minificate le sole sezioni di global-settings.json che il build del frontend
+# legge (project, Localization, site, Features, Api; nomi confrontati senza maiuscole). Solo il file base,
+# mai il .local: niente segreti, è un build ARG. Stessa fonte per deploy.sh, public-test.sh e la CI di release.
+br1_project_json() {
+    node --input-type=module --eval "
 import { readFileSync } from 'fs';
-process.stdout.write(JSON.stringify(JSON.parse(readFileSync('global-settings.json', 'utf-8'))));
-")"
+const keep = new Set(['project', 'localization', 'site', 'features', 'api']);
+const s = JSON.parse(readFileSync('global-settings.json', 'utf-8'));
+process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(s).filter(([k]) => keep.has(k.toLowerCase())))));
+"
 }
 
 # br1_promote_config — la configurazione candidata (br1_load_config <file>) diventa quella montata in produzione,
@@ -355,5 +363,125 @@ br1_backup_before_deploy() {
         ok "Backup fatto"
     else
         warn "Backup non riuscito: la pubblicazione prosegue (controlla spazio e permessi, poi rilancia scripts/backup.sh)."
+    fi
+}
+
+# ── Controlli condivisi da deploy.sh e deploy-release.sh ────────────────────
+# Scrivono con ok/info/warn/fail dello script chiamante; i comandi compose usano il suo compose_files.
+
+# br1_check_secrets — segreti e configurazione delle funzioni accese, sul file effettivo (BR1_SETTINGS_FILE):
+# un fail per ogni problema, ok se non ce ne sono. Il chiamante si ferma se fail ha contato errori.
+br1_check_secrets() {
+    local errs_file _err
+    errs_file="$(mktemp)"
+    if BR1_EFFECTIVE="$BR1_SETTINGS_FILE" node --input-type=module --eval "
+import { readFileSync } from 'fs';
+const s = JSON.parse(readFileSync(process.env.BR1_EFFECTIVE, 'utf-8'));
+// Segnaposto dell'esempio letto dal file stesso (se c'è), così resta allineato a quello.
+let EXAMPLE = 'INCOLLA-QUI-openssl-rand-base64-48';
+try { EXAMPLE = JSON.parse(readFileSync('global-settings.local.example.json','utf-8')).Security?.Token?.SecretKey || EXAMPLE; } catch {}
+// Segnaposto dell'example: INCOLLA-QUI-… è lungo abbastanza da passare i minimi, quindi va rifiutato per nome.
+const placeholder = v => /^INCOLLA-QUI-/i.test(String(v ?? ''));
+// Stessa regola del backend all'avvio, e come lui solo col login acceso: chiave presa così com'è (niente trim), almeno 32 byte UTF-8.
+const sk = String(s.Security?.Token?.SecretKey ?? '');
+const feat = s.Features || {};
+const loginOn = feat.Login === true || feat.PublicLogin === true;
+const keys = Array.isArray(s.Security?.ApiConfig?.Keys) ? s.Security.ApiConfig.Keys : [];
+const errs = [];
+if (sk && loginOn) {
+  if (sk !== sk.trim()) errs.push('Security.Token.SecretKey ha spazi o a capo all\'inizio o alla fine: il backend la rifiuta. Toglili.');
+  else if (sk === EXAMPLE || placeholder(sk)) errs.push('Security.Token.SecretKey e ancora il segnaposto dell\'esempio. Generane uno: openssl rand -base64 48');
+  else if (Buffer.byteLength(sk, 'utf8') < 32) errs.push('Security.Token.SecretKey e troppo corta (<32 byte UTF-8). Generane una robusta: openssl rand -base64 48');
+}
+if (keys.length === 0) errs.push('Security.ApiConfig.Keys e vuoto: il frontend non puo autenticarsi col backend.');
+keys.forEach((k, i) => {
+  if (k === 'frontend') errs.push('Security.ApiConfig.Keys contiene la chiave segnaposto \"frontend\". Sostituiscila: openssl rand -base64 32');
+  else if (placeholder(k)) errs.push('Security.ApiConfig.Keys[' + i + '] e ancora il segnaposto dell\'esempio (pubblico nel repo). Sostituiscila: openssl rand -base64 32');
+  else if (String(k).length < 32) errs.push('Security.ApiConfig.Keys[' + i + '] e troppo corta (<32 caratteri). Generane una: openssl rand -base64 32');
+});
+if (feat.Mail === true && placeholder(s.Mail?.Password)) errs.push('Mail.Password e ancora il segnaposto dell\'esempio.');
+const host = String(s.frontend?.hostname ?? '').trim().toLowerCase();
+if (host === 'miodominio.it' || host === 'example.com') errs.push('frontend.hostname e ancora il segnaposto dell\'esempio (' + host + '): il sito risponderebbe 421 al dominio vero. Imposta il tuo dominio.');
+// Una funzione accesa in Features (global-settings.json) deve avere la sua configurazione: stesso controllo del backend all'avvio.
+const has = v => String(v ?? '').trim() !== '';
+for (const [name, configured, what, on] of [
+  ['Login', has(sk), 'Security.Token.SecretKey', loginOn],
+  ['Mail', has(s.Mail?.Host) && has(s.Mail?.FromAddress), 'Mail.Host e Mail.FromAddress', feat.Mail === true],
+  ['ErrorReporting', has(s.ErrorReporting?.WebhookUrl), 'ErrorReporting.WebhookUrl', feat.ErrorReporting === true],
+]) {
+  if (on && !configured) errs.push('Features.' + name + ' e acceso ma manca ' + what + ' in global-settings.local.json.');
+}
+if (errs.length) { console.error(errs.join('\n')); process.exit(1); }
+" 2>"$errs_file"; then
+        ok "Segreti di produzione validi"
+    else
+        # Anche un errore di node (JSON illeggibile) arriva qui: almeno un fail, mai un controllo muto.
+        local _n=0
+        while IFS= read -r _err; do [[ -n "$_err" ]] && { fail "$_err"; _n=$((_n + 1)); }; done < "$errs_file"
+        (( _n > 0 )) || fail "Controllo dei segreti non eseguito (${BR1_SETTINGS_FILE} illeggibile?)"
+    fi
+    rm -f "$errs_file"
+}
+
+# br1_mailer_state — informativo: mailer acceso o spento e da dove arriva la password SMTP. Non blocca:
+# un relay può non autenticare. La password può stare nel JSON o, meglio, in Mail__Password (mai su disco).
+br1_mailer_state() {
+    local state on pwd
+    state="$(BR1_EFFECTIVE="$BR1_SETTINGS_FILE" node --input-type=module --eval "
+import { readFileSync } from 'fs';
+const s = JSON.parse(readFileSync(process.env.BR1_EFFECTIVE, 'utf-8'));
+const m = s.Mail || {};
+const on = s.Features?.Mail === true && Boolean(String(m.Host||'').trim() && String(m.FromAddress||'').trim());
+const jsonPwd = Boolean(String(m.Password||'').trim());
+process.stdout.write((on?'on':'off') + ' ' + (jsonPwd?'json':'nojson'));
+")" || state=""
+    read -r on pwd <<< "${state:-off nojson}"
+    if [[ "$on" == "on" ]]; then
+        if [[ -n "${Mail__Password:-}" ]]; then
+            ok "Mailer attivo (password SMTP da variabile d'ambiente: fuori dal file su disco)"
+        elif [[ "$pwd" == "json" ]]; then
+            ok "Mailer attivo (password SMTP dal JSON montato)"
+            info "Per tenerla fuori dal disco: export Mail__Password='...' prima di ./$(basename "$0")"
+        else
+            warn "Mailer attivo ma senza password SMTP (né JSON né Mail__Password): ok solo se il relay non la richiede"
+        fi
+    else
+        info "Mailer spento (Features.Mail spento, o sezione Mail assente o incompleta): invio email disattivato"
+    fi
+}
+
+# br1_check_port <porta> — solo avviso, nessun container fermato: dice se la porta host è libera, di questo
+# progetto (verrà aggiornato) o di un altro container.
+br1_check_port() {
+    local port="$1" conflicting project_label normalized
+    conflicting=$(docker ps --format '{{.Names}}\t{{.Ports}}\t{{.Label "com.docker.compose.project"}}' \
+        | grep -E ":${port}->" | head -n1 || true)
+    if [[ -z "$conflicting" ]]; then
+        ok "Porta ${port} libera"
+        return
+    fi
+    project_label=$(printf '%s' "$conflicting" | awk -F'\t' '{print $3}')
+    normalized=$(printf '%s' "$COMPOSE_PROJECT_NAME" | tr '[:upper:]' '[:lower:]')
+    if [[ -n "$project_label" && "$project_label" == "$normalized" ]]; then
+        ok "Porta ${port} in uso da questo stesso progetto (verrà aggiornato)"
+    else
+        warn "Porta ${port} occupata da '${project_label:-container esterno}'. Procedo comunque: se il bind fallisce, Docker lo segnala. Per liberarla: docker stop <container>."
+    fi
+}
+
+# br1_align_if_running <servizio> — dopo un deploy parziale allinea alla configurazione nuova il lato non
+# pubblicato, se è in esecuzione: stessa immagine, ricreato solo se la sua impronta (BR1_SETTINGS_FINGERPRINT)
+# è cambiata. Se non gira non c'è nulla da riallineare.
+br1_align_if_running() {
+    local svc="$1" cid
+    cid="$(docker compose "${compose_files[@]}" ps -q "$svc" 2>/dev/null || true)"
+    if [[ -n "$cid" && "$(docker inspect -f '{{.State.Running}}' "$cid" 2>/dev/null)" == "true" ]]; then
+        if docker compose "${compose_files[@]}" up -d --no-build --no-deps --wait --wait-timeout 120 "$svc" >/dev/null 2>&1; then
+            ok "'$svc' allineato alla configurazione"
+        else
+            warn "'$svc' non riparte con la configurazione nuova: se è il frontend e sono cambiati Features o Api.Prefix va ripubblicato ('--frontend'), altrimenti guarda 'docker compose ${compose_files[*]} logs $svc'"
+        fi
+    else
+        info "'$svc' non in esecuzione: nessun riallineamento necessario"
     fi
 }
