@@ -13,6 +13,8 @@ import { validateOgFontOverride } from '../custom-font-detect';
 import { cacheDir } from '../server-paths';
 import { resolveAssetPath } from '../asset-mapping';
 import { AssetHandler } from '../asset-handler';
+import { fileExists } from '../fs-utils';
+import { slugify } from '../../utils/text-fold';
 import { defaultBlobUrl, defaultBlobUrlRaw, fetchBackendImage } from '../backend-blob';
 import { ensureCachedImage } from '../image-cache';
 import { contentFingerprint, fileFingerprint } from '../asset-fingerprint';
@@ -38,6 +40,11 @@ function normalizeAndTruncate(text: string, max: number): string {
 /** Versione delle anteprime con immagine: entra nella cache key, così un cambio nel modo di comporle
  *  (2: orientamento EXIF applicato) non riusa le anteprime fatte prima. */
 const IMAGE_PREVIEW_VERSION = 2;
+
+/** Nome di file dell'anteprima (`Content-Disposition: inline`): il titolo in forma di indirizzo, o «anteprima». */
+function previewFileName(title: string, ext: string): string {
+    return `${slugify(title, 60, 'anteprima')}.${ext}`;
+}
 
 /** Font non validi già segnalati da `og.testo`, per chiave: un avviso per valore distinto e per
  *  processo, non uno per richiesta og. */
@@ -135,16 +142,17 @@ async function resolveFavicon(): Promise<{ path: string | null; fingerprint: str
     return { path, fingerprint: path ? await fileFingerprint(path) : null };
 }
 
-/** Variante testuale: genera l'anteprima in SVG, nel font del sito o in quello di `og.testo`. */
-async function renderPreviewText(res: Response, title: string, subtitle: string, font: FontChoice): Promise<void> {
+/** Variante testuale: genera l'anteprima in SVG, nel font del sito o in quello di `og.testo`. PNG di serie; JPEG quando
+ *  sostituisce un'anteprima con immagine, perché la pagina ha dichiarato `og:image:type` image/jpeg. */
+async function renderPreviewText(res: Response, title: string, subtitle: string, font: FontChoice, format: 'png' | 'jpg' = 'png'): Promise<void> {
     const { version } = ContestoSito.config;
     const r = PreviewBuilder.resolvePreviewBuilder({ title, subtitle, bgColor: cardBgColor, font });
     const favicon = await resolveFavicon();
 
     const keyData = JSON.stringify({ version, layout: PreviewBuilder.LAYOUT_VERSION, ...r, font: choiceKey(font), favicon: favicon.fingerprint });
     const hash = createHash('sha1').update(keyData).digest('hex').slice(0, 16);
-    // PNG per bordi netti e compatibilità crawler social
-    const cacheKey = `preview_${hash}.png`;
+    // PNG per bordi netti; JPEG quando la pagina l'ha dichiarato (vedi `format`)
+    const cacheKey = `preview_${hash}.${format}`;
     const cacheFile = join(cacheDir, cacheKey);
 
     await ensureCachedImage(cacheFile, cacheKey, async (tmpFile) => {
@@ -154,53 +162,62 @@ async function renderPreviewText(res: Response, title: string, subtitle: string,
             faviconDataUrl = `data:image/png;base64,${(await readFile(faviconPath)).toString('base64')}`;
         }
         const { svg } = PreviewBuilder.buildPreview({ ...r, faviconDataUrl });
-        await sharp(Buffer.from(svg, 'utf-8')).png({ compressionLevel: 9 }).toFile(tmpFile);
+        const raster = sharp(Buffer.from(svg, 'utf-8'));
+        await (format === 'jpg' ? raster.jpeg({ quality: 90, mozjpeg: true }) : raster.png({ compressionLevel: 9 })).toFile(tmpFile);
     });
     // Mai `immutable`: l'URL porta la versione del sito, non l'impronta della favicon.
     // Rivalidata con l'ETag, che è la chiave e quindi contiene anche quell'impronta.
-    AssetHandler.serveImage(res, cacheFile, cacheKey, false);
+    AssetHandler.serveImage(res, cacheFile, cacheKey, false, previewFileName(title, format));
 }
 
-/** Sorgente immagine risolta: un file locale (path su disco) oppure i byte già scaricati dal
- *  backend. `sharp()` accetta entrambi indifferentemente, quindi a valle il flusso è identico. */
-type ImageSource = { kind: 'path'; path: string } | { kind: 'buffer'; buffer: Buffer };
+/** Sorgente immagine risolta: un file locale (path su disco) oppure l'indirizzo di un blob del
+ *  backend, scaricato solo quando l'anteprima non è già in cache. */
+type ImageSource = { kind: 'path'; path: string } | { kind: 'blob'; url: string; rawUrl: string | null };
 
 /** Stessa forma/precedenza di {@link OgImageRef} (siteBuilder.ts), duplicata qui per non
  *  accoppiare il layer server al bundle Angular. */
 type PreviewImageRef = { id: string; blobGuid: string };
 
-/** Risolve il riferimento in una sorgente: `blobGuid` recupera i byte dal backend (un contenuto
- *  dinamico porta così la propria immagine senza registrarla a build time), con fallback
- *  all'originale solo sulla convenzione di default. `id` resta l'asset statico. `clientIp` va al
- *  backend in `x-forwarded-for`. */
-async function resolveImageSource(ref: PreviewImageRef, clientIp: string | undefined): Promise<ImageSource | null> {
+/** Risolve il riferimento in una sorgente: `blobGuid` è un blob del backend (un contenuto dinamico
+ *  porta così la propria immagine senza registrarla a build time), con fallback all'originale solo
+ *  sulla convenzione di default. `id` resta l'asset statico. */
+async function resolveImageSource(ref: PreviewImageRef): Promise<ImageSource | null> {
     if (ref.blobGuid) {
         const override = ContestoSito.config.configSEO.resolveBlobImageUrl;
-        const path = override?.(ref.blobGuid) ?? defaultBlobUrl(ref.blobGuid);
-        let buffer = (await fetchBackendImage(path, clientIp)).buffer;
-        if (!buffer && !override) buffer = (await fetchBackendImage(defaultBlobUrlRaw(ref.blobGuid), clientIp)).buffer;
-        return buffer ? { kind: 'buffer', buffer } : null;
+        return { kind: 'blob', url: override?.(ref.blobGuid) ?? defaultBlobUrl(ref.blobGuid), rawUrl: override ? null : defaultBlobUrlRaw(ref.blobGuid) };
     }
     const path = await resolveAssetPath(ref.id);
     return path ? { kind: 'path', path } : null;
 }
 
+/** Scarica i byte di un blob (`clientIp` va al backend in `x-forwarded-for`); `null` se il backend non li dà. */
+async function fetchBlob(source: { url: string; rawUrl: string | null }, clientIp: string | undefined): Promise<Buffer | null> {
+    const buffer = (await fetchBackendImage(source.url, clientIp)).buffer;
+    if (buffer || !source.rawUrl) return buffer;
+    return (await fetchBackendImage(source.rawUrl, clientIp)).buffer;
+}
+
+/** Blob sparito fra il controllo dell'anteprima in cache e la sua generazione. */
+class BlobNotFound extends Error { }
+
 /** Variante con immagine: sfondo, favicon e badge titolo, nel font del sito o in quello di `og.testo`. */
 async function renderPreviewWithImage(
     res: Response, ref: PreviewImageRef, title: string, subtitle: string, plain: boolean, font: FontChoice, clientIp: string | undefined,
 ): Promise<void> {
-    const source = await resolveImageSource(ref, clientIp);
+    const source = await resolveImageSource(ref);
     if (!source) { warnMissingSource(ref); res.status(404).send('Asset not found'); return; }
-    // Impronta del contenuto: un'immagine cambiata sotto lo stesso id rigenera l'anteprima.
-    const sourceFingerprint = source.kind === 'path' ? await fileFingerprint(source.path) : contentFingerprint(source.buffer);
+    // Impronta: del contenuto per un file locale (un'immagine cambiata sotto lo stesso id rigenera
+    // l'anteprima), dell'indirizzo per un blob (lo slug non cambia mai contenuto).
+    const sourceFingerprint = source.kind === 'path' ? await fileFingerprint(source.path) : contentFingerprint(Buffer.from(source.url));
 
-    // Se l'asset locale non è rasterizzabile da sharp, viene servito tal quale. Un'immagine
-    // recuperata dal backend è sempre trattata come rasterizzabile (foto caricate via blob storage).
+    // Un asset locale che sharp non rasterizza diventa la card testuale in JPEG: la pagina ha dichiarato
+    // un JPEG 1200×630, e il file originale non lo sarebbe. Un'immagine recuperata dal backend è sempre
+    // trattata come rasterizzabile (foto caricate via blob storage).
     let isSvg = false;
     if (source.kind === 'path') {
         const filename = source.path.split(/[\\/]/).pop()!;
         isSvg = /\.svg$/i.test(filename);
-        if (!isSvg && !AssetHandler.isSharpCompatible(filename)) { AssetHandler.serveFile(res, source.path, sourceFingerprint, false); return; }
+        if (!isSvg && !AssetHandler.isSharpCompatible(filename)) { await renderPreviewText(res, title, subtitle, font, 'jpg'); return; }
     }
 
     const normalizedTitle = normalizeAndTruncate(title, 100);
@@ -216,13 +233,23 @@ async function renderPreviewWithImage(
     const cacheKey = `preview_img_${hash}.jpg`;
     const cacheFile = join(cacheDir, cacheKey);
 
+    // Blob senza anteprima in cache: si scarica qui, fuori dagli slot dei job sharp, e un blob assente è un 404.
+    let blobBuffer: Buffer | null = null;
+    if (source.kind === 'blob' && !(await fileExists(cacheFile))) {
+        blobBuffer = await fetchBlob(source, clientIp);
+        if (!blobBuffer) { warnMissingSource(ref); res.status(404).send('Asset not found'); return; }
+    }
+
     try {
         await ensureCachedImage(cacheFile, cacheKey, async (tmpFile) => {
             const OG_W = 1200, OG_H = 630;
             // SVG: densità alta in input così la rasterizzazione resta nitida a 1200x630. Una foto si
             // ruota secondo l'EXIF prima di comporla, come la mostra il browser.
             const inputOpts = isSvg ? { density: 384 } : { autoOrient: true };
-            const sharpSource: string | Buffer = source.kind === 'path' ? source.path : source.buffer;
+            // L'anteprima può essere sparita dopo il controllo sopra (sweep): il blob si scarica ora.
+            if (source.kind === 'blob') blobBuffer ??= await fetchBlob(source, clientIp);
+            const sharpSource: string | Buffer | null = source.kind === 'path' ? source.path : blobBuffer;
+            if (!sharpSource) throw new BlobNotFound();
 
             const bgBuffer = await sharp(sharpSource, inputOpts)
                 .resize(OG_W, OG_H, { fit: 'cover' })
@@ -284,14 +311,12 @@ async function renderPreviewWithImage(
                 .toFile(tmpFile);
         });
     } catch (err) {
-        // Fallback al file originale se la rasterizzazione SVG non è supportata (solo asset locali:
-        // isSvg è true solo quando source.kind === 'path', vedi sopra)
-        if (isSvg && source.kind === 'path') { console.warn('[Preview] SVG non rasterizzabile, servo l\'originale:', err); AssetHandler.serveFile(res, source.path, sourceFingerprint, false); return; }
-        // Formato che sharp non decodifica (es. BMP non passato per webopt, file corrotto): una
-        // card testuale con titolo/sottotitolo già noti comunica più di un'icona muta o di un 500.
-        console.warn('[Preview] Immagine non rasterizzabile, fallback a preview testuale:', err);
-        await renderPreviewText(res, title, subtitle, font);
+        if (err instanceof BlobNotFound) { warnMissingSource(ref); res.status(404).send('Asset not found'); return; }
+        // SVG che sharp non rasterizza, formato che non decodifica (es. BMP non passato per webopt), file corrotto:
+        // la card testuale, in JPEG come dichiarato dalla pagina, comunica più di un'icona muta o di un 500.
+        console.warn(`[Preview] ${isSvg ? 'SVG' : 'Immagine'} non rasterizzabile, fallback a preview testuale:`, err);
+        await renderPreviewText(res, title, subtitle, font, 'jpg');
         return;
     }
-    AssetHandler.serveImage(res, cacheFile, cacheKey, false);
+    AssetHandler.serveImage(res, cacheFile, cacheKey, false, previewFileName(title, 'jpg'));
 }

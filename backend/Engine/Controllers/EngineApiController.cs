@@ -57,6 +57,6 @@ public abstract class EngineApiController : ControllerBase
     /// <summary>Cultura della richiesta, risolta da Accept-Language via UseRequestLocalization. Nei service (che non ereditano dalla base) si usa direttamente <see cref="CultureInfo.CurrentCulture"/>.</summary>
     protected CultureInfo CurrentCulture => CultureInfo.CurrentCulture;
 
-    /// <summary>Codice lingua a due lettere della richiesta (es. <c>"it"</c>), la forma usata dal <c>FileContentStore</c>.</summary>
+    /// <summary>Codice lingua a due lettere della richiesta (es. <c>"it"</c>), la forma a cui sono ridotte le culture supportate.</summary>
     protected string CurrentLanguage => CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
 }

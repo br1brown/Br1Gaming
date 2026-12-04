@@ -252,7 +252,7 @@
   "consentTechnicalOptionalDescrizioneListaCookie": "Records the user's preference regarding non-mandatory technical cookies, applied on subsequent visits until the choice is updated",
   "consentAnalyticsDescrizioneListaCookie": "Records the user's preference regarding analytics cookies, applied on subsequent visits until the choice is updated",
   "consentProfilingDescrizioneListaCookie": "Records the user's preference regarding profiling cookies, applied on subsequent visits until the choice is updated",
-  "consentLogDescrizioneListaCookie": "Stores on your device your latest cookie choice (accepted categories, date and site version); it stays on the device until you clear it from the browser",
+  "consentLogDescrizioneListaCookie": "Stores on your device your latest cookie choice (accepted categories, date, site version and a fingerprint of each category's entries, so the choice is asked again if they change); it stays on the device until you clear it from the browser",
   "bearerTokenDescrizioneListaCookie": "Keeps the login session active on this device, even when you open a new tab or reopen the browser, until the session expires or you sign out",
   "mezzoCookieListaCookie": "Cookie",
   "mezzoLocalStorageListaCookie": "Local storage",

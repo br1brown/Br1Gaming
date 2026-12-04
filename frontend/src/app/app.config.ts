@@ -24,11 +24,9 @@ import { ContestoSito } from './site';
 import { SITE_CONFIG } from './core/engine/siteBuilder';
 import { SHELL_NAV_RESOLVER } from './core/engine/services/shell-nav.service';
 import { navResolver } from './nav';
-import { LOCALE_CONFIG, LOCALE_STATE_KEY, type LocaleConfig } from './core/engine/services/translate.service';
 import { APP_CUSTOM, CUSTOM_STATE_KEY, type AppCustom } from './core/engine/app-custom';
 import { LEGAL_FACTS, LEGAL_FACTS_STATE_KEY, type LegalFacts } from './core/engine/legal/hosting-info';
 import { API_PREFIX } from './core/engine/asset-config';
-import { normalizeLangTag } from './core/engine/utils/lang-tag';
 import { environment } from '../environments/environment';
 
 export const appConfig: ApplicationConfig = {
@@ -111,28 +109,6 @@ export const appConfig: ApplicationConfig = {
         {
             provide: SHELL_NAV_RESOLVER,
             useValue: navResolver,
-        },
-        {
-            provide: LOCALE_CONFIG,
-            useFactory: (transferState: TransferState): LocaleConfig => {
-                const normalize = (raw: LocaleConfig): LocaleConfig => {
-                    const defaultLang = normalizeLangTag(raw.defaultLang) ?? 'it';
-                    const langs = (raw.availableLanguages ?? [defaultLang])
-                        .map(normalizeLangTag)
-                        .filter((l): l is string => l !== null);
-                    return { defaultLang, availableLanguages: langs.length > 0 ? langs : [defaultLang] };
-                };
-
-                // Caso normale (SSR): il server ha già serializzato la config in TransferState.
-                if (transferState.hasKey(LOCALE_STATE_KEY)) {
-                    return normalize(transferState.get(LOCALE_STATE_KEY, { defaultLang: 'it', availableLanguages: ['it'] }));
-                }
-                
-                // Fallback per ng serve e route RenderMode.Client navigate direttamente:
-                // usa la configurazione generata a build time da generate-statics.ts
-                return normalize(environment as LocaleConfig);
-            },
-            deps: [TransferState],
         },
         {
             // Sezione `Custom` serializzata dall'SSR: la rileggiamo in idratazione.

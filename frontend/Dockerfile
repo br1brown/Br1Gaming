@@ -76,7 +76,8 @@ RUN apk add --no-cache fontconfig $FONT_PACKAGES wget && \
     printf '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n<fontconfig>\n  <dir>/app/fonts</dir>\n</fontconfig>\n' > /etc/fonts/conf.d/70-custom-fonts-dir.conf && \
     fc-cache -f && \
     chmod +x /docker-entrypoint.sh && \
-    addgroup -S app && adduser -S -G app app && chown -R app:app /app
+    addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
+# Il codice resta di root, in sola lettura per l'utente app: il server scrive solo in os.tmpdir() (cache immagini).
 USER app
 
 EXPOSE 3000

@@ -9,7 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- data/*.json (es. identity.json) è già un item Content di default (Sdk.Web), l'Update sopra
+    <!-- data/*.json (es. identity.json) è già un item Content di default (Sdk.Web), il <Content Update> qui sotto
          gli basta. Un eventuale data/*.md aggiunto da un progetto figlio (es. per contenuti di
          pagina) non lo è: l'SDK li classifica come None di default, quindi un <Content Update> su
          di loro non trova nulla da aggiornare e resta un no-op silenzioso — CopyToOutputDirectory

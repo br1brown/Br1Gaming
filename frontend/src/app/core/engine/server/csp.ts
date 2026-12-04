@@ -66,6 +66,9 @@ export function extendCsp(baseCsp: string, override: CspOverride | null | undefi
         .filter(([, sources]) => sources && sources.length > 0)
         .map(([directive, sources]) => [directive.toLowerCase(), sources] as const);
     const add = (key: string, sources: readonly string[], start: string[]): void => {
+        // 'none' vale solo da solo: una sorgente aggiunta lo sostituisce.
+        const none = start.indexOf("'none'");
+        if (none >= 0) start.splice(none, 1);
         for (const src of sources) {
             if (!start.includes(src)) start.push(src);
         }

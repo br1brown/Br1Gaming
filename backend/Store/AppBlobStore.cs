@@ -22,6 +22,9 @@ public class AppBlobStore : FileBlobStore
     /// <summary>Invariata (10 MB, default Engine): sovrascrivi qui il numero o l'intera logica di calcolo (ruolo, piano...).</summary>
     public override long MaxUploadSizeBytes => base.MaxUploadSizeBytes;
 
+    /// <summary>Invariate (default Engine: immagini raster, documenti, zip, audio/video): sovrascrivi qui per allargare o stringere l'elenco.</summary>
+    public override IReadOnlySet<string> AllowedExtensions => base.AllowedExtensions;
+
     /// <summary>Salva il blob (punto dove aggiungere validazioni/quote/antivirus) e ne registra il proprietario — l'utente della sessione corrente.</summary>
     public override async Task<string> SaveAsync(Stream content, string extension, CancellationToken cancellationToken = default)
     {

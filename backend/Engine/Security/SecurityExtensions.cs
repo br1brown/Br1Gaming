@@ -3,11 +3,13 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Backend;
 using Backend.Models.Configuration;
@@ -59,6 +61,8 @@ public static class SecurityExtensions
                     // Se qualcuno manipola il payload, la firma non torna e il token viene rifiutato.
                     ValidateIssuerSigningKey = true,
                     IssuerSigningKey = security.Token.GetSigningKey(),
+                    // Solo l'algoritmo con cui AuthService firma (RFC 8725 §3.1): nessun altro `alg` dall'header del token.
+                    ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
 
                     // Issuer e Audience non vincolati: il template non sa quale sara'
                     // il dominio finale. Attivali per architetture multi-tenant.
@@ -151,26 +155,23 @@ public static class SecurityExtensions
         services.AddRateLimiter(options =>
         {
             // OnRejected scrive un ProblemDetails 429 con Retry-After. UseRequestLocalization non ha
-            // ancora eseguito qui, quindi la cultura si ricava direttamente da Accept-Language.
+            // ancora eseguito qui, quindi la cultura si ricava da Accept-Language con RejectionCulture.
             options.OnRejected = async (context, _) =>
             {
                 var http = context.HttpContext;
                 http.Response.StatusCode = 429;
 
                 var hasRetryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfterSpan);
+                // Arrotondato per eccesso: richiedere prima della fine della finestra prenderebbe un altro 429.
+                var retryAfterSeconds = (int)Math.Ceiling(retryAfterSpan.TotalSeconds);
                 if (hasRetryAfter)
-                    http.Response.Headers.RetryAfter = ((int)retryAfterSpan.TotalSeconds).ToString();
+                    http.Response.Headers.RetryAfter = retryAfterSeconds.ToString(CultureInfo.InvariantCulture);
 
-                var langTag = http.Request.Headers.AcceptLanguage.FirstOrDefault()?.Split(',')[0].Split(';')[0].Trim();
-                if (langTag is not null)
-                {
-                    try { CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(langTag); }
-                    catch (CultureNotFoundException) { }
-                }
+                CultureInfo.CurrentUICulture = RejectionCulture(http);
 
                 var localizer = http.RequestServices.GetRequiredService<IStringLocalizer<SharedResource>>();
                 var detail = hasRetryAfter
-                    ? localizer["error_too_many_requests_timed", (int)retryAfterSpan.TotalSeconds].Value
+                    ? localizer["error_too_many_requests_timed", retryAfterSeconds].Value
                     : localizer["error_too_many_requests"].Value;
 
                 var problemDetailsSvc = http.RequestServices.GetRequiredService<IProblemDetailsService>();
@@ -185,8 +186,8 @@ public static class SecurityExtensions
             // abbastanza per bloccare script automatici e crawler — soglia in ApiConfig.RateLimiting.Global.
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
             {
-                // RemoteIpAddress e' gia' l'IP reale: se BehindProxy e' true,
-                // UseForwardedHeaders lo ha sovrascritto con X-Forwarded-For.
+                // RemoteIpAddress e' gia' l'IP del visitatore: UseForwardedHeaders lo ha preso da
+                // X-Forwarded-For quando la richiesta arriva dal Node SSR o da un proxy locale.
                 var partitionKey = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
                 // ApiConfig.RateLimiting.Enabled = false: nessun conteggio, la richiesta passa sempre.
@@ -290,31 +291,25 @@ public static class SecurityExtensions
             await next();
         });
 
-        // BehindProxy: legge X-Forwarded-For e sovrascrive RemoteIpAddress con l'IP reale.
-        // Necessario perché il rate limiter partiziona per RemoteIpAddress.
-        // Se false, il middleware non viene registrato: nessuno può spoofarlo con X-Forwarded-For.
-        if (security.BehindProxy)
+        // X-Forwarded-For/Proto letti sempre, ma solo da loopback e reti private: il browser passa dal Node SSR, che li
+        // riscrive con un solo IP già risolto (il visitatore), e senza leggerli il rate limiter metterebbe tutti in un
+        // bucket solo, quello del container frontend. Lo stesso vale per un reverse proxy sulla stessa macchina (nginx →
+        // 127.0.0.1:5000), il cui ultimo valore è l'IP che lui ha visto: un hop (ForwardLimit 1) basta in entrambi i casi.
+        // Da un IP pubblico gli header si ignorano: un client che chiama il backend direttamente non può spoofarli.
+        var fwdOptions = new ForwardedHeadersOptions
         {
-            var fwdOptions = new ForwardedHeadersOptions
-            {
-                ForwardedHeaders = ForwardedHeaders.XForwardedFor
-                    | ForwardedHeaders.XForwardedProto
-            };
-
-            // Trusted solo da reti private RFC 1918 (range Docker) e da loopback: il reverse proxy
-            // sulla stessa macchina (nginx → 127.0.0.1:5000) è il deploy non-Docker più comune, e senza
-            // X-Forwarded-For letto il rate limiter metterebbe tutti i visitatori in un solo bucket.
-            // IP pubblici → X-Forwarded-For ignorato → rate limiter vede l'IP reale.
-            fwdOptions.KnownNetworks.Clear();
-            fwdOptions.KnownProxies.Clear();
-            fwdOptions.KnownProxies.Add(System.Net.IPAddress.Loopback);
-            fwdOptions.KnownProxies.Add(System.Net.IPAddress.IPv6Loopback);
-            fwdOptions.KnownNetworks.Add(new IPNetwork(System.Net.IPAddress.Parse("10.0.0.0"), 8));
-            fwdOptions.KnownNetworks.Add(new IPNetwork(System.Net.IPAddress.Parse("172.16.0.0"), 12));
-            fwdOptions.KnownNetworks.Add(new IPNetwork(System.Net.IPAddress.Parse("192.168.0.0"), 16));
-
-            app.UseForwardedHeaders(fwdOptions);
-        }
+            ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+            ForwardLimit = 1
+        };
+        fwdOptions.KnownNetworks.Clear();
+        fwdOptions.KnownProxies.Clear();
+        fwdOptions.KnownProxies.Add(System.Net.IPAddress.Loopback);
+        fwdOptions.KnownProxies.Add(System.Net.IPAddress.IPv6Loopback);
+        fwdOptions.KnownNetworks.Add(new IPNetwork(System.Net.IPAddress.Parse("10.0.0.0"), 8));
+        fwdOptions.KnownNetworks.Add(new IPNetwork(System.Net.IPAddress.Parse("172.16.0.0"), 12));
+        fwdOptions.KnownNetworks.Add(new IPNetwork(System.Net.IPAddress.Parse("192.168.0.0"), 16));
+        fwdOptions.KnownNetworks.Add(new IPNetwork(System.Net.IPAddress.Parse("fc00::"), 7)); // ULA: reti Docker IPv6
+        app.UseForwardedHeaders(fwdOptions);
 
         // CORS prima del rate limiter: i preflight OPTIONS che il browser
         // manda automaticamente prima di ogni richiesta cross-origin vengono
@@ -331,8 +326,9 @@ public static class SecurityExtensions
         // Header di sicurezza da security-headers.json, condivisi col frontend SSR: applicati anche
         // qui, PRIMA del rate limiter così li porta anche il 429 di OnRejected, perché quando backend.public è attivo il backend diventa raggiungibile dal browser
         // a prescindere dal reverse proxy. CSP esclusa: il backend serve solo JSON, dove non ha effetto.
-        // Strict-Transport-Security è la stessa del frontend, solo su HTTPS e mai per localhost: le risposte /api arrivano
+        // Strict-Transport-Security è la stessa del frontend, solo su HTTPS, mai per localhost né in Development: le risposte /api arrivano
         // al browser sullo stesso host delle pagine, e una policy diversa (quella di serie di UseHsts) indebolirebbe la sua.
+        var hstsEnabled = !app.Environment.IsDevelopment(); // il browser lo ricorderebbe per l'host di sviluppo
         var hsts = security.Headers
             .FirstOrDefault(h => string.Equals(h.Key, "Strict-Transport-Security", StringComparison.OrdinalIgnoreCase)).Value;
         if (security.Headers.Count > 0)
@@ -348,7 +344,7 @@ public static class SecurityExtensions
                 {
                     foreach (var (name, value) in browserHeaders)
                         context.Response.Headers[name] = value;
-                    if (!string.IsNullOrEmpty(hsts) && context.Request.IsHttps && !IsLoopbackHost(context.Request.Host.Host))
+                    if (hstsEnabled && !string.IsNullOrEmpty(hsts) && context.Request.IsHttps && !IsLoopbackHost(context.Request.Host.Host))
                         context.Response.Headers.StrictTransportSecurity = hsts;
                     return Task.CompletedTask;
                 });
@@ -362,11 +358,34 @@ public static class SecurityExtensions
         // viene bloccato subito senza sprecare risorse sui middleware successivi.
         app.UseRateLimiter();
 
-        // Senza Strict-Transport-Security in security-headers.json resta la policy di serie di ASP.NET Core.
-        if (string.IsNullOrEmpty(hsts))
+        // Senza Strict-Transport-Security in security-headers.json resta la policy di serie di ASP.NET Core (fuori da Development).
+        if (hstsEnabled && string.IsNullOrEmpty(hsts))
             app.UseHsts();
 
         return app;
+    }
+
+    /// <summary>Lingua del messaggio 429: la prima di Accept-Language, in ordine di <c>q</c>, fra le culture supportate
+    /// (anche per prefisso, <c>en-GB</c> → <c>en</c>), altrimenti la default. Mai una cultura costruita dall'header.</summary>
+    private static CultureInfo RejectionCulture(HttpContext http)
+    {
+        var localization = http.RequestServices.GetRequiredService<IOptions<RequestLocalizationOptions>>().Value;
+        var supported = localization.SupportedUICultures ?? [];
+        var requested = http.Request.GetTypedHeaders().AcceptLanguage
+            .Where(v => v.Quality is null or > 0)
+            .OrderByDescending(v => v.Quality ?? 1);
+        foreach (var tag in requested)
+        {
+            var value = tag.Value.Value;
+            if (string.IsNullOrEmpty(value))
+                continue;
+            var match = supported.FirstOrDefault(c =>
+                string.Equals(c.Name, value, StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith(c.Name + "-", StringComparison.OrdinalIgnoreCase));
+            if (match is not null)
+                return match;
+        }
+        return localization.DefaultRequestCulture.UICulture;
     }
 
     /// <summary>Gli host per cui HSTS non si emette, come le esclusioni di serie di <c>UseHsts</c>.</summary>

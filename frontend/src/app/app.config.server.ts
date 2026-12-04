@@ -15,14 +15,13 @@ import { serverEnv, getBr1Settings, computeLegalFacts } from './core/engine/serv
 import { PreviewCrypto } from './core/engine/server/preview-crypto.server';
 import type { SsrRequestContext } from './core/engine/server/request-context';
 import { tryParseUrl } from './core/engine/utils/url-parse';
-import { CATALOG_READER, LOCALE_CONFIG, LOCALE_STATE_KEY, type CatalogReader, type LocaleConfig } from './core/engine/services/translate.service';
+import { CATALOG_READER, type CatalogReader } from './core/engine/services/translate.service';
 import { APP_CUSTOM, CUSTOM_STATE_KEY, type AppCustom } from './core/engine/app-custom';
 import { LEGAL_FACTS, LEGAL_FACTS_STATE_KEY, type LegalFacts } from './core/engine/legal/hosting-info';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve, sep } from 'node:path';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { environment } from '../environments/environment';
 
 const serverDistFolder = dirname(fileURLToPath(import.meta.url));
 const browserDistFolder = resolve(serverDistFolder, '../browser');
@@ -194,20 +193,6 @@ const serverConfig: ApplicationConfig = {
         }, {
             provide: CATALOG_READER,
             useValue: i18nOnDisk ? readCatalog : null,
-        }, {
-            provide: LOCALE_CONFIG,
-            useFactory: (transferState: TransferState): LocaleConfig => {
-                // Lingue compilate in environment.ts da generate-statics (Localization, già normalizzate): le
-                // stesse di rotte e sitemap. I nomi nativi e i primitivi di cultura (BCP-47, giorni) li deriva
-                // il frontend via Intl (LocalizationService).
-                const config: LocaleConfig = {
-                    defaultLang: environment.defaultLang,
-                    availableLanguages: [...environment.availableLanguages],
-                };
-                transferState.set(LOCALE_STATE_KEY, config);
-                return config;
-            },
-            deps: [TransferState],
         }, {
             // `Custom` letta dal file lato server.
             provide: APP_CUSTOM,

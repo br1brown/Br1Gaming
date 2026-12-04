@@ -278,7 +278,8 @@ internal sealed class EngineMailer : IEngineMailer
             // Dettaglio tecnico nei log del server; al client solo un 502 generico.
             // OperationCanceledException (annullamento del chiamante) propaga: non è un errore SMTP.
             _logger.LogError(ex, "Invio email fallito tramite SMTP {Host}:{Port}.", options.Host, options.Port);
-            throw new MailSendException();
+            // Una risposta 5xx è un rifiuto definitivo; 4xx, rete e protocollo restano errori da ritentare.
+            throw new MailSendException(permanent: ex is SmtpCommandException { StatusCode: var status } && (int)status >= 500);
         }
 
         // Il messaggio è già consegnato: un errore nel chiudere la connessione va nel log e basta, altrimenti

@@ -97,11 +97,6 @@ export class CheFaccioComponent extends PageBaseComponent<void> {
     constructor() {
         super();
         effect(() => {
-            // Reagisce al cambio lingua
-            this.translate.currentLang();
-            this.demoActionText.set(this.translate.translate('actionDemoText'));
-        });
-        effect(() => {
             const canvas = this.imgCanvas();
             if (!canvas) { this.imgBlob.set(null); return; }
             canvas.toBlob(blob => this.imgBlob.set(blob), 'image/png');
@@ -109,12 +104,16 @@ export class CheFaccioComponent extends PageBaseComponent<void> {
     }
 
     readonly getMarkdownHtml = () => this.markdownHtml;
-    readonly demoActionText = signal(this.translate.translate('actionDemoText'));
+    /** Testo della demo delle azioni, nella lingua corrente. */
+    readonly demoActionText = computed(() => {
+        this.translate.currentLang();
+        return this.translate.translate('actionDemoText');
+    });
     readonly getDemoText = () => this.demoActionText();
     readonly getDemoBlob = () => new Blob([this.demoActionText()], { type: 'text/plain' });
 
-    readonly demoPdfOpen: PdfActionConfig = { url: 'https://www.w3.org/WAI/WCAG21/wcag21.pdf', openInTab: true };
-    readonly demoPdfDownload: PdfActionConfig = { url: 'https://www.w3.org/WAI/WCAG21/wcag21.pdf', openInTab: false };
+    readonly demoPdfOpen: PdfActionConfig = { url: '/demo.pdf', openInTab: true };
+    readonly demoPdfDownload: PdfActionConfig = { url: '/demo.pdf', openInTab: false };
 
     // --- Contatti ---
     readonly demoMail: MailContactConfig = { to: 'info@esempio.it', subject: 'Contatto dal sito', body: 'Salve,\n\n' };
@@ -333,14 +332,16 @@ outline: var(--focusRingWidth)
 
 /* ✗ .form-floating > label: opacity 0.65 fissa,
       può scendere sotto AA su brand scuri */
-/* ✓ già corretto nel design system (vedi
-      _bootstrap-theme.scss) — nessuna azione */
+/* ✓ già corretto dall'Engine — nessuna azione */
 
-/* ✗ .table-secondary / .table-info: Bootstrap le
-      compila a colore letterale, mai var(--bs-*) —
-      NON ancora corretto, nessuna pagina le usa oggi */
-/* ✓ prima di usarle: estendi _bootstrap-theme.scss
-      con lo stesso schema di .btn-secondary/.btn-info */`,
+/* Colori, tono, superfici: dal design system, mai
+   negli SCSS dell'Engine (site.ts → shell.designSystem) */
+export const mio = extendDesignSystem(muroDesignSystem, {
+  colori: {
+    brand: '#5c1a2b',
+    palette: { oro: '#d4af37' }, // → .btn-oro, .alert-oro…
+  },
+});`,
 
         i18n:
 `// Template
@@ -358,24 +359,23 @@ translate.currentLang() // Signal<string>
 //   addon.it.json  /  addon.en.json`,
 
         api:
-`// 1. api.service.ts
-const API = { items: 'items' } as const;
+`// 1. core/services/api.service.ts
 getItems(): Promise<Item[]> {
-  return this.api_get<Item[]>(API.items);
+  return this.api_get<Item[]>('items');
 }
 
-// 2. content.resolver.ts
-case PageType.Pagina:
-  content = await this.api.getItems();
-  break;
+// 2. pages/app.pages.ts — il contenuto lo carica la rotta
+{ path: 'elenco', pageType: AppPages.Elenco, title: 'elenco',
+  component: () => import('./elenco/elenco.component')
+    .then(m => m.ElencoComponent),
+  contentLoader: withApi(async (ctx, api) =>
+    ({ content: await api.getItems() })) },
 
-// 3. Componente (via resolver)
+// 3. Componente: PageBaseComponent<Item[]>
 pageContent() // Signal<Item[] | null>
 
-// 4. Chiamata extra
-await this.loadData(
-  () => this.api.getItems()
-);`,
+// 4. Chiamata extra, dal componente
+const altri = await this.api.getItems();`,
 
         asset:
 `<!-- Originale -->

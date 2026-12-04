@@ -1,0 +1,24 @@
+<h1 class="h3 fw-bold mb-4">{{ pageTitle() }}</h1>
+
+<div class="row g-4">
+    @if (session(); as s) {
+    <section class="col-12 col-lg-6" aria-labelledby="impostazioni-account">
+        <h2 id="impostazioni-account" class="h5">{{ 'impostazioniAccountTitolo' | translate }}</h2>
+        <dl class="row mb-3">
+            <dt class="col-sm-4">{{ 'impostazioniNome' | translate }}</dt>
+            <dd class="col-sm-8 text-break">{{ s.displayName }}</dd>
+            <dt class="col-sm-4">{{ 'impostazioniIdUtente' | translate }}</dt>
+            <dd class="col-sm-8 text-break">{{ s.userId }}</dd>
+            <dt class="col-sm-4">{{ 'impostazioniRuoli' | translate }}</dt>
+            <dd class="col-sm-8">{{ s.roles.length > 0 ? s.roles.join(', ') : ('impostazioniNessunRuolo' | translate) }}</dd>
+        </dl>
+        <button type="button" class="btn btn-outline-secondary" (click)="logout()">
+            <i class="fa-solid fa-right-from-bracket me-2" aria-hidden="true"></i>{{ 'logoutNav' | translate }}
+        </button>
+    </section>
+    }
+    <section class="col-12 col-lg-6" aria-labelledby="impostazioni-preferenze">
+        <h2 id="impostazioni-preferenze" class="h5">{{ 'impostazioniPreferenzeTitolo' | translate }}</h2>
+        <app-motion-toggle />
+    </section>
+</div>

@@ -98,6 +98,12 @@ if [[ ! -f global-settings.local.json ]]; then
     fi
 fi
 
+# Il compose monta security-headers.override.json senza crearlo: se manca, un file vuoto {} (nessuna estensione
+# della CSP). Prima della lettura della configurazione, che ne calcola l'impronta.
+if [[ ! -e security-headers.override.json ]]; then
+    printf '{}\n' > security-headers.override.json && info "security-headers.override.json non c'era: creato vuoto ({}), la CSP resta quella del template"
+fi
+
 # La configurazione nuova si scrive in un file candidato, montato dal preflight: quella di produzione si
 # sostituisce solo dopo un preflight riuscito (br1_promote_config), così un deploy fallito non la tocca.
 BR1_CANDIDATE="./.br1-settings.candidate.json"
@@ -118,8 +124,8 @@ fi
 if [[ "$DEPLOY_FRONTEND" == true && -z "${FRONTEND_BASE_URL:-}" ]]; then
     fail "frontend.hostname non impostato in global-settings.local.json: il sito risponderebbe 421 al dominio reale e gli URL SEO userebbero example.com. Imposta es. \"frontend\": { \"hostname\": \"miodominio.it\" }."
 fi
-# Un bind mount Docker su un file assente crea una DIRECTORY con quel nome: l'SSR troverebbe
-# security-headers.override.json "esistente" ma illeggibile e ignorerebbe la CSP del progetto in silenzio.
+# Una DIRECTORY con quel nome resta dai deploy di prima, quando il mount di un file assente la creava: il mount
+# fallirebbe (o l'SSR ignorerebbe la CSP del progetto), quindi va tolta a mano.
 if [[ -d security-headers.override.json ]]; then
     fail "security-headers.override.json e una directory (creata da un mount Docker su file assente): rimuovila e rimetti il file del progetto, o un file vuoto {} se non estendi la CSP."
 fi
@@ -129,20 +135,21 @@ if (( ERRORS > 0 )); then
     exit 1
 fi
 ok "COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME}"
-ok "FRONTEND_PORT=${FRONTEND_PORT}"
+ok "FRONTEND_PORT=${FRONTEND_PORT} (su ${FRONTEND_BIND})"
 # Avviso (non bloccante): dietro un reverse proxy serve BehindProxy=true, altrimenti il rate
 # limiter del backend vede l'IP del proxy per OGNI utente → li conta come uno solo → 500 req/min
 # condivise da tutti (429 intermittenti sotto traffico modesto). Se NON usi un proxy, ignora.
 if [[ "$DEPLOY_BACKEND" == true && "${BEHIND_PROXY:-no}" != "yes" ]]; then
     warn "Security.BehindProxy non è true: se pubblichi dietro un reverse proxy (es. nginx) il rate limiter conterà tutti gli utenti come un solo IP. Imposta \"Security\": { \"BehindProxy\": true } in global-settings.local.json."
 fi
+br1_check_loopback_bind
 
 # File compose: base + (se il backend è pubblico) l'override che lo espone sull'host.
 compose_files=(-f docker-compose.yml)
 if [[ "${EXPOSE_BACKEND:-no}" == "yes" ]]; then
     if [[ -f docker-compose.backend-exposed.yml ]]; then
         compose_files+=(-f docker-compose.backend-exposed.yml)
-        ok "Backend pubblico sulla porta host ${BACKEND_PORT}"
+        ok "Backend pubblico sulla porta host ${BACKEND_PORT} (su ${BACKEND_BIND})"
     else
         warn "backend.public=true ma docker-compose.backend-exposed.yml non trovato, continuo senza"
     fi
@@ -239,6 +246,8 @@ info "Sostituzione dei container di produzione..."
 # Il file di configurazione è montato, non nell'immagine: `up` ricrea anche un servizio con immagine invariata
 # quando la sua impronta (BR1_SETTINGS_FINGERPRINT, scripts/lib/br1-config.sh) è cambiata.
 up_flags=(-d --wait --wait-timeout 120)
+# Deploy parziale: senza --no-deps `up` ricreerebbe anche la dipendenza (il backend), senza backup.
+[[ "$DEPLOY_FRONTEND" == false || "$DEPLOY_BACKEND" == false ]] && up_flags+=(--no-deps)
 docker compose "${compose_files[@]}" up "${up_flags[@]}" "${services[@]}"
 ok "Container avviati e sani"
 

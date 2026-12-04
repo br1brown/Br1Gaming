@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
 
 namespace Backend.Security;
 
@@ -17,6 +18,9 @@ public static class SecurityDefaults
 
 	/// <summary>Header HTTP in cui il client invia la API key.</summary>
 	public const string ApiKeyHeaderName = "X-Api-Key";
+
+	/// <summary>Valore di <c>WWW-Authenticate</c> sui 401 dello schema API key: ogni 401 ne porta uno (RFC 9110 §15.5.2).</summary>
+	public const string ApiKeyChallenge = ApiKeyAuthenticationScheme + " header=\"" + ApiKeyHeaderName + "\"";
 
 	/// <summary>Policy che richiede API key + JWT + ruolo, usata da ProtectedController.</summary>
 	public const string RequireLoginPolicy = "RequireLogin";
@@ -102,6 +106,8 @@ public class ApiKeyHandler : AuthenticationHandler<ApiKeySchemeOptions>
 	protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
 	{
 		Response.StatusCode = 401;
+		// Accanto a una challenge Bearer già scritta dal JWT (policy a due schemi) si aggiunge, non la sostituisce.
+		Response.Headers.Append(HeaderNames.WWWAuthenticate, SecurityDefaults.ApiKeyChallenge);
 
 		var problemDetailsService = Context.RequestServices.GetRequiredService<IProblemDetailsService>();
 		var localizer = Context.RequestServices.GetRequiredService<IStringLocalizer<SharedResource>>();

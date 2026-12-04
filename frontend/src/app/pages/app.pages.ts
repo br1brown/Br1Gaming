@@ -94,6 +94,6 @@ export const appPagesDecl: SitePageInput[] = [
         requiresAuth: true,
         pageType: AppPages.Impostazioni,
         description: 'settingsDesc',
-        component: () => import('./social/social.component').then(m => m.SocialComponent),
+        component: () => import('./impostazioni/impostazioni.component').then(m => m.ImpostazioniComponent),
     },
 ];

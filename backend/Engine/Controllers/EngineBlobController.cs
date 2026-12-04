@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
 using SkiaSharp;
 using Backend.Blob;
 using Backend.Engine;
@@ -109,6 +110,10 @@ public sealed class EngineBlobController : EngineApiController
         var etag = $"\"{info.LastModified.ToUnixTimeSeconds():x}-{info.Length:x}-{variant}\"";
         Response.Headers.ETag = etag;
         Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+        // Aperto come documento (una scheda sul link del blob) il file non carica nulla e non esegue script: un'immagine
+        // si vede comunque, un contenuto attivo sfuggito ai controlli dell'upload resta inerte. Anche sul 304, che
+        // aggiorna gli header della copia in cache.
+        Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
 
         // If-None-Match → 304 senza riaprire né ridecodificare nulla: evita il resize SkiaSharp
         // su ogni re-hit.
@@ -141,19 +146,33 @@ public sealed class EngineBlobController : EngineApiController
                     ResizeSlots.Release();
                 }
             });
-            return File(content, "image/webp");
+            SetInlineFileName(Path.ChangeExtension(slug, ".webp"));
+            return File(content, "image/webp", info.LastModified, EntityTagHeaderValue.Parse(etag));
         }
 
         var stream = await _blobs.OpenReadAsync(slug, ct) ?? throw new NotFoundException("blob");
 
-        // Difesa XSS stored: solo le immagini raster note vanno servite inline col loro content-type.
-        // Il resto — inclusi .html/.svg/.xml che un utente autenticato può caricare (l'upload non
-        // filtra l'estensione) — è forzato a download (attachment, octet-stream), mai interpretato
-        // sull'origin.
+        // Difesa XSS stored: solo le immagini raster note vanno servite inline col loro content-type (all'upload la
+        // firma deve corrispondere all'estensione). Il resto, compreso un .html/.svg/.xml caricato prima della lista
+        // delle estensioni ammesse o ammesso da un progetto, è forzato a download (attachment, octet-stream).
+        // ETag e Last-Modified passati al risultato: senza, un If-Range non combacerebbe mai e ogni ripresa riscaricherebbe tutto.
+        var entityTag = EntityTagHeaderValue.Parse(etag);
         if (isImage)
-            return File(stream, info.ContentType, enableRangeProcessing: true);
+        {
+            SetInlineFileName(slug);
+            return File(stream, info.ContentType, info.LastModified, entityTag, enableRangeProcessing: true);
+        }
 
-        return File(stream, "application/octet-stream", fileDownloadName: slug, enableRangeProcessing: true);
+        return File(stream, "application/octet-stream", slug, info.LastModified, entityTag, enableRangeProcessing: true);
+    }
+
+    /// <summary><c>Content-Disposition: inline</c> col nome del file (RFC 6266), così chi apre il blob in una scheda e lo salva
+    /// ha un nome con l'estensione del formato servito. Il nome originale del file non è conservato: il nome è lo slug.</summary>
+    private void SetInlineFileName(string fileName)
+    {
+        var disposition = new Microsoft.Net.Http.Headers.ContentDispositionHeaderValue("inline");
+        disposition.SetHttpFileName(fileName);
+        Response.Headers.ContentDisposition = disposition.ToString();
     }
 
     /// <summary>
@@ -195,7 +214,7 @@ public sealed class EngineBlobController : EngineApiController
             throw new PayloadTooLargeException();
 
         var extension = Path.GetExtension(file.FileName);
-        await using var source = await OpenScrubbedAsync(file, ct);
+        await using var source = await OpenScrubbedAsync(file, extension, ct);
         var slug = await _blobs.SaveAsync(source, extension, ct);
 
         Logger.LogInformation("Blob caricato: {Slug}", slug);
@@ -219,7 +238,7 @@ public sealed class EngineBlobController : EngineApiController
             throw new PayloadTooLargeException();
 
         var extension = Path.GetExtension(file.FileName);
-        await using var source = await OpenScrubbedAsync(file, ct);
+        await using var source = await OpenScrubbedAsync(file, extension, ct);
         var newSlug = await _blobs.ReplaceAsync(slug, source, extension, ct);
 
         Logger.LogInformation("Blob sostituito: {OldSlug} → {NewSlug}", slug, newSlug);
@@ -227,13 +246,16 @@ public sealed class EngineBlobController : EngineApiController
     }
 
     /// <summary>Il contenuto da salvare: JPEG/PNG/WebP letti in memoria e ripuliti dalla posizione (<see cref="ImageLocationScrubber"/>),
-    /// ogni altro file lo stream dell'upload così com'è. Un JPEG/PNG/WebP illeggibile è rifiutato, mai salvato.</summary>
-    private static async Task<Stream> OpenScrubbedAsync(IFormFile file, CancellationToken ct)
+    /// ogni altro file lo stream dell'upload così com'è. Un JPEG/PNG/WebP illeggibile è rifiutato, mai salvato, e così un file
+    /// con estensione d'immagine che non ne ha la firma (<see cref="ImageSignature"/>): verrebbe servito inline come immagine.</summary>
+    private static async Task<Stream> OpenScrubbedAsync(IFormFile file, string extension, CancellationToken ct)
     {
-        var header = new byte[ImageLocationScrubber.HeaderLength];
+        var header = new byte[Math.Max(ImageLocationScrubber.HeaderLength, ImageSignature.HeaderLength)];
         int read;
         await using (var probe = file.OpenReadStream())
             read = await probe.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, ct);
+        if (!ImageSignature.Matches(header.AsSpan(0, read), extension))
+            throw new InvalidImageException();
         if (!ImageLocationScrubber.IsSupported(header.AsSpan(0, read)))
             return file.OpenReadStream();
 

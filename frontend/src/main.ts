@@ -28,11 +28,21 @@ function renderFatalBootError(): void {
       };
 
   document.title = `${text.title} | ${environment.appName}`;
-  document.body.innerHTML = `
-    <div class="d-flex flex-column align-items-center justify-content-center text-center p-4" style="min-height: 100dvh;">
-      <h1 class="h4 mb-2">${text.title}</h1>
-      <p class="text-body-secondary mb-4">${text.body}</p>
-      <button type="button" class="btn btn-primary" onclick="location.reload()">${text.retry}</button>
-    </div>
-  `;
+  const wrapper = document.createElement('div');
+  wrapper.className = 'd-flex flex-column align-items-center justify-content-center text-center p-4';
+  wrapper.style.minHeight = '100dvh';
+  const title = document.createElement('h1');
+  title.className = 'h4 mb-2';
+  title.textContent = text.title;
+  const body = document.createElement('p');
+  body.className = 'text-body-secondary mb-4';
+  body.textContent = text.body;
+  // Listener e non `onclick` nel markup: la CSP di produzione blocca i gestori inline.
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.className = 'btn btn-primary';
+  retry.textContent = text.retry;
+  retry.addEventListener('click', () => location.reload());
+  wrapper.append(title, body, retry);
+  document.body.replaceChildren(wrapper);
 }

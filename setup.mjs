@@ -384,7 +384,8 @@ function ejectDemo(titolare, email) {
     // (tsconfig non ha un `include` che lo escluda), build rotta.
     rmSync(join(fe, 'app/pages/app.pages.ts'), { force: true });
     rmSync(join(fe, 'app/pages/social'), { recursive: true, force: true });
-    console.log('  ✓  rimosse: frontend/src/app/pages/{app.pages.ts, social}');
+    rmSync(join(fe, 'app/pages/impostazioni'), { recursive: true, force: true });
+    console.log('  ✓  rimosse: frontend/src/app/pages/{app.pages.ts, social, impostazioni}');
 
     // "Che faccio" NON si cancella: resta una rotta viva (site.ts sopra la instrada fuori menu)
     // per consultare dal vivo la vetrina delle funzionalità Engine mentre costruisci il sito —
@@ -522,7 +523,7 @@ async function main() {
                     Keys: [randomBytes(32).toString('base64')],
                 },
                 CorsOrigins: [],
-                BehindProxy: false,
+                BehindProxy: true,
                 Token: { SecretKey: randomBytes(48).toString('base64') },
             },
         };

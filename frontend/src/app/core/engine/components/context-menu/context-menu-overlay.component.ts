@@ -31,13 +31,11 @@ export class ContextMenuOverlayComponent {
     readonly menuDismissed = output<void>();
 
     // In ordine DOM: solo i bottoni menuitem hanno #itemEl (i separatori no), quindi coincide
-    // già con l'ordine di navigazione voluto senza dover escludere altro.
+    // già con l'ordine di navigazione voluto senza dover escludere altro. Le voci disabilitate
+    // (aria-disabled) restano nel giro delle frecce: si leggono, ma non si attivano (onSelect).
     private readonly itemEls = viewChildren<ElementRef<HTMLButtonElement>>('itemEl');
     private readonly items = computed<FocusableOption[]>(() =>
-        this.itemEls().map(el => ({
-            disabled: el.nativeElement.disabled,
-            focus: () => el.nativeElement.focus(),
-        }))
+        this.itemEls().map(el => ({ focus: () => el.nativeElement.focus() }))
     );
     // Signal-based: si ricostruisce da sola quando `items` cambia (es. opzioni async), nessun
     // ri-query manuale del DOM. withWrap/withHomeAndEnd riproducono lo stesso comportamento
@@ -59,11 +57,9 @@ export class ContextMenuOverlayComponent {
     }
 
     onKeydown(event: KeyboardEvent): void {
-        // Tab: FocusKeyManager la ignora di proposito (emette solo `tabOut`, senza preventDefault —
-        // lascia al consumer decidere) — qui il menu si chiude invece di lasciare che il browser
-        // sposti il focus fuori.
+        // Tab: il menu si chiude e il focus torna al trigger (ContextMenuDirective.close) prima
+        // dell'azione di default, quindi Tab/Maiusc+Tab proseguono da lì verso l'elemento successivo.
         if (event.key === 'Tab') {
-            event.preventDefault();
             this.menuDismissed.emit();
             return;
         }

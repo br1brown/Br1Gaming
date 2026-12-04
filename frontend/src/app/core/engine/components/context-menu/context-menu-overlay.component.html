@@ -12,7 +12,7 @@
                     <button #itemEl
                             class="context-menu-item"
                             role="menuitem"
-                            [disabled]="option.disabled ?? false"
+                            [attr.aria-disabled]="option.disabled ? 'true' : null"
                             [class.disabled]="option.disabled"
                             (click)="onSelect(option)">
                         @if (option.icon) {

@@ -20,8 +20,10 @@
 #   COMPOSE_PROJECT_NAME  slug di project.name, più "-<deploy-istanza>" se il .local la dichiara
 #                         (br1_compose_project_name, la sola fonte del nome per deploy, backup, test e CI)
 #   FRONTEND_PORT         porta host del frontend
+#   FRONTEND_BIND         indirizzo host su cui Docker pubblica quella porta (frontend.bind; vedi br1_load_config)
 #   EXPOSE_BACKEND        yes|no (da backend.public)
 #   BACKEND_PORT          porta host del backend (se esposto)
+#   BACKEND_BIND          indirizzo host della porta del backend (backend.bind, stesso default del frontend)
 #   FRONTEND_BASE_URL     https://<hostname> (se impostato)
 #   NG_ALLOWED_HOSTS      host consentiti dall'SSR: quelli già nell'ambiente più frontend.hostname
 #   BEHIND_PROXY          yes|no (da Security.BehindProxy)
@@ -150,6 +152,13 @@ if (!existsSync('global-settings.local.json')) {
 }
 // Dopo le chiavi aggiunte sopra: un 'security' minuscolo nel .local accanto al 'Security' creato qui è un doppione.
 caseDup(cfg, '');
+// frontend.bind / backend.bind finiscono nel mapping delle porte di docker-compose.yml: solo un IPv4.
+const ipv4 = v => typeof v === 'string' && /^\d{1,3}(\.\d{1,3}){3}\$/.test(v) && v.split('.').every(n => Number(n) <= 255);
+for (const side of ['frontend', 'backend']) {
+    const b = isObj(cfg[side]) ? cfg[side].bind : undefined;
+    if (b !== undefined && b !== null && b !== '' && !ipv4(b))
+        fail(side + '.bind=' + JSON.stringify(b) + ' non valido: un indirizzo IPv4, es. \"127.0.0.1\" (solo da questa macchina) o \"0.0.0.0\" (da ogni interfaccia).');
+}
 writeFileSync(process.env.BR1_EFFECTIVE, JSON.stringify(cfg, null, 2) + '\n');
 " || return 1
 
@@ -170,10 +179,16 @@ const langs = Array.isArray(s.Localization?.SupportedLanguages) ? s.Localization
 // NG_ALLOWED_HOSTS già nell'ambiente (es. www e dominio nudo) resta, con l'hostname aggiunto se manca.
 const allowed = (process.env.NG_ALLOWED_HOSTS || '').split(',').map(x => x.trim()).filter(Boolean);
 if (h && !allowed.some(x => x.toLowerCase() === h.toLowerCase())) allowed.push(h);
+// Indirizzo delle porte pubblicate: dietro un reverse proxy (Security.BehindProxy) solo 127.0.0.1, così il sito si
+// raggiunge solo dal proxy della stessa macchina e non scavalcandolo sulla porta (Docker apre le porte pubblicate
+// anche oltre il firewall dell'host, ufw compreso). Senza proxy 0.0.0.0. frontend.bind / backend.bind lo decidono a mano.
+const bindDefault = s.Security?.BehindProxy === true ? '127.0.0.1' : '0.0.0.0';
 process.stdout.write([
     'FRONTEND_PORT=' + String(s.frontend?.port || 3000),
+    'FRONTEND_BIND=' + (s.frontend?.bind || bindDefault),
     'EXPOSE_BACKEND=' + (s.backend?.public ? 'yes' : 'no'),
     'BACKEND_PORT=' + String(s.backend?.publicPort || ''),
+    'BACKEND_BIND=' + (s.backend?.bind || bindDefault),
     'FRONTEND_BASE_URL=' + (h ? 'https://' + h : ''),
     'NG_ALLOWED_HOSTS=' + allowed.join(','),
     'BEHIND_PROXY=' + (s.Security?.BehindProxy ? 'yes' : 'no'),
@@ -298,11 +313,13 @@ process.stdout.write(warns.join('\n'));
 "
 }
 
-# Rimuove le immagini del preflight ("-pf-*") e la build cache diventata orfana di conseguenza.
-# Restano sempre vive altrimenti: sono taggate esplicitamente da compose, mai "dangling", quindi
-# il prune standard non le tocca. Sicuro: verificato che `docker builder prune -f` lascia intatta
-# la cache di QUALSIASI altra immagine ancora taggata sull'host (anche di progetti gemelli sulla
-# stessa VPS) — rimuove solo la cache non più referenziata da nessuna immagine viva.
+# Rimuove le immagini del preflight ("-pf-*") e la build cache inutilizzata da più di una settimana.
+# Le immagini restano sempre vive altrimenti: sono taggate esplicitamente da compose, mai "dangling",
+# quindi il prune standard non le tocca. La cache invece è dell'host, non del progetto: un
+# `docker builder prune` senza filtro risparmia solo i layer che stanno in un'immagine taggata, e
+# cancella gli stadi di build (immagine SDK, npm ci, dotnet restore, ng build) di OGNI progetto
+# sulla VPS, che al deploy successivo ricompilerebbe da zero. Col filtro `until` resta la cache
+# usata di recente, di questo progetto e dei vicini, e sparisce quella che nessun build tocca più.
 #
 # Enumerate per NOME via wildcard (non dai servizi della run corrente): un deploy parziale
 # (--frontend da solo) lascerebbe altrimenti un "-pf-backend" orfano di una run precedente.
@@ -314,7 +331,7 @@ br1_cleanup_preflight_images() {
     while IFS= read -r name; do
         [[ -n "$name" ]] && { docker image rm "$name" >/dev/null 2>&1 || true; }
     done < <(docker image ls --filter "reference=${COMPOSE_PROJECT_NAME}-pf-*" --format '{{.Repository}}:{{.Tag}}')
-    docker builder prune -f >/dev/null 2>&1 || true
+    docker builder prune -f --filter until=168h >/dev/null 2>&1 || true
 }
 
 # Rimuove dal disco della VPS ogni tag locale di un'immagine di release DIVERSO da quello appena
@@ -469,6 +486,22 @@ br1_check_port() {
         ok "Porta ${port} in uso da questo stesso progetto (verrà aggiornato)"
     else
         warn "Porta ${port} occupata da '${project_label:-container esterno}'. Procedo comunque: se il bind fallisce, Docker lo segnala. Per liberarla: docker stop <container>."
+    fi
+}
+
+# br1_check_loopback_bind — solo avviso: prima di Docker Engine 28 una porta pubblicata su 127.0.0.1 resta
+# raggiungibile dagli host dello stesso segmento di rete (L2), quindi il bind su loopback non isola davvero.
+br1_check_loopback_bind() {
+    local loopback=false version major
+    [[ "${FRONTEND_BIND:-}" == 127.0.0.1 ]] && loopback=true
+    [[ "${EXPOSE_BACKEND:-no}" == yes && "${BACKEND_BIND:-}" == 127.0.0.1 ]] && loopback=true
+    [[ "$loopback" == true ]] || return 0
+    version="$(docker version -f '{{.Server.Version}}' 2>/dev/null || true)"
+    major="${version%%.*}"
+    if [[ ! "$major" =~ ^[0-9]+$ ]]; then
+        warn "Versione di Docker Engine non leggibile (${version:-vuota}): sotto la 28.0.0 il bind su 127.0.0.1 non isola la porta dalla rete locale."
+    elif (( major < 28 )); then
+        warn "Docker Engine ${version}: sotto la 28.0.0 una porta pubblicata su 127.0.0.1 resta raggiungibile da chi sta sulla stessa rete locale (L2). Aggiorna Docker alla 28.0.0 o successiva."
     fi
 }
 

@@ -132,7 +132,9 @@ repository e tag dell'immagine del suo container e li fissa in `RELEASE_IMAGE_FR
 (o `_BACKEND`), il preflight prova il lato nuovo contro quella versione, e lo swap ricrea il solo
 servizio pubblicato (`up --no-deps`). Con `--frontend` niente backup e niente aggiornamento del
 backend. Se l'altro lato non è in esecuzione lo script lo dice e non lo avvia: per pubblicarlo serve un
-deploy completo. Le stesse due variabili valgono per un `docker compose` lanciato a mano con
+deploy completo. Un lato in esecuzione con un'immagine senza tag leggibile (fissata per digest) non si
+tocca nemmeno per riallinearlo alla configurazione nuova: lo script lo segnala, e se la configurazione è
+cambiata serve un deploy completo. Le stesse due variabili valgono per un `docker compose` lanciato a mano con
 `docker-compose.release.yml`: senza, entrambi i servizi prendono `RELEASE_TAG`. `deploy-release.sh`
 le imposta da sé a ogni lancio.
 

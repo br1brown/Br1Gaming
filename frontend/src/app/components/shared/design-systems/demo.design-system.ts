@@ -13,7 +13,7 @@ export const demoDesignSystem: DesignSystemFactory = extendDesignSystem(cartaDes
         opacity: 0.7,
         intensita: 'nebbia',
     },
-    // Ruolo CUSTOM 'vetrina' (usato da che-faccio.pages.ts): niente breadcrumb solo lì. Rinominarlo
+    // Ruolo CUSTOM 'vetrina' (usato dalla pagina «Che faccio» in pages/app.pages.ts): niente breadcrumb solo lì. Rinominarlo
     // qui senza aggiornare la pagina fa fallire buildSite() al boot con un errore leggibile.
     ruoloPagina: {
         vetrina: { showBreadcrumb: false },

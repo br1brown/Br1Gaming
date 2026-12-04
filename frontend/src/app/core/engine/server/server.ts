@@ -1,6 +1,6 @@
 import express, { type Request, type Response } from 'express';
 import compression from 'compression';
-import { Readable } from 'node:stream';
+import { Readable, pipeline } from 'node:stream';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
 import { ContestoSito } from '../../../site';
@@ -21,7 +21,7 @@ import { pruneImageCache, CACHE_SWEEP_INTERVAL_MS } from './image-cache';
 import { getImageCacheStats } from './image-cache-metrics';
 import { loadAssetMapping } from './asset-mapping';
 import { immutableAssetPattern } from './asset-handler';
-import { htmlSecurityHeaders, defaultCsp, eventReplayScriptSrc } from './security-headers';
+import { htmlSecurityHeaders, defaultCsp, eventReplayScriptSrc, shouldSendHsts, strictTransportSecurity } from './security-headers';
 import { injectCspNonceIntoAppRoot } from './csp';
 import { apiProxyHandler } from './routes/api-proxy';
 import { cdnAssetHandler } from './routes/cdn-asset';
@@ -166,6 +166,18 @@ app.disable('x-powered-by');
 /** Riconoscimento IP e host reali dietro reverse proxy. */
 app.set('trust proxy', nodeCfg.trustProxy);
 
+/** Funzione compilata da Express per `trust proxy`: dice se un indirizzo è un proxy fidato. */
+const isTrustedProxy = app.get('trust proxy fn') as (address: string | undefined, hop: number) => boolean;
+
+/** Gli X-Forwarded-* valgono solo se li manda un proxy fidato: a chi raggiunge Node direttamente si tolgono,
+ *  così AngularNodeAppEngine (che li legge da `trustProxyHeaders`) non prende da lui protocollo, host o porta. */
+app.use((request, _response, next) => {
+    if (!isTrustedProxy(request.socket.remoteAddress, 0)) {
+        for (const header of TRUSTED_PROXY_HEADERS) delete request.headers[header];
+    }
+    next();
+});
+
 /** Correlazione delle richieste tramite X-Request-Id (riutilizzato o generato). */
 app.use((request, response, next) => {
     const requestId = resolveRequestId(request.headers['x-request-id']);
@@ -275,9 +287,12 @@ app.use((request, response, next) => {
 app.use(API_PREFIX, apiProxyHandler);
 
 /** Middleware Security: inietta gli header di protezione in ogni risposta (non API) */
-app.use((_request, response, next) => {
+app.use((request, response, next) => {
     for (const [name, value] of htmlSecurityHeaders) {
         response.setHeader(name, value);
+    }
+    if (strictTransportSecurity && shouldSendHsts(request.protocol, request.hostname ?? '')) {
+        response.setHeader('Strict-Transport-Security', strictTransportSecurity);
     }
     next();
 });
@@ -426,24 +441,17 @@ app.use(async (request: Request, response: Response, next) => {
         if (renderedResponse.body) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const stream = Readable.fromWeb(renderedResponse.body as any);
-            // Gestione errori sullo stream per chiudere la risposta ed evitare crash
-            stream.on('error', (err) => {
-                console.error('[SSR stream]', `requestId=${response.locals['requestId']}`, err);
-                response.destroy(err);
-            });
+            // pipeline chiude tutti gli stream al primo errore (risposta compresa) e alla chiusura del
+            // client: si logga l'errore, non il client che se ne va (ERR_STREAM_PREMATURE_CLOSE).
+            const done = (err: NodeJS.ErrnoException | null): void => {
+                if (err && err.code !== 'ERR_STREAM_PREMATURE_CLOSE') {
+                    console.error('[SSR stream]', `requestId=${response.locals['requestId']}`, err);
+                }
+            };
             // Propaga il nonce al bootstrap client (RenderMode.Client, requiresAuth, navigazioni
             // successive): senza, gli <style> di encapsulation restano bloccati da style-src-elem.
-            if (nonce) {
-                const nonceStream = injectCspNonceIntoAppRoot(nonce);
-                // Come per `stream` sopra: un errore qui non ascoltato farebbe crashare l'intero processo Node.
-                nonceStream.on('error', (err) => {
-                    console.error('[SSR stream]', `requestId=${response.locals['requestId']}`, err);
-                    response.destroy(err);
-                });
-                stream.pipe(nonceStream).pipe(response);
-            } else {
-                stream.pipe(response);
-            }
+            if (nonce) pipeline(stream, injectCspNonceIntoAppRoot(nonce), response, done);
+            else pipeline(stream, response, done);
         } else {
             response.end();
         }
@@ -492,7 +500,12 @@ if (isMainModule(import.meta.url)) {
     pruneImageCache();
     setInterval(pruneImageCache, CACHE_SWEEP_INTERVAL_MS).unref();
 
-    const server = app.listen(nodeCfg.port, () => {
+    const server = app.listen(nodeCfg.port, (error?: Error) => {
+        // Express 5 passa qui l'errore di ascolto (porta occupata, permessi): senza server non c'è niente da servire.
+        if (error) {
+            console.error(`[frontend] Impossibile ascoltare sulla porta ${nodeCfg.port}:`, error);
+            process.exit(1);
+        }
         console.log(`[frontend] Node SSR server listening on http://localhost:${nodeCfg.port}`);
         console.log(`[frontend] Backend origin: ${serverEnv.backend.origin}`);
         console.log(`[frontend] Frontend base URL: ${site.baseUrl || '(not set)'}`);

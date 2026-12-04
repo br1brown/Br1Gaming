@@ -48,6 +48,10 @@ export interface GlobalSettings {
      */
     port?: number;
     /**
+     * Indirizzo IPv4 dell'host su cui Docker pubblica frontend.port. Assente: '127.0.0.1' con Security.BehindProxy true (il reverse proxy sta sulla stessa macchina, la porta non si raggiunge da fuori scavalcandolo), '0.0.0.0' altrimenti. Docker apre le porte pubblicate anche oltre il firewall dell'host (ufw compreso): con un proxy su un'altra macchina, o in un container che arriva alla porta dell'host, serve '0.0.0.0' o l'indirizzo della rete interna. Vive nel .local.
+     */
+    bind?: string;
+    /**
      * Percorso del file con i fatti dell'installazione (hosting, CDN, reverse proxy, log del server), relativo alla cartella di global-settings.json o assoluto (es. '../hosting.json'). Un file per server, condiviso dai siti che ci girano; schema in frontend/src/app/core/engine/legal/hosting-info.schema.json. La Privacy Policy genera da qui la sezione 'Dati di navigazione'. Vive nel .local perché dipende da dove pubblichi. Assente o mancante = testo generico; indicato ma non valido = il frontend non parte.
      */
     hostingInfo?: string;
@@ -64,6 +68,10 @@ export interface GlobalSettings {
      * Porta host su cui esporre il backend (usata solo se 'public: true').
      */
     publicPort?: number | null;
+    /**
+     * Indirizzo IPv4 dell'host su cui Docker pubblica backend.publicPort (solo con 'public: true'). Stesso default di frontend.bind: '127.0.0.1' con Security.BehindProxy true, '0.0.0.0' altrimenti. Vive nel .local.
+     */
+    bind?: string;
   };
   /**
    * Lingue del sito come codici a due lettere: SORGENTE UNICA, consumata in modo indipendente da entrambe le parti — il backend le arricchisce nelle culture .NET tipizzate (RequestLocalization, messaggi d'errore localizzati), il frontend deriva cultura e formattazione (BCP-47, nomi nativi, giorni) via Intl. Lette anche a build/module-load (routing per-lingua, fallback di pickLocaleText).
@@ -173,7 +181,7 @@ export interface GlobalSettings {
      */
     CorsOrigins?: string[];
     /**
-     * Indica se il backend è dietro un reverse proxy (es. nginx, Cloudflare). Se true, il backend legge l'IP reale da X-Forwarded-For. Impostare a true quando si usa frontend.hostname.
+     * Indica se il sito è dietro un reverse proxy (es. nginx, Cloudflare). Se true, il server Node si fida degli X-Forwarded-* delle reti private e le porte pubblicate di default si legano a 127.0.0.1. Il backend legge sempre l'IP del visitatore dal server Node, a prescindere da questo valore. Impostare a true quando si usa frontend.hostname.
      */
     BehindProxy?: boolean;
     /**

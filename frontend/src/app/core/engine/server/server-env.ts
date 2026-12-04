@@ -185,7 +185,8 @@ interface BackendEnv {
 interface NodeServerEnv {
     /** Porta di ascolto. Impostata da PORT (default: 3000). */
     readonly port: number;
-    /** Valore per Express `trust proxy`. Impostato da TRUST_PROXY: `true`/`false`, un numero di hop, o una lista di reti/nomi. */
+    /** Valore per Express `trust proxy`. Impostato da TRUST_PROXY: `true`/`false`, un numero di hop, o una lista di reti/nomi;
+     *  senza, da Security.BehindProxy (reti locali e private se true, `false` altrimenti). */
     readonly trustProxy: boolean | number | string;
     /** Timeout ms per le chiamate proxy al backend. Impostato da PROXY_TIMEOUT_MS (default: 30000). */
     readonly proxyTimeout: number;
@@ -284,10 +285,12 @@ const parseAllowedHosts = (value: string | undefined, baseUrl?: string): readonl
 };
 
 /** `TRUST_PROXY` come lo vuole Express: `'true'`/`'false'` booleani, un numero di hop, altrimenti la lista di reti/nomi.
- *  Una stringa `'true'` passata tale quale farebbe lanciare Express (`invalid IP address: true`) all'avvio. */
-const parseTrustProxy = (value: string | undefined): boolean | number | string => {
+ *  Una stringa `'true'` passata tale quale farebbe lanciare Express (`invalid IP address: true`) all'avvio.
+ *  Senza `TRUST_PROXY` decide `Security.BehindProxy`, come nel backend: true → si fidano le reti locali e private
+ *  (dove sta il reverse proxy), false o assente → nessuno, perché a Node arrivano i visitatori e i loro X-Forwarded-*. */
+const parseTrustProxy = (value: string | undefined, behindProxy: boolean): boolean | number | string => {
     const v = (value ?? '').trim();
-    if (!v) return 'loopback, linklocal, uniquelocal';
+    if (!v) return behindProxy ? 'loopback, linklocal, uniquelocal' : false;
     if (/^(true|false)$/i.test(v)) return v.toLowerCase() === 'true';
     if (/^\d+$/.test(v)) return Number(v);
     return v;
@@ -316,7 +319,7 @@ export const serverEnv: ServerEnv = {
         const hostname = br1().frontend?.hostname ?? '';
         return _server ??= {
             port:         parsePositiveInt(process.env['PORT'], br1().frontend?.port ?? 3000),
-            trustProxy:   parseTrustProxy(process.env['TRUST_PROXY']),
+            trustProxy:   parseTrustProxy(process.env['TRUST_PROXY'], br1().Security?.BehindProxy === true),
             proxyTimeout: parsePositiveInt(process.env['PROXY_TIMEOUT_MS'], 30_000),
             allowedHosts: parseAllowedHosts(process.env['NG_ALLOWED_HOSTS'] || hostname, process.env['FRONTEND_BASE_URL']),
         };

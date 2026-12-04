@@ -8,8 +8,9 @@
 # Eccezione: la solution di Visual Studio segue la convenzione Windows (CRLF).
 *.sln text eol=crlf
 
-# File interamente del figlio: il merge dal template non li tocca mai.
-# Il figlio li riscrive da zero ad ogni progetto.
+# File interamente del figlio, che li riscrive a ogni progetto. `merge=ours` scatta solo quando
+# entrambe le parti hanno modificato il file: lì resta la versione del figlio, senza conflitto.
+# Un file che il figlio non ha toccato prende invece la versione del template, come ogni altro.
 # `ours` NON è un driver built-in di git: serve `git config merge.ours.driver true` nel clone
 # (lo fa `node setup.mjs`, anche rilanciato su un altro clone del figlio), altrimenti questi file
 # vanno in conflitto come tutti gli altri.

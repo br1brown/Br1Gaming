@@ -1,10 +1,12 @@
 using System.Globalization;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
 using Backend;
 using Backend.Diagnostics;
 using Backend.Models;
@@ -20,6 +22,7 @@ public class ApiExceptionHandler : IExceptionHandler
     private readonly ILogger<ApiExceptionHandler> _logger;
     private readonly bool _reportingEnabled;
     private readonly ErrorReportQueue _reports;
+    private readonly string _challenge;
 
     /// <summary>Inietta i servizi Problem Details, localizzazione, logging, le opzioni dell'error reporting e la sua coda dedicata.</summary>
     public ApiExceptionHandler(
@@ -37,6 +40,8 @@ public class ApiExceptionHandler : IExceptionHandler
         // HTTP tipizzato (transient), che qui resterebbe prigioniero. L'invio lo fa ErrorReportDispatcher, in uno scope suo.
         _reportingEnabled = features.Value.ErrorReporting && errorReporting.Value.IsConfigured;
         _reports = reports;
+        // Challenge dei 401 applicativi: Bearer col login acceso (il client recupera con un nuovo token), altrimenti l'API key.
+        _challenge = features.Value.LoginActive ? JwtBearerDefaults.AuthenticationScheme : SecurityDefaults.ApiKeyChallenge;
     }
 
     /// <summary>Merita una segnalazione: un bug vero, o un'<see cref="ApiException"/> con status ≥500. Un 4xx applicativo è traffico normale (altrimenti ogni 404 di un bot manderebbe un alert).</summary>
@@ -82,8 +87,12 @@ public class ApiExceptionHandler : IExceptionHandler
         if (detail.ResourceNotFound)
             _logger.LogWarning("Chiave resx '{Key}' non trovata: il client ricevera' la chiave grezza nel campo detail.", apiEx.MessageKey);
 
+        // Ogni 401 porta WWW-Authenticate (RFC 9110 §15.5.2); se l'ha già messo uno schema di autenticazione resta il suo.
+        if (apiEx.StatusCode == StatusCodes.Status401Unauthorized && !httpContext.Response.Headers.ContainsKey(HeaderNames.WWWAuthenticate))
+            httpContext.Response.Headers.WWWAuthenticate = _challenge;
+
         if (apiEx.RetryAfterSeconds.HasValue)
-            httpContext.Response.Headers.RetryAfter = apiEx.RetryAfterSeconds.Value.ToString();
+            httpContext.Response.Headers.RetryAfter = apiEx.RetryAfterSeconds.Value.ToString(CultureInfo.InvariantCulture);
 
         return await _problemDetails.TryWriteAsync(new ProblemDetailsContext
         {

@@ -931,7 +931,11 @@ export interface DynamicParamsContext {
 /** Contesto passato a `LeafPageInput.contentLoader`. */
 export interface ContentLoaderContext {
     lang: string;
+    /** I valori dei `:segmenti` della rotta. */
     params: Record<string, string>;
+    /** I parametri di query dell'indirizzo (il primo valore per chiave), come al momento della risoluzione:
+     *  un cambio della sola query sulla stessa pagina non rilancia il `contentLoader`. */
+    query: Record<string, string>;
 }
 
 /** Esito di `LeafPageInput.contentLoader`. */

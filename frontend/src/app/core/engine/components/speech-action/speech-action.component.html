@@ -5,7 +5,6 @@
         [class.w-100]="fullWidth()"
         [class.active]="isSpeaking()"
         [class.pulse-live]="isSpeaking()"
-        [attr.aria-pressed]="isSpeaking()"
         [disabled]="loading()"
         [attr.aria-busy]="loading() || null"
         [attr.title]="showLabel() ? null : displayLabel()"

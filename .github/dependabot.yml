@@ -1,0 +1,11 @@
+# Aggiorna gli SHA delle action fissate nei workflow (il tag resta nel commento accanto).
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"

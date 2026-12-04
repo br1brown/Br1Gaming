@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
+import { Component, ElementRef, computed, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
 import { injectIsPathActive } from '../../utils/route-active';
 import { isDesktopViewport, supportsHover } from '../../utils/breakpoints';
 import { TranslatePipe } from '../../pipes/translate.pipe';
@@ -7,6 +7,7 @@ import { NavLink, isNavGroup, navLinkKey } from '../../shell-nav';
 import { NavMenuState } from '../../nav-menu-state';
 import { injectIsBrowser } from '../../utils/platform';
 import { injectUniqueId } from '../../services/unique-id.service';
+import { injectDismiss } from '../../utils/dismiss';
 
 /** Margine dal bordo inferiore del viewport quando si calcola il tetto d'altezza del flyout. */
 const SUBMENU_VIEWPORT_MARGIN = 16;
@@ -14,8 +15,9 @@ const SUBMENU_VIEWPORT_MARGIN = 16;
  *  visibili + indicazione che continua) che un pannello schiacciato a un dito di altezza. */
 const SUBMENU_MIN_HEIGHT = 160;
 
-/** Gruppo di navigazione dal secondo livello in giù. Desktop: flyout su hover/focus (destra, o
- *  ribaltato se sforerebbe il viewport). Mobile: accordion indentato al tap. */
+/** Gruppo di navigazione dal secondo livello in giù, a disclosure: il toggle apre e chiude, Escape
+ *  chiude il più interno e lascia il focus sul suo toggle. Desktop: flyout (destra, o ribaltato se
+ *  sforerebbe il viewport), aperto anche dal passaggio del mouse. Mobile: accordion indentato. */
 @Component({
     selector: 'app-nav-submenu',
     imports: [TranslatePipe, NavLinkComponent, NavSubmenuComponent],
@@ -34,19 +36,19 @@ export class NavSubmenuComponent {
     /** Id del pannello, collegato al toggle con `aria-controls`. */
     protected readonly menuId = injectUniqueId('nav-submenu');
 
-    /** Stato di apertura usato su mobile (su desktop il flyout apre via CSS hover/focus). Torna chiuso
-     *  quando la navbar chiude tutto (Escape, click fuori, navigazione): aperto "di nascosto", al
-     *  prossimo giro sarebbe già espanso. */
+    /** Aperto dal toggle (click, Invio, Spazio). Torna chiuso quando la navbar chiude tutto (Escape,
+     *  click fuori, navigazione): aperto "di nascosto", al prossimo giro sarebbe già espanso. */
     readonly expanded = linkedSignal(() => {
         this.menuState?.collapseAll();
         return false;
     });
-    /** Puntatore sopra il gruppo / focus dentro il gruppo, solo da md in su: lì il CSS apre il flyout
-     *  su `:hover`/`:focus-within`, e `aria-expanded` deve dire lo stesso. */
-    private readonly hovered = signal(false);
-    private readonly focusWithin = signal(false);
-    /** Pannello visibile: accordion aperto, o flyout desktop aperto da hover/focus. */
-    readonly isOpen = computed(() => this.expanded() || this.hovered() || this.focusWithin());
+    /** Mouse sopra il gruppo, solo da md in su con hover reale: apre il flyout finché resta sopra. */
+    private readonly hovered = linkedSignal(() => {
+        this.menuState?.collapseAll();
+        return false;
+    });
+    /** Pannello visibile (classe `expanded` e `aria-expanded`): aperto dal toggle o dal mouse. */
+    readonly isOpen = computed(() => this.expanded() || this.hovered());
     /** true quando il flyout desktop va aperto verso sinistra per restare dentro il viewport. */
     readonly flipLeft = signal(false);
 
@@ -65,38 +67,52 @@ export class NavSubmenuComponent {
                 : !child.isExternal && this.isPathActive(child.path));
     }
 
-    /** Apertura/chiusura dell'accordion mobile: no-op su desktop con hover reale (già guidato da CSS),
-     *  necessario invece su un touchscreen >= md (tablet, laptop touch) dove l'hover non esiste. */
+    private readonly toggleEl = viewChild<ElementRef<HTMLElement>>('toggleEl');
+
+    constructor() {
+        // Escape chiude questo prima del dropdown che lo contiene; il focus torna sul toggle solo se era
+        // dentro il gruppo (un flyout aperto dal mouse non lo sposta). Il click fuori lo gestisce la navbar.
+        injectDismiss({
+            open: this.isOpen,
+            close: () => this.close(),
+            returnFocus: () => this.host.nativeElement.contains(document.activeElement) ? this.toggleEl()?.nativeElement : null,
+            outsideClick: false,
+        });
+    }
+
+    /** Il toggle alterna lo stato visibile: un flyout aperto dal mouse si chiude al click. */
     toggle(): void {
-        if (!this.isBrowser || (isDesktopViewport() && supportsHover())) return;
-        const nowOpen = !this.expanded();
+        if (!this.isBrowser) return;
+        const nowOpen = !this.isOpen();
         this.expanded.set(nowOpen);
+        if (!nowOpen) this.hovered.set(false);
         if (nowOpen && isDesktopViewport()) this.updateFlip();
     }
 
-    onPointerEnter(): void {
-        if (!this.isBrowser || !isDesktopViewport()) return;
+    /** Solo il mouse su un dispositivo con hover reale: penna e tocco aprono col toggle. */
+    onPointerEnter(event: PointerEvent): void {
+        if (!this.isBrowser || event.pointerType !== 'mouse' || !isDesktopViewport() || !supportsHover()) return;
         this.hovered.set(true);
         this.updateFlip();
     }
 
-    onPointerLeave(): void {
+    onPointerLeave(event: PointerEvent): void {
+        if (event.pointerType === 'mouse') this.hovered.set(false);
+    }
+
+    /** Su desktop il flyout si chiude quando il focus passa a un elemento fuori dal gruppo. */
+    onFocusOut(event: FocusEvent): void {
+        const next = event.relatedTarget as Node | null;
+        if (next && !this.host.nativeElement.contains(next) && isDesktopViewport()) this.expanded.set(false);
+    }
+
+    private close(): void {
+        this.expanded.set(false);
         this.hovered.set(false);
     }
 
-    onFocusIn(): void {
-        if (!this.isBrowser || !isDesktopViewport()) return;
-        this.focusWithin.set(true);
-        this.updateFlip();
-    }
-
-    /** Il focus esce dal gruppo (non verso un suo discendente): `:focus-within` non vale più. */
-    onFocusOut(event: FocusEvent): void {
-        if (!this.host.nativeElement.contains(event.relatedTarget as Node | null)) this.focusWithin.set(false);
-    }
-
     onLinkClick(): void {
-        this.expanded.set(false);
+        this.close();
         this.linkClick.emit();
     }
 

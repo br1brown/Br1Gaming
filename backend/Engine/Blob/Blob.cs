@@ -38,6 +38,20 @@ public class FileBlobStore
     /// <summary>Dimensione massima di un upload in byte. Non è config: è codice apposta, così un progetto può sovrascrivere anche la logica di calcolo (per ruolo, spazio residuo…), non solo il numero. Default 10 MB.</summary>
     public virtual long MaxUploadSizeBytes => 10 * 1024 * 1024;
 
+    /// <summary>Estensioni ammesse all'upload, minuscole e senza punto. Di serie immagini raster, documenti, archivi zip e
+    /// audio/video: niente che il browser esegua o interpreti come pagina (html, svg, xml, js). Virtual come
+    /// <see cref="MaxUploadSizeBytes"/>: un progetto la allarga o la stringe sovrascrivendola.</summary>
+    public virtual IReadOnlySet<string> AllowedExtensions => DefaultAllowedExtensions;
+
+    private static readonly IReadOnlySet<string> DefaultAllowedExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "jpg", "jpeg", "png", "gif", "webp", "avif", "bmp", "heic", "heif", "tif", "tiff",
+        "pdf", "txt", "csv", "md",
+        "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf",
+        "zip", "7z", "rar",
+        "mp3", "mp4", "webm", "ogg", "wav", "m4a", "mov", "flac", "aac", "mkv", "avi",
+    };
+
     /// <summary>Salva un nuovo blob dallo stream (<paramref name="extension"/> con o senza punto,
     /// guida il content-type alla lettura) e restituisce lo slug con cui recuperarlo.</summary>
     public virtual async Task<string> SaveAsync(Stream content, string extension, CancellationToken cancellationToken = default)
@@ -49,6 +63,8 @@ public class FileBlobStore
         // (PathTooLongException → 500 col path assoluto nel report d'errore).
         if (!ExtensionPattern.IsMatch(extension))
             throw new InvalidParametersException();
+        if (!AllowedExtensions.Contains(extension.TrimStart('.')))
+            throw new FileTypeNotAllowedException();
 
         Directory.CreateDirectory(UploadsPath);
 

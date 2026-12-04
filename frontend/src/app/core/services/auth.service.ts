@@ -60,10 +60,8 @@ export class AuthService {
 
     /** Termina la sessione dell'utente. */
     logout(): void {
-        // TODO (revoca lato server): il JWT è stateless — azzerarlo sul client non lo invalida sul
-        // backend (valido fino a exp). Per revoca immediata servirebbe una denylist server-side.
-        // await this.api.logout();
-
+        // Azzerare il token sul client non lo invalida sul backend (valido fino a exp). Per un logout che valga
+        // anche lì: un endpoint del progetto che chiama `ISessionRevocation.RevokeAsync`, invocato qui prima di clear().
         this.tokenService.clear();
     }
 

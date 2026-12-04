@@ -1,7 +1,5 @@
-import { CanActivateFn, NavigationEnd, Route, Router, RouterStateSnapshot, Routes } from '@angular/router';
-import { inject, Signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { filter, map } from 'rxjs';
+import { CanActivateFn, Route, Router, RouterStateSnapshot, Routes } from '@angular/router';
+import { computed, inject, Signal, untracked } from '@angular/core';
 import { ContestoSito } from '../../site';
 import { environment } from '../../../environments/environment';
 import { contentLoaderResolver } from './pages/content.resolver';
@@ -13,16 +11,14 @@ import { ShellNavService } from './services/shell-nav.service';
 import { KEEP_OLD_INSTANCE_DATA_KEY } from './route-reuse';
 
 /**
- * Signal che riemette `project(router)` ad ogni `NavigationEnd`, partendo da `initial`.
- * Centralizza il pattern `toSignal(router.events → NavigationEnd)` usato in più punti (shell di
- * `app.component`, pagina corrente in `PageMetaService`). Va chiamata in un injection context (inietta `Router`).
+ * Signal che vale `project(router)` dopo ogni navigazione riuscita (`Router.lastSuccessfulNavigation`),
+ * `initial` prima della prima. Usato dalla shell di `app.component` e per la pagina corrente in
+ * `PageMetaService`. Va chiamata in un injection context (inietta `Router`).
  */
 export function onNavigationEnd<T>(project: (router: Router) => T, initial: T): Signal<T> {
     const router = inject(Router);
-    return toSignal(
-        router.events.pipe(filter(e => e instanceof NavigationEnd), map(() => project(router))),
-        { initialValue: initial }
-    );
+    // `project` legge lo stato del router, non signal: si ricalcola solo quando cambia la navigazione.
+    return computed(() => router.lastSuccessfulNavigation() ? untracked(() => project(router)) : initial);
 }
 
 /** Merge dei param di rotta lungo tutta la catena attiva (root → foglia) di uno snapshot del

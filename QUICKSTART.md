@@ -2,6 +2,12 @@
 
 Zero teoria: i comandi per avere un progetto in piedi. Per il *perché* delle cose, la mappa completa è in [README.md](README.md).
 
+## 0. Cosa serve
+
+- Node `^24.18.0` o `>=26.3.0` con npm `>=11.16.0` (`engines` di `frontend/package.json`, con `engine-strict`: una versione fuori intervallo ferma `npm install`; Node 22 non basta più).
+- .NET 9 SDK per il backend (`global.json`).
+- Per pubblicare: Docker con compose; consigliato Engine 28 o successivo (sotto, una porta pubblicata su `127.0.0.1` resta raggiungibile dalla rete locale, e il deploy lo avvisa).
+
 ## 1. Nasci dal template
 
 Il tuo progetto vive in un repo tuo: il template entra come secondo remote e resta la sorgente da cui, con un `merge`, tirerai gli aggiornamenti dell'Engine. Non cloni il template come punto di partenza, lo innesti nel tuo repo, una volta per tutte.
@@ -36,7 +42,7 @@ Risponde `[s/N]`: `N` tiene la demo (comoda per esplorare), `s` parte puliti (ej
 | File | Cosa ci metti |
 | :--- | :--- |
 | `global-settings.json` | Nome, lingue, interruttori `Features` (login, mail, segnalazione errori, form) |
-| `global-settings.local.json` | Dominio, porte e segreti (già generato da `setup.mjs`, `Security.Token.SecretKey` compresa). `frontend.hostname` nasce vuoto e il deploy si ferma finché non ci scrivi il tuo dominio (`localhost` per una prova in locale). Il login si accende in `Features` di `global-settings.json` (`PublicLogin` o `Login`) |
+| `global-settings.local.json` | Dominio, porte e segreti (già generato da `setup.mjs`, `Security.Token.SecretKey` compresa). `frontend.hostname` nasce vuoto e il deploy si ferma finché non ci scrivi il tuo dominio (`localhost` per una prova in locale). Il login si accende in `Features` di `global-settings.json` (`PublicLogin` o `Login`). `Security.BehindProxy` nasce `true`: la porta esce su `127.0.0.1`, per il reverse proxy della stessa macchina; senza proxy davanti, `false` (o `frontend.bind: "0.0.0.0"`) |
 | `frontend/src/app/pages/*.pages.ts` + `site.ts` | Le tue pagine (path, titolo, componente) nei file di area; slot globali e design system (tono, colore del brand, font) in `site.ts`, menu in `nav.ts` |
 | `backend/data/identity.json` | Dati legali e social del sito (servito su `GET /identity`) |
 

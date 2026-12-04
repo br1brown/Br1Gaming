@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Backend.Models;
+using Backend.Security;
 using Microsoft.Extensions.Hosting;
 
 namespace Backend.Services;
@@ -28,27 +29,28 @@ public class AccountService
     /// </summary>
     public Task<SessionInfo?> ValidateCredentialsAsync(string? username, string? pwd, CancellationToken cancellationToken = default)
     {
-        // Credenziali demo del template, volutamente hardcoded: il login è opzionale e ogni
-        // progetto ha la propria sorgente di identità (IdP, DB...) con cui sostituire questa verifica.
+        // Credenziali demo del template: utente "admin", password "Password1!" salvata come hash PasswordHasher.
+        // Il login è opzionale e ogni progetto ha la propria sorgente di identità (IdP, DB...) con cui
+        // sostituire questa verifica: un account reale salva PasswordHasher.Hash(password), mai la password.
         const string validUsername = "admin";
-        const string validPassword = "Password1!";
+        const string validPasswordHash = "600000.hU1q9JmnagWHaP+GWEK4OQ==.Ra2iyDqDUKuz8FfrxrGX+Hyot41p7hMLPULe+9XhIfc=";
 
         // Fail-closed: le credenziali demo del template valgono solo in Development (Staging e ogni altro
         // ambiente inclusi nel blocco). Se un progetto accende il login (Features.Login/PublicLogin) ma
         // dimentica di sostituire questa verifica, la porta resta chiusa invece di aprirsi con una password
-        // pubblica nel repo. Quando il figlio cambia le costanti qui sopra, la condizione si spegne da sé
-        // (sono compile-time).
-        if (!_env.IsDevelopment() && validUsername == "admin" && validPassword == "Password1!")
+        // pubblica nel repo. Quando il figlio cambia l'hash qui sopra, la condizione si spegne da sé
+        // (sono costanti compile-time).
+        if (!_env.IsDevelopment() && validPasswordHash == DemoPasswordHash)
         {
             _logger.LogError("Login demo del template attivo fuori da Development ({Environment}): credenziali non sostituite in AccountService. Login rifiutato (fail-closed).", _env.EnvironmentName);
             throw new UnauthorizedException();
         }
 
-        // Username case-insensitive, password esatta: entrambi confrontati in tempo costante,
-        // come le API key (un confronto ordinario uscirebbe al primo carattere divergente).
+        // Username case-insensitive in tempo costante; la password passa sempre da Verify, anche a username
+        // sbagliato, così il tempo di risposta non dice quale dei due non corrisponde.
         // Il validator ha già escluso i campi vuoti: il coalesce copre il nullable del record.
         var usernameOk = FixedTimeEquals((username ?? "").ToLowerInvariant(), validUsername);
-        var passwordOk = FixedTimeEquals(pwd ?? "", validPassword);
+        var passwordOk = PasswordHasher.Verify(pwd ?? "", validPasswordHash);
 
         if (!usernameOk || !passwordOk)
             return Task.FromResult<SessionInfo?>(null);
@@ -74,6 +76,9 @@ public class AccountService
         _logger.LogInformation("Cancellazione account richiesta per '{UserId}': demo, nessuno storage account da cui rimuovere.", session.UserId);
         return Task.CompletedTask;
     }
+
+    /// <summary>Hash della password demo del template ("Password1!"): finché <c>validPasswordHash</c> vale questo, il login fuori da Development è rifiutato.</summary>
+    private const string DemoPasswordHash = "600000.hU1q9JmnagWHaP+GWEK4OQ==.Ra2iyDqDUKuz8FfrxrGX+Hyot41p7hMLPULe+9XhIfc=";
 
     /// <summary>
     /// Confronto di stringhe in tempo costante (UTF-8, byte per byte).

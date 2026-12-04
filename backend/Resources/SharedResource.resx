@@ -82,6 +82,9 @@
   <data name="error_invalid_image" xml:space="preserve">
     <value>The image is damaged or its structure is not valid.</value>
   </data>
+  <data name="error_file_type_not_allowed" xml:space="preserve">
+    <value>This file type cannot be uploaded.</value>
+  </data>
   <data name="error_invalid_parameters" xml:space="preserve">
     <value>Invalid or missing parameters</value>
   </data>

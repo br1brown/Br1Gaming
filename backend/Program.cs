@@ -147,8 +147,8 @@ builder.Services.AddScoped<SiteService>();
 // <DEMO_BLOCK_END>
 
 // Storage dei file caricati: sorgente di PROGETTO (AppBlobStore) sopra il default file-based
-// dell'Engine. Vince sul default registrato da AddTemplateBlob (TryAdd) — stesso schema di
-// IIdentityStore/AppIdentityStore sotto.
+// dell'Engine. AddTemplateBlob registra il default con TryAdd qui; AppBlobStore, registrato più sotto,
+// vince perché chi chiede FileBlobStore riceve l'ultima registrazione.
 builder.Services.AddTemplateBlob();
 // AppBlobStore legge la sessione corrente (per il controllo di proprietà su DELETE) fuori da un
 // controller: le sostiene solo IHttpContextAccessor.

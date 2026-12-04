@@ -1,7 +1,6 @@
 <div class="dropdown" [class.active]="isActive()" [class.show]="open()">
     <button type="button"
             class="nav-link nav-dropdown-toggle"
-            aria-haspopup="true"
             [attr.aria-controls]="open() ? menuId : null"
             [attr.aria-expanded]="open()"
             [attr.aria-current]="isActive() ? 'location' : null"

@@ -23,7 +23,7 @@ export abstract class BaseLoginFormComponent {
 
     protected readonly loginForm = this.fb.group({
         username: ['', [Validators.required]],
-        password: ['', [Validators.required, Validators.minLength(8)]],
+        password: ['', [Validators.required]],   // lunghezza e regole della password le decide il server: al login non si filtrano account esistenti
     });
 
     protected async onSubmit(): Promise<void> {

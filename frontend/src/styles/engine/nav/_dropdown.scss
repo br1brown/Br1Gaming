@@ -135,7 +135,7 @@
 
     /* Il flyout di 2° livello sconfinerebbe fuori da overflow-x: hidden, ma CSS non può clippare un
        asse e lasciare libero l'altro sullo stesso elemento: quando un discendente è aperto (:has()) il pannello passa tutto a overflow: visible. */
-    .navbar .dropdown-menu:has(.dropdown-submenu:hover, .dropdown-submenu:focus-within, .dropdown-submenu.expanded) {
+    .navbar .dropdown-menu:has(.dropdown-submenu.expanded) {
         overflow: visible;
     }
 

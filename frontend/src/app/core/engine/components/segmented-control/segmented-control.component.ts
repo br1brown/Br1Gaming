@@ -78,6 +78,11 @@ export const YES_NO_UNKNOWN_OPTIONS: readonly SegmentedOption<boolean | null>[] 
         .segmented__btn:disabled { cursor: default; opacity: .7; }
         .segmented__btn:focus-visible { outline: var(--focusRingWidth) solid var(--focusRingColor); outline-offset: var(--focusRingOffset); }
         @media (prefers-reduced-motion: reduce) { .segmented__thumb, .segmented__btn { transition: none; } }
+        /* Alto contrasto: lo sfondo del cursore verrebbe cancellato; resta visibile nei colori di sistema. */
+        @media (forced-colors: active) {
+            .segmented__thumb { forced-color-adjust: none; background: Highlight; }
+            .segmented__btn.is-active { forced-color-adjust: none; color: HighlightText; }
+        }
     `,
 })
 export class SegmentedControlComponent<V extends SegmentedValue = SegmentedValue> implements ControlValueAccessor {

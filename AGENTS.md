@@ -23,7 +23,7 @@ Il confine in pratica, ovvero chi possiede cosa: ecco cosa significano "Engine e
 | Proprietà | Path | Al merge |
 | :--- | :--- | :--- |
 | **Engine** | `backend/Engine/`, `frontend/src/app/core/engine/`, `frontend/src/styles/engine/`, `frontend/src/assets/i18n/basic.*.json`, `frontend/src/app/components/shared/design-systems/engine/` (i preset di design system pronti: si estendono con `extendDesignSystem` o si copiano in un file di progetto, non si modificano) | vince il template |
-| **Scaffold** (infrastruttura e documentazione del template fuori dall'Engine) | `scripts/` (inclusi `deploy.sh`, `deploy-release.sh`, `backup.sh`), `docker-compose*.yml`, `global-settings.local.example.json`, `hosting-info.example.json`, `.github/workflows/`, `.nvmrc`, `global.json`, `setup.mjs`, `global-settings.schema.json`, `security-headers.json`, `CHANGELOG.md`, `QUICKSTART.md`, `RELEASE.md`, `DOCKER_README.md`, `AGENTS.md`, `ENGINE.md`, `backend/README.md`, `frontend/README.md`, `backend/backend.csproj`, i due `Dockerfile`, `frontend/docker-entrypoint.sh`, `frontend/.npmrc`, `docker/` (nginx del test pubblico), `.gitleaks.toml`, `frontend/proxy*.cjs`, `frontend/tsconfig.json`, `frontend/eslint.config.mjs`, `main.ts`/`main.server.ts`, `app.config.ts`/`app.config.server.ts`, `app.component.ts`/`app.component.html` (il guscio dell'app: navbar, footer, pannello, banner) | vince il template |
+| **Scaffold** (infrastruttura e documentazione del template fuori dall'Engine) | `scripts/` (inclusi `deploy.sh`, `deploy-release.sh`, `backup.sh`), `docker-compose*.yml`, `global-settings.local.example.json`, `hosting-info.example.json`, `.github/workflows/`, `.github/dependabot.yml`, `.nvmrc`, `global.json`, `setup.mjs`, `global-settings.schema.json`, `security-headers.json`, `CHANGELOG.md`, `QUICKSTART.md`, `RELEASE.md`, `DOCKER_README.md`, `AGENTS.md`, `ENGINE.md`, `backend/README.md`, `frontend/README.md`, `backend/backend.csproj`, i due `Dockerfile`, `frontend/docker-entrypoint.sh`, `frontend/.npmrc`, `docker/` (nginx del test pubblico), `.gitleaks.toml`, `frontend/proxy*.cjs`, `frontend/tsconfig.json`, `frontend/eslint.config.mjs`, `main.ts`/`main.server.ts`, `app.config.ts`/`app.config.server.ts`, `app.component.ts`/`app.component.html` (il guscio dell'app: navbar, footer, pannello, banner) | vince il template |
 | **Condivisi con punti di contatto** (il template li evolve; il figlio tocca soltanto i punti indicati) | `backend/Program.cs` (soltanto il blocco "SERVIZI APPLICATIVI"), `frontend/angular.json` (assets/styles del progetto, budget, `allowedCommonJsDependencies`), `frontend/package.json` (dipendenze del progetto), `backend/Resources/*.resx` (chiavi aggiunte), `.gitignore`/`.dockerignore` (righe aggiunte) | si fondono riga per riga |
 | **Dominio** (la demo riusata + il codice del progetto) | `backend/Controllers|Services|Models|Store|Validation|data`, `backend/Properties/launchSettings.json` (porta dev locale), `site.ts`, `nav.ts`, `pages/`, `components/`, `core/services` e `core/dto`, `assets/` (i18n `addon`, legal, files), `styles.scss` + `styles/app/` (gli stili del progetto, non `styles/engine/`), `global-settings.json`, `security-headers.override.json`, la `.sln` rinominata | vince il figlio |
 
@@ -82,7 +82,7 @@ export class NuovaComponent extends PageBaseComponent<void> { }
 <a [appPage]="PageType.NuovaPagina">Vai</a>   <!-- mai URL grezzi -->
 <a [appPage]="PageType.Articolo" [appPageParams]="{ slug: a.slug }" [appPageQueryParams]="{ g: '1' }">…</a>   <!-- rotta con :param e query -->
 ```
-Su una pagina esterna (`externalUrl`) `[appPage]` apre l'URL in una nuova scheda (`target` per cambiarlo).
+Su una pagina esterna (`externalUrl`) `[appPage]` apre l'URL in una nuova scheda (`target` per cambiarlo), e aggiunge da sé al link il testo nascosto «(apre in una nuova scheda)»: non scriverlo a mano.
 `path` accetta anche un segmento diverso per lingua invece della stringa (`path: { it: 'nuova', en: 'new' }`, con più lingue configurate): lo switch lingua e la sitemap/hreflang seguono in automatico, nessun altro punto da toccare. Una lingua senza una propria chiave ricade sul segmento della lingua di default.
 
 #### ContentLoader con ApiService (withApi)
@@ -415,7 +415,17 @@ Mai `localStorage`/`sessionStorage` diretti (lo vieta una regola ESLint, eccetto
 1. `src/index.html` (**Dominio**) — stub `gtag('consent','default',{...:'denied'})` PRIMA di qualunque `gtag.js`/GTM.
 2. `security-headers.override.json` (**Dominio**, radice del progetto) — whitelist CSP per i domini Google (`script-src`/`connect-src`), sotto la chiave `csp`. **Non toccare `security-headers.json`**: è Engine, il Node SSR ne verifica lo sha256 all'avvio e si rifiuta di partire se è stato modificato a mano. `security-headers.override.json` invece è un file di progetto, committabile, che il template non tocca mai: sopravvive a ogni merge senza doverlo riapplicare. Dettaglio in [frontend/README.md](frontend/README.md) §"Estendere la CSP".
 3. `cookie-registry.ts` (**Dominio**) — censisci `_ga`/`_gid` ecc.: categoria `Analytics` (GA4) o `Profiling` (Ads/remarketing) — sono due consensi distinti anche per Google.
-4. Un `effect()` di progetto (**Dominio**, es. `core/services/analytics.service.ts`) che chiama `gtag('consent','update', {...})` sui signal `analyticsAccepted()`/`profilingAccepted()` di `CookieConsentService` — stesso pattern di gating della ricetta sopra.
+4. Un `effect()` di progetto (**Dominio**, es. `core/services/analytics.service.ts`) che chiama `gtag('consent','update', {...})` sui signal `analyticsAccepted()`/`profilingAccepted()` di `CookieConsentService` — stesso pattern di gating della ricetta sopra. Le chiavi sono quattro, mai una dimenticata:
+```typescript
+effect(() => {
+  const g = (ok: boolean) => ok ? 'granted' : 'denied';
+  const profiling = g(this.consent.profilingAccepted());
+  gtag('consent', 'update', {
+    analytics_storage: g(this.consent.analyticsAccepted()),          // ← Analytics
+    ad_storage: profiling, ad_user_data: profiling, ad_personalization: profiling,   // ← Profiling
+  });
+});
+```
 
 #### AI Act, newsletter e vendita online — promemoria, non feature dell'Engine
 Il template non porta nessuno dei tre (niente chatbot, niente generazione IA, niente newsletter, nessun carrello): diventano rilevanti solo se il progetto figlio li aggiunge, e in quel caso portano obblighi che l'Engine non può indovinare da sé.
@@ -579,7 +589,7 @@ protected override async Task<SiteIdentity?> ComposeIdentityAsync(
 Stessa filosofia per gli altri "codici": `Currency` ISO 4217, `SedeLegale.Nazione` ISO 3166, lingue in `Localization`. Dichiari il codice, il framework (`CultureInfo`/`Intl`) dà nome e formato. Per una proprietà schema.org che il modello non tipizza, valorizza `identity.Extra`: fuso per ultimo nel nodo entità brand, sovrascrive i default (anche il `@type`, es. → `LocalBusiness` con `geo`/`openingHoursSpecification`); l'Engine tiene per sé `@context` e `@id`.
 
 #### Sito di un'attività fisica (LocalBusiness)
-Dichiara `businessType` (sottotipo schema.org) in `data/identity.json`: l'entità brand diventa quel `@type` con indirizzo e `openingHoursSpecification` portati sul nodo. Gli orari restano quelli di `ComposeIdentityAsync` (ricetta sopra), mai nel file: lo schema di `identity.json` non li ammette; l'indirizzo è la `sedeOperativa` (fallback `sedeLegale`); la geo (opzionale per Google, basta l'indirizzo) va in `extra`. `businessType` è una stringa libera (qualsiasi sottotipo `LocalBusiness` valido), non un enum: la metti diretta, non serve `extra`, che resta per le proprietà in più (geo, priceRange…). Non è un enum perché i sottotipi sono 150+ ed evolvono, e comunque `extra` cambia anche `@type`: validità schema.org a carico tuo.
+Dichiara `businessType` (sottotipo schema.org) in `data/identity.json`: l'entità brand diventa quel `@type` con indirizzo e `openingHoursSpecification` portati sul nodo. Gli orari restano quelli di `ComposeIdentityAsync` (ricetta sopra), mai nel file: lo schema di `identity.json` non li ammette; l'indirizzo è la `sedeOperativa` (fallback `sedeLegale`), ed esce sempre, anche con `configSEO.jsonld.indirizzo: false` (Google lo richiede per un `LocalBusiness`: chi non vuole l'indirizzo nel JSON-LD non dichiara `businessType`); la geo (opzionale per Google, basta l'indirizzo) va in `extra`. `businessType` è una stringa libera (qualsiasi sottotipo `LocalBusiness` valido), non un enum: la metti diretta, non serve `extra`, che resta per le proprietà in più (geo, priceRange…). Non è un enum perché i sottotipi sono 150+ ed evolvono, e comunque `extra` cambia anche `@type`: validità schema.org a carico tuo.
 ```json
 {
   "businessType": "Restaurant",
@@ -653,8 +663,8 @@ otherSEO: { structuredData: { kind: 'faq', questions: [{ question: 'Come?', answ
 // casi non coperti: { kind: 'raw', jsonLd: { '@type': 'Recipe', name: '…' } }
 // I campi di `info` hanno un tipo (`noindex` booleano, `ogType` stringa…): un valore sbagliato, es. `noindex: 'false'` da un JSON, è ignorato e segnalato nel log.
 // Assente, `undefined` o `null` = «nessun valore»: vale quello della pagina. Per dire «no»: `ogImage: false`, `noindex: false`.
-// Query param dell'URL corrente (es. ?g=...): l'hook gira in un injection context valido,
-// inject(Router) e leggi router.getCurrentNavigation()?.finalUrl ?? router.parseUrl(router.url).
+// Query param dell'URL corrente (es. ?g=...): ctx.query['g'] (il primo valore per chiave, come al momento
+// della risoluzione; un cambio della sola query sulla stessa pagina non rilancia il loader).
 ```
 
 #### Overlay/modali custom (mai `position: fixed` a mano)
@@ -662,7 +672,7 @@ Un pannello fixed con z-index alto dentro un componente finisce comunque dentro 
 
 #### Accessibilità (WCAG 2.2 A/AA): cosa arriva dall'Engine e cosa resta al progetto
 Verificato nel browser reale (Chromium, `axe-core`, matrice dei temi); un figlio che non tocca l'Engine li eredita. Cosa non basta aspettarsi e cosa va acceso:
-- **Già dell'Engine**: la **mappa del sito** (2.4.5: pagina e link nella fascia delle policy del footer, accese da sole; `legal.siteMap: false` per spegnerle), contrasto del testo e degli indicatori di focus su ogni tema (1.4.3, 1.4.11, 2.4.7), nome accessibile dei controlli (2.5.3), skip link e landmark (2.4.1), titolo di pagina e focus alla navigazione (2.4.2, 2.4.3), errori di form collegati ai campi con riepilogo (3.3.1, 3.3.3, `app-field-error`, `app-error-summary`), riflusso e zoom, `prefers-reduced-motion`, lingua della pagina, annunci `role="alert"`/`status` (4.1.3), avviso e **prolungamento della sessione** (2.2.1, «Resta connesso» → `POST /session/refresh`, tetto `ExpirationSeconds × 9,5`).
+- **Già dell'Engine**: la **mappa del sito** (2.4.5: pagina e link nella fascia delle policy del footer, accese da sole; `legal.siteMap: false` per spegnerle), contrasto del testo e degli indicatori di focus su ogni tema (1.4.3, 1.4.11, 2.4.7), focus mai nascosto sotto la navbar fissa, la barra dei cookie, la fascia offline o il «Torna su» (2.4.11, `scroll-padding` da `--navOffset` e `--bottomOverlayOffset`), nome accessibile dei controlli (2.5.3), skip link e landmark (2.4.1), titolo di pagina e focus alla navigazione (2.4.2, 2.4.3), errori di form collegati ai campi con riepilogo (3.3.1, 3.3.3, `app-field-error`, `app-error-summary`), riflusso e zoom, `prefers-reduced-motion`, lingua della pagina, annunci `role="alert"`/`status` (4.1.3), avviso e **prolungamento della sessione** (2.2.1, «Resta connesso» → `POST /session/refresh`, tetto `ExpirationSeconds × 9,5`).
 - **Già acceso**: pausa dell'effetto di sfondo (2.2.2), pulsante flottante `app-motion-pause` montato dalla shell; `<app-motion-toggle />` solo se serve una voce in più.
 - **Da accendere**: la dichiarazione di accessibilità (`legal.accessibility`).
 - **Del contenuto, non garantibili**: testi alternativi (1.1.1), sottotitoli e trascrizioni (1.2.x), ordine e senso dei contenuti (1.3.x), il colore come unico segnale (1.4.1), l'aiuto contestuale (3.3.5). Un `<img>` senza `alt` o un video senza sottotitoli lo porta il progetto.
@@ -901,8 +911,12 @@ public override async Task<string> SaveAsync(Stream content, string extension, C
     var slug = await base.SaveAsync(content, extension, cancellationToken);
     /* … */
 }
+// Estensioni ammesse (default: immagini raster, documenti, zip/7z/rar, audio/video; mai html, svg, xml, js).
+// Fuori elenco l'upload risponde 400 error_file_type_not_allowed. Allargare o stringere:
+public override IReadOnlySet<string> AllowedExtensions { get; } =
+    new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "jpg", "jpeg", "png", "webp", "pdf" };
 ```
-Dettagli (cache/ETag, difesa XSS sui content-type) in [backend/README.md](backend/README.md) §"EngineBlobController".
+Un file con estensione `jpg`/`jpeg`/`png`/`gif`/`webp`/`avif`/`bmp` deve averne la firma (i primi byte), o l'upload risponde 400 `error_invalid_image`: un `.html` rinominato `.png` non entra. Ammettere un formato che il browser interpreta (svg, html) resta possibile, ma il `GET /blob/{slug}` lo serve comunque come download (`attachment`), e ogni risposta porta `Content-Security-Policy: default-src 'none'; sandbox`. Dettagli (cache/ETag, difesa XSS sui content-type) in [backend/README.md](backend/README.md) §"EngineBlobController".
 
 ## Documentazione
 

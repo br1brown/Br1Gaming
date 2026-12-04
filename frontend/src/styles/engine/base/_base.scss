@@ -77,6 +77,10 @@ html {
     /* Navbar agganciata in cima: --navOffset (scritto da NavbarComponent) evita che il browser porti
        in vista un elemento focus/ancora lasciandolo nascosto sotto la barra (WCAG 2.4.11). */
     scroll-padding-top: var(--navOffset, 0px);
+    /* Stesso principio in fondo: la parte più alta fra fascia offline (--bottomBarOffset, da
+       OfflineBannerComponent) e barra dei cookie (--cookieBarOffset, da CookieBannerComponent). */
+    --bottomOverlayOffset: max(var(--bottomBarOffset, 0px), var(--cookieBarOffset, 0px));
+    scroll-padding-bottom: var(--bottomOverlayOffset);
     /* Viewport dinamico (dvh): su mobile segue le barre del browser, 100vh come ripiego. */
     min-height: 100vh;
     min-height: 100dvh;
@@ -86,6 +90,11 @@ html {
     --bp-lg: #{lib.$bp-lg};
     --bp-xl: #{lib.$bp-xl};
     --bp-xxl: #{lib.$bp-xxl};
+}
+
+/* «Torna su» visibile: anche il suo angolo (margine + pulsante, sopra la fascia offline). */
+html:has(.back-to-top) {
+    --bottomOverlayOffset: max(var(--bottomBarOffset, 0px) + var(--space-4) + var(--fabSize), var(--cookieBarOffset, 0px));
 }
 
 body {

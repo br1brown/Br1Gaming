@@ -43,10 +43,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Un tag fuori formato si ferma qui, prima della CI intera.
+  validate-tag:
+    name: Valida il tag (vX.Y.Z)
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Controlla il formato del tag
+        env:
+          RAW_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          if ! [[ "$RAW_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Tag «${RAW_TAG}» non valido: serve vX.Y.Z (es. v1.2.3)."
+            exit 1
+          fi
+
   # «Ciò che gira è ciò che è passato dai controlli»: la CI intera sul commit del tag, tutti i job accesi
   # (`all`), qualunque file sia cambiato. Se un controllo fallisce non si builda né si pubblica nulla.
   checks:
     name: Controlli completi sul commit del tag
+    needs: [validate-tag]
     uses: ./.github/workflows/controlli-automatici.yml
     with:
       all: true
@@ -65,14 +81,15 @@ jobs:
       packages: write
     steps:
       - name: Checkout del tag
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
+          persist-credentials: false
           ref: ${{ github.event.inputs.tag || github.ref_name }}
           # Tutti i tag: serve sapere se questa è la versione più alta (tag `latest`).
           fetch-depth: 0
 
       - name: Configura Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: ".nvmrc"
 
@@ -124,17 +141,17 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Login su GHCR
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Builda e pubblica il backend
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: ./backend
           push: true
@@ -145,7 +162,7 @@ jobs:
           cache-to: type=gha,scope=backend,mode=max
 
       - name: Builda e pubblica il frontend
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: ./frontend
           push: true
@@ -192,8 +209,8 @@ jobs:
           # VPS si lancia con ./deploy-release.sh (la libreria resta in scripts/lib/, come attesa).
           cp scripts/deploy-release.sh "${BUNDLE_DIR}/"
           cp scripts/lib/br1-config.sh "${BUNDLE_DIR}/scripts/lib/"
-          # File di progetto che il compose monta e la doc dà per presenti sulla VPS: senza,
-          # Docker creerebbe una directory al posto dell'override CSP e il backup non esisterebbe.
+          # File di progetto che il compose monta e la doc dà per presenti sulla VPS: senza l'override CSP
+          # del progetto il deploy ne crea uno vuoto ({}), senza backup.sh il backup non esisterebbe.
           cp scripts/backup.sh hosting-info.example.json "${BUNDLE_DIR}/"
           [ -f security-headers.override.json ] && cp security-headers.override.json "${BUNDLE_DIR}/"
           # Font del progetto: il compose monta ./fonts nel frontend (font del design system per nome di file).

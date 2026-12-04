@@ -2,6 +2,78 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Confronto con gli standard: header, accessibilità, SEO, upload, deploy
+
+Backend
+- Ogni 401 porta `WWW-Authenticate` (RFC 9110 §11.6.1): `Bearer` col login acceso, altrimenti `ApiKey header="X-Api-Key"`.
+- I token JWT si accettano firmati con HS256 e nessun altro algoritmo (`ValidAlgorithms`, RFC 8725 §3.1).
+- Gli header inoltrati (`X-Forwarded-For`/`-Proto`) si leggono sempre, da un hop (`ForwardLimit` 1) e da indirizzi loopback, RFC 1918 o `fc00::/7`, cioè dal server Node. Prima servivano `Security.BehindProxy: true`, e con `false` tutto il sito finiva nel limite di richieste di un IP, quello del container frontend. Il backend non legge più `BehindProxy`.
+- 429: `Retry-After` arrotondato per eccesso al secondo intero (RFC 9110 §10.2.3), il messaggio nella lingua migliore fra quelle supportate secondo i pesi `q` di `Accept-Language`.
+- HSTS mai in Development (RFC 6797 §7.2: non va mandato su http, e in sviluppo `localhost` resterebbe bloccato su https).
+- Un rifiuto SMTP 5xx è definitivo (RFC 5321 §4.2.1): la coda non ritenta più (`MailSendException.Permanent`); i 4xx e gli errori di rete sì.
+- Upload: le estensioni ammesse sono un elenco (`FileBlobStore.AllowedExtensions`, virtuale: immagini, PDF, documenti d'ufficio, testo, archivi, audio e video); fuori elenco risponde 400 `error_file_type_not_allowed`. Un'immagine jpg, png, gif, webp, avif o bmp deve avere la firma del suo formato nei primi byte, altrimenti 400 `error_invalid_image`.
+- `GET /blob/{slug}` manda `Content-Security-Policy: default-src 'none'; sandbox` (anche sul 304): un file caricato aperto nel browser non esegue script. Le immagini raster vanno `inline` col nome dello slug (`.webp` con `webopt`), il resto resta `attachment`; ETag e data di modifica passano a `File()`, così una richiesta `Range` con `If-Range` riceve il pezzo e non l'intero file.
+- Login: tolto `MinimumLength` dal validatore e `minLength(8)` dal form. Una lunghezza minima vale per chi sceglie la password, non per chi accede con una password esistente.
+- Demo: le credenziali di `AccountService` si verificano con `PasswordHasher.Verify` contro un hash costante e, fuori da Development, si rifiutano finché l'hash è quello della demo. `OptionsValidation` non usa più `ValidateOnStart`: le opzioni le valida già `ValidateEngineOptions`, prima delle migrazioni.
+
+Server Node, header, PWA
+- HSTS dal Node soltanto su https e su un host non loopback.
+- `trust proxy` di Express di serie segue `Security.BehindProxy` (`true`: loopback, link-local e reti private; `false`: nessuno); `TRUST_PROXY` vince. A chi raggiunge Node senza passare da un proxy fidato si tolgono gli header `x-forwarded-*` prima del render: il motore SSR di Angular non ne prende protocollo, host o porta.
+- Permissions-Policy dell'override nella sintassi degli structured field: `self`, `*`, `src` o un'origine `https://host[:porta]`, emessa fra virgolette. `'self'` fra apici singoli, un URL con percorso o un dominio senza schema fermano l'avvio con il nome della feature.
+- CSP: `object-src 'none'` di serie (nuovo hash di `security-headers.json`); la CSP statica, senza SSR, non ha più `'unsafe-inline'` negli script (resta in `style-src*`); un override che aggiunge sorgenti a una direttiva `'none'` toglie `'none'`.
+- `security.txt` (RFC 9116): `Expires` a 180 giorni, `Canonical` con un `baseUrl` https, altrimenti assente.
+- Il server che non riesce ad aprire la porta esce con codice 1, invece di restare in vita senza ascoltare. Il corpo della risposta SSR passa da `stream.pipeline`: un errore o un client che chiude a metà chiudono tutti gli stream.
+- La schermata d'errore all'avvio ha il bottone «Ricarica» con un listener: col `onclick` inline la CSP lo rendeva inerte.
+- PWA: `ngsw-config.json` mette in cache `/index.csr.html`, la shell che il service worker serve offline (prima non c'era); il controllo di versione manda `ngsw-bypass`; uno stato `unrecoverable` del service worker apre il dialog di aggiornamento.
+- `engines`: Node `^24.18.0 || >=26.3.0`, npm `>=11.16.0` (serve ad `allowScripts`). Node 22 non è più supportato.
+- `tsconfig.json`: `module: preserve` e `isolatedModules: true`.
+
+Immagini e asset
+- `/cdn-cgi/asset` valida `w` per primo (400 su una larghezza non ammessa), manda `Content-Disposition: inline` con nome `<id>.<estensione servita>` e tiene in cache le immagini dei blob per l'impronta dell'URL.
+- og:image: ogni ripiego di una pagina che ha dichiarato un'immagine (un formato che sharp non rasterizza, un SVG che non si converte, un file corrotto) diventa la card testuale in JPEG 1200×630, il tipo che la pagina ha già dichiarato in `og:image:type`. Il blob si chiede al backend quando manca la copia in cache, e un blob che il backend non ha risponde 404. Il nome del file è `<titolo-slug>.png|jpg`.
+
+SEO, consenso, lingue
+- JSON-LD: una pagina `product` è un `ItemPage` con `mainEntity` verso un nodo `#product` a sé; un `event` diventa un nodo `#event` con `mainEntityOfPage`. Un evento senza `location.address` dà un avviso in console; l'avviso su FAQPage non rimanda più a Search Console (Google non mostra più quel risultato).
+- LocalBusiness: con `businessType` l'indirizzo esce sempre (`sedeOperativa`, poi `sedeLegale`), anche con `jsonld.indirizzo: false`: per Google è un campo richiesto.
+- BreadcrumbList soltanto sulle pagine che mostrano il breadcrumb. hreflang e BreadcrumbList con URL codificati come nella sitemap.
+- Sitemap: `lastmod` normalizzato (W3C Datetime: data sola, o ISO in UTC); un valore non valido si omette con un avviso.
+- `llms.txt` nel formato della proposta: `- [titolo](url): descrizione`, con i testi tradotti.
+- Due `SupportedLanguages` che si riducono alla stessa lingua (`pt-BR` e `pt-PT`, `it` e `it-IT`) fermano il build.
+- Consenso: per ogni categoria si salva un'impronta delle voci di `COOKIE_MAP` (chiave e provider). Se le voci di una categoria cambiano, il banner ripropone quella categoria e le altre scelte restano (EDPB 05/2020: il consenso vale per i trattamenti dichiarati quando è stato dato). Al primo avvio dopo il merge le impronte si annotano sul consenso esistente, senza riproporre niente.
+- `ContentLoaderContext.query`: i query param dell'URL in navigazione, senza passare dal `Router`. `LOCALE_STATE_KEY` e `normalizeBcp47` rimossi (`normalizeLangTag` è l'helper), `availableLangs` è in sola lettura. L'interceptor non apre la modale del 401 se la sessione era attiva o è stata respinta: lì vale l'avviso di scadenza.
+
+Accessibilità
+- `scroll-padding-bottom` da `--bottomOverlayOffset` (la barra in basso, il banner dei cookie che scrive `--cookieBarOffset`, il torna-su): il focus da tastiera non finisce sotto un overlay (WCAG 2.4.11).
+- Sottomenu della navbar come disclosure: su desktop si apre col toggle (click, Invio, Spazio) o al passaggio del mouse, non più al focus; Escape chiude il più interno e lascia aperto il padre; si chiude quando il focus esce. Nessuno spazio fra voce e pannello, dove il mouse lo perdeva.
+- `aria-haspopup` tolto da dropdown, sottomenu, selettore lingua e campanellino: annunciava un `menu` ARIA che non c'è. `ContextMenuDirective.isOpen` e `aria-expanded` su `app-action-menu`.
+- Menu contestuale: Tab lo chiude e il focus riparte dal trigger; le voci disabilitate restano raggiungibili con `aria-disabled` e non si attivano.
+- `app-toggle-icon` dichiara `aria-pressed` soltanto quando il nome non cambia con lo stato; `app-speech-action` non lo dichiara più. Un link esterno di `[appPage]` porta un testo nascosto «apre in una nuova scheda» (tecnica WCAG G201). `app-pdf-action` scarica un PDF della stessa origine e apre in una scheda quello di un'altra.
+- Alto contrasto (`forced-colors`): contorno di `:focus-visible`, editor Markdown, controllo segmentato e interruttori a icona restano visibili.
+- ESLint controlla anche i template inline dei componenti (`defineConfig`).
+
+Docker, CI, script
+- Nuove chiavi `frontend.bind` e `backend.bind` del `.local` (un IPv4): di serie `127.0.0.1` con `Security.BehindProxy: true`, altrimenti `0.0.0.0`. I deploy stampano il bind e, sotto Docker Engine 28, avvisano che una porta su `127.0.0.1` resta raggiungibile dalla rete locale. `setup.mjs` scrive `BehindProxy: true`, come l'esempio.
+- `security-headers.override.json` montato in sintassi lunga con `create_host_path: false`: il deploy scrive `{}` se manca, e una cartella con quel nome rimasta da un vecchio deploy lo ferma.
+- Immagini: il codice è di root; il backend (UID 1000) scrive soltanto in `/app/uploads` e `/app/db`, il frontend gira con UID/GID 10001.
+- `deploy.sh` parziale con `--no-deps`; `deploy-release.sh` non riallinea un servizio fissato per digest; `docker builder prune` tiene la cache dell'ultima settimana.
+- `backup.sh`: archivi dell'utente che lancia lo script, cartella `0700`.
+- Workflow: action fissate allo SHA, `persist-credentials: false`, job `validate-tag` prima dei controlli, concurrency dei controlli separata dalla Release. Nuovo `.github/dependabot.yml` (action, settimanale, in gruppo).
+- Demo: `/impostazioni` ha il suo `ImpostazioniComponent` (dati della sessione, uscita, pausa dell'effetto), tolto dall'eject di `setup.mjs`; `public/demo.pdf` per l'esempio di `app-pdf-action`.
+
+**Al merge** (breaking):
+- Upload: un'estensione fuori da `AllowedExtensions` ora risponde 400. Chi ne accetta altre fa l'override in `Store/AppBlobStore.cs` (`base.AllowedExtensions` più le sue); un'immagine con l'estensione sbagliata va rinominata.
+- `security-headers.override.json`, `permissions-policy`: `"'self'"` diventa `"self"`, un'origine si scrive `https://host[:porta]`, senza percorso. Un valore nel formato vecchio ferma l'avvio.
+- Node e npm: fuori da `engines` `npm install` si ferma (`engine-strict`); aggiornare `.nvmrc` locale, CI e macchina di build.
+- `isolatedModules`: un tipo riesportato si scrive `export type { … }`, altrimenti `tsc` si ferma.
+- CSS di progetto sui sottomenu: `.dropdown-submenu:hover` e `:focus-within` diventano `.dropdown-submenu.expanded`.
+- CSS di progetto sul menu contestuale: `.context-menu-item:disabled` diventa `.context-menu-item.disabled` (o `[aria-disabled="true"]`): le voci non hanno più l'attributo `disabled`.
+- `Security.BehindProxy`: il backend non lo legge più, il rate limiting ora conta il visitatore anche con `false`. Con `true` il Node si fida delle reti private (`trust proxy`) e le porte escono su `127.0.0.1`: senza un proxy sulla stessa macchina, `false` o `frontend.bind: "0.0.0.0"`.
+- Una cartella `security-headers.override.json` rimasta da un vecchio deploy si toglie a mano; al suo posto il deploy scrive il file `{}`.
+- Due lingue che si riducono alla stessa in `SupportedLanguages` fermano il build: se ne tiene una.
+- LocalBusiness: con `businessType` l'indirizzo compare nel JSON-LD anche con `jsonld.indirizzo: false`; chi non lo vuole pubblico toglie `businessType`.
+- Consenso: dopo il merge nessuno rivede il banner; da lì ogni voce aggiunta, tolta o con un provider diverso in `COOKIE_MAP` lo ripropone per la sua categoria.
+- `frontend.bind` e `backend.bind` nascono assenti: valgono i default sopra. Chi pubblicava la porta su tutte le interfacce con `BehindProxy: true` imposta `"0.0.0.0"`.
+
 ### Seconda revisione completa: sicurezza, sessione, lingua, immagini, deploy parziali, release
 
 Sicurezza
@@ -1772,7 +1844,7 @@ Cinque revisori paralleli, ciascuno su una fetta del repo (frontend Engine, fron
 
 Più due correzioni di doc comment che affermavano un comportamento diverso da quello implementato (in `EngineAuthController`: "generazione e validazione token" quando `AuthService` genera soltanto; in `IconComponent`: default documentato `lift`, default reale `none`).
 
-Segnalato ma non corretto, in attesa di una decisione del maintainer: la pagina `/impostazioni` (autenticata) riusa `SocialComponent` come componente, ma `ContentResolver` non ha un `case` per `PageType.Impostazioni`: la pagina risolve sempre a contenuto vuoto e si renderizza come un'area completamente bianca, senza errori né messaggio. Non rompe nulla, ma non è chiaro se sia una demo minimale intenzionale o uno scaffold dimenticato a metà.
+Segnalato ma non corretto, in attesa di una decisione del maintainer: la pagina `/impostazioni` (autenticata) riusa `SocialComponent` come componente, ma `ContentResolver` non ha un `case` per `PageType.Impostazioni`: la pagina risolve sempre a contenuto vuoto e si renderizza come un'area completamente bianca, senza errori né messaggio. Non rompe nulla, ma non è chiaro se sia una demo minimale intenzionale o uno scaffold dimenticato a metà. Risolto in seguito: la demo ha ora un `ImpostazioniComponent` suo (dati della sessione, uscita, pausa dell'effetto di sfondo).
 
 Verificato: build di produzione frontend (`scripts/test/tsc-check.sh`) e `dotnet build` backend dopo ogni batch di fix, entrambi puliti; `generate-statics.ts` rieseguito direttamente (output identico); sintassi bash e YAML validate.
 

@@ -17,8 +17,7 @@
 
                     <label class="form-label" for="demoActionInput">{{ 'actionDemoInputLabel' | translate }}</label>
                     <textarea class="form-control mb-3" id="demoActionInput" rows="2"
-                              [ngModel]="demoActionText()"
-                              (ngModelChange)="demoActionText.set($event)" readonly></textarea>
+                              [value]="demoActionText()" readonly></textarea>
 
                     <p class="small fw-semibold text-body-secondary mb-2">{{ 'demoActionsGroup' | translate }}</p>
                     <div class="d-flex flex-wrap gap-2 align-items-center mb-4">

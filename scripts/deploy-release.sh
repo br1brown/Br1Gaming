@@ -118,6 +118,12 @@ if [[ ! -f global-settings.local.json ]]; then
     fi
 fi
 
+# Il compose monta security-headers.override.json senza crearlo: se manca, un file vuoto {} (nessuna estensione
+# della CSP). Prima della lettura della configurazione, che ne calcola l'impronta.
+if [[ ! -e security-headers.override.json ]]; then
+    printf '{}\n' > security-headers.override.json && info "security-headers.override.json non c'era: creato vuoto ({}), la CSP resta quella del template"
+fi
+
 # La configurazione nuova si scrive in un file candidato, montato dal preflight: quella di produzione si
 # sostituisce solo dopo un preflight riuscito (br1_promote_config), così un deploy fallito non la tocca.
 BR1_CANDIDATE="./.br1-settings.candidate.json"
@@ -138,8 +144,8 @@ fi
 if [[ "$DEPLOY_FRONTEND" == true && -z "${FRONTEND_BASE_URL:-}" ]]; then
     fail "frontend.hostname non impostato in global-settings.local.json: il sito risponderebbe 421 al dominio reale. Imposta es. \"frontend\": { \"hostname\": \"miodominio.it\" } (stesso dominio del repository variable FRONTEND_BASE_URL usato dalla CI)."
 fi
-# Un bind mount Docker su un file assente crea una DIRECTORY con quel nome: l'SSR troverebbe
-# security-headers.override.json "esistente" ma illeggibile e ignorerebbe la CSP del progetto in silenzio.
+# Una DIRECTORY con quel nome resta dai deploy di prima, quando il mount di un file assente la creava: il mount
+# fallirebbe (o l'SSR ignorerebbe la CSP del progetto), quindi va tolta a mano.
 if [[ -d security-headers.override.json ]]; then
     fail "security-headers.override.json e una directory (creata da un mount Docker su file assente): rimuovila e rimetti il file del progetto, o un file vuoto {} se non estendi la CSP."
 fi
@@ -149,18 +155,19 @@ if (( ERRORS > 0 )); then
     exit 1
 fi
 ok "COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME}"
-ok "FRONTEND_PORT=${FRONTEND_PORT}"
+ok "FRONTEND_PORT=${FRONTEND_PORT} (su ${FRONTEND_BIND})"
 ok "Versione immagini: RELEASE_TAG=${RELEASE_TAG}"
 if [[ "$DEPLOY_BACKEND" == true && "${BEHIND_PROXY:-no}" != "yes" ]]; then
     warn "Security.BehindProxy non è true: dietro un reverse proxy il rate limiter conterà tutti gli utenti come un solo IP. Imposta \"Security\": { \"BehindProxy\": true } in global-settings.local.json."
 fi
+br1_check_loopback_bind
 
 # File compose: base + override di release (immagini) + (se il backend è pubblico) l'esposizione.
 compose_files=(-f docker-compose.yml -f docker-compose.release.yml)
 if [[ "${EXPOSE_BACKEND:-no}" == "yes" ]]; then
     if [[ -f docker-compose.backend-exposed.yml ]]; then
         compose_files+=(-f docker-compose.backend-exposed.yml)
-        ok "Backend pubblico sulla porta host ${BACKEND_PORT}"
+        ok "Backend pubblico sulla porta host ${BACKEND_PORT} (su ${BACKEND_BIND})"
     else
         warn "backend.public=true ma docker-compose.backend-exposed.yml non trovato, continuo senza"
     fi
@@ -180,6 +187,8 @@ info "Pubblico: ${services[*]} (tag ${RELEASE_TAG})"
 export RELEASE_TAG_FRONTEND="$RELEASE_TAG" RELEASE_TAG_BACKEND="$RELEASE_TAG"
 PARTIAL=false
 [[ "$DEPLOY_FRONTEND" == false || "$DEPLOY_BACKEND" == false ]] && PARTIAL=true
+# Servizi in esecuzione con un'immagine senza tag leggibile: ricrearli li porterebbe a RELEASE_TAG, quindi restano fermi.
+NO_ALIGN=()
 _pin_running_image() {
     local svc="$1" var cid img repo tag
     var="$(printf '%s' "$svc" | tr '[:lower:]' '[:upper:]')"
@@ -190,7 +199,8 @@ _pin_running_image() {
     fi
     img="$(docker inspect -f '{{.Config.Image}}' "$cid" 2>/dev/null || true)"
     if [[ -z "$img" || "$img" == *@* ]]; then
-        warn "Immagine di '${svc}' in esecuzione non leggibile come repository:tag (${img:-vuota}): il preflight lo prova con il tag ${RELEASE_TAG}, la produzione non lo tocca."
+        warn "Immagine di '${svc}' in esecuzione non leggibile come repository:tag (${img:-vuota}): il preflight lo prova con il tag ${RELEASE_TAG}, la produzione non lo tocca (nemmeno per allinearlo alla configurazione)."
+        NO_ALIGN+=("$svc")
         return 0
     fi
     if [[ "${img##*/}" == *:* ]]; then repo="${img%:*}"; tag="${img##*:}"; else repo="$img"; tag=latest; fi
@@ -355,8 +365,14 @@ fi
 if [[ "$DEPLOY_FRONTEND" == false || "$DEPLOY_BACKEND" == false ]]; then
     echo
     echo -e "${BOLD}Coerenza frontend↔backend${RESET}"
-    [[ "$DEPLOY_FRONTEND" == false ]] && br1_align_if_running frontend
-    [[ "$DEPLOY_BACKEND"  == false ]] && br1_align_if_running backend
+    for _svc in frontend backend; do
+        [[ " ${services[*]} " == *" ${_svc} "* ]] && continue
+        if [[ " ${NO_ALIGN[*]-} " == *" ${_svc} "* ]]; then
+            warn "'${_svc}' non riallineato: la sua immagine non ha un tag leggibile e ricrearlo la cambierebbe. Se la configurazione è cambiata, pubblica tutto senza --frontend/--backend."
+        else
+            br1_align_if_running "$_svc"
+        fi
+    done
 fi
 
 echo

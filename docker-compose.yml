@@ -48,7 +48,9 @@ services:
       # Fatti dell'installazione per la Privacy Policy (frontend.hostingInfo nel .local, risolto dal deploy).
       HOSTING_INFO_PATH: /app/hosting-info.json
     ports:
-      - "${FRONTEND_PORT:?ERRORE: impostare frontend.port in global-settings.json}:3000"
+      # Indirizzo host della porta (scripts/lib/br1-config.sh): 127.0.0.1 dietro un reverse proxy (Security.BehindProxy),
+      # 0.0.0.0 senza, frontend.bind per sceglierlo. Docker apre le porte pubblicate anche oltre il firewall dell'host.
+      - "${FRONTEND_BIND:-127.0.0.1}:${FRONTEND_PORT:?ERRORE: impostare frontend.port in global-settings.json}:3000"
     volumes:
       # Il file effettivo dell'ultimo deploy (base + .local), anche per un `up` lanciato a mano; se manca,
       # Docker si ferma invece di creare una cartella al suo posto.
@@ -61,7 +63,13 @@ services:
       - ./security-headers.json:/app/security-headers.json:ro
       # Estensioni CSP del progetto figlio (committabile, non un segreto) — vedi frontend/README.md
       # §"Estendere la CSP". Solo il frontend la legge: il backend ignora Content-Security-Policy.
-      - ./security-headers.override.json:/app/security-headers.override.json:ro
+      # Se manca, Docker si ferma invece di creare una cartella al suo posto (il deploy lo crea vuoto, {}).
+      - type: bind
+        source: ./security-headers.override.json
+        target: /app/security-headers.override.json
+        read_only: true
+        bind:
+          create_host_path: false
       # File dei font del progetto (woff2/woff/ttf/otf), usati dai font che il design system dichiara
       # per nome di file; cartella assente = nessun font di progetto (Docker la crea vuota da sola
       # se BR1_FONTS_DIR non esiste sull'host).

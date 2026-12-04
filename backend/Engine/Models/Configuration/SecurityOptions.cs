@@ -32,7 +32,8 @@ public class SecurityOptions
     [ValidateObjectMembers]
     public TokenOptions Token { get; set; } = new();
 
-    /// <summary>Se true, attiva ForwardedHeaders per ricostruire l'IP reale da X-Forwarded-For/Proto; se false il rate limiter usa RemoteIpAddress diretto.</summary>
+    /// <summary>Se true il sito sta dietro un reverse proxy sulla stessa macchina: gli script di deploy pubblicano le porte su 127.0.0.1.
+    /// Il backend non lo legge: X-Forwarded-For/Proto li accetta sempre, e solo da loopback e reti private (Node SSR, proxy locale).</summary>
     public bool BehindProxy { get; set; }
 
     /// <summary><see cref="TokenOptions.SecretKey"/> valorizzata: requisito del login, non l'interruttore.</summary>

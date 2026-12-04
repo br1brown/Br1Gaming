@@ -15,8 +15,8 @@ namespace Backend.Models.Configuration;
 public static class OptionsValidationExtensions
 {
     /// <summary>
-    /// Un valore fuori dai limiti (una finestra di rate limit a 0, un heartbeat a 0, una qualità WebP a 200)
-    /// ferma l'avvio con il nome del campo, invece di fallire alla prima richiesta che lo usa.
+    /// Registra i validatori. Un valore fuori dai limiti (una finestra di rate limit a 0, un heartbeat a 0, una qualità
+    /// WebP a 200) ferma l'avvio con il nome del campo quando <see cref="ValidateEngineOptions"/> li esegue.
     /// </summary>
     public static IServiceCollection AddEngineOptionsValidation(this IServiceCollection services)
     {
@@ -24,15 +24,11 @@ public static class OptionsValidationExtensions
         services.AddSingleton<IValidateOptions<MailOptions>, MailOptionsValidator>();
         services.AddSingleton<IValidateOptions<MediaOptions>, MediaOptionsValidator>();
         services.AddSingleton<IValidateOptions<NotificationsOptions>, NotificationsOptionsValidator>();
-        services.AddOptions<SecurityOptions>().ValidateOnStart();
-        services.AddOptions<MailOptions>().ValidateOnStart();
-        services.AddOptions<MediaOptions>().ValidateOnStart();
-        services.AddOptions<NotificationsOptions>().ValidateOnStart();
         return services;
     }
 
     /// <summary>Valida subito le opzioni registrate da <see cref="AddEngineOptionsValidation"/>, prima del lavoro di avvio
-    /// (migrazioni, sweep) che <c>ValidateOnStart</c> lascerebbe girare con una configurazione sbagliata.</summary>
+    /// (migrazioni, sweep): <c>ValidateOnStart</c> arriverebbe solo all'avvio dell'host, dopo quel lavoro.</summary>
     public static void ValidateEngineOptions(this IServiceProvider services)
     {
         // Leggere Value esegue i validatori registrati: un valore fuori limite lancia OptionsValidationException.

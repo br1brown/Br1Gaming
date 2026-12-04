@@ -180,6 +180,20 @@ const _malformedSupported = (_supportedRaw ?? []).filter(tag => normalizeLangTag
 if (_malformedSupported.length > 0) {
     throw new Error(`[statics] Localization.SupportedLanguages contiene tag lingua non validi (${_malformedSupported.map(t => `"${t}"`).join(', ')}) in global-settings.json.`);
 }
+// Due tag diversi con la stessa lingua (pt-BR e pt-PT, zh-Hans e zh-Hant) finirebbero sullo stesso prefisso e
+// sullo stesso catalogo: gli URL distinguono solo la lingua, quindi il build si ferma invece di tenerne uno a caso.
+const _byLanguage = new Map<string, string[]>();
+for (const tag of _supportedRaw ?? []) {
+    const lang = normalizeLangTag(tag)!;
+    const tags = _byLanguage.get(lang) ?? [];
+    if (!tags.some(t => t.trim().toLowerCase() === tag.trim().toLowerCase())) tags.push(tag);
+    _byLanguage.set(lang, tags);
+}
+const _collidingLangs = [..._byLanguage].filter(([, tags]) => tags.length > 1);
+if (_collidingLangs.length > 0) {
+    throw new Error(`[statics] Localization.SupportedLanguages: ${_collidingLangs.map(([lang, tags]) => `${tags.map(t => `"${t}"`).join(' e ')} sono entrambe "${lang}"`).join('; ')}. `
+        + 'Gli URL e i cataloghi distinguono solo la lingua, non la regione o la scrittura: tienine una per lingua in global-settings.json.');
+}
 // Un `SupportedLanguages` assente o vuoto vale la sola lingua di default: zero lingue = zero rotte.
 const AVAILABLE_LANGS = (_supportedRaw && _supportedRaw.length > 0 ? _supportedRaw : [DEFAULT_LANG])
     .map(tag => normalizeLangTag(tag)!)

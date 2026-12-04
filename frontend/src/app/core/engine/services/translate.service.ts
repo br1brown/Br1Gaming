@@ -2,20 +2,20 @@ import { inject, Injectable, isDevMode, REQUEST, signal, DOCUMENT } from '@angul
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { normalizeLangTag } from '../utils/lang-tag';
-import { InjectionToken, makeStateKey } from '@angular/core';
+import { InjectionToken } from '@angular/core';
+import { environment } from '../../../../environments/environment';
 
 export interface LocaleConfig {
     readonly defaultLang: string;
     readonly availableLanguages: readonly string[];
 }
 
-/** Token DI per la configurazione locale */
+/** Token DI per la configurazione locale: le lingue compilate in environment.ts da generate-statics
+ *  (`Localization` di global-settings.json, già normalizzate), le stesse di rotte e sitemap, uguali in
+ *  server e browser. */
 export const LOCALE_CONFIG = new InjectionToken<LocaleConfig>('LOCALE_CONFIG', {
-    factory: () => ({ defaultLang: 'it', availableLanguages: ['it'] })
+    factory: () => ({ defaultLang: environment.defaultLang, availableLanguages: environment.availableLanguages })
 });
-
-/** Chiave TransferState per propagare la config locale server→browser. */
-export const LOCALE_STATE_KEY = makeStateKey<LocaleConfig>('br1_locale');
 
 // Lingue RTL (right-to-left) note: arabo, ebraico, persiano, urdu, pashto, sindhi, yiddish,
 // divehi, curdo sorani. Confrontata sul sottotag base già normalizzato (es. "ar", non "ar-SA").
@@ -35,7 +35,7 @@ export const CATALOG_READER = new InjectionToken<CatalogReader | null>(
     'CatalogReader', { providedIn: 'root', factory: () => null }
 );
 
-/** Gestisce lingue, caricamento JSON e formattazione stringhe; punto canonico per le utility BCP-47 (`normalizeBcp47`). Lingue disponibili da `LOCALE_CONFIG` (global-settings.json); se un catalogo manca, `fetchCatalogs` fallisce silenziosamente e ricade su `defaultLang`. */
+/** Gestisce lingue, caricamento JSON e formattazione stringhe. Lingue disponibili da `LOCALE_CONFIG` (global-settings.json); se un catalogo manca, `fetchCatalogs` fallisce silenziosamente e ricade su `defaultLang`. */
 @Injectable({ providedIn: 'root' })
 export class TranslateService {
     private readonly localeConfig = inject(LOCALE_CONFIG);
@@ -64,18 +64,7 @@ export class TranslateService {
     readonly defaultLang = this.localeConfig.defaultLang;
 
     /** Lingue disponibili, come dichiarate in global-settings.json via LOCALE_CONFIG. */
-    readonly availableLangs = signal<readonly string[]>(this.localeConfig.availableLanguages);
-
-    // ─── BCP-47 ───────────────────────────────────────────────────────────
-
-    /**
-     * Normalizza un tag lingua BCP-47 estraendo solo il sottotag lingua (ISO 639-1).
-     * Ritorna null se il tag è malformato (es. "it_IT", con l'underscore).
-     * Esempi: "it-IT" → "it", "en-US" → "en", "it" → "it". Vedi `normalizeLangTag`.
-     */
-    static normalizeBcp47(tag: string | null | undefined): string | null {
-        return normalizeLangTag(tag);
-    }
+    readonly availableLangs = signal<readonly string[]>(this.localeConfig.availableLanguages).asReadonly();
 
     // ─── Pubblico ─────────────────────────────────────────────────────────
 
@@ -180,7 +169,7 @@ export class TranslateService {
     }
 
     private resolveLanguage(lang: string | null | undefined): string {
-        const normalized = TranslateService.normalizeBcp47(lang);
+        const normalized = normalizeLangTag(lang);
         return normalized && this.isSupportedLanguage(normalized)
             ? normalized
             : this.localeConfig.defaultLang;

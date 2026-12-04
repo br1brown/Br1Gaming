@@ -4,7 +4,8 @@ import { Meta, Title } from '@angular/platform-browser';
 import { ActivatedRouteSnapshot, RouterStateSnapshot, Router } from '@angular/router';
 import { ContestoSito, PageType } from '../../../site';
 import { onNavigationEnd, mergeRouteParams } from '../routing';
-import { applyPathParams, pickLocaleText, type OgImageRef } from '../siteBuilder';
+import { applyPathParams, pickLocaleText, CHROME_DATA_KEY, type OgImageRef, type RouteChrome } from '../siteBuilder';
+import { encodePath } from './sitemap-xml';
 import { CdnCgi } from './asset.service';
 import { tryParseUrl } from '../utils/url-parse';
 import { toOpenGraphLocale } from '../utils/lang-tag';
@@ -332,7 +333,8 @@ export class PageMetaService {
             const link = this.document.createElement('link');
             link.rel = 'alternate';
             link.setAttribute('hreflang', hreflang);
-            link.href = `${origin}${path}`;
+            // Codificato come canonical e sitemap: le tre stringhe coincidono.
+            link.href = `${origin}${encodePath(path)}`;
             this.document.head.appendChild(link);
         };
 
@@ -368,7 +370,8 @@ export class PageMetaService {
             ? identity.social.map(s => s?.url).filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
             : [];
         const brandImage = `${siteUrl}icons/icon-512x512.png`;
-        const address = ContestoSito.config.configSEO.jsonld.indirizzo
+        // Un esercizio aperto al pubblico (`businessType`) porta sempre l'indirizzo: Google lo richiede per LocalBusiness.
+        const address = (businessType || ContestoSito.config.configSEO.jsonld.indirizzo)
             ? this.buildPostalAddress(
                 (businessType && identity?.sedeOperativa) ? identity.sedeOperativa : identity?.sedeLegale)
             : null;
@@ -403,7 +406,9 @@ export class PageMetaService {
             publisher: { '@id': publisherId },
         };
 
-        const sd = buildStructuredDataGraph(structuredData, { pageName: title, imageUrl, dateModified: dateModified ?? undefined, publisherId });
+        const sd = buildStructuredDataGraph(structuredData, {
+            pageName: title, imageUrl, dateModified: dateModified ?? undefined, publisherId, pageUrl: canonicalUrl, pageId,
+        });
 
         this.updateArticleMeta(sd.ogMeta);
 
@@ -428,7 +433,8 @@ export class PageMetaService {
         };
 
         const graph: object[] = [publisher, website, webPage, ...sd.nodes];
-        const breadcrumb = this.buildBreadcrumbData(title, siteUrl);
+        // Solo dove il breadcrumb si vede: dati strutturati senza il loro riscontro nella pagina non vanno dichiarati.
+        const breadcrumb = this.isBreadcrumbShown() ? this.buildBreadcrumbData(title, siteUrl) : null;
         if (breadcrumb) graph.push(breadcrumb);
 
         this.document
@@ -481,6 +487,12 @@ export class PageMetaService {
         return origin ? `${origin}/` : '/';
     }
 
+    /** Il breadcrumb è visibile sulla pagina corrente: stesso interruttore della shell (design system, poi il ruolo della pagina che può solo spegnerlo). */
+    private isBreadcrumbShown(): boolean {
+        const chrome = (PageMetaService.getLeaf(this.router.routerState.snapshot).data[CHROME_DATA_KEY] ?? {}) as RouteChrome;
+        return ContestoSito.config.aspetto.breadcrumb.show && (chrome.showBreadcrumb ?? true);
+    }
+
     /** Costruisce il nodo schema.org `BreadcrumbList` per la pagina corrente. */
     private buildBreadcrumbData(title: string, siteUrl: string): object | null {
         const pageType = this.currentPageType();
@@ -502,7 +514,7 @@ export class PageMetaService {
                 '@type': 'ListItem',
                 position: index + 1,
                 name: item.label,
-                ...(item.path && { item: `${origin}${item.path}` }),
+                ...(item.path && { item: `${origin}${encodePath(item.path)}` }),
             })),
         };
     }

@@ -78,6 +78,11 @@ fi
 # Gli archivi contengono dati personali (account, file caricati): cartella e archivi leggibili solo dal proprietario.
 umask 077
 mkdir -p "$BACKUP_DIR"
+chmod 700 "$BACKUP_DIR"
+# Il tar gira come root nel container: l'archivio passa all'utente che lancia lo script. Con Docker rootless
+# il root del container è già quell'utente, e un chown lo sposterebbe su un id della sua sotto-mappa.
+HOST_UID="$(id -u)"; HOST_GID="$(id -g)"
+if docker info -f '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless; then HOST_UID=""; HOST_GID=""; fi
 STAMP="$(date +%Y%m%d-%H%M%S)"
 
 echo
@@ -100,7 +105,7 @@ for vol_suffix in uploads-data db-data; do
     # volume montato in scrittura, sqlite3 con l'utente proprietario dei dati (quello del backend), così
     # nessun file nasce di root. Su `db-data` sqlite e su-exec si scaricano da alpine a ogni backup.
     mount="${vol}:/data:ro"
-    snapshot='umask 077; tar czf "/backup/$1" -C /data .'
+    snapshot='set -e; umask 077; tar czf "/backup/$1" -C /data .; [ -z "$HOST_UID" ] || chown "$HOST_UID:$HOST_GID" "/backup/$1"'
     if [[ "$vol_suffix" == "db-data" ]]; then
         mount="${vol}:/data"
         snapshot='set -e
@@ -119,13 +124,15 @@ find . -type f ! -name "*-journal" ! -name "*-wal" ! -name "*-shm" | while IFS= 
         cp -p "$f" "/snap/$f"
     fi
 done
-tar czf "/backup/$1" -C /snap .'
+tar czf "/backup/$1" -C /snap .
+[ -z "$HOST_UID" ] || chown "$HOST_UID:$HOST_GID" "/backup/$1"'
     fi
     # Container effimero alpine. Tag pinnato (non ":latest" implicito, quello che risolve "alpine" nudo): uno
     # script di backup gira spesso da cron, senza controllo umano — una breaking change silenziosa
     # nell'immagine "latest" (es. comportamento di tar/busybox) romperebbe i backup notturni
     # senza che nessuno se ne accorga fino al giorno del ripristino, il momento peggiore possibile.
     if docker run --rm \
+        -e HOST_UID="$HOST_UID" -e HOST_GID="$HOST_GID" \
         -v "$mount" \
         -v "$(cd "$BACKUP_DIR" && pwd):/backup" \
         alpine:3.22 sh -c "$snapshot" backup "$(basename "$archive")" ; then

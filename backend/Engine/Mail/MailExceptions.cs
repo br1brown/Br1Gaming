@@ -14,10 +14,14 @@ public sealed class MailNotConfiguredException : ApiException
 public sealed class MailSendException : ApiException
 {
     /// <summary>Crea l'eccezione con chiave <c>error_mail_send_failed</c> e status 502.</summary>
-    public MailSendException()
+    public MailSendException(bool permanent = false)
         : base("error_mail_send_failed", 502)
     {
+        Permanent = permanent;
     }
+
+    /// <summary>Rifiuto definitivo del server SMTP (risposta 5xx, RFC 5321 §4.2.1): rimandare lo stesso messaggio darebbe lo stesso esito.</summary>
+    public bool Permanent { get; }
 }
 
 /// <summary>400: un indirizzo (from/to/cc/bcc/reply-to) non è parsabile; sostituisce la ParseException grezza di MailKit (sarebbe un 500).</summary>

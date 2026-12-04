@@ -256,7 +256,7 @@ Per l'URL canonico della pagina corrente (condivisioni, link assoluti, `<link re
 
 ## 🔐 Sistema di Autenticazione (JWT)
 
-**Scadenza della sessione.** Il JWT ha una durata (`Security.Token.ExpirationSeconds`) e allo scadere `TokenService` lo scarta. `SessionExpiryNoticeService` (Engine, attivato da `app.config.ts`) la rende visibile: due minuti prima un avviso con il pulsante **«Resta connesso»** (WCAG 2.2.1: il limite di tempo lo prolunga l'utente), che chiama `POST /session/refresh` (`SessionRefreshService`) e sostituisce il token con uno nuovo, stessi dati e nuova scadenza; il toast resta finché non si sceglie. Il rinnovo ha un tetto, `ExpirationSeconds × 9,5` dal login (7 ore e 55 con i 50 minuti di serie, non configurabile: segue la durata del token): oltre, il backend risponde `403` e l'avviso dice di salvare e accedere di nuovo. Alla scadenza un toast e, se la pagina corrente è `requiresAuth`, lo stesso redirect al login del guard, con `returnUrl` (si torna alla pagina, parametri compresi). Un token che il server respinge (`401` su una chiamata autenticata: sessione revocata da `DELETE /me/data` o da un logout con effetto sul server) vale come una scadenza: `apiErrorInterceptor` lo toglie con `TokenService.clear('rejected')`, e seguono lo stesso toast e lo stesso ritorno al login. Un logout voluto non produce niente; con una vita residua sotto i due minuti l'avviso è saltato. Testi `sessioneScadeTraAvviso` (con `{0}` = minuti), `sessioneProlunga`, `sessioneProlungata`, `sessioneNonProlungabile`, `sessioneProlungaErrore`, `sessioneScadutaAvviso`.
+**Scadenza della sessione.** Il JWT ha una durata (`Security.Token.ExpirationSeconds`) e allo scadere `TokenService` lo scarta. `SessionExpiryNoticeService` (Engine, attivato da `app.config.ts`) la rende visibile: due minuti prima un avviso con il pulsante **«Resta connesso»** (WCAG 2.2.1: il limite di tempo lo prolunga l'utente), che chiama `POST /session/refresh` (`SessionRefreshService`) e sostituisce il token con uno nuovo, stessi dati e nuova scadenza; il toast resta finché non si sceglie. Il rinnovo ha un tetto, `ExpirationSeconds × 9,5` dal login (7 ore e 55 con i 50 minuti di serie, non configurabile: segue la durata del token): oltre, il backend risponde `403` e l'avviso dice di salvare e accedere di nuovo. Alla scadenza un toast e, se la pagina corrente è `requiresAuth`, lo stesso redirect al login del guard, con `returnUrl` (si torna alla pagina, parametri compresi). Un token che il server respinge (`401` su una chiamata autenticata: sessione revocata da `DELETE /me/data` o da un logout con effetto sul server) vale come una scadenza: `apiErrorInterceptor` lo toglie con `TokenService.clear('rejected')`, e seguono lo stesso toast e lo stesso ritorno al login. In quel caso la modale d'errore 401 non compare: l'avviso di scadenza basta, anche per le altre chiamate in volo respinte subito dopo. Un logout voluto non produce niente; con una vita residua sotto i due minuti l'avviso è saltato. Testi `sessioneScadeTraAvviso` (con `{0}` = minuti), `sessioneProlunga`, `sessioneProlungata`, `sessioneNonProlungabile`, `sessioneProlungaErrore`, `sessioneScadutaAvviso`.
 
 Il login è opzionale e si accende in `Features` di `global-settings.json` (letto a compilazione e scritto in `environment.features`), con `Security.Token.SecretKey` (`global-settings.local.json`) come requisito:
 - `Features.Login`: login riservato agli amministratori. La pagina esiste ma non è linkata in navbar, e la Privacy Policy non ne parla.
@@ -450,6 +450,8 @@ Un 404 di pagina e un 404 di una `GET` falliscono con parole adatte al contesto,
 
 Nel banner Rifiuta, Accetta e Salva scelte hanno pari evidenza (tutti `btn-primary`, come chiedono le Linee guida cookie del Garante del 10/06/2021). La X di chiusura equivale a Rifiuta tutto, e il testo del banner (`introBannerCookie`) lo dice. Ogni switch, compreso quello dei tecnici facoltativi, parte spento (CGUE, Planet49). La scelta resta valida 180 giorni: il Garante non consente di riproporre il banner prima di sei mesi. `consent_log` è l'ultima scelta salvata sul dispositivo, non un registro con valore probatorio.
 
+La scelta vale per le voci di allora. `consent_log` tiene un'impronta delle voci di `COOKIE_MAP` di ogni categoria soggetta a consenso (chiave e `provider`): quando un aggiornamento del sito aggiunge, toglie o rinomina una voce, o ne cambia il fornitore, al caricamento successivo quella categoria torna senza risposta e il banner la richiede; le altre scelte restano. Un consenso salvato prima delle impronte vale per le voci correnti: il primo aggiornamento non ripropone il banner a nessuno. Cambiare `descriptionKey` o `durationKey` non conta.
+
 ### Aggiungere voci in `COOKIE_MAP`
 Registra le voci in `src/app/core/services/cookie-registry.ts` per automatizzare consenso, banner e policy:
 
@@ -526,6 +528,15 @@ Con GA4 o Ads:
 2. **`security-headers.override.json`**: autorizza gli script Google (vedi «Estendere la CSP»; non toccare `security-headers.json`).
 3. **`cookie-registry.ts`**: censisci `_ga` e soci.
 4. **`analytics.service.ts`**: un servizio di progetto con un `effect()` che chiama `gtag('consent', 'update', ...)` in base ai signal di `CookieConsentService`.
+
+Le quattro chiavi di Consent Mode v2 e il signal da cui prendono il valore (`'granted'` se accettato, `'denied'` altrimenti; nello stub tutte `'denied'`):
+
+| Chiave Google | Signal di `CookieConsentService` |
+| :--- | :--- |
+| `analytics_storage` | `analyticsAccepted()` |
+| `ad_storage` | `profilingAccepted()` |
+| `ad_user_data` | `profilingAccepted()` |
+| `ad_personalization` | `profilingAccepted()` |
 
 ---
 
@@ -741,7 +752,7 @@ Limiti:
 
 ### Chrome del sito: navbar, footer, breadcrumb, movimento
 
-**Navbar e footer.** `navbar.show: false` e `footer.show: false` li tolgono da ogni pagina. `navbar.fissa` aggancia la navbar in cima allo scroll: è `position: sticky` sull'host `app-navbar`, quindi resta nel flusso e nessuna pagina deve riservarle spazio (niente margini da indovinare, vale per ogni ruolo e per `fitViewport`). Quando supererebbe un quinto dell'altezza visibile (zoom del browser, testo ingrandito, telefono in orizzontale, voci che vanno a capo) si sgancia e scorre con la pagina, per non togliere lettura (WCAG 1.4.10). Agganciata, focus da tastiera e ancore si fermano sotto di lei (`scroll-padding-top`, WCAG 2.4.11). Funziona perché `app-navbar` è figlio diretto di `app-root` nella shell: non avvolgerlo in un contenitore. `navbar.superficie` decide lo sfondo di entrambi: `'brand'` è una superficie immersiva ricavata dal brand (`colori.brand`) (il brand pieno se è scuro, un pastello se è chiaro; nel tono scuro un quasi-nero tinto), riconoscibile a colpo d'occhio; `'body'` usa gli stessi valori dello sfondo pagina, senza cesura fra chrome e contenuto (serve ai design system a superficie unica come `muro`). `marchio.icona: false` toglie l'icona di brand (`marchio.nome` e `marchio.dimensioneIcona` ne regolano nome e altezza); QUALE icona mostrare lo decide `brandIcon` in `nav.ts` (vedi «Navigazione Multilivello»).
+**Navbar e footer.** `navbar.show: false` e `footer.show: false` li tolgono da ogni pagina. `navbar.fissa` aggancia la navbar in cima allo scroll: è `position: sticky` sull'host `app-navbar` e resta nel flusso e nessuna pagina deve riservarle spazio (niente margini da indovinare, vale per ogni ruolo e per `fitViewport`). Quando supererebbe un quinto dell'altezza visibile (zoom del browser, testo ingrandito, telefono in orizzontale, voci che vanno a capo) si sgancia e scorre con la pagina, per non togliere lettura (WCAG 1.4.10). Agganciata, focus da tastiera e ancore si fermano sotto di lei (`scroll-padding-top` da `--navOffset`, WCAG 2.4.11). Lo stesso in fondo: `scroll-padding-bottom` da `--bottomOverlayOffset`, la parte più alta fra la fascia offline (`--bottomBarOffset`), la barra dei cookie (`--cookieBarOffset`, scritta dal banner con la sua altezza reale) e l'angolo del «Torna su» quando c'è. Un overlay fisso in basso di progetto che deve tenere il focus fuori da sotto di sé scrive la propria altezza in una di quelle variabili. Funziona perché `app-navbar` è figlio diretto di `app-root` nella shell: non avvolgerlo in un contenitore. `navbar.superficie` decide lo sfondo di entrambi: `'brand'` è una superficie immersiva ricavata dal brand (`colori.brand`) (il brand pieno se è scuro, un pastello se è chiaro; nel tono scuro un quasi-nero tinto), riconoscibile a colpo d'occhio; `'body'` usa gli stessi valori dello sfondo pagina, senza cesura fra chrome e contenuto (serve ai design system a superficie unica come `muro`). `marchio.icona: false` toglie l'icona di brand (`marchio.nome` e `marchio.dimensioneIcona` ne regolano nome e altezza); QUALE icona mostrare lo decide `brandIcon` in `nav.ts` (vedi «Navigazione Multilivello»).
 
 **Breadcrumb.** Spento di default. Con `breadcrumb.show: true` compare su ogni pagina tranne la home, e un ruolo lo toglie dove non serve. `breadcrumb.stile` sceglie il separatore, `breadcrumb.maxVoci` la soglia oltre cui il percorso si accorcia. Il percorso e il suo override (`resolveBreadcrumb`) sono in «`app-breadcrumb`».
 
@@ -907,7 +918,7 @@ Perché esiste: un'anteprima social disegnata a mano per ogni pagina non scala, 
 - **card testuale**, senza immagine di sfondo: favicon (senza nome app accanto: i social lo mostrano già), titolo grande a sinistra, sottotitolo opzionale su una riga con ellissi. Lo sfondo è il colore di brand nudo (`colorTema`), non toccato da palette o superfici; il testo è nero o bianco, quello col contrasto migliore (`ImgBuilderService.getReadableTextColor`);
 - **con immagine**, quando il payload porta un asset: sfondo sfocato, immagine in primo piano e (salvo il solo sfondo, vedi «`OgImageRef`») favicon e badge con titolo e sottotitolo.
 
-Il risultato si cacha su disco come le miniature di `/cdn-cgi/asset`: PNG la card testuale (bordi netti), JPEG quella con immagine. I parametri (`title`, `subtitle`, `id`, `blobGuid`, `plain`) viaggiano nel query param `?p=` come blob AES-GCM di `PreviewCrypto` (`server/preview-crypto.server.ts`): una manomissione fa fallire la decifrazione, 403. La chiave deriva, in ordine, da `PREVIEW_CRYPTO_SECRET`, dalla API key server-side (`Security.ApiConfig.Keys[0]`) e infine da `appName:version`, pubblici entrambi: senza segreto né API key i blob sono forgiabili, e il server lo segnala nel log. L'IV è deterministico (SHA-256 del payload): lo stesso payload dà lo stesso URL, stabile e cacheable.
+Il risultato si cacha su disco come le miniature di `/cdn-cgi/asset`: PNG la card testuale (bordi netti), JPEG quella con immagine. Ogni ripiego di una pagina che ha dichiarato un'immagine (un asset che sharp non rasterizza, un SVG che non si converte, un file corrotto) diventa la card testuale in JPEG 1200×630: la pagina ha dichiarato `og:image:type` `image/jpeg`, e il file originale non lo sarebbe. Un `blobGuid` che il backend non ha risponde 404. La risposta porta `Content-Disposition: inline` col titolo in forma di indirizzo (`<titolo>.png|jpg`, `anteprima` se vuoto). I parametri (`title`, `subtitle`, `id`, `blobGuid`, `plain`) viaggiano nel query param `?p=` come blob AES-GCM di `PreviewCrypto` (`server/preview-crypto.server.ts`): una manomissione fa fallire la decifrazione, 403. La chiave deriva, in ordine, da `PREVIEW_CRYPTO_SECRET`, dalla API key server-side (`Security.ApiConfig.Keys[0]`) e infine da `appName:version`, pubblici entrambi: senza segreto né API key i blob sono forgiabili, e il server lo segnala nel log. L'IV è deterministico (SHA-256 del payload): lo stesso payload dà lo stesso URL, stabile e cacheable.
 
 **Misura del testo.** Per andare a capo e dimensionare il badge, le larghezze dei caratteri si leggono dal font che disegna il testo, compreso quello di `og.testo`: ogni font di sistema e ogni font custom del catalogo, in TTF, OTF, WOFF e WOFF2 (cmap formato 4 o 12), per ASCII, Latin-1, Latin Extended-A e `– — ‘ ’ ‚ “ ” „ • … €`.
 - Il testo si misura e si disegna in NFC. I caratteri invisibili contano zero (zero-width, marcatori di direzione, BOM, selettori di variante, accenti combinanti isolati); un carattere fuori tabella conta come la sua lettera base (`ǎ` come `a`), altrimenti un em pieno: nel dubbio la stima eccede, e il testo va a capo invece di uscire dal badge.
@@ -1197,6 +1208,7 @@ La whitelist è anche il tetto anti-4k (max 1920) e il limite alla cardinalità 
 
 Negoziazione formato: il server sceglie il formato dall'header `Accept`: un browser che dichiara `image/avif` riceve AVIF (compressione migliore a parità di qualità), gli altri WebP. Il formato fa parte della cache key e la risposta porta `Vary: Accept`, così cache/CDN intermedie non servono il formato sbagliato a un client diverso. Trasparente per il client: la directive `appAsset` non cambia.
 Formati non-raster (video, PDF, SVG) sono serviti senza modifica.
+Una `w` fuori whitelist risponde 400 prima di cercare la sorgente (nessuna chiamata al backend). Ogni risposta porta `Content-Disposition: inline` col nome `<id>.<estensione servita>` (per un blob lo slug, con l'estensione del formato davvero servito): chi apre l'immagine in una scheda e la salva ha un nome sensato. Per un blob chiave della cache ed ETag vengono dall'indirizzo, non dal contenuto: lo slug non cambia mai contenuto, e il backend si chiama quando la copia non c'è.
 
 ### Directive `appAsset` / `appAssetHref`
 
@@ -1297,7 +1309,7 @@ Con più di una lingua configurata, ogni pagina interna ha un URL per lingua: la
 RTL e accessibilità: `TranslateService` imposta `<html dir="rtl|ltr">` insieme a `lang` (lista statica di codici RTL: arabo, ebraico, persiano, urdu, ecc.; `Intl.Locale.getTextInfo()` non è baseline, Firefox non lo supporta). Il language picker in navbar marca ogni voce con `[attr.lang]` sul proprio codice (WCAG 3.1.2 «Language of Parts»): uno screen reader pronuncia il nome di ogni lingua nella lingua corretta.
 
 Limiti noti:
-- I codici in `SupportedLanguages` sono sottotag lingua base: `TranslateService.normalizeBcp47()` riconduce `en-US`/`en-GB` entrambi a `en`, e due varianti regionali della stessa lingua come voci **distinte** si fondono in una voce sola. Una singola lingua con regione (es. `pt-BR` e basta) funziona, come `pt`: cataloghi `basic.pt.json`/`addon.pt.json`, prefisso `/pt`. Il backend fa la stessa riduzione.
+- I codici in `SupportedLanguages` sono sottotag lingua base: `normalizeLangTag` (`core/engine/utils/lang-tag.ts`) riconduce `en-US`/`en-GB` entrambi a `en`, e due tag della stessa lingua come voci **distinte** (`pt-BR` e `pt-PT`, `it` e `it-IT`) fermano `generate:statics`: URL e cataloghi distinguono solo la lingua, e tenerne una a caso non sarebbe una scelta. Una singola lingua con regione (es. `pt-BR` e basta) funziona, come `pt`: cataloghi `basic.pt.json`/`addon.pt.json`, prefisso `/pt`. Il backend fa la stessa riduzione.
 - `generate:statics` si ferma su un tag malformato in `DefaultLanguage` o `SupportedLanguages` e su una `DefaultLanguage` che non è fra le `SupportedLanguages` (ferma anche l'avvio del backend): scartarli in silenzio toglierebbe rotte e cataloghi senza dirlo.
 
 **Usare le traduzioni nel codice:**
@@ -1351,8 +1363,10 @@ this.translate.t('miaChiave');                    // = translate('miaChiave')
 L'Engine normalizza internamente i tag lingua:
 ```typescript
 // "it-IT" e "it" sono equivalenti — entrambi caricano basic.it.json
-TranslateService.normalizeBcp47('it-IT')  // → 'it'
-TranslateService.normalizeBcp47('en-US')  // → 'en'
+import { normalizeLangTag } from '…/core/engine/utils/lang-tag';
+normalizeLangTag('it-IT')  // → 'it'
+normalizeLangTag('en-US')  // → 'en'
+normalizeLangTag('it_IT')  // → null (malformato)
 ```
 
 ### Campi per-lingua: `pickLocaleText`
@@ -1733,10 +1747,11 @@ Schema.org viene iniettato per ogni pagina e migliora l'aspetto nei risultati di
 
 | Entità | `@id` | Quando |
 | :--- | :--- | :--- |
-| `Organization` *(o `Person`, o il `businessType` di un'attività)* | `{origin}#organization` *(o `#person`)* | In ogni pagina: l'entità brand, con nome (ragione sociale, fallback nome sito), URL e icona del sito (`logo` per Organization, `image` per Person); `sameAs` dai social; `address` (`PostalAddress` dalla sede) e `contactPoint` (`ContactPoint` con telefono/email) se abilitati per campo in `site.ts` (`configSEO.jsonld`, sotto; i dati restano visibili nel footer e nelle pagine legali a prescindere da questi flag); `hoursAvailable`/`availableLanguage` se disponibili; e, per Organization, `legalName` (da ragione sociale, la stessa stringa di `name`) e `vatID`/`taxID` da P.IVA/CF se `configSEO.jsonld.partitaIva`/`.codiceFiscale`; più la via di fuga `identity.extra` (proprietà schema.org arbitrarie fuse nel nodo). Il tipo dipende da `identity.personal` e `identity.businessType` (default Organization); identità assente → Organization minimale |
+| `Organization` *(o `Person`, o il `businessType` di un'attività)* | `{origin}#organization` *(o `#person`)* | In ogni pagina: l'entità brand, con nome (ragione sociale, fallback nome sito), URL e icona del sito (`logo` per Organization, `image` per Person); `sameAs` dai social; `address` (`PostalAddress` dalla sede) e `contactPoint` (`ContactPoint` con telefono/email) se abilitati per campo in `site.ts` (`configSEO.jsonld`, sotto; i dati restano visibili nel footer e nelle pagine legali a prescindere da questi flag); `hoursAvailable`/`availableLanguage` se disponibili; e, per Organization, `legalName` (da ragione sociale, la stessa stringa di `name`) e `vatID`/`taxID` da P.IVA/CF se `configSEO.jsonld.partitaIva`/`.codiceFiscale`; più la via di fuga `identity.extra` (proprietà schema.org arbitrarie fuse nel nodo). Il tipo dipende da `identity.personal` e `identity.businessType` (default Organization); identità assente → Organization minimale. Con `businessType` l'indirizzo esce sempre (sede operativa, poi legale), anche con `configSEO.jsonld.indirizzo: false`: Google lo richiede per un `LocalBusiness` |
 | `WebSite` | `{origin}#website` | In ogni pagina: collega le pagine al sito e all'organizzazione |
 | `WebPage` (o tipo scelto) | `{canonical}#webpage` | In ogni pagina: la pagina corrente, con `inLanguage`, `isPartOf`, `publisher` e `dateModified` (dal valore effettivo di `og:updated_time`) |
-| `BreadcrumbList` | — | Quando il path non è la root (`/`) |
+| `Product` / `Event` | `{canonical}#product` / `#event` | Con `kind: 'product'` o `'event'` come entità principale: un nodo a sé con `mainEntityOfPage` verso la pagina, che lo indica in `mainEntity`. La pagina resta una pagina (`ItemPage` per un prodotto, `WebPage` per un evento) |
+| `BreadcrumbList` | — | Quando il path non è la root (`/`) e il breadcrumb si vede sulla pagina (design system e ruolo della pagina): dati strutturati senza riscontro visibile non si dichiarano. Gli URL sono codificati come quelli della sitemap e degli `hreflang` |
 
 Ogni script porta l'attributo `data-br1-jsonld` (per aggiornarli/rimuoverli in blocco) e riceve il nonce CSP della risposta in SSR, così rispetta la Content-Security-Policy senza `unsafe-inline`.
 
@@ -1757,7 +1772,7 @@ I dati strutturati della pagina si dichiarano in un campo, `otherSEO.structuredD
 - un **oggetto** `{ kind, … }` con campi parlanti (`article` / `faq` / `product` / `event` / `profile`, la pagina di una persona o di un portfolio) → **senza conoscere schema.org**, tradotto dall'Engine in JSON-LD valido;
 - un **array** → più entità sulla stessa pagina (es. un Article + una FAQ + un `raw`).
 
-La traduzione vive in un punto (`structured-data.ts`): se schema.org cambia si tocca quello, non la config dei figli. Si impostano statici nella dichiarazione della pagina o dinamici dal `contentLoader` (derivati dal contenuto, es. autore e data di un Article, con la precedenza). Per i tipi non coperti c'è la via di fuga `kind: 'raw'` (JSON-LD grezzo). I campi non impostati ricadono sui dati esistenti (titolo, og:image, ultima modifica, Organization del sito): anche un semplice `{ kind: 'article' }` produce un'entità completa, e senza dichiarare nulla ogni pagina ha il grafo base `Organization`+`WebSite`+`WebPage`. Per gli articoli (`kind: 'article'`) l'Engine emette anche i meta Open Graph `article:*` (`published_time`, `modified_time`, `author`, `section`, un `tag` per voce), gemelli dei dati JSON-LD, da abbinare a `ogType: 'article'`. Esempi in [AGENTS.md](../AGENTS.md).
+La traduzione vive in un punto (`structured-data.ts`): se schema.org cambia si tocca quello, non la config dei figli. Si impostano statici nella dichiarazione della pagina o dinamici dal `contentLoader` (derivati dal contenuto, es. autore e data di un Article, con la precedenza). Per i tipi non coperti c'è la via di fuga `kind: 'raw'` (JSON-LD grezzo). I campi non impostati ricadono sui dati esistenti (titolo, og:image, ultima modifica, Organization del sito): anche un semplice `{ kind: 'article' }` produce un'entità completa, e senza dichiarare nulla ogni pagina ha il grafo base `Organization`+`WebSite`+`WebPage`. Un evento senza `location: { name, address }` lascia un avviso in console (Google vuole l'indirizzo per il risultato «Evento»); un `'FAQPage'` scritto come stringa nuda avvisa senza rimandare a Search Console, che quel rich result non lo mostra più. Per gli articoli (`kind: 'article'`) l'Engine emette anche i meta Open Graph `article:*` (`published_time`, `modified_time`, `author`, `section`, un `tag` per voce), gemelli dei dati JSON-LD, da abbinare a `ogType: 'article'`. Esempi in [AGENTS.md](../AGENTS.md).
 
 ### URL Canonico e `og:locale`
 
@@ -1794,7 +1809,7 @@ La versione è dichiarata in `global-settings.json` (`project.version`) e distri
 
 Tab senza Service Worker (con `isWebApp:false`, in ogni caso): polling a intervalli (default 10 minuti, configurabile con `versionCheckIntervalMs` in `site.ts`) che scarica `/index.csr.html` (la shell statica del build SSR; `/index.html` se risponde 404, in sviluppo) e confronta il meta `app-version` → se cambia → notifica → un hard reload attiva la nuova versione.
 
-PWA / tab con SW attivo: il SW serve `index.html` dalla cache (versione stabile per il polling) e decide SwUpdate, che emette `VERSION_READY` quando la nuova versione è scaricata → l'utente conferma → `activateUpdate()` + reload.
+PWA / tab con SW attivo: la shell offline del Service Worker è `/index.csr.html` (`ngsw-config.json`, `index`), in cache. Decide SwUpdate, che emette `VERSION_READY` quando la nuova versione è scaricata → l'utente conferma → `activateUpdate()` + reload. Il polling resta acceso accanto e scavalca il SW (header `ngsw-bypass`): se vede una versione nuova prima di SwUpdate, alla conferma la fa scaricare e attivare, poi ricarica. Uno stato irrecuperabile del SW (`SwUpdate.unrecoverable`: la versione in cache non ha più i suoi file sul server) propone lo stesso dialogo, che ricarica e basta.
 
 #### Personalizzare la UX di Aggiornamento
 Di default la notifica è un dialog di conferma bloccante (`NotificationService.confirm`) seguito da un ricaricamento forzato (`window.location.reload()`), che interromperebbe un utente a metà di un form lungo o di una partita.
@@ -1980,7 +1995,7 @@ Limiti di profondità: oltre i 3 livelli, in sviluppo, un avviso di usabilità i
 
 Voci di primo livello (Navbar Desktop): le voci che non entrano nella riga finiscono in un dropdown finale "Altro", senza configurazione. L'Engine misura lo spazio disponibile a runtime (`ResizeObserver`, ricalcolo anche dopo il caricamento dei font e al cambio di lingua o login), qualunque sia il numero di voci: un'etichetta lunga a volte non entra anche con poche voci. Oltre le 6 voci dirette in `header` resta un avviso in console, in sviluppo. Su mobile (dove il menu è impilato) nulla cambia.
 
-Tastiera e screen reader, senza configurazione: ogni dropdown e sottomenu dichiara il pannello che apre (`aria-controls`), Escape chiude **solo il livello aperto più di recente** e ridà il focus al suo bottone (dropdown dentro il menu mobile: prima il dropdown, poi il menu), il click fuori dalla navbar chiude i dropdown e richiude anche i sottomenu annidati. Il menu mobile è un pannello a tutto schermo: aprendolo il focus entra nella prima voce e il resto della pagina diventa `inert` (fuori da Tab e screen reader) finché non si chiude; allargando la finestra oltre md si chiude da solo. Lo stesso comportamento di chiusura (Escape a pila, click fuori, focus di ritorno) è disponibile per un pannello tuo con `injectDismiss({ open, close, returnFocus })` da `core/engine/utils/dismiss.ts`; i pannelli su CDK Overlay (menu contestuale, lightbox) usano già quello di CDK.
+Tastiera e screen reader, senza configurazione: ogni dropdown e sottomenu dichiara il pannello che apre (`aria-controls`, `aria-expanded`). Il sottomenu è un disclosure: su desktop il flyout si apre col suo bottone (click, Invio, Spazio, che lo alternano) o col passaggio del mouse, non al focus; si chiude quando il focus esce dal gruppo, e fra voce e flyout non c'è spazio in cui il mouse lo perda. Il CSS che lo mostra guarda la classe `.dropdown-submenu.expanded`, non più `:hover`/`:focus-within`. Escape chiude **solo il livello aperto più di recente** e ridà il focus al suo bottone (dropdown dentro il menu mobile: prima il dropdown, poi il menu), il click fuori dalla navbar chiude i dropdown e richiude anche i sottomenu annidati. Il menu mobile è un pannello a tutto schermo: aprendolo il focus entra nella prima voce e il resto della pagina diventa `inert` (fuori da Tab e screen reader) finché non si chiude; allargando la finestra oltre md si chiude da solo. Lo stesso comportamento di chiusura (Escape a pila, click fuori, focus di ritorno) è disponibile per un pannello tuo con `injectDismiss({ open, close, returnFocus })` da `core/engine/utils/dismiss.ts`; i pannelli su CDK Overlay (menu contestuale, lightbox) usano già quello di CDK.
 
 Voci visibili da loggato (`authOnly`): `addPage`/`addLink`/`addGroup` accettano un terzo parametro opzionale `{ authOnly: true }`: la voce (o, su `addGroup`, l'intero gruppo coi suoi figli) compare in navbar e footer per gli utenti loggati e sparisce per visitatori e bot (nessun link verso una pagina a cui non accederebbero). È il complemento lato menu di `requiresAuth` sulla pagina (vedi «Proteggere una Pagina»): quello protegge la rotta, questo nasconde la voce.
 
@@ -2189,7 +2204,7 @@ readonly q        = input<string>();         // dalla query `?q=...`
 
 > È lo stesso meccanismo della rotta d'errore dell'Engine: `error/:errorCode` → `ErrorComponent` legge `readonly errorCode = input(404, …)`.
 
-4. Il resolver è già cablato: ogni pagina foglia ha `route.resolve = { contentByResolve: … }`, l'Engine risolve il contenuto della pagina (il `contentLoader` dichiarato, eseguito dal `ContentResolver` dell'Engine) e lo consegna nell'input `contentByResolve`, che `PageBaseComponent` legge già (`input<ResolvedPage<T> | null>()`). Estendendo la base hai il contenuto risolto senza scrivere nulla; i tuoi `input()` servono per i canali 1-3.
+4. Il resolver è già cablato: ogni pagina foglia ha `route.resolve = { contentByResolve: … }`, l'Engine risolve il contenuto della pagina (il `contentLoader` dichiarato, eseguito dal `ContentResolver` dell'Engine) e lo consegna nell'input `contentByResolve`, che `PageBaseComponent` legge già (`input<ResolvedPage<T> | null>()`). Estendendo la base hai il contenuto risolto senza scrivere nulla; i tuoi `input()` servono per i canali 1-3. Il `contentLoader` riceve `ctx` con `lang`, `params` (i `:segmenti`) e `query` (i parametri di query, il primo valore per chiave, come al momento della risoluzione: un cambio della sola query sulla stessa pagina non lo rilancia).
 
 > Chiavi riservate in `route.data`: il router fonde il tuo `data` con chiavi dell'Engine (`pageType`, `lang`, `requiresAuth`, `requiresRole`, `pageFade`, `keepOldInstance`, `engineChrome`, più `contentByResolve` dal resolver), e le sue vincono sulle omonime nel tuo `data`. Non riusare quei nomi. `pageType` e `lang` arrivano a `PageBaseComponent` come input. Fra i canali usa nomi distinti: a parità di nome la pagina riceve un valore.
 
@@ -2251,7 +2266,7 @@ La directive `PageDirective` traduce un `PageType` nel path corrispondente e lo 
 | Comportamento | Identico a `[routerLink]`: cambio pagina SPA, tastiera, clic destro "Apri in nuova scheda" |
 | Lingua | Il path è quello della lingua corrente, e segue il cambio lingua |
 | `appPageParams` / `appPageQueryParams` | Valori per i segmenti `:param` del path (`[appPageParams]="{ slug: art.slug }"`) e query string, passata a RouterLink, mai concatenata al path |
-| Pagina esterna | Con un `PageType` dichiarato con `externalUrl`: `href` all'URL, nuova scheda (salvo un `target` esplicito), `rel="noopener noreferrer"`; il click lo gestisce il browser |
+| Pagina esterna | Con un `PageType` dichiarato con `externalUrl`: `href` all'URL, nuova scheda (salvo un `target` esplicito), `rel="noopener noreferrer"`; il click lo gestisce il browser. In nuova scheda il link porta in coda un testo nascosto «(apre in una nuova scheda)» (`apreNuovaSchedaNav`), aggiunto nel browser dopo il primo disegno, come in `NavLink` e `app-link-badge` |
 | `target` | Come su `[routerLink]`: `target="_blank"` apre in una nuova scheda invece di navigare in-app (è l'input di RouterLink, esposto dalla directive; senza, l'attributo veniva cancellato e il click intercettato) |
 | Fallback | Un `PageType` non registrato in `site.ts` porta a `/` con un avviso in console (in dev-mode; nessun errore a runtime né a compile-time: il `PageType` è un identificatore valido, manca la rotta). Un link che porta alla home senza motivo apparente di solito è un `PageType` dichiarato ma mai aggiunto a `pages`. |
 | `href` | Bindato esplicitamente: RouterLink come `hostDirective` non aggiorna il proprio `@HostBinding` via effect, e senza questo binding l'elemento avrebbe `href=null` e cursore testo invece di cursore link |
@@ -2356,7 +2371,7 @@ readonly menuOptions: ContextMenuOption[] = [
 | `label` | `string` | Testo della voce |
 | `action` | `() => void` | Callback al click (opzionale) |
 | `icon` | `string` | Classe FontAwesome (es. `'fa-solid fa-copy'`) |
-| `disabled` | `boolean` | Voce disabilitata (mostrata ma non cliccabile) |
+| `disabled` | `boolean` | Voce disabilitata: `aria-disabled="true"` e classe `.disabled`, non l'attributo `disabled`. Resta nel giro delle frecce (si legge, uno screen reader la annuncia) ma non si attiva. Il CSS di progetto la cerca con `.context-menu-item[aria-disabled="true"]` o `.disabled`, non `:disabled` |
 | `separator` | `boolean` | La voce è un divisore visivo al posto di un bottone (`action`, `icon` e testo non usati) |
 
 ### Comportamento Adattivo
@@ -2366,6 +2381,7 @@ readonly menuOptions: ContextMenuOption[] = [
 | Mouse destro (desktop, `pointer: fine`) | Popover contestuale alla posizione del cursore |
 | Long-press 450 ms (touch/mobile, `pointer: coarse`) | Bottom sheet a tutta larghezza, comodo per il pollice |
 | Tasto `Escape` | Chiude il menu |
+| Tasto `Tab` / `Maiusc+Tab` | Chiude il menu e il focus prosegue dal trigger verso l'elemento successivo (o precedente) |
 | Click fuori dal menu | Chiude il menu |
 | Focus | Ripristinato sull'elemento trigger alla chiusura |
 
@@ -2382,8 +2398,10 @@ Le etichette di `options` sono già tradotte; `label` è il nome accessibile del
 Per aprire il menu da un elemento tuo, senza il componente: `[appContextMenu]` espone `exportAs: 'appContextMenu'` e il metodo `openFromElement(elemento?)`.
 
 ```html
-<button #t [appContextMenu]="voci" #m="appContextMenu" (click)="m.openFromElement(t)">…</button>
+<button #t [appContextMenu]="voci" #m="appContextMenu" (click)="m.openFromElement(t)" [attr.aria-expanded]="m.isOpen()">…</button>
 ```
+
+`isOpen` è un signal, `true` finché il menu è aperto (anche la chiusura per navigazione lo riporta a `false`): serve all'`aria-expanded` del bottone, come fa `app-action-menu`.
 
 La directive usa Pointer Events unificati (mouse, touch, penna). Un timer di sicurezza di 600 ms impedisce che il click sintetico dopo il long-press chiuda subito il menu appena comparso.
 
@@ -2625,7 +2643,7 @@ Condivide il contenuto tramite Web Share API; dove non c'è, un testo si copia n
 | `filename` | `string` | Nome file per la condivisione di `Blob`/Canvas |
 
 #### `app-speech-action`
-Legge il testo ad alta voce tramite `SpeechService`. Bottone toggle: in riproduzione mostra lo stato "stop" e si interrompe alla distruzione del componente. Con più bottoni nella pagina lo stato è di quello che ha avviato la lettura: un altro che parte la interrompe e la fa sua, e un bottone che sparisce ferma solo la lettura propria.
+Legge il testo ad alta voce tramite `SpeechService`. Bottone toggle: in riproduzione mostra lo stato "stop" (lo dice il nome, senza `aria-pressed`) e si interrompe alla distruzione del componente. Con più bottoni nella pagina lo stato è di quello che ha avviato la lettura: un altro che parte la interrompe e la fa sua, e un bottone che sparisce ferma solo la lettura propria.
 
 | Input aggiuntivo | Tipo | Descrizione |
 | :--- | :--- | :--- |
@@ -2640,7 +2658,7 @@ Scarica il `Blob` restituito da `action` col nome file indicato. (`action` resti
 | `filename` | `string` (required) | Nome del file scaricato |
 
 #### `app-pdf-action`
-Mostra o scarica un PDF. Usa `config` al posto di `action`: lavora sull'URL senza produrre un Blob in memoria. `openInTab: true` lo mostra in una nuova scheda; `false` forza il download via `fetch` (con fallback a `window.open` per PDF cross-origin senza CORS). Un URL che non passa `isSafeLinkUrl` (`javascript:`, `data:`, `//altro-host`) non si apre né si scarica: il click non fa niente.
+Mostra o scarica un PDF. Usa `config` al posto di `action`: lavora sull'URL senza produrre un Blob in memoria. `openInTab: true` lo mostra in una nuova scheda; `false` lo scarica via `fetch` se è dello stesso sito (URL relativo, o assoluto con l'origine della pagina). Un PDF di un altro sito si apre in una nuova scheda anche con `false`: lì `<a download>` è ignorato, e una scheda aperta dopo un `fetch` fallito per CORS arriverebbe fuori dal clic e il browser la bloccherebbe come popup. L'etichetta di serie segue quello che succede davvero (`apriPdfAzione` o `scaricaPdfAzione`). Un errore del download (rete, risposta non 2xx) mostra l'errore di serie delle azioni. Un URL che non passa `isSafeLinkUrl` (`javascript:`, `data:`, `//altro-host`) non si apre né si scarica: il click non fa niente.
 
 | Input | Tipo | Descrizione |
 | :--- | :--- | :--- |
@@ -2674,12 +2692,12 @@ protected readonly alterna = (prossimo: boolean): void | boolean | Promise<void 
 | `icon` | like (`fa-solid fa-heart`), favorite (`fa-solid fa-star`), toggle-icon | Il glifo: qualunque `fa-solid`. Il contorno da spento è disegnato dal browser, non serve un secondo glifo. |
 | `variant` | tutti | `'icon'` (solo glifo, contorno da spento e pieno da acceso: di serie per il preferito) o `'button'` (`btn-outline-secondary`, da acceso `.active`, con `showLabel` la label: di serie per il like). |
 | `tone` | tutti | Il colore dell'icona accesa (variante `icon`): `warning` (stella), `danger` (cuore), `primary`, `success`, `info`, `secondary`. |
-| `label`, `activeLabel` | tutti | Nome accessibile da spento e da acceso (chiave i18n o testo già tradotto). Per un nome per riga («Aggiungi ai preferiti: Casa X») passa il testo tradotto. Di serie: «Mi piace» / «Togli il mi piace» (permanente: «Ti piace»), «Aggiungi ai preferiti» / «Togli dai preferiti» (permanente: «Nei preferiti»). |
+| `label`, `activeLabel` | tutti | Nome accessibile da spento e da acceso (chiave i18n o testo già tradotto). Con un `activeLabel` diverso da `label` è il nome a dire lo stato e `aria-pressed` non c'è (i due insieme si contraddirebbero: «Togli dai preferiti, premuto»); con un nome solo lo stato va in `aria-pressed`. Per un nome per riga («Aggiungi ai preferiti: Casa X») passa il testo tradotto. Di serie: «Mi piace» / «Togli il mi piace» (permanente: «Ti piace»), «Aggiungi ai preferiti» / «Togli dai preferiti» (permanente: «Nei preferiti»). |
 | `showLabel`, `fullWidth`, `disabled` | tutti | Come le altre azioni. Durante `action` asincrona c'è lo spinner e un secondo click non parte. |
 | `active`, `loading`, `(toggle)` | toggle-icon | Lo stato, lo spinner (li governa chi lo usa) e l'evento col nuovo stato richiesto. |
 | `tabbable` (true) | tutti | `false` negli elenchi: un solo Tab per riga. |
 
-Il «mi piace» conferma con un toast quando si accende; il preferito, di serie, no. L'area di tocco è di almeno 44 px. Nel DOM il `<button>` di `app-like-action` sta dentro `app-toggle-icon`: un selettore `app-like-action > button` va scritto `app-like-action button`.
+Il «mi piace» conferma con un toast quando si accende; il preferito, di serie, no. L'area di tocco è di almeno 44 px. In contrasto elevato (`forced-colors`) spento e acceso restano distinti: contorno e glifo pieno nei colori di sistema. Nel DOM il `<button>` di `app-like-action` sta dentro `app-toggle-icon`: un selettore `app-like-action > button` va scritto `app-like-action button`.
 
 ### Componenti di Contatto
 
@@ -2893,7 +2911,7 @@ npm run generate:statics
 | `src/styles/engine/generated/_theme.scss` | Il design system attivo come dati Sass: colori per tono, colori di palette, movimento, elevazione, alone, font. Lo compilano `styles/engine/bootstrap.scss` e `base.scss` |
 | `src/environments/environment.ts` | `appName`, `version`, `defaultLang`, `availableLanguages`, `config` (la descrizione del sito), `features`, `apiPrefix`, `configFingerprint`, `legalFiles`: **file generato, non modificarlo a mano** |
 
-> `sitemap.xml`, `llms.txt` e `security.txt` non sono file di questo script: sono endpoint runtime (`GET /sitemap.xml`, vedi «sitemap.xml: endpoint runtime, non file statico»; `GET /llms.txt`; `GET /.well-known/security.txt`, con `Expires` a un anno da ogni richiesta e 404 se l'identità non ha un contatto).
+> `sitemap.xml`, `llms.txt` e `security.txt` non sono file di questo script: sono endpoint runtime (`GET /sitemap.xml`, vedi «sitemap.xml: endpoint runtime, non file statico»; `GET /llms.txt`, una voce per pagina nella forma `- [titolo](url): descrizione`, col titolo e la descrizione tradotti nella lingua della voce; `GET /.well-known/security.txt`, con `Expires` a 180 giorni da ogni richiesta, `Canonical` soltanto con un URL del sito in https, e 404 se l'identità non ha un contatto).
 
 > `configFingerprint`: guardia contro un `environment.ts` non rigenerato. Un hash (12 caratteri) delle sezioni identity-critiche di `global-settings.json` (`project`/`Localization`/`site`/`Features`/`Api`). Il Node SSR lo ricalcola al boot dal config letto a runtime e lo confronta con quello del bundle: se non coincidono stampa un warning (capita lanciando `ng serve` senza i pre-hook, o cambiando `global-settings.json` senza rilanciare `npm run generate:statics`). Non blocca l'avvio: è un segnale di dev. `Features` e `Api.Prefix` fanno eccezione: se il file montato differisce da quanto compilato, `server.mjs` avviato come processo principale esce con codice 1 (in `ng serve` il controllo non gira).
 
@@ -2955,7 +2973,7 @@ Le pagine legali (`legal/legal-pages.ts`, `extra` comprese), la Mappa del sito e
 
 La sitemap emette `<loc>` e i blocchi `xhtml:link` (hreflang). Niente `priority`/`changefreq`: Google li ignora, e restano peso morto nel file.
 
-Niente `<lastmod>` generico per le pagine STATICHE: una data identica su ogni URL del sito (aggiornata a mano) non è un segnale che Google verifica, e comunicarla rischia di far scartare il tag come inattendibile. `<lastmod>` compare dove è per entità e verificabile: le pagine generate da `dynamicParams`, se il backend espone una data di modifica sul nodo FOGLIA del ramo (`SlugNode.lastModified`, YYYY-MM-DD; un nodo intermedio, es. una categoria in una rotta multi-segmento, non produce una entry propria). Se il nodo non la porta, `<lastmod>` viene OMESSO per quella URL invece di ricadere su una data generica.
+Niente `<lastmod>` generico per le pagine STATICHE: una data identica su ogni URL del sito (aggiornata a mano) non è un segnale che Google verifica, e comunicarla rischia di far scartare il tag come inattendibile. `<lastmod>` compare dove è per entità e verificabile: le pagine generate da `dynamicParams`, se il backend espone una data di modifica sul nodo FOGLIA del ramo (`SlugNode.lastModified`, YYYY-MM-DD; un nodo intermedio, es. una categoria in una rotta multi-segmento, non produce una entry propria). Se il nodo non la porta, `<lastmod>` viene OMESSO per quella URL invece di ricadere su una data generica. Il valore si normalizza: una data sola `YYYY-MM-DD` valida resta così, una data-ora valida diventa ISO 8601 in UTC; un valore che non è una data (o una data inesistente come `2026-02-31`) si omette, con un avviso nel log per tutta la sitemap.
 
 ### `og:updated_time`
 
@@ -3102,13 +3120,13 @@ Esempio: abilitare Mapbox:
 }
 ```
 
-Il nonce per risposta (`'nonce-...'`) resta in `script-src` a prescindere da questo file: lo aggiunge il server. Una direttiva assente da `security-headers.override.json` (o l'intero file assente) lascia la CSP del template invariata. Una direttiva che il template non ha (es. `media-src`) non parte vuota: parte dalle sorgenti che il browser le applicava già per ripiego (`default-src` per la maggior parte; `script-src-elem` e `script-src-attr` da `script-src`, `style-src-elem`/`style-src-attr` da `style-src`, `frame-src` da `child-src`, `worker-src` da `child-src` e poi `script-src`), e l'override le aggiunge le sue. Così `"media-src": ["https://cdn.tld"]` autorizza il CDN senza togliere i file del sito. `base-uri`, `form-action` e le altre direttive non fetch non ereditano niente.
+Il nonce per risposta (`'nonce-...'`) resta in `script-src` a prescindere da questo file: lo aggiunge il server. Le risposte che non sono un render SSR (statici, `/cdn-cgi/*`, sitemap, `index.csr.html` chiesto come file) hanno una CSP senza script inline: il segnaposto del nonce sparisce da `script-src`, e `'unsafe-inline'` resta nelle sole `style-src*`. Il template dichiara `object-src 'none'`: un override che aggiunge sorgenti a una direttiva `'none'` toglie `'none'` (vale da sola). Una direttiva assente da `security-headers.override.json` (o l'intero file assente) lascia la CSP del template invariata. Una direttiva che il template non ha (es. `media-src`) non parte vuota: parte dalle sorgenti che il browser le applicava già per ripiego (`default-src` per la maggior parte; `script-src-elem` e `script-src-attr` da `script-src`, `style-src-elem`/`style-src-attr` da `style-src`, `frame-src` da `child-src`, `worker-src` da `child-src` e poi `script-src`), e l'override le aggiunge le sue. Così `"media-src": ["https://cdn.tld"]` autorizza il CDN senza togliere i file del sito. `base-uri`, `form-action` e le altre direttive non fetch non ereditano niente.
 
 ### Estendere la Permissions-Policy (fotocamera, microfono, geolocalizzazione)
 
 Stesso principio della CSP, stesso file: `security-headers.json` fissa anche la `Permissions-Policy` (default restrittivo: `camera=(), microphone=(), geolocation=(), browsing-topics=()`, nessuna feature autorizzata) ed è protetto dallo stesso controllo di integrità: non va modificato a mano nemmeno per questo.
 
-Una pagina che usa `navigator.geolocation`, la fotocamera o il microfono va autorizzata in [`security-headers.override.json`](../security-headers.override.json), sezione `permissionsPolicy`: ogni chiave è una feature, i valori (`self`, o un'origine tra virgolette) vengono **aggiunti** a quelli del template, mai in sostituzione. Il gate è a livello di sito (l'header vale per l'intero documento, non per rotta): se una pagina usa il GPS, autorizzare `geolocation` qui lo rende disponibile in tutto il sito.
+Una pagina che usa `navigator.geolocation`, la fotocamera o il microfono va autorizzata in [`security-headers.override.json`](../security-headers.override.json), sezione `permissionsPolicy`: ogni chiave è una feature, i valori vengono **aggiunti** a quelli del template, mai in sostituzione. Un valore è `self`, `*`, `src` (senza apici) o un'origine `https://host[:porta]`, scritta nuda nel JSON: il server la emette tra virgolette, come vuole l'header. Un `'self'` con gli apici della CSP, un URL con un percorso, una query o credenziali, o un dominio senza schema fermano l'avvio del Node SSR con un messaggio che nomina feature e valore. Il gate è a livello di sito (l'header vale per l'intero documento, non per rotta): se una pagina usa il GPS, autorizzare `geolocation` qui lo rende disponibile in tutto il sito.
 
 Esempio: autorizzare la geolocalizzazione per il proprio dominio (una pagina con una mappa che usa la posizione dell'utente):
 ```json
@@ -3133,7 +3151,11 @@ Ogni risposta porta un `X-Request-Id` (riusato dal reverse proxy a monte se pres
 
 Il server dichiara una lista esplicita di header proxy fidati, incluso `x-forwarded-scheme` (non standard, inviato da Nginx Proxy Manager). Senza questa configurazione Angular SSR, davanti a un `X-Forwarded-*` non dichiarato, degrada in silenzio a CSR (`index.csr.html`) invece di rendere lato server.
 
-Di quali proxy fidarsi lo decide `TRUST_PROXY` (default `loopback, linklocal, uniquelocal`: le reti private): `true`/`false`, un numero di hop o una lista di reti, vedi [DOCKER_README.md](../DOCKER_README.md).
+Di quali proxy fidarsi lo decide `TRUST_PROXY`: `true`/`false`, un numero di hop o una lista di reti, vedi [DOCKER_README.md](../DOCKER_README.md). Senza, decide `Security.BehindProxy`: `true` si fida delle reti locali e private (`loopback, linklocal, uniquelocal`, dove sta il reverse proxy), `false` di nessuno, perché a Node arrivano i visitatori coi loro `X-Forwarded-*`. A una richiesta che non arriva da un proxy fidato il server toglie gli `X-Forwarded-*` prima del render: Angular SSR non ne prende protocollo, host o porta.
+
+### Strict-Transport-Security
+
+Il valore viene da `security-headers.json`, ma il Node lo emette soltanto su una richiesta HTTPS (protocollo già risolto da `trust proxy`) verso un host che non sia `localhost`/`127.0.0.1`/`[::1]`: mai su una risposta HTTP (RFC 6797 §7.2). Il backend fa lo stesso, e in più non lo emette mai nell'ambiente Development.
 
 ### Cache Strategy per Tipo di File Statico
 

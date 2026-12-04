@@ -51,16 +51,20 @@ export class VersionCheckService {
             .subscribe(() => void this.check());
 
         // PWA: aggancia SwUpdate. Quando il SW finisce di scaricare una nuova
-        // versione, emette VERSION_READY. Il polling sul manifest non funziona
-        // dentro la PWA perché il SW serve il manifest dalla cache.
+        // versione, emette VERSION_READY.
         if (this.swUpdate.isEnabled) {
             this.swUpdate.versionUpdates
                 .pipe(filter((e): e is VersionReadyEvent => e.type === 'VERSION_READY'), takeUntilDestroyed(this.destroyRef))
                 .subscribe(e => void this.showUpdateDialog('sw', `sw:${e.latestVersion.hash}`));
+            // Stato irrecuperabile (la versione in cache non ha più i suoi file sul server, di norma perché ne è uscita
+            // una nuova): solo un reload la sistema. Stesso dialogo, `poll` = ricarica senza attivare niente.
+            this.swUpdate.unrecoverable
+                .pipe(takeUntilDestroyed(this.destroyRef))
+                .subscribe(() => void this.showUpdateDialog('poll', 'sw:unrecoverable'));
         }
     }
 
-    /** Polling: confronta la versione servita con quella in memoria. Funziona senza SW (sempre con `isWebApp:false`); con un SW attivo è SwUpdate a prendere il sopravvento. */
+    /** Polling: confronta la versione servita (chiesta al server, scavalcando il SW) con quella in memoria. Unica strada senza SW (sempre con `isWebApp:false`); con un SW attivo affianca SwUpdate. */
     private async check(): Promise<void> {
         if (this.updateShown) return;
 
@@ -68,9 +72,11 @@ export class VersionCheckService {
             // La shell statica è la sorgente di versione sempre presente (a differenza del manifest, 404
             // con isWebApp:false): nel build SSR è `index.csr.html`, servito come file statico; `/index.html`
             // resta il ripiego per lo sviluppo. 'cache: no-store' forza il browser a chiedere al server
-            // l'ultima versione invece di leggere dalla cache locale.
-            let response = await fetch('/index.csr.html', { cache: 'no-store' });
-            if (response.status === 404) response = await fetch('/index.html', { cache: 'no-store' });
+            // l'ultima versione invece di leggere dalla cache locale; `ngsw-bypass` fa lo stesso col Service Worker,
+            // che altrimenti risponderebbe con la shell in cache (la stessa versione già in memoria).
+            const init: RequestInit = { cache: 'no-store', headers: { 'ngsw-bypass': 'true' } };
+            let response = await fetch('/index.csr.html', init);
+            if (response.status === 404) response = await fetch('/index.html', init);
             if (!response.ok) return;
 
             const html = await response.text();
@@ -92,9 +98,11 @@ export class VersionCheckService {
 
         const apply = (): void => {
             void (async () => {
-                if (source === 'sw') {
-                    try { await this.swUpdate.activateUpdate(); } catch { /* fallback al reload */ }
-                }
+                try {
+                    if (source === 'sw') await this.swUpdate.activateUpdate();
+                    // Versione vista dal polling con un SW attivo: senza scaricarla e attivarla, il reload servirebbe la cache.
+                    else if (this.swUpdate.isEnabled && await this.swUpdate.checkForUpdate()) await this.swUpdate.activateUpdate();
+                } catch { /* fallback al reload */ }
                 // Hard-reload per portare la nuova versione attiva
                 window.location.reload();
             })();

@@ -1,8 +1,11 @@
 import type { Request, Response } from 'express';
 import { timingSafeEqual } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { environment } from '../../../../../environments/environment';
 import { ContestoSito } from '../../../../site';
 import { serverEnv } from '../server-env';
+import { browserDistFolder } from '../server-paths';
 import { flattenDynamicParams, applyPathParams, type SitemapEntry, type DynamicParamsContext } from '../../siteBuilder';
 import { buildSitemapSet, encodePath, SITEMAP_LIMITS, type SitemapSet } from '../../services/sitemap-xml';
 
@@ -197,19 +200,53 @@ export async function dynamicSitemapPartHandler(req: Request, res: Response): Pr
 let llmsCached: SitemapCacheEntry | null = null;
 let llmsInFlight: Promise<string> | null = null;
 
+/** I testi del build per una lingua (`basic`, poi `addon` che vince), letti una volta; null se il build non li ha su disco (`ng serve`). */
+const llmsCatalogs = new Map<string, Promise<Record<string, string> | null>>();
+function readCatalogs(lang: string): Promise<Record<string, string> | null> {
+    let catalogs = llmsCatalogs.get(lang);
+    if (!catalogs) {
+        const read = (file: string) => readFile(join(browserDistFolder, 'assets', 'i18n', file), 'utf-8')
+            .then(text => JSON.parse(text) as Record<string, string>)
+            .catch(() => null);
+        catalogs = Promise.all([read(`basic.${lang}.json`), read(`addon.${lang}.json`)])
+            .then(([basic, addon]) => basic || addon ? { ...basic, ...addon } : null);
+        llmsCatalogs.set(lang, catalogs);
+    }
+    return catalogs;
+}
+
+/** Un testo su una riga sola: gli a capo e gli spazi ripetuti diventano uno spazio. */
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/** Una chiave i18n (o un testo scritto com'è) tradotta col catalogo; senza catalogo `null`, perché chiave e testo non si distinguono. */
+function catalogText(catalog: Record<string, string> | null, keyOrText: string | undefined): string | null {
+    if (!catalog || typeof keyOrText !== 'string' || !keyOrText.trim()) return null;
+    const translated = catalog[keyOrText];
+    return oneLine(typeof translated === 'string' && translated.trim() ? translated : keyOrText) || null;
+}
+
 async function computeLlmsTxt(): Promise<string> {
     const [staticEntries, dynamicEntries] = [ContestoSito.getSitemapEntries(), await getDynamicEntries()];
     const baseUrl = serverEnv.site.baseUrl || 'https://example.com';
     const entries = [...staticEntries, ...dynamicEntries];
-    const desc = environment.config.description?.[environment.defaultLang] ?? '';
+    const desc = oneLine(environment.config.description?.[environment.defaultLang] ?? '');
+
+    const items: string[] = [];
+    for (const entry of entries) {
+        const catalog = await readCatalogs(entry.lang);
+        // Nome: il titolo della pagina; una voce dinamica (`groupKey`) ha quello del modello, uguale per tutte, e prende il path.
+        const title = entry.groupKey ? null : catalogText(catalog, ContestoSito.getPageInfo(entry.pageType, entry.lang)?.title);
+        const name = (title ?? entry.path).replace(/[[\]]/g, '\\$&');
+        const description = catalogText(catalog, entry.description);
+        items.push(`- [${name}](${baseUrl}${encodePath(entry.path)})${description ? `: ${description}` : ''}`);
+    }
 
     const lines = [
         `# ${environment.appName}`,
         '',
-        `> ${desc}`,
-        '',
+        ...(desc ? [`> ${desc}`, ''] : []),
         '## Pagine',
-        ...entries.map(({ path }) => `- ${baseUrl}${encodePath(path)}`),
+        ...items,
     ];
 
     return lines.join('\n') + '\n';

@@ -129,9 +129,10 @@ internal sealed class EmailSenderHostedService : BackgroundService
                 return;
             }
             catch (Exception ex) when (ex is MailNotConfiguredException or MailInvalidAddressException
-                                          or MailAttachmentTooLargeException or ArgumentException)
+                                          or MailAttachmentTooLargeException or ArgumentException
+                                          or MailSendException { Permanent: true })
             {
-                // Errori non recuperabili: ritentare non cambierebbe l'esito. Scarta con log.
+                // Errori non recuperabili (compreso un rifiuto SMTP 5xx): ritentare non cambierebbe l'esito. Scarta con log.
                 _logger.LogWarning(ex, "Messaggio email scartato (errore non recuperabile).");
                 return;
             }

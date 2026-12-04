@@ -21,7 +21,7 @@ import type { ContextMenuOption } from '../context-menu/context-menu.models';
     template: `
         <button type="button" class="btn btn-outline-secondary btn-touch" aria-haspopup="menu"
                 #trigger [appContextMenu]="options()" #menu="appContextMenu" [disabled]="disabled()"
-                [attr.aria-label]="label() ?? ('actionMenuLabel' | translate)" (click)="menu.openFromElement(trigger)">
+                [attr.aria-expanded]="menu.isOpen()" [attr.aria-label]="label() ?? ('actionMenuLabel' | translate)" (click)="menu.openFromElement(trigger)">
             <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
         </button>`,
 })

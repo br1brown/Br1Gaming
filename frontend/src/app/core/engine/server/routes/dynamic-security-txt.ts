@@ -5,8 +5,9 @@ import { ContactUrl } from '../../utils/contact-url';
 
 /** Endpoint `/.well-known/security.txt` (RFC 9116): generato ad ogni richiesta, non al build.
  *  `Contact` è un dato di identità (`GET /identity`), modificabile senza redeploy (compare entro la
- *  scadenza della cache sotto); `Expires` è "adesso + 1 anno" ad ogni richiesta, quindi non scade mai
- *  finché il sito riceve traffico.
+ *  scadenza della cache sotto); `Expires` è "adesso + 180 giorni" ad ogni richiesta (la RFC chiede meno
+ *  di un anno), quindi non scade mai finché il sito riceve traffico. `Canonical` solo con un URL del sito
+ *  in https: un indirizzo inventato o in chiaro dichiarerebbe canonico un file che non è questo.
  *  Nessun contatto configurato (email/telefono assenti) → 404: peggio pubblicarlo senza un modo
  *  reale di raggiungere qualcuno che non pubblicarlo affatto. */
 
@@ -58,8 +59,8 @@ export async function securityTxtHandler(_req: Request, res: Response): Promise<
         return;
     }
 
-    const baseUrl = serverEnv.site.baseUrl || 'https://example.com';
-    const expires = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+    const baseUrl = serverEnv.site.baseUrl.replace(/\/+$/, '');
+    const expires = new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString();
     // "ordered by preference" (RFC 9116): la lingua di default va per prima — `availableLanguages`
     // segue l'ordine di SupportedLanguages in global-settings.json, che non garantisce affatto che
     // la default sia la prima della lista (es. SupportedLanguages: ["en","it"] con default "it").
@@ -73,7 +74,7 @@ export async function securityTxtHandler(_req: Request, res: Response): Promise<
         ...(telefono ? [`Contact: ${ContactUrl.phone(telefono)}`] : []),
         `Expires: ${expires}`,
         `Preferred-Languages: ${preferredLanguages.join(', ')}`,
-        `Canonical: ${baseUrl}/.well-known/security.txt`,
+        ...(baseUrl.startsWith('https://') ? [`Canonical: ${baseUrl}/.well-known/security.txt`] : []),
     ];
 
     res.set('Cache-Control', 'no-cache').type('text/plain').send(lines.join('\n') + '\n');
