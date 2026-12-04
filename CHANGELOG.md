@@ -2,6 +2,10 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Risposta oltre il tetto dell'SSR scritta nel log
+
+- Una risposta del backend oltre 1 MB durante il render fa fallire la pagina (502), e il log diceva solo `status 0 (NG02825)`: in produzione Angular non dà altro testo. Ora dice `status 0 (risposta oltre 1048576 byte)`. Il tetto resta quello, ed è il figlio a non salvare contenuti che lo superano.
+
 ### Blob cancellati non più serviti, upload senza posizione, backup che ferma il rilascio, corpo troppo grande come 413
 
 - Un blob cancellato smetteva di esistere nel backend ma restava servito: `/cdn-cgi/asset` e `/cdn-cgi/preview` con `blobGuid` lo davano dalla cache su disco del Node, e il browser lo teneva un anno (`immutable`). Ora con la copia in cache il Node chiede al backend se il blob c'è ancora (`If-None-Match: *`, un 304 senza corpo, al più una volta al minuto per blob); uno cancellato risponde 404 entro un minuto e le sue copie lasciano il disco. `GET /blob/{slug}` e `/cdn-cgi/asset` su un blob passano a `no-cache` + ETag: il browser rivalida a ogni vista e riceve 304 finché il blob c'è.
