@@ -38,14 +38,23 @@ let inFlight: Promise<SitemapSet> | null = null;
 let entriesCache: { entries: SitemapEntry[]; expiresAt: number } | null = null;
 let entriesInFlight: Promise<SitemapEntry[]> | null = null;
 
+// Generazione delle cache: `revalidateSitemapHandler` la incrementa. Un calcolo partito prima scrive
+// in cache solo se nel frattempo non è cambiata, altrimenti riporterebbe i dati vecchi per tutto il TTL.
+let generation = 0;
+
 async function getDynamicEntries(): Promise<SitemapEntry[]> {
     const cacheEnabled = ContestoSito.config.configSEO.dynamicSitemapCache;
     const now = Date.now();
     if (cacheEnabled && entriesCache && entriesCache.expiresAt > now) return entriesCache.entries;
 
-    entriesInFlight ??= computeDynamicEntries().finally(() => { entriesInFlight = null; });
+    const startedAt = generation;
+    if (!entriesInFlight) {
+        // Si azzera solo se è ancora lei: dopo una revalidazione al suo posto può esserci già il calcolo nuovo.
+        const job: Promise<SitemapEntry[]> = computeDynamicEntries().finally(() => { if (entriesInFlight === job) entriesInFlight = null; });
+        entriesInFlight = job;
+    }
     const entries = await entriesInFlight;
-    if (cacheEnabled) entriesCache = { entries, expiresAt: now + CACHE_TTL_MS };
+    if (cacheEnabled && startedAt === generation) entriesCache = { entries, expiresAt: now + CACHE_TTL_MS };
     return entries;
 }
 
@@ -139,11 +148,15 @@ async function getSitemapSet(): Promise<SitemapSet> {
     const now = Date.now();
     if (cacheEnabled && cached && cached.expiresAt > now) return cached.set;
 
+    const startedAt = generation;
     try {
         // La dedup resta attiva anche a cache disattivata (vedi doc del modulo).
-        inFlight ??= computeSitemapSet().finally(() => { inFlight = null; });
+        if (!inFlight) {
+            const job: Promise<SitemapSet> = computeSitemapSet().finally(() => { if (inFlight === job) inFlight = null; });
+            inFlight = job;
+        }
         const set = await inFlight;
-        if (cacheEnabled) cached = { set, expiresAt: now + CACHE_TTL_MS };
+        if (cacheEnabled && startedAt === generation) cached = { set, expiresAt: now + CACHE_TTL_MS };
         return set;
     } catch (err) {
         console.error('[dynamic-sitemap] generazione fallita:', err);
@@ -212,10 +225,14 @@ export async function dynamicLlmsTxtHandler(_req: Request, res: Response): Promi
         return;
     }
 
+    const startedAt = generation;
     try {
-        llmsInFlight ??= computeLlmsTxt().finally(() => { llmsInFlight = null; });
+        if (!llmsInFlight) {
+            const job: Promise<string> = computeLlmsTxt().finally(() => { if (llmsInFlight === job) llmsInFlight = null; });
+            llmsInFlight = job;
+        }
         const txt = await llmsInFlight;
-        if (cacheEnabled) llmsCached = { xml: txt, expiresAt: now + CACHE_TTL_MS };
+        if (cacheEnabled && startedAt === generation) llmsCached = { xml: txt, expiresAt: now + CACHE_TTL_MS };
         res.type('text/plain').send(txt);
     } catch (err) {
         console.error('[dynamic-sitemap] llms.txt generazione fallita:', err);
@@ -237,10 +254,15 @@ export function revalidateSitemapHandler(req: Request, res: Response): void {
         res.status(401).json({ status: 401, title: 'Unauthorized', detail: 'x-api-key mancante o non valida.' });
         return;
     }
-    // A cache disattivata sono sempre già null: qui diventa un no-op innocuo.
+    // Le generazioni in corso restano a chi le aspetta già, ma non entrano più in cache: la richiesta
+    // successiva ne avvia una nuova. A cache disattivata le cache sono sempre già null.
+    generation++;
     cached = null;
     entriesCache = null;
     llmsCached = null;
+    inFlight = null;
+    entriesInFlight = null;
+    llmsInFlight = null;
     res.status(204).end();
 }
 

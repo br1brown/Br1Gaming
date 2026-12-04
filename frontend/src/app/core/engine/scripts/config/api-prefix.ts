@@ -1,9 +1,9 @@
 /** Prefisso delle API (`Api.Prefix` di global-settings.json): lettura unica per build e server SSR. */
 
-export const API_PREFIX_DEFAULT = '/api';
+const API_PREFIX_DEFAULT = '/api';
 
 /** Stessa regola dello schema e di `ApiPrefix.Pattern` nel backend: un segmento, minuscolo, lettere, cifre e trattini. */
-export const API_PREFIX_PATTERN = /^\/[a-z0-9]+(-[a-z0-9]+)*$/;
+const API_PREFIX_PATTERN = /^\/[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /** Segmenti che il server Node serve da sé (`server.ts`) o che l'Engine usa come rotta: il proxy li coprirebbe. */
 const RESERVED_SEGMENTS = ['assets', 'health', 'internal', 'icons', 'cdn-cgi', 'error'] as const;

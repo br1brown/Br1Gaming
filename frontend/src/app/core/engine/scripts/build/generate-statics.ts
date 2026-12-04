@@ -20,6 +20,7 @@ import { ensureLocalSettings } from '../config/local-settings';
 import { checkLegalFolders, listLegalFiles } from './legal-check';
 import { activeLegalPartials } from '../../legal/legal-pages';
 import { deepMergeSettings } from '../config/settings-merge';
+import { readSettingsFile } from '../config/settings-file';
 import { getLastModifiedDate } from '../config/last-modified';
 import type { GlobalSettings } from '../../global-settings.types';
 
@@ -27,35 +28,35 @@ const ROOT = join(__dirname, '../../../../../../');
 
 // Config di progetto a build-time (global-settings.json). Nel build Docker il file non è nel
 // build context, quindi deploy.sh lo passa minificato come ARG BR1_PROJECT_JSON. Tipizzato con
-// GlobalSettings: un typo di chiave è errore a tsc.
+// GlobalSettings: un typo di chiave è errore a tsc. Nessun file, o un file (o BR1_PROJECT_JSON) non
+// valido, ferma il build: un sito compilato senza la sua configurazione uscirebbe "App".
 function readProjectSettings(): GlobalSettings {
     // BR1_PROJECT_JSON: SOLO il file base, mai fuso con .local.json — confine di sicurezza voluto,
     // i segreti di .local.json non devono finire in un build ARG.
     const inline = process.env['BR1_PROJECT_JSON'];
     if (inline) {
-        try { return JSON.parse(inline) as GlobalSettings; } catch { /* fallback al file */ }
+        let parsed: unknown;
+        try { parsed = JSON.parse(inline); } catch (err) {
+            throw new Error(`[statics] BR1_PROJECT_JSON non è JSON valido (${err instanceof Error ? err.message : String(err)}).`);
+        }
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+            throw new Error('[statics] BR1_PROJECT_JSON: atteso un oggetto JSON.');
+        }
+        return parsed as GlobalSettings;
     }
 
-    const candidates = [
+    const base = readSettingsFile([
         process.env['GLOBAL_SETTINGS_PATH'],
         join(ROOT, '../global-settings.json'), // host/CI: root del repo
         join(ROOT, 'global-settings.json'),
-    ].filter((p): p is string => Boolean(p));
-
-    let base: GlobalSettings | null = null;
-    for (const p of candidates) {
-        try {
-            if (existsSync(p)) {
-                base = JSON.parse(readFileSync(p, 'utf-8')) as GlobalSettings;
-                break;
-            }
-        } catch { /* file illeggibile: prova il prossimo candidato */ }
+    ]);
+    if (!base) {
+        throw new Error('[statics] global-settings.json non trovato (né GLOBAL_SETTINGS_PATH, né la root del repository, né frontend/).');
     }
-    if (!base) return {};
 
-    // Fusa con global-settings.local.json se presente (stessa deepMergeSettings di server-env.ts al
-    // boot): senza, un progetto con identità/tema in .local.json vedrebbe l'avviso "environment.ts
-    // disallineato" anche subito dopo un generate:statics pulito.
+    // Fusa con global-settings.local.json se presente, con la stessa deepMergeSettings di server-env.ts al boot.
+    // Le sezioni che finiscono in environment.ts lì sono vietate (sotto): il build Docker legge il solo file
+    // base (BR1_PROJECT_JSON), e una di quelle nel .local darebbe in locale un sito diverso da quello in produzione.
     const localCandidates = [
         join(ROOT, '../global-settings.local.json'),
         join(ROOT, 'global-settings.local.json'),
@@ -67,22 +68,14 @@ function readProjectSettings(): GlobalSettings {
         ensureLocalSettings(localCandidates[0]);
         console.log('[statics] global-settings.local.json creato accanto a global-settings.json, con API key e SecretKey generate (gitignored).');
     }
-    for (const p of localCandidates) {
-        let local: Record<string, unknown>;
-        try {
-            if (!existsSync(p)) continue;
-            local = JSON.parse(readFileSync(p, 'utf-8')) as Record<string, unknown>;
-        } catch { continue; /* file illeggibile: ignora l'override, resta il solo base */ }
-        // Il build Docker legge il solo file base (BR1_PROJECT_JSON): Features o Api nel .local
-        // funzionerebbero in locale e dividerebbero frontend e backend in produzione.
-        for (const section of ['Features', 'Api']) {
-            if (Object.keys(local).some(k => k.toLowerCase() === section.toLowerCase())) {
-                throw new Error(`[statics] ${section} sta in global-settings.local.json: va solo in global-settings.json.`);
-            }
+    const local = readSettingsFile(localCandidates);
+    if (!local) return base.data as GlobalSettings;
+    for (const section of ['project', 'Localization', 'site', 'Features', 'Api']) {
+        if (Object.keys(local.data).some(k => k.toLowerCase() === section.toLowerCase())) {
+            throw new Error(`[statics] ${section} sta in global-settings.local.json: va solo in global-settings.json.`);
         }
-        return deepMergeSettings(base as unknown as Record<string, unknown>, local) as GlobalSettings;
     }
-    return base;
+    return deepMergeSettings(base.data, local.data) as GlobalSettings;
 }
 
 const _settings = readProjectSettings();

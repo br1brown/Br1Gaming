@@ -9,7 +9,7 @@ import { choiceKey, SystemFont, type FontChoice } from '../font-system';
 // Lato server le metriche vengono dai font reali installati (fallback alle tabelle se non leggibili).
 FontMetrics.configure(loadServerFontMetrics);
 
-export interface PreviewSvgOptions {
+interface PreviewSvgOptions {
     /** Titolo principale della preview. */
     title: string;
     /** Subline opzionale su riga singola (troncata con ellissi se eccede). */
@@ -38,7 +38,7 @@ export interface PreviewSvgOptions {
     titleLineHeight?: number;
 }
 
-export interface TitleBadgeOptions {
+interface TitleBadgeOptions {
     /** Larghezza del canvas SVG di output (deve combaciare con la cover OG). */
     canvasW: number;
     /** Altezza del canvas SVG di output. */

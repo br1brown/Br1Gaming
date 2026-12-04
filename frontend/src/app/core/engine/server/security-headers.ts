@@ -44,11 +44,11 @@ export const defaultCsp = extendCsp(
 
 /** CSP per file statici (assets, index.csr.html): placeholder sostituiti con 'unsafe-inline'
  *  (compare due volte, in script-src e style-src-elem — stesso nonce riusato tra le direttive). */
-export const staticCsp = defaultCsp.replaceAll('{NONCE_PLACEHOLDER}', "'unsafe-inline'");
+const staticCsp = defaultCsp.replaceAll('{NONCE_PLACEHOLDER}', "'unsafe-inline'");
 
 /** Permissions-Policy completa, estesa con security-headers.override.json (se presente) e usata
  *  su tutte le risposte non-API. */
-export const defaultPermissionsPolicy = extendPermissionsPolicy(
+const defaultPermissionsPolicy = extendPermissionsPolicy(
     configuredHeaders['Permissions-Policy'] ?? FALLBACK_SECURITY_HEADERS['Permissions-Policy'],
     serverEnv.security.permissionsPolicyOverride
 );

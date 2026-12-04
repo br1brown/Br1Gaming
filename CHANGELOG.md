@@ -2,6 +2,18 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Il server SSR: sitemap rivalidata davvero, immagini mai a metà, configurazione rotta che si fa vedere
+
+- In Docker il backend avvisa il frontend di rigenerare la sitemap con `POST http://frontend:3000/internal/revalidate-sitemap`, ma il controllo dell'host rispondeva 421 prima della rotta: la sitemap restava vecchia fino alla scadenza di 7 giorni. La rotta ora salta il controllo dell'host, come `/health`; resta protetta dalla chiave API. Una rivalidazione durante un calcolo in corso non viene più sovrascritta dal risultato vecchio.
+- Le immagini ridimensionate (`/cdn-cgi/asset`, `/cdn-cgi/preview`) si scrivono su un file temporaneo e poi si rinominano: una seconda richiesta durante la scrittura, o un job interrotto, non servono più un file a metà, che per i blob il browser teneva per un anno. Un id assente da `mapping.json` non rilegge più il file a ogni richiesta (si rilegge solo se cambia).
+- Un percorso con lettere accentate rispondeva 404 dal server, pur con la pagina giusta, e perdeva `X-Robots-Tag`; nella sitemap gli indirizzi accentati non erano codificati. Gli host ammessi si confrontano in minuscolo (`MioSito.it` passava il controllo del server e poi Angular rispondeva 400).
+- Un `global-settings.json`, un `.local`, un `security-headers(.override).json` o un `BR1_PROJECT_JSON` esistente ma non valido fermano l'avvio o il build con il nome del file, invece di essere ignorati (il sito usciva chiamato «App», o senza chiave API, o senza il dominio aggiunto alla CSP). Una sola funzione li legge, `readSettingsFile` in `scripts/config/settings-file.ts`. `generate:statics` senza nessun file di impostazioni si ferma.
+- Il proxy del dev server senza `Security.ApiConfig.Keys` non parte, con un messaggio; prima mandava una chiave inventata e ogni chiamata rispondeva 401. `generate-icons` non nasconde più un errore di `sharp` copiando la favicon.
+- Il tetto di 1 MB alle risposte lette da `HttpClient` durante il render (valore di serie di Angular 22) è dichiarato in `app.config.server.ts`; una richiesta che fallisce con status 0 (backend irraggiungibile, risposta oltre il tetto) lascia una riga `[SSR http]` nel log.
+- Le lingue del server vengono da `environment.ts`, come rotte e sitemap, invece di rileggere il file montato con regole sue.
+
+**Al merge** (breaking): un file di impostazioni non valido, prima tollerato, ora ferma; `docker compose build` lanciato a mano senza passare dagli script di deploy si ferma perché manca `BR1_PROJECT_JSON`. Alcuni export interni del server e degli script, mai importati fuori dal proprio file, non sono più esportati.
+
 ### Backend: timeout nei log, revoca della sessione asincrona, mail spenta che non accetta in coda
 
 - Un timeout delle chiamate HTTP del backend (notifica della sitemap, webhook degli errori) era scambiato per uno spegnimento e non lasciava traccia: ora finisce nel log. Lo stesso per l'invio delle email in coda.

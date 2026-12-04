@@ -36,7 +36,7 @@ function readRawMetrics(file: string): RawFontMetrics {
 }
 
 /** Descrittori CSS del fallback (già in `%`, `_tokens.scss` li interpola così come sono). */
-export interface FontFallbackOverride {
+interface FontFallbackOverride {
     ascentOverride: string;
     descentOverride: string;
     lineGapOverride: string;
@@ -78,7 +78,7 @@ const FALLBACK_BY_GENERIC: Record<'sans-serif' | 'serif' | 'monospace', SystemFo
 };
 
 /** Dati per la `@font-face` di fallback e per lo stack CSS che la referenzia (`theme-scss.ts`). */
-export interface FontFallbackTheme extends FontFallbackOverride {
+interface FontFallbackTheme extends FontFallbackOverride {
     /** Family del font vero, per inserire `fallbackFamily` subito dopo nello stack CSS. */
     targetFamily: string;
     /** Nome sintetico della `@font-face` di fallback (mai una family reale: evita collisioni). */
@@ -90,7 +90,7 @@ export interface FontFallbackTheme extends FontFallbackOverride {
 
 /** Nome sintetico della `@font-face` di fallback per una family — unica convenzione, usata sia qui
  *  sia da chi la referenzia nello stack. */
-export function fallbackFamilyName(family: string): string {
+function fallbackFamilyName(family: string): string {
     return `${family} Fallback`;
 }
 

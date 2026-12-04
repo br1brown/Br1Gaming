@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { browserDistFolder, assetFilesDir } from './server-paths';
 import { fileExists } from './fs-utils';
@@ -8,6 +8,9 @@ type RawEntry = string | { file: string;[key: string]: unknown };
 
 /** Dizionario ID -> NomeFile reale per nascondere i percorsi fisici agli utenti. */
 const assetMapping: Record<string, string> = Object.create(null) as Record<string, string>; // senza prototipo: `constructor`/`__proto__` non risolvono a funzioni
+
+/** File e mtime dell'ultimo mapping caricato: un file invariato non si rilegge. */
+let loaded: { path: string; mtimeMs: number } | null = null;
 
 /**
  * Scansiona vari percorsi per caricare il mapping degli asset (fondamentale per l'engine).
@@ -23,9 +26,14 @@ export async function loadAssetMapping(): Promise<boolean> {
         ];
 
         let mappingData: string | null = null;
+        let stamp: { path: string; mtimeMs: number } | null = null;
         for (const p of mappingPaths) {
             if (await fileExists(p)) {
+                // Un id sconosciuto rilancia il caricamento a ogni richiesta: si rilegge solo se il file è cambiato.
+                const { mtimeMs } = await stat(p);
+                if (loaded && loaded.path === p && loaded.mtimeMs === mtimeMs) return true;
                 mappingData = await readFile(p, 'utf-8');
+                stamp = { path: p, mtimeMs };
                 break;
             }
         }
@@ -38,6 +46,7 @@ export async function loadAssetMapping(): Promise<boolean> {
                 /** Normalizza il mapping: estrae solo il nome file indipendentemente dal formato */
                 assetMapping[id] = typeof val === 'string' ? val : val.file;
             }
+            loaded = stamp;
             return true;
         }
     } catch { return false; }

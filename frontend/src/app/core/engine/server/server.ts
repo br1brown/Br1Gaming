@@ -1,6 +1,5 @@
 import express, { type Request, type Response } from 'express';
 import compression from 'compression';
-import { resolve, join, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { ContestoSito } from '../../../site';
@@ -23,7 +22,6 @@ import { loadAssetMapping } from './asset-mapping';
 import { immutableAssetPattern } from './asset-handler';
 import { htmlSecurityHeaders, defaultCsp, eventReplayScriptSrc } from './security-headers';
 import { injectCspNonceIntoAppRoot } from './csp';
-import { fileExists } from './fs-utils';
 import { apiProxyHandler } from './routes/api-proxy';
 import { cdnAssetHandler } from './routes/cdn-asset';
 import { ogPreviewHandler } from './routes/og-preview';
@@ -75,6 +73,19 @@ const normalizePagePath = (path: string): string => {
     return normalized || '/';
 };
 
+/** `request.path` arriva percent-encoded (`/caff%C3%A8`), i path delle pagine sono scritti in chiaro (`/caffè`):
+ *  si decodifica segmento per segmento. Un segmento non decodificabile, o che diventerebbe un `/`, resta com'è. */
+function decodePagePath(path: string): string {
+    return path.split('/').map((segment) => {
+        try {
+            const decoded = decodeURIComponent(segment);
+            return decoded.includes('/') ? segment : decoded;
+        } catch {
+            return segment;
+        }
+    }).join('/');
+}
+
 const knownPagePaths = new Set(
     ContestoSito.serverRenderEntries.map(entry => normalizePagePath(entry.path))
 );
@@ -102,7 +113,7 @@ function isKnownPagePath(path: string, patterns: Set<string>): boolean {
 }
 
 function getSeoStatusForPath(path: string): number | null {
-    const normalized = normalizePagePath(path);
+    const normalized = normalizePagePath(decodePagePath(path));
     const errorMatch = /^\/error\/(\d{3})$/.exec(normalized);
     if (errorMatch) {
         // Solo status HTTP di errore reali (4xx/5xx)
@@ -178,10 +189,14 @@ app.get('/health', (_request, response) => {
 /** Host già scritti nel log come rifiutati (al più 100). */
 const blockedHostsLogged = new Set<string>();
 
+/** Percorsi esenti dal controllo dell'host: `/health` (monitoraggio e preflight del deploy) e la
+ *  revalidazione della sitemap, che il backend chiama sulla rete interna (`http://frontend:3000`) ed è
+ *  già protetta dalla `x-api-key`. */
+const HOST_CHECK_EXEMPT = new Set(['/health', '/internal/revalidate-sitemap']);
+
 /** Rifiuta richieste pubbliche con host non autorizzato prima di raggiungere proxy o SSR */
 app.use((request, response, next) => {
-    // /health è sempre libero (usato da monitoraggio e preflight deploy).
-    if (request.path === '/health') {
+    if (HOST_CHECK_EXEMPT.has(request.path)) {
         next();
         return;
     }
@@ -295,22 +310,6 @@ app.get('/internal/legal-facts', legalFactsHandler);
 /** Sicurezza: nega l'accesso diretto alla cartella file per forzare l'uso della CDN via ID */
 app.use('/assets/files', (_req, res) => { res.status(404).end(); });
 
-/** Serve i file Markdown legali (no cache) con protezione da path traversal. */
-app.use('/assets/legal', async (req, res, next) => {
-    const legalDir = join(browserDistFolder, 'assets/legal');
-    const resolved = resolve(join(legalDir, req.path));
-    if (!resolved.startsWith(legalDir + sep)) {
-        res.status(403).end();
-        return;
-    }
-    if (await fileExists(resolved)) {
-        res.setHeader('Cache-Control', 'no-cache');
-        res.sendFile(resolved);
-        return;
-    }
-    next();
-});
-
 /** security.txt (RFC 9116) generato a runtime. */
 app.get('/.well-known/security.txt', securityTxtHandler);
 
@@ -352,7 +351,7 @@ app.use(
                 response.setHeader('Cache-Control', 'public, max-age=86400');
                 return;
             }
-            /** Tutto il resto (traduzioni, icone standard) viene rivalidato a ogni richiesta */
+            /** Tutto il resto (traduzioni, testi legali, icone standard) viene rivalidato a ogni richiesta */
             response.setHeader('Cache-Control', 'no-cache');
         }
     })
@@ -361,7 +360,7 @@ app.use(
 /** Rileva se il server è in modalità sviluppo o standalone. */
 const isDevMode = !isMainModule(import.meta.url);
 
-/** Catch-all: rendering delle pagine tramite Angular SSR in streaming. */
+/** Catch-all: rendering delle pagine tramite Angular SSR. */
 app.use(async (request: Request, response: Response, next) => {
     const nonce = isDevMode ? null : randomBytes(16).toString('base64url');
 
@@ -380,7 +379,7 @@ app.use(async (request: Request, response: Response, next) => {
         response.setHeader('Cache-Control', 'no-cache');
 
         // Header noindex per pagine protette o escluse da SEO
-        if (isKnownPagePath(normalizePagePath(request.path), noindexPagePaths)) {
+        if (isKnownPagePath(normalizePagePath(decodePagePath(request.path)), noindexPagePaths)) {
             response.setHeader('X-Robots-Tag', 'noindex, nofollow');
         }
 

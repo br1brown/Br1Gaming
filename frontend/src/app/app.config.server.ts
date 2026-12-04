@@ -1,5 +1,6 @@
 import { RenderMode, provideServerRendering, type ServerRoute, withRoutes } from '@angular/ssr';
-import { HTTP_TRANSFER_CACHE_ORIGIN_MAP } from '@angular/common/http';
+import { FetchBackend, HTTP_TRANSFER_CACHE_ORIGIN_MAP, HttpBackend, HttpErrorResponse } from '@angular/common/http';
+import { tap } from 'rxjs';
 import { ApplicationConfig, CSP_NONCE, REQUEST, REQUEST_CONTEXT, TransferState, mergeApplicationConfig, inject, provideAppInitializer, DOCUMENT } from '@angular/core';
 
 import { appConfig } from './app.config';
@@ -19,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve, sep } from 'node:path';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { normalizeLangTag } from './core/engine/utils/lang-tag';
+import { environment } from '../environments/environment';
 
 const serverDistFolder = dirname(fileURLToPath(import.meta.url));
 const browserDistFolder = resolve(serverDistFolder, '../browser');
@@ -93,9 +94,34 @@ const serverRoutes: ServerRoute[] = [
     }
 ];
 
+/** Tetto alla risposta di una richiesta HttpClient fatta durante il render: oltre, la richiesta fallisce con
+ *  status 0. È il valore di serie di Angular (1 MB), dichiarato qui per renderlo visibile; un contenuto più
+ *  grande va paginato o servito a parte, non caricato intero nella pagina. */
+const SSR_MAX_RESPONSE_BODY_BYTES = 1024 * 1024;
+
+/** Sul server un errore HttpClient con status 0 (backend irraggiungibile, risposta oltre il tetto qui sopra)
+ *  non arriva a nessun log: lo si scrive qui, con metodo e URL senza query, poi prosegue com'era. */
+function loggingFetchBackend(): HttpBackend {
+    const fetchBackend = inject(FetchBackend);
+    return {
+        handle: (req) => fetchBackend.handle(req).pipe(tap({
+            error: (err: unknown) => {
+                if (err instanceof HttpErrorResponse && err.status === 0) {
+                    const cause = err.error instanceof Error ? err.error.message : String(err.error ?? err.message);
+                    console.error(`[SSR http] ${req.method} ${req.url.split('?')[0]}: status 0 (${cause})`);
+                }
+            },
+        })),
+    };
+}
+
 /** Configurazione specifica per il lato Server */
 const serverConfig: ApplicationConfig = {
-    providers: [provideServerRendering(withRoutes(serverRoutes)), {
+    providers: [provideServerRendering({ maxResponseBodySize: SSR_MAX_RESPONSE_BODY_BYTES }, withRoutes(serverRoutes)), {
+            // Sostituisce il backend di serie (FetchBackend, lo stesso che avvolge) solo sul server.
+            provide: HttpBackend,
+            useFactory: loggingFetchBackend,
+        }, {
             provide: SSR_BACKEND_ORIGIN,
             useValue: serverEnv.backend.origin,
         }, {
@@ -161,19 +187,12 @@ const serverConfig: ApplicationConfig = {
         }, {
             provide: LOCALE_CONFIG,
             useFactory: (transferState: TransferState): LocaleConfig => {
-                // Codici lingua dichiarati in global-settings.json (Localization): seed sincrono per la
-                // risoluzione lingua (routing, hreflang, sitemap). I nomi nativi e i primitivi di
-                // cultura (BCP-47, giorni) li deriva il frontend via Intl (LocalizationService).
-                const s = getBr1Settings();
-                const loc = s['Localization'] as Record<string, unknown> | undefined;
-                const defaultLang = normalizeLangTag(loc?.['DefaultLanguage']) ?? 'it';
-                const rawLangs = loc?.['SupportedLanguages'] as string[] | undefined;
-                const availableLanguages = (rawLangs ?? [defaultLang])
-                    .map(normalizeLangTag)
-                    .filter((l): l is string => l !== null);
+                // Lingue compilate in environment.ts da generate-statics (Localization, già normalizzate): le
+                // stesse di rotte e sitemap. I nomi nativi e i primitivi di cultura (BCP-47, giorni) li deriva
+                // il frontend via Intl (LocalizationService).
                 const config: LocaleConfig = {
-                    defaultLang,
-                    availableLanguages: availableLanguages.length > 0 ? availableLanguages : [defaultLang],
+                    defaultLang: environment.defaultLang,
+                    availableLanguages: [...environment.availableLanguages],
                 };
                 transferState.set(LOCALE_STATE_KEY, config);
                 return config;

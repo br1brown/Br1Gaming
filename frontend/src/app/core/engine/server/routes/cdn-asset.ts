@@ -8,9 +8,7 @@ import { cacheDir } from '../server-paths';
 import { resolveAssetPath } from '../asset-mapping';
 import { AssetHandler } from '../asset-handler';
 import { defaultBlobUrl, defaultBlobUrlRaw, fetchBackendImage } from '../backend-blob';
-import { inProgress, runImageJob } from '../image-cache';
-import { recordCacheHit, recordCacheMiss } from '../image-cache-metrics';
-import { fileExists } from '../fs-utils';
+import { ensureCachedImage } from '../image-cache';
 import { contentFingerprint, fileFingerprint } from '../asset-fingerprint';
 
 /** Tetto al tempo di decode/resize per singola richiesta: blinda contro file patologici/decode lenti
@@ -19,7 +17,7 @@ const SHARP_TIMEOUT = { seconds: 15 };
 
 /** Endpoint CDN Asset: risolve l'ID nel file sorgente, valida la larghezza contro la whitelist,
  *  serve (o genera al volo) una miniatura in cache — richieste concorrenti per la stessa chiave
- *  riusano lo stesso job sharp (mappa `inProgress`). Formato AVIF se il browser lo dichiara in
+ *  riusano lo stesso job sharp (`ensureCachedImage`). Formato AVIF se il browser lo dichiara in
  *  `Accept`, altrimenti WebP; il formato entra nella cache key e la risposta porta `Vary: Accept`
  *  perché cache/CDN intermedie non servano la variante sbagliata a un client diverso.
  *  L'impronta del contenuto sorgente entra nella cache key (un file cambiato genera una copia
@@ -88,25 +86,13 @@ export async function cdnAssetHandler(req: Request, res: Response): Promise<void
         const cacheFile = join(cacheDir, cacheKey);
         if (!resolve(cacheFile).startsWith(resolve(cacheDir) + sep)) { res.status(400).send('Invalid id'); return; }
 
-        /** Se la miniatura esiste già in cache, la serve istantaneamente */
-        if (await fileExists(cacheFile)) { recordCacheHit(); AssetHandler.serveImage(res, cacheFile, cacheKey, immutable); return; }
-        recordCacheMiss();
-
-        /** Se la generazione è già in corso riusa la stessa Promise, altrimenti ne avvia una
-         *  nuova; il `.finally()` rimuove l'entry a fine job (successo o errore). */
-        let job = inProgress.get(cacheKey);
-        if (!job) {
-            // AVIF rende qualità equivalente a WebP con quality più bassa (file più piccoli).
-            // runImageJob limita la concorrenza globale dei job sharp (CPU/RAM).
-            job = runImageJob(() => sharp(source)
-                .timeout(SHARP_TIMEOUT)
-                .resize(finalWidth, null, { withoutEnlargement: true, fastShrinkOnLoad: true })
-                .toFormat(format, { quality: format === 'avif' ? 55 : 80 })
-                .toFile(cacheFile)
-            ).finally(() => inProgress.delete(cacheKey));
-            inProgress.set(cacheKey, job);
-        }
-        await job;
+        /** Miniatura già in cache o in generazione: la si aspetta; altrimenti la si genera.
+         *  AVIF rende qualità equivalente a WebP con quality più bassa (file più piccoli). */
+        await ensureCachedImage(cacheFile, cacheKey, (tmpFile) => sharp(source)
+            .timeout(SHARP_TIMEOUT)
+            .resize(finalWidth, null, { withoutEnlargement: true, fastShrinkOnLoad: true })
+            .toFormat(format, { quality: format === 'avif' ? 55 : 80 })
+            .toFile(tmpFile));
 
         AssetHandler.serveImage(res, cacheFile, cacheKey, immutable);
     } catch (err) {

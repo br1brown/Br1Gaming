@@ -42,6 +42,12 @@ export interface SitemapBuildConfig {
  * uno slug con `&`/`<`/`>`/`"` renderebbe l'intera sitemap malformata.
  */
 
+/** Il path come va scritto in un URL: i caratteri fuori dall'insieme ammesso (lettere accentate, spazi…)
+ *  percent-encoded in UTF-8, le sequenze `%XX` già codificate (i parametri delle pagine dinamiche) lasciate come sono. */
+function encodePath(path: string): string {
+    return path.replace(/%(?![0-9A-Fa-f]{2})|[^A-Za-z0-9\-._~!$&'()*+,;=:@/%]/gu, (c) => encodeURIComponent(c));
+}
+
 /** Il testo di una sitemap come è servita: raggruppa le varianti-lingua di una stessa pagina, rende ogni `<url>` e li chiude in un `<urlset>`. */
 function renderer(entries: readonly SitemapEntry[], cfg: SitemapBuildConfig) {
     const { baseUrl, defaultLang, availableLangs } = cfg;
@@ -61,18 +67,19 @@ function renderer(entries: readonly SitemapEntry[], cfg: SitemapBuildConfig) {
         }
     }
 
+    const urlOf = (entry: SitemapEntry): string => escapeXml(baseUrl + encodePath(entry.path));
     const renderUrl = (entry: SitemapEntry): string => {
-        const lines = ['  <url>', `    <loc>${escapeXml(baseUrl + entry.path)}</loc>`];
+        const lines = ['  <url>', `    <loc>${urlOf(entry)}</loc>`];
         if (multiLang) {
             // Blocchi hreflang incrociati verso ogni variante-lingua della stessa pagina
             // (raccomandazione Google per sitemap multilingua URL-based) + x-default.
             const siblings = groups.get(groupOf(entry)) ?? [entry];
             for (const sibling of siblings) {
-                lines.push(`    <xhtml:link rel="alternate" hreflang="${escapeXml(sibling.lang)}" href="${escapeXml(baseUrl + sibling.path)}" />`);
+                lines.push(`    <xhtml:link rel="alternate" hreflang="${escapeXml(sibling.lang)}" href="${urlOf(sibling)}" />`);
             }
             const defaultSibling = siblings.find(s => s.lang === defaultLang);
             if (defaultSibling) {
-                lines.push(`    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeXml(baseUrl + defaultSibling.path)}" />`);
+                lines.push(`    <xhtml:link rel="alternate" hreflang="x-default" href="${urlOf(defaultSibling)}" />`);
             }
         }
         // Nessuna data nota → `<lastmod>` OMESSO, mai un fallback sulla data generica del sito:

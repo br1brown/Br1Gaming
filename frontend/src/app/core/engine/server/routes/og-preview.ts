@@ -14,9 +14,7 @@ import { cacheDir } from '../server-paths';
 import { resolveAssetPath } from '../asset-mapping';
 import { AssetHandler } from '../asset-handler';
 import { defaultBlobUrl, defaultBlobUrlRaw, fetchBackendImage } from '../backend-blob';
-import { inProgress, runImageJob } from '../image-cache';
-import { recordCacheHit, recordCacheMiss } from '../image-cache-metrics';
-import { fileExists } from '../fs-utils';
+import { ensureCachedImage } from '../image-cache';
 import { contentFingerprint, fileFingerprint } from '../asset-fingerprint';
 
 /** Palette multi-colore del sito: deterministica da config statica, calcolata una sola volta al
@@ -145,25 +143,17 @@ async function renderPreviewText(res: Response, title: string, subtitle: string,
     const cacheKey = `preview_${hash}.png`;
     const cacheFile = join(cacheDir, cacheKey);
 
+    await ensureCachedImage(cacheFile, cacheKey, async (tmpFile) => {
+        let faviconDataUrl = '';
+        const faviconPath = favicon.path;
+        if (faviconPath) {
+            faviconDataUrl = `data:image/png;base64,${(await readFile(faviconPath)).toString('base64')}`;
+        }
+        const { svg } = PreviewBuilder.buildPreview({ ...r, faviconDataUrl });
+        await sharp(Buffer.from(svg, 'utf-8')).png({ compressionLevel: 9 }).toFile(tmpFile);
+    });
     // Mai `immutable`: l'URL porta la versione del sito, non l'impronta della favicon.
     // Rivalidata con l'ETag, che è la chiave e quindi contiene anche quell'impronta.
-    if (await fileExists(cacheFile)) { recordCacheHit(); AssetHandler.serveImage(res, cacheFile, cacheKey, false); return; }
-    recordCacheMiss();
-
-    let job = inProgress.get(cacheKey);
-    if (!job) {
-        job = runImageJob(async () => {
-            let faviconDataUrl = '';
-            const faviconPath = favicon.path;
-            if (faviconPath) {
-                faviconDataUrl = `data:image/png;base64,${(await readFile(faviconPath)).toString('base64')}`;
-            }
-            const { svg } = PreviewBuilder.buildPreview({ ...r, faviconDataUrl });
-            await sharp(Buffer.from(svg, 'utf-8')).png({ compressionLevel: 9 }).toFile(cacheFile);
-        }).finally(() => inProgress.delete(cacheKey));
-        inProgress.set(cacheKey, job);
-    }
-    await job;
     AssetHandler.serveImage(res, cacheFile, cacheKey, false);
 }
 
@@ -221,12 +211,8 @@ async function renderPreviewWithImage(
     const cacheKey = `preview_img_${hash}.jpg`;
     const cacheFile = join(cacheDir, cacheKey);
 
-    if (await fileExists(cacheFile)) { recordCacheHit(); AssetHandler.serveImage(res, cacheFile, cacheKey, false); return; }
-    recordCacheMiss();
-
-    let job = inProgress.get(cacheKey);
-    if (!job) {
-        job = runImageJob(async () => {
+    try {
+        await ensureCachedImage(cacheFile, cacheKey, async (tmpFile) => {
             const OG_W = 1200, OG_H = 630;
             // SVG: densità alta in input così la rasterizzazione resta nitida a 1200x630.
             const inputOpts = isSvg ? { density: 384 } : undefined;
@@ -289,12 +275,8 @@ async function renderPreviewWithImage(
             await sharp(bgBuffer)
                 .composite(composites)
                 .jpeg({ quality: 85, mozjpeg: true })
-                .toFile(cacheFile);
-        }).finally(() => inProgress.delete(cacheKey));
-        inProgress.set(cacheKey, job);
-    }
-    try {
-        await job;
+                .toFile(tmpFile);
+        });
     } catch (err) {
         // Fallback al file originale se la rasterizzazione SVG non è supportata (solo asset locali:
         // isSvg è true solo quando source.kind === 'path', vedi sopra)
