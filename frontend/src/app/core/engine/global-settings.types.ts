@@ -181,7 +181,7 @@ export interface GlobalSettings {
      */
     CorsOrigins?: string[];
     /**
-     * Indica se il sito è dietro un reverse proxy (es. nginx, Cloudflare). Se true, il server Node si fida degli X-Forwarded-* delle reti private e le porte pubblicate di default si legano a 127.0.0.1. Il backend legge sempre l'IP del visitatore dal server Node, a prescindere da questo valore. Impostare a true quando si usa frontend.hostname.
+     * Indica se il sito è dietro un reverse proxy (es. nginx, Cloudflare). Se true, il server Node si fida degli X-Forwarded-* delle reti private e le porte pubblicate di default si legano a 127.0.0.1. Il backend legge sempre l'IP del visitatore dal server Node del progetto; da un proxy dell'host verso la porta pubblicata del backend solo se è true. Impostare a true quando si usa frontend.hostname.
      */
     BehindProxy?: boolean;
     /**

@@ -76,8 +76,11 @@ RUN apk add --no-cache fontconfig $FONT_PACKAGES wget && \
     printf '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n<fontconfig>\n  <dir>/app/fonts</dir>\n</fontconfig>\n' > /etc/fonts/conf.d/70-custom-fonts-dir.conf && \
     fc-cache -f && \
     chmod +x /docker-entrypoint.sh && \
-    addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
-# Il codice resta di root, in sola lettura per l'utente app: il server scrive solo in os.tmpdir() (cache immagini).
+    addgroup -S -g 10001 app && adduser -S -u 10001 -G app app && \
+    mkdir -p /app/cache && chown app:app /app/cache
+# Il codice resta di root, in sola lettura: l'utente app scrive soltanto la cache immagini (/app/cache, volume)
+# e /tmp; la cache di fontconfig va in /tmp perché in compose il filesystem è in sola lettura.
+ENV XDG_CACHE_HOME=/tmp/.cache
 USER app
 
 EXPOSE 3000

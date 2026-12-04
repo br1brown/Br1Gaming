@@ -43,7 +43,8 @@ services:
       TRUST_PROXY:
       PREVIEW_CRYPTO_SECRET:
       IMAGE_CACHE_MAX_MB:
-      IMAGE_CACHE_DIR:
+      # Cache delle immagini sul volume image-cache: sopravvive ai riavvii e il resto del filesystem resta in sola lettura.
+      IMAGE_CACHE_DIR: ${IMAGE_CACHE_DIR:-/app/cache}
       IMAGE_JOBS_MAX:
       # Fatti dell'installazione per la Privacy Policy (frontend.hostingInfo nel .local, risolto dal deploy).
       HOSTING_INFO_PATH: /app/hosting-info.json
@@ -77,12 +78,17 @@ services:
       # File dei fatti dell'installazione, condiviso dai siti dello stesso server; non configurato =
       # /dev/null, letto come vuoto (Privacy Policy col testo generico).
       - ${BR1_HOSTING_INFO:-/dev/null}:/app/hosting-info.json:ro
+      - image-cache:/app/cache
     depends_on:
       backend:
         condition: service_healthy
         required: false
     # Hardening: nessun nuovo privilegio + zero capability Linux. Sicuro qui perché il
     # container gira già come utente non-root (vedi Dockerfile) e ascolta su porta > 1024.
+    # Filesystem in sola lettura: si scrive soltanto nei volumi dichiarati e in /tmp (in memoria).
+    read_only: true
+    tmpfs:
+      - /tmp
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -126,6 +132,10 @@ services:
       - db-data:/app/db
     # Hardening: nessun nuovo privilegio + zero capability Linux. Sicuro qui perché il
     # container gira già come utente non-root (vedi Dockerfile) e ascolta su porta > 1024.
+    # Filesystem in sola lettura: si scrive soltanto nei volumi dichiarati e in /tmp (in memoria).
+    read_only: true
+    tmpfs:
+      - /tmp
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -147,4 +157,6 @@ volumes:
   uploads-data:
     driver: local
   db-data:
+    driver: local
+  image-cache:
     driver: local

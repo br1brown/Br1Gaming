@@ -7,7 +7,7 @@ Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspetta
 Backend
 - Ogni 401 porta `WWW-Authenticate` (RFC 9110 §11.6.1): `Bearer` col login acceso, altrimenti `ApiKey header="X-Api-Key"`.
 - I token JWT si accettano firmati con HS256 e nessun altro algoritmo (`ValidAlgorithms`, RFC 8725 §3.1).
-- Gli header inoltrati (`X-Forwarded-For`/`-Proto`) si leggono sempre, da un hop (`ForwardLimit` 1) e da indirizzi loopback, RFC 1918 o `fc00::/7`, cioè dal server Node. Prima servivano `Security.BehindProxy: true`, e con `false` tutto il sito finiva nel limite di richieste di un IP, quello del container frontend. Il backend non legge più `BehindProxy`.
+- Gli header inoltrati (`X-Forwarded-For`/`-Proto`) si leggono sempre, da un hop (`ForwardLimit` 1), ma solo dalla rete Docker del progetto, letta all'avvio dalle interfacce del container: il server Node dello stesso progetto. Un altro progetto sulla stessa VPS, su un'altra rete, non è più fidato (prima lo erano tutte le reti private). Il gateway della rete, da cui passa un proxy dell'host verso una porta pubblicata, è fidato solo con `Security.BehindProxy: true`: con le API pubbliche senza proxy un client esterno non sceglie il proprio IP. Prima gli header servivano `BehindProxy: true`, e con `false` tutto il sito finiva nel limite di richieste di un IP, quello del container frontend.
 - 429: `Retry-After` arrotondato per eccesso al secondo intero (RFC 9110 §10.2.3), il messaggio nella lingua migliore fra quelle supportate secondo i pesi `q` di `Accept-Language`.
 - HSTS mai in Development (RFC 6797 §7.2: non va mandato su http, e in sviluppo `localhost` resterebbe bloccato su https).
 - Un rifiuto SMTP 5xx è definitivo (RFC 5321 §4.2.1): la coda non ritenta più (`MailSendException.Permanent`); i 4xx e gli errori di rete sì.
@@ -55,6 +55,7 @@ Docker, CI, script
 - Nuove chiavi `frontend.bind` e `backend.bind` del `.local` (un IPv4): di serie `127.0.0.1` con `Security.BehindProxy: true`, altrimenti `0.0.0.0`. I deploy stampano il bind e, sotto Docker Engine 28, avvisano che una porta su `127.0.0.1` resta raggiungibile dalla rete locale. `setup.mjs` scrive `BehindProxy: true`, come l'esempio.
 - `security-headers.override.json` montato in sintassi lunga con `create_host_path: false`: il deploy scrive `{}` se manca, e una cartella con quel nome rimasta da un vecchio deploy lo ferma.
 - Immagini: il codice è di root; il backend (UID 1000) scrive soltanto in `/app/uploads` e `/app/db`, il frontend gira con UID/GID 10001.
+- Container in sola lettura (`read_only: true`, OWASP Docker Security Cheat Sheet, regola 8): si scrive soltanto nei volumi dichiarati e in `/tmp`, in memoria. Il backend scrive in `/app/db` (e nelle sue sottocartelle, per i dati del progetto) e in `/app/uploads`; il frontend nella cache delle immagini, ora sul volume `image-cache` (`IMAGE_CACHE_DIR` di serie `/app/cache`), che sopravvive ai deploy. La cache di fontconfig va in `/tmp`.
 - `deploy.sh` parziale con `--no-deps`; `deploy-release.sh` non riallinea un servizio fissato per digest; `docker builder prune` tiene la cache dell'ultima settimana.
 - `backup.sh`: archivi dell'utente che lancia lo script, cartella `0700`.
 - Workflow: action fissate allo SHA, `persist-credentials: false`, job `validate-tag` prima dei controlli, concurrency dei controlli separata dalla Release. Nuovo `.github/dependabot.yml` (action, settimanale, in gruppo).
@@ -67,7 +68,7 @@ Docker, CI, script
 - `isolatedModules`: un tipo riesportato si scrive `export type { … }`, altrimenti `tsc` si ferma.
 - CSS di progetto sui sottomenu: `.dropdown-submenu:hover` e `:focus-within` diventano `.dropdown-submenu.expanded`.
 - CSS di progetto sul menu contestuale: `.context-menu-item:disabled` diventa `.context-menu-item.disabled` (o `[aria-disabled="true"]`): le voci non hanno più l'attributo `disabled`.
-- `Security.BehindProxy`: il backend non lo legge più, il rate limiting ora conta il visitatore anche con `false`. Con `true` il Node si fida delle reti private (`trust proxy`) e le porte escono su `127.0.0.1`: senza un proxy sulla stessa macchina, `false` o `frontend.bind: "0.0.0.0"`.
+- `Security.BehindProxy`: il rate limiting ora conta il visitatore anche con `false`; nel backend decide soltanto se fidarsi del gateway (un proxy dell'host verso il backend pubblico). Con `true` il Node si fida delle reti private (`trust proxy`) e le porte escono su `127.0.0.1`: senza un proxy sulla stessa macchina, `false` o `frontend.bind: "0.0.0.0"`.
 - Una cartella `security-headers.override.json` rimasta da un vecchio deploy si toglie a mano; al suo posto il deploy scrive il file `{}`.
 - Due lingue che si riducono alla stessa in `SupportedLanguages` fermano il build: se ne tiene una.
 - LocalBusiness: con `businessType` l'indirizzo compare nel JSON-LD anche con `jsonld.indirizzo: false`; chi non lo vuole pubblico toglie `businessType`.
