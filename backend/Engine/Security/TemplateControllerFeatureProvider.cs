@@ -21,8 +21,6 @@ public sealed class TemplateControllerFeatureProvider : IApplicationFeatureProvi
         IEnumerable<ApplicationPart> parts,
         ControllerFeature feature)
     {
-        _ = parts;
-
         if (_loginEnabled)
             return;
 

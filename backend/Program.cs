@@ -93,8 +93,8 @@ builder.Services.AddEngineOptionsValidation();
 var security = builder.Configuration
     .GetSection("Security")
     .Get<SecurityOptions>() ?? new SecurityOptions();
-// Lingue: codici a due lettere dichiarati in global-settings.json; EngineCultures li arricchisce
-// nelle CultureInfo tipizzate (qui per UseRequestLocalization, e in GET /localization per il frontend).
+// Lingue: codici a due lettere dichiarati in global-settings.json; EngineCultures li trasforma
+// nelle CultureInfo che alimentano UseRequestLocalization.
 var localization = builder.Configuration
     .GetSection("Localization")
     .Get<LocalizationOptions>() ?? new LocalizationOptions();
@@ -127,8 +127,9 @@ features.EnsureRequirements(
     security,
     mail,
     builder.Configuration.GetSection("ErrorReporting").Get<ErrorReportingOptions>() ?? new ErrorReportingOptions());
+// Login acceso o spento: deciso qui una volta, e la stessa decisione arriva a IOptions<SecurityOptions>.
 security.LoginEnabled = features.LoginActive;
-builder.Services.PostConfigure<SecurityOptions>(o => o.LoginEnabled = features.LoginActive);
+builder.Services.PostConfigure<SecurityOptions>(o => o.LoginEnabled = security.LoginEnabled);
 builder.Services.Configure<FeaturesOptions>(builder.Configuration.GetSection("Features"));
 
 // ── SERVIZI APPLICATIVI ─────────────────────────────────────────────
@@ -161,8 +162,8 @@ builder.Services.AddDbContextFactory<AppDbContext>(options =>
 // gestire lock/transazioni, non un JSON letto-modificato-riscritto a mano.
 builder.Services.AddSingleton<BlobOwnershipRegistry>();
 builder.Services.AddSingleton<FileBlobStore, AppBlobStore>();
-// Cache dei blob ridimensionati/riconvertiti al volo (GET /blob/{slug}?webopt=true): dedicata,
-// con SizeLimit proprio — vedi BoundedByteCache per il perchè non riusa la IMemoryCache condivisa.
+// Cache dei blob ridimensionati/riconvertiti al volo (GET /blob/{slug}?webopt=true): dedicata, con un
+// tetto in MB (BLOB_WEBOPT_CACHE_MAX_MB, default 500) che la IMemoryCache condivisa non ha.
 builder.Services.AddSingleton(_ => new BoundedByteCache("BLOB_WEBOPT_CACHE_MAX_MB"));
 
 // Identità del sito: sorgente di PROGETTO (AppIdentityStore) sopra il default file-based dell'Engine.
@@ -277,6 +278,9 @@ builder.Services.AddTemplateSecurity(security);
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
+
+// Opzioni fuori dai limiti: fermano l'avvio qui, prima di migrazioni e sweep.
+app.Services.ValidateEngineOptions();
 
 // ── DATABASE ────────────────────────────────────────────────────────
 // Applica le migration pending all'avvio: db/app.db esiste/è aggiornato prima che arrivi la

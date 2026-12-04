@@ -61,13 +61,13 @@ internal sealed class EngineErrorReporting : IErrorReportingService
                 timestamp = DateTimeOffset.UtcNow,
             };
 
-            var response = await _http.PostAsJsonAsync(_options.WebhookUrl, payload, cancellationToken);
+            using var response = await _http.PostAsJsonAsync(_options.WebhookUrl, payload, cancellationToken);
             if (!response.IsSuccessStatusCode)
                 _logger.LogWarning("Webhook di error reporting ha risposto {StatusCode}.", (int)response.StatusCode);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Shutdown in corso: non è un errore del webhook.
+            // Annullata dal chiamante (es. shutdown): non è un errore del webhook. Il timeout dell'HttpClient cade nel catch sotto.
         }
         catch (Exception ex)
         {

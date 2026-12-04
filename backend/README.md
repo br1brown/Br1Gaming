@@ -129,8 +129,8 @@ Task<string> ReadStaticFileAsync(string name, string dataPath, IMemoryCache cach
     TimeSpan? cacheDuration = null, bool forceReload = false, CancellationToken cancellationToken = default);
 ```
 
-- **Chiave di cache = nome file senza estensione** (`"irl"`, `"social"`): è il parametro `name`, non il path. Stesso `name` letto da due punti = un'unica entry condivisa.
-- **`forceReload: true`** fa `cache.Remove(name)` prima di rileggere: la prossima `GetOrCreateAsync` ricarica dal disco. È il gancio per un endpoint admin tipo "ricarica contenuti": gli passi `forceReload: true` e il file viene riletto senza riavviare.
+- **Chiave di cache = `engine-data:` + nome file senza estensione** (`engine-data:irl`, `engine-data:social`): conta il parametro `name`, non il path. Stesso `name` letto da due punti = un'unica entry condivisa. Anche un file assente resta in cache per la stessa durata (poi `NotFoundException`), così non si torna sul disco a ogni richiesta.
+- **`forceReload: true`** toglie la voce dalla cache prima di rileggere: la prossima `GetOrCreateAsync` ricarica dal disco. È il gancio per un endpoint admin tipo "ricarica contenuti": gli passi `forceReload: true` e il file viene riletto senza riavviare.
 - **`cacheDuration`** sovrascrive il TTL di default (1 ora) per quella entry.
 
 > La cache è per-istanza (RAM del singolo processo): un `forceReload` su un'istanza non tocca le altre dietro un bilanciatore. Con più istanze, l'invalidazione coordinata è uno dei motivi per cui si passerebbe a un `IContentStore` su DB/cache distribuita: lo stesso seam (`IContentStore`) resta il punto di sostituzione, vedi [Sostituire un servizio dell'Engine](#sostituire-un-servizio-dellengine-override-via-di).
@@ -695,7 +695,7 @@ Le funzioni che toccano dati personali o servizi esterni partono spente e si acc
 - un flag è acceso senza la sua configurazione (`FeaturesOptions.EnsureRequirements`), compresa una `SecretKey` non valida ([regole](#riferimento-completo-securityoptions-global-settingslocaljson--security));
 - una chiave `Features`/`Features:*` o `Api`/`Api:*` arriva da variabili d'ambiente o riga di comando, **qualunque sia il valore**: il frontend le compila dal file e non vedrebbe l'override.
 
-`Features` o `Api` nel `.local` li rifiutano `generate:statics` e gli script di deploy, prima che il backend parta.
+`Features`, `Api`, `project`, `Localization` o `site` nel `.local` li rifiutano `generate:statics` e gli script di deploy, prima che il backend parta: sono sezioni che il frontend compila, e il build Docker legge il solo file base.
 
 **Due proprietà distinte su `SecurityOptions`**: `LoginEnabled` riflette i flag (`Login` o `PublicLogin`) ed è ciò che decide rotte, `AuthService` e `AccountService`; `HasSecretKey` dice soltanto se la chiave c'è. Codice di progetto che chiede "il login è acceso?" legge `LoginEnabled`.
 
@@ -1160,9 +1160,9 @@ Ricetta rapida: [AGENTS.md](../AGENTS.md#leggere-la-sessione).
 
 Il JWT è stateless: il logout sul client (rimozione del token) non invalida il token sul backend, che resta valido fino alla scadenza (`exp`, al massimo `Security.Token.ExpirationSeconds`). L'Engine porta però il meccanismo per respingerlo prima: `ISessionRevocation` (`Engine/Security/SessionRevocation.cs`).
 
-**Cosa garantisce.** `Revoke(user)` segna l'istante per la sessione dell'utente (claim `session`); da lì il middleware JWT (`OnTokenValidated` in `SecurityExtensions`) respinge con `401` ogni token di quella sessione il cui claim `loginTime` (scritto da `AuthService` a ogni emissione) è precedente. Un login successivo alla revoca produce un token con `loginTime` più recente e passa. Un token senza `loginTime` (emesso fuori da `AuthService`) è respinto se la sua sessione è revocata: non può dimostrare di essere nato dopo. La chiave è il payload di sessione, che per contratto è deterministico per utente (solo dati identificativi): due login dello stesso utente hanno la stessa chiave, quindi una revoca li copre entrambi. Un payload con un valore che cambia a ogni login (un timestamp, un nonce) rompe questa proprietà: la revoca coprirebbe il solo token che l'ha chiesta.
+**Cosa garantisce.** `RevokeAsync(user)` segna l'istante per la sessione dell'utente (claim `session`); da lì il middleware JWT (`OnTokenValidated` in `SecurityExtensions`) respinge con `401` ogni token di quella sessione il cui claim `loginTime` (scritto da `AuthService` a ogni emissione) è precedente. Un login successivo alla revoca produce un token con `loginTime` più recente e passa. Un token senza `loginTime` (emesso fuori da `AuthService`) è respinto se la sua sessione è revocata: non può dimostrare di essere nato dopo. La chiave è il payload di sessione, che per contratto è deterministico per utente (solo dati identificativi): due login dello stesso utente hanno la stessa chiave, quindi una revoca li copre entrambi. Un payload con un valore che cambia a ogni login (un timestamp, un nonce) rompe questa proprietà: la revoca coprirebbe il solo token che l'ha chiesta.
 
-**Chi la chiama.** `DELETE /me/data` ([§9](#9-dati-personali-export--diritto-alloblio)), dopo `EraseAsync`. Un logout "con effetto sul server" del progetto è la stessa chiamata da un endpoint proprio: inietti `ISessionRevocation` e chiami `Revoke(User)` (ricetta in [AGENTS.md](../AGENTS.md#revocare-una-sessione-logout-con-effetto-sul-server)). Non serve per il logout ordinario: lì basta scartare il token sul client.
+**Chi la chiama.** `DELETE /me/data` ([§9](#9-dati-personali-export--diritto-alloblio)), dopo `EraseAsync`. Un logout "con effetto sul server" del progetto è la stessa chiamata da un endpoint proprio: inietti `ISessionRevocation` e chiami `await RevokeAsync(User, ct)` (ricetta in [AGENTS.md](../AGENTS.md#revocare-una-sessione-logout-con-effetto-sul-server)). Non serve per il logout ordinario: lì basta scartare il token sul client.
 
 **Dove vive e dove si rompe.** Il default `MemorySessionRevocation` è un registro in `IMemoryCache` del processo backend, con una voce per la durata di un token (dopo, il token è scaduto da sé). Vale con il frontend su un altro server e dietro un reverse proxy, perché la revoca sta dove si validano i token, cioè nel backend, e il Node SSR fa solo da proxy. Non vale con due o più istanze del backend dietro un bilanciatore: ognuna ha la sua memoria, la revoca fatta su una non si vede sull'altra. Un riavvio del backend perde il registro: i token emessi prima del riavvio tornano validi fino a `exp`. Chi supera l'istanza singola registra la propria `ISessionRevocation` (Redis, o la SQLite già presente per il registro dei blob) nel blocco `── SERVIZI APPLICATIVI ──` di `Program.cs`, e vince sul default (`TryAddSingleton`); `SessionRevocation.SessionKey`/`LoginTimeMs` sono le chiavi condivise da riusare, così il middleware e `/me/data` non cambiano.
 
@@ -1176,24 +1176,25 @@ public sealed class AccountSessionRevocation : CachedSessionRevocation
 
     protected override string? AccountKey(ClaimsPrincipal user) => user.GetSession<SessionInfo>()?.UserId;   // null = token di nessun account noto: respinto
 
-    protected override AccountSessionState? LoadState(string key)                                            // null = account inesistente: respinto
+    protected override async Task<AccountSessionState?> LoadStateAsync(string key, CancellationToken ct)      // null = account inesistente: respinto
     {
-        using var db = _db.CreateDbContext();
-        return db.Utenti.AsNoTracking().Where(u => u.Id == key).Select(u => new { u.Abilitato, u.SessioniValideDal })
-            .AsEnumerable().Select(u => new AccountSessionState(u.Abilitato, u.SessioniValideDal)).FirstOrDefault();
+        await using var db = await _db.CreateDbContextAsync(ct);
+        var u = await db.Utenti.AsNoTracking().Where(u => u.Id == key)
+            .Select(u => new { u.Abilitato, u.SessioniValideDal }).FirstOrDefaultAsync(ct);
+        return u is null ? null : new AccountSessionState(u.Abilitato, u.SessioniValideDal);
     }
 
-    protected override void SaveValidFrom(string key, DateTimeOffset validFrom)
+    protected override async Task SaveValidFromAsync(string key, DateTimeOffset validFrom, CancellationToken ct)
     {
-        using var db = _db.CreateDbContext();
-        db.Utenti.Where(u => u.Id == key).ExecuteUpdate(s => s.SetProperty(u => u.SessioniValideDal, validFrom));
+        await using var db = await _db.CreateDbContextAsync(ct);
+        await db.Utenti.Where(u => u.Id == key).ExecuteUpdateAsync(s => s.SetProperty(u => u.SessioniValideDal, validFrom), ct);
     }
 }
 // Program.cs, blocco "── SERVIZI APPLICATIVI ──"
 builder.Services.AddSingleton<AccountSessionRevocation>();
 builder.Services.AddSingleton<ISessionRevocation>(sp => sp.GetRequiredService<AccountSessionRevocation>());   // vince sul default; lo stesso oggetto serve anche ad AccountService
 ```
-Cosa garantisce la base: `IsRevoked` (sincrono, a ogni richiesta) legge lo stato in cache per `CacheDuration` (30 s, `virtual`), quindi lo store si interroga al più una volta ogni 30 secondi per account; un token senza payload di sessione non è un login del progetto e non si revoca; un token con payload ma senza account noto, o di un account inesistente o disabilitato, è respinto; un token emesso fino a `ValidFrom` (compreso) è respinto, e uno senza `loginTime` non può dimostrare di essere successivo. Chi cambia un account dall'app chiama `Forget(key)` (o `RevokeAccount(key)`, che scrive e dimentica) e l'effetto è immediato; un cambio fatto da fuori (uno script, un altro nodo) vale entro la durata.
+Cosa garantisce la base: `IsRevokedAsync` (a ogni richiesta autenticata) legge lo stato in cache per `CacheDuration` (30 s, `virtual`) e, con lo stato in cache, risponde senza attese; lo store si interroga al più una volta ogni 30 secondi per account; un token senza payload di sessione non è un login del progetto e non si revoca; un token con payload ma senza account noto, o di un account inesistente o disabilitato, è respinto; un token emesso fino a `ValidFrom` (compreso) è respinto, e uno senza `loginTime` non può dimostrare di essere successivo. Chi cambia un account dall'app chiama `Forget(key)` (o `await RevokeAccountAsync(key, ct)`, che scrive e dimentica) e l'effetto è immediato; un cambio fatto da fuori (uno script, un altro nodo) vale entro la durata.
 
 ---
 

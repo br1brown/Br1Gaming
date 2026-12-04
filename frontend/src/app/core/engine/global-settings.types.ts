@@ -129,7 +129,7 @@ export interface GlobalSettings {
        */
       Keys?: [string, ...string[]];
       /**
-       * Rate limiting delle API: soglia globale (per IP) e soglia dedicata al login (POST /auth/login).
+       * Rate limiting delle API: soglia globale (per IP), soglia dedicata al login (POST /auth/login) e stream di notifiche aperti insieme per IP.
        */
       RateLimiting?: {
         /**
@@ -162,6 +162,10 @@ export interface GlobalSettings {
            */
           WindowSeconds?: number;
         };
+        /**
+         * Stream delle notifiche (GET /notifications/stream) aperti insieme da uno stesso IP client, uno per scheda: oltre, 429.
+         */
+        StreamConnections?: number;
       };
     };
     /**

@@ -9,8 +9,9 @@ namespace Backend.Security;
 /// <param name="ValidFrom">I token emessi fino a questo istante (compreso) non valgono più; <c>null</c> = nessuna revoca.</param>
 public sealed record AccountSessionState(bool Enabled, DateTimeOffset? ValidFrom);
 
-/// <summary>Revoca su database del progetto: chi la estende dice dove sta lo stato (tre metodi), qui ci sono cache, confronto con l'emissione e
-/// rifiuto dei token senza account. Lo stato di un account resta in cache per <see cref="CacheDuration"/>; <see cref="Forget"/> lo rilegge subito.
+/// <summary>Revoca su database del progetto: chi la estende dice dove sta lo stato (tre metodi: <see cref="AccountKey"/>, <see cref="LoadStateAsync"/>,
+/// <see cref="SaveValidFromAsync"/>), qui ci sono cache, confronto con l'emissione e rifiuto dei token senza account. Lo stato di un account resta
+/// in cache per <see cref="CacheDuration"/>, così lo store si legge al più una volta per account in quella finestra; <see cref="Forget"/> lo fa rileggere subito.
 /// Si registra in <c>Program.cs</c> ("SERVIZI APPLICATIVI") e vince sul default; lo store si legge con una <c>IDbContextFactory</c>.</summary>
 public abstract class CachedSessionRevocation : ISessionRevocation
 {
@@ -36,25 +37,22 @@ public abstract class CachedSessionRevocation : ISessionRevocation
     /// non si risale a un account: il token è allora respinto (porta una sessione, ma non è di un account noto).</summary>
     protected abstract string? AccountKey(ClaimsPrincipal user);
 
-    /// <summary>Legge dallo store lo stato dell'account; <c>null</c> se non esiste più (i suoi token sono respinti). Sincrono: vedi le note
-    /// della classe; il risultato è in cache.</summary>
-    protected abstract AccountSessionState? LoadState(string accountKey);
+    /// <summary>Legge dallo store lo stato dell'account; <c>null</c> se non esiste più (i suoi token sono respinti). Chiamato solo a cache
+    /// mancante: il risultato resta in cache per <see cref="CacheDuration"/>.</summary>
+    protected abstract Task<AccountSessionState?> LoadStateAsync(string accountKey, CancellationToken cancellationToken);
 
     /// <summary>Scrive nello store che i token di <paramref name="accountKey"/> emessi fino a <paramref name="validFrom"/> non valgono più.
     /// Un account inesistente non è un errore: nulla da scrivere.</summary>
-    protected abstract void SaveValidFrom(string accountKey, DateTimeOffset validFrom);
+    protected abstract Task SaveValidFromAsync(string accountKey, DateTimeOffset validFrom, CancellationToken cancellationToken);
 
     /// <summary>"Esci da tutti i dispositivi" per l'account di <paramref name="user"/>.</summary>
-    public void Revoke(ClaimsPrincipal user)
-    {
-        if (AccountKey(user) is { } key)
-            RevokeAccount(key);
-    }
+    public Task RevokeAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default) =>
+        AccountKey(user) is { } key ? RevokeAccountAsync(key, cancellationToken) : Task.CompletedTask;
 
     /// <summary>Fa cadere ogni sessione di <paramref name="accountKey"/> emessa fino ad adesso (cambio password, account disabilitato da un amministratore).</summary>
-    public void RevokeAccount(string accountKey)
+    public async Task RevokeAccountAsync(string accountKey, CancellationToken cancellationToken = default)
     {
-        SaveValidFrom(accountKey, _clock.GetUtcNow());
+        await SaveValidFromAsync(accountKey, _clock.GetUtcNow(), cancellationToken);
         Forget(accountKey);
     }
 
@@ -66,25 +64,30 @@ public abstract class CachedSessionRevocation : ISessionRevocation
     }
 
     /// <inheritdoc />
-    public bool IsRevoked(ClaimsPrincipal user)
+    public ValueTask<bool> IsRevokedAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default)
     {
         // Nessun payload di sessione: non è un login del progetto, niente da revocare (come il default dell'Engine).
-        if (SessionRevocation.SessionKey(user) is null) return false;
-        if (AccountKey(user) is not { } key) return true;
+        if (SessionRevocation.SessionKey(user) is null) return ValueTask.FromResult(false);
+        if (AccountKey(user) is not { } key) return ValueTask.FromResult(true);
 
-        AccountSessionState? state;
+        // Stato in cache: risposta sincrona, nessuna lettura dello store.
         if (_cache.TryGetValue(CacheKey(key), out Cached? hit) && hit is not null)
-        {
-            state = hit.State;
-        }
-        else
-        {
-            var epoch = _epoch.GetValueOrDefault(key);
-            state = LoadState(key);
-            // Se nel frattempo l'account è stato toccato (Forget), questo stato può essere vecchio: si usa ma non si conserva.
-            if (_epoch.GetValueOrDefault(key) == epoch)
-                _cache.Set(CacheKey(key), new Cached(state), CacheDuration);
-        }
+            return ValueTask.FromResult(IsRevoked(hit.State, user));
+        return LoadAndCheckAsync(key, user, cancellationToken);
+    }
+
+    private async ValueTask<bool> LoadAndCheckAsync(string key, ClaimsPrincipal user, CancellationToken cancellationToken)
+    {
+        var epoch = _epoch.GetValueOrDefault(key);
+        var state = await LoadStateAsync(key, cancellationToken);
+        // Se nel frattempo l'account è stato toccato (Forget), questo stato può essere vecchio: si usa ma non si conserva.
+        if (_epoch.GetValueOrDefault(key) == epoch)
+            _cache.Set(CacheKey(key), new Cached(state), CacheDuration);
+        return IsRevoked(state, user);
+    }
+
+    private static bool IsRevoked(AccountSessionState? state, ClaimsPrincipal user)
+    {
         if (state is null || !state.Enabled) return true;
         if (state.ValidFrom is not { } validFrom) return false;
 

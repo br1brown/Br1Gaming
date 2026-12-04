@@ -2,6 +2,21 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Backend: timeout nei log, revoca della sessione asincrona, mail spenta che non accetta in coda
+
+- Un timeout delle chiamate HTTP del backend (notifica della sitemap, webhook degli errori) era scambiato per uno spegnimento e non lasciava traccia: ora finisce nel log. Lo stesso per l'invio delle email in coda.
+- Il worker dei task in background e quello degli errori chiudono lo scope in modo asincrono: un servizio di progetto che implementa solo `IAsyncDisposable` fermava il backend.
+- `IEmailQueue.TryEnqueue` risponde `false` con la mail spenta, invece di accettare e scartare il messaggio dopo.
+- `ISessionRevocation` è asincrona: `IsRevokedAsync` e `RevokeAsync`, con `CancellationToken`. Prima `CachedSessionRevocation` leggeva il database in modo sincrono sul thread della richiesta. Con lo stato in cache la risposta resta immediata.
+- Una configurazione con valori fuori dai limiti ferma l'avvio prima delle migrazioni del database, non dopo.
+- Gli stream delle notifiche aperti insieme da uno stesso IP hanno un tetto (`Security.ApiConfig.RateLimiting.StreamConnections`, 20 di serie; oltre, 429): prima un client poteva aprirne migliaia con la sola chiave API. `POST /diagnostics/ui-fault` accetta al più 64 KB.
+- `FileUtils.ReadStaticFileAsync` tiene in cache anche un file assente (prima ogni `GET /identity` senza file cercava sul disco e lanciava un'eccezione), con chiave `engine-data:{nome}`. La cache dei blob ridimensionati non perde più la deduplica dei lavori in corso. Il 401 della chiave API è tradotto come gli altri errori; il log di ogni `GET /blob` passa a Debug.
+
+**Al merge** (breaking):
+- Chi estende `CachedSessionRevocation`: `LoadState(key)` diventa `Task<AccountSessionState?> LoadStateAsync(string key, CancellationToken ct)` e `SaveValidFrom(key, validFrom)` diventa `Task SaveValidFromAsync(string key, DateTimeOffset validFrom, CancellationToken ct)`, con le versioni asincrone di EF (`CreateDbContextAsync`, `FirstOrDefaultAsync`, `ExecuteUpdateAsync`). `RevokeAccount(id)` diventa `await RevokeAccountAsync(id, ct)`; `Forget(id)` non cambia.
+- Chi chiama la revoca: `_revocation.Revoke(User)` diventa `await _revocation.RevokeAsync(User, ct)`. Chi implementa `ISessionRevocation` da zero rinomina in `RevokeAsync`/`IsRevokedAsync`.
+- Chi svuotava a mano la cache di un file dati con `cache.Remove("nome")`: la chiave è ora `engine-data:nome` (meglio `forceReload: true`). `EngineCultures.Default` non esiste più; `BoundedByteCache.TryGet`/`Set` sono privati (resta `GetOrCreateAsync`).
+
 ### Frontend: lingua delle pagine d'errore, sessione sulle pagine annidate, link esterni, campi d'errore in OnPush
 
 - Una pagina d'errore (`/error/…`) riportava tutto il sito alla lingua di default: ora resta nella lingua in cui si navigava. Se una navigazione verso un'altra lingua fallisce dopo il cambio (un `contentLoader` che lancia), la lingua torna quella della pagina su cui si resta.

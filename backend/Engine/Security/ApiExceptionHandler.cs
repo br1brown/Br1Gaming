@@ -4,9 +4,11 @@ using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Options;
 using Backend;
 using Backend.Diagnostics;
 using Backend.Models;
+using Backend.Models.Configuration;
 
 namespace Backend.Security;
 
@@ -16,21 +18,24 @@ public class ApiExceptionHandler : IExceptionHandler
     private readonly IProblemDetailsService _problemDetails;
     private readonly IStringLocalizer<SharedResource> _localizer;
     private readonly ILogger<ApiExceptionHandler> _logger;
-    private readonly IErrorReportingService _errorReporting;
+    private readonly bool _reportingEnabled;
     private readonly ErrorReportQueue _reports;
 
-    /// <summary>Inietta i servizi Problem Details, localizzazione, logging, error reporting e la sua coda dedicata.</summary>
+    /// <summary>Inietta i servizi Problem Details, localizzazione, logging, le opzioni dell'error reporting e la sua coda dedicata.</summary>
     public ApiExceptionHandler(
         IProblemDetailsService problemDetails,
         IStringLocalizer<SharedResource> localizer,
         ILogger<ApiExceptionHandler> logger,
-        IErrorReportingService errorReporting,
+        IOptions<ErrorReportingOptions> errorReporting,
+        IOptions<FeaturesOptions> features,
         ErrorReportQueue reports)
     {
         _problemDetails = problemDetails;
         _localizer = localizer;
         _logger = logger;
-        _errorReporting = errorReporting;
+        // Stessa regola di IErrorReportingService.IsEnabled, letta dalle opzioni: l'handler è singleton e il servizio un client
+        // HTTP tipizzato (transient), che qui resterebbe prigioniero. L'invio lo fa ErrorReportDispatcher, in uno scope suo.
+        _reportingEnabled = features.Value.ErrorReporting && errorReporting.Value.IsConfigured;
         _reports = reports;
     }
 
@@ -44,11 +49,9 @@ public class ApiExceptionHandler : IExceptionHandler
         Exception exception,
         CancellationToken cancellationToken)
     {
-        var _ = cancellationToken;
-
         // PRIMA del filtro "solo ApiException" sotto, perché deve vedere anche i bug veri. Lo
         // snapshot si costruisce QUI, sincrono: la HttpContext live non è sicura da leggere in background.
-        if (_errorReporting.IsEnabled && ShouldReport(exception))
+        if (_reportingEnabled && ShouldReport(exception))
         {
             var report = new ErrorReport
             {

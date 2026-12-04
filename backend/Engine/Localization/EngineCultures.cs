@@ -13,6 +13,4 @@ public static class EngineCultures
     public static IReadOnlyList<CultureInfo> Supported(LocalizationOptions options) =>
         options.SupportedLanguages.Select(Parse).ToArray();
 
-    /// <summary>Cultura di default, dal codice di <paramref name="options"/>.</summary>
-    public static CultureInfo Default(LocalizationOptions options) => Parse(options.DefaultLanguage);
 }

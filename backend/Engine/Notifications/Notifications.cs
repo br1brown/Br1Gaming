@@ -93,7 +93,7 @@ public interface INotificationStream
     /// <summary>Storico recuperabile (broadcast + eventuale gruppo, mai le notifiche per-connessione). Con <paramref name="afterId"/> restituisce solo i messaggi successivi (replay da Last-Event-ID).</summary>
     IReadOnlyList<NotificationMessage> GetHistory(string? groupKey, string? afterId = null);
 
-    /// <summary>Se esiste almeno una connessione viva che il target raggiungerebbe (usato dal fallback Auto della delivery per ripiegare su email).</summary>
+    /// <summary>Se esiste almeno una connessione viva che il target raggiungerebbe. Per pubblicare e sapere se è arrivato basta <see cref="Publish"/>.</summary>
     bool IsReachable(NotificationTarget target);
 
     /// <summary>Numero di connessioni attualmente attive.</summary>

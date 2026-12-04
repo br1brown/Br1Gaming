@@ -63,7 +63,7 @@ internal sealed class BackgroundTaskHostedService : BackgroundService
             {
                 // Scope per task: i servizi scoped (store/DbContext) sono validi e rilasciati a fine
                 // task; i singleton (INotificationStream, IEmailQueue, IDeliveryService) restano ok.
-                using var scope = _scopeFactory.CreateScope();
+                await using var scope = _scopeFactory.CreateAsyncScope();
                 try
                 {
                     await work(scope.ServiceProvider, stoppingToken);

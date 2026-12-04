@@ -52,7 +52,7 @@ internal sealed class ErrorReportDispatcher : BackgroundService
                 {
                     try
                     {
-                        using var scope = _scopeFactory.CreateScope();
+                        await using var scope = _scopeFactory.CreateAsyncScope();
                         await scope.ServiceProvider.GetRequiredService<IErrorReportingService>().ReportAsync(report, ct);
                     }
                     catch (OperationCanceledException) when (ct.IsCancellationRequested)

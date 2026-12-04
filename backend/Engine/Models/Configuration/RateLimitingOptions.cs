@@ -23,6 +23,10 @@ public class RateLimitingOptions
     /// <summary>Limite su <c>POST /auth/login</c>, partizionato per IP client.</summary>
     [ValidateObjectMembers]
     public FixedWindowLimitOptions Login { get; set; } = new() { PermitLimit = 5, WindowSeconds = 60 };
+
+    /// <summary>Stream SSE (<c>GET /notifications/stream</c>) aperti insieme da uno stesso IP client: uno per scheda, il resto è risposto 429.</summary>
+    [Range(1, int.MaxValue)]
+    public int StreamConnections { get; set; } = 20;
 }
 
 /// <summary>Un limite a finestra fissa: al più <see cref="PermitLimit"/> richieste ogni <see cref="WindowSeconds"/> secondi.</summary>

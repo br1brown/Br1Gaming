@@ -10,19 +10,18 @@ namespace Backend.Engine;
 public static class FileUtils
 {
     /// <summary>
-    /// Legge il contenuto testuale di un file JSON dalla cartella dati, con cache in memoria.
+    /// Legge il contenuto testuale di <c>{dataPath}/{name}.json</c>, in cache in memoria (chiave <c>engine-data:{name}</c>) per
+    /// <paramref name="cacheDuration"/>, un'ora se assente; <paramref name="forceReload"/> la svuota e rilegge dal disco.
+    /// File o cartella assenti ⇒ <see cref="NotFoundException"/>; anche l'assenza resta in cache, così non si torna sul disco a ogni richiesta.
     /// </summary>
     public static async Task<string> ReadStaticFileAsync(string name, string dataPath, IMemoryCache cache, TimeSpan? cacheDuration = null, bool forceReload = false, CancellationToken cancellationToken = default)
     {
-        // Se è richiesta l'invalidazione, espelliamo fisicamente la chiave dalla cache.
+        var key = $"engine-data:{name}";
         if (forceReload)
-        {
-            cache.Remove(name);
-        }
+            cache.Remove(key);
 
-        var content = await cache.GetOrCreateAsync(name, async entry =>
+        var content = await cache.GetOrCreateAsync(key, async entry =>
         {
-            // Imposta la scadenza desiderata (es. 1 ora)
             entry.AbsoluteExpirationRelativeToNow = cacheDuration ?? TimeSpan.FromHours(1);
 
             var filePath = Path.Combine(dataPath, $"{name}.json");
@@ -32,15 +31,15 @@ public static class FileUtils
             }
             // File assente ⇒ FileNotFoundException; se manca l'intera cartella dati (dato non
             // configurato affatto, caso legittimo) ⇒ DirectoryNotFoundException, che NON deriva da
-            // FileNotFoundException. Entrambi sono "risorsa non trovata": mappati a NotFoundException,
-            // così chi legge (es. l'identità) può tradurli in `null` invece di far filtrare un 500.
+            // FileNotFoundException. Entrambi sono "risorsa non trovata": null in cache, NotFoundException sotto.
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
-                throw new NotFoundException(name);
+                return null;
             }
         });
 
-        return content!;
+        // Chi legge (es. l'identità) traduce NotFoundException in `null` invece di far filtrare un 500.
+        return content ?? throw new NotFoundException(name);
     }
     /// <summary>Risolve ricorsivamente blocchi JSON localizzati (<c>{ "it": ..., "en": ... }</c>) nella lingua richiesta. Un oggetto è i18n solo se TUTTE le chiavi sono tag lingua noti; una sola chiave di dominio lo esclude, attraversato ricorsivamente senza collassarlo. Valori vuoti rimossi.</summary>
     public class LocalizedJsonDeserializer

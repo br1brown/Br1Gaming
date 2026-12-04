@@ -720,9 +720,9 @@ public class AccountController : EngineProtectedController
         : base(logger) => _revocation = revocation;
 
     [HttpPost("logout-everywhere")]
-    public IActionResult LogoutEverywhere()
+    public async Task<IActionResult> LogoutEverywhere(CancellationToken ct)
     {
-        _revocation.Revoke(User);   // da ora ogni token di questa sessione emesso finora risponde 401
+        await _revocation.RevokeAsync(User, ct);   // da ora ogni token di questa sessione emesso finora risponde 401
         return NoContent();
     }
 }
@@ -730,14 +730,14 @@ public class AccountController : EngineProtectedController
 Da sapere prima di contarci:
 - **La chiave è il payload di sessione** (claim `session`, il tuo `SessionInfo`): deve restare deterministico per utente, solo dati identificativi, com'è già per contratto. Un timestamp o un nonce nel payload rende ogni token una sessione a sé, e la revoca coprirebbe solo il token che l'ha chiesta.
 - **`loginTime` lo scrive `AuthService`**: un token emesso in altro modo, senza quel claim, viene respinto se la sua sessione è revocata.
-- **Il default è in memoria, per processo** (`MemorySessionRevocation`): regge un backend solo, anche con frontend su un altro server e dietro reverse proxy, perché la revoca vive dove si validano i token. Non regge due istanze del backend dietro un bilanciatore, e un riavvio la perde (i token emessi prima tornano validi fino a `exp`, al massimo `Security.Token.ExpirationSeconds`). Oltre l'istanza singola registri la tua, come per `IIdentityStore`. Con gli account nel database estendi `CachedSessionRevocation`: tre metodi (`AccountKey`, `LoadState`, `SaveValidFrom`), e cache per account, confronto con l'istante di emissione e account disabilitato o inesistente = token respinto sono già fatti. Per Redis o altro implementi `ISessionRevocation` riusando `SessionRevocation.SessionKey`/`LoginTimeMs`:
+- **Il default è in memoria, per processo** (`MemorySessionRevocation`): regge un backend solo, anche con frontend su un altro server e dietro reverse proxy, perché la revoca vive dove si validano i token. Non regge due istanze del backend dietro un bilanciatore, e un riavvio la perde (i token emessi prima tornano validi fino a `exp`, al massimo `Security.Token.ExpirationSeconds`). Oltre l'istanza singola registri la tua, come per `IIdentityStore`. Con gli account nel database estendi `CachedSessionRevocation`: tre metodi (`AccountKey`, `LoadStateAsync`, `SaveValidFromAsync`), e cache per account, confronto con l'istante di emissione e account disabilitato o inesistente = token respinto sono già fatti. Per Redis o altro implementi `ISessionRevocation` riusando `SessionRevocation.SessionKey`/`LoginTimeMs`:
 ```csharp
 // Store/AccountSessionRevocation.cs — il codice completo è in backend/README.md «Logout e revoca della sessione»
-public sealed class AccountSessionRevocation : CachedSessionRevocation { /* AccountKey, LoadState, SaveValidFrom */ }
+public sealed class AccountSessionRevocation : CachedSessionRevocation { /* AccountKey, LoadStateAsync, SaveValidFromAsync */ }
 // Program.cs, blocco "── SERVIZI APPLICATIVI ──"
 builder.Services.AddSingleton<AccountSessionRevocation>();
 builder.Services.AddSingleton<ISessionRevocation>(sp => sp.GetRequiredService<AccountSessionRevocation>());   // vince sul default (TryAddSingleton)
-// dopo aver cambiato un account dall'app: revoca.RevokeAccount(id) (scrive e dimentica) oppure revoca.Forget(id) (solo la cache)
+// dopo aver cambiato un account dall'app: await revoca.RevokeAccountAsync(id, ct) (scrive e dimentica) oppure revoca.Forget(id) (solo la cache)
 ```
 Dettagli (garanzie e limiti) in [backend/README.md](backend/README.md) §"Logout e revoca della sessione".
 

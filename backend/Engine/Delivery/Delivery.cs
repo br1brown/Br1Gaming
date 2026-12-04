@@ -58,7 +58,7 @@ internal sealed class DeliveryService : IDeliveryService
     private readonly IEngineMailer _mailer;
     private readonly ILogger<DeliveryService> _logger;
 
-    /// <summary>Inietta lo stream notifiche, la coda email e il logger.</summary>
+    /// <summary>Inietta lo stream notifiche, la coda email, il mailer e il logger.</summary>
     public DeliveryService(INotificationStream stream, IEmailQueue email, IEngineMailer mailer, ILogger<DeliveryService> logger)
     {
         _stream = stream;
@@ -109,7 +109,7 @@ internal sealed class DeliveryService : IDeliveryService
     private void SendEmail(DeliveryMessage message)
     {
         if (!_mailer.IsEnabled)
-            _logger.LogWarning("Esito non consegnato: nessuna connessione realtime e invio email spento (target {Target}).", message.Target);
+            _logger.LogWarning("Esito non consegnato via email: invio email spento (target {Target}).", message.Target);
         else if (!string.IsNullOrWhiteSpace(message.Email))
         {
             var queued = _email.TryEnqueue(new EmailMessage
@@ -122,7 +122,7 @@ internal sealed class DeliveryService : IDeliveryService
                 _logger.LogWarning("Esito non consegnato: coda email piena (target {Target}).", message.Target);
         }
         else
-            _logger.LogWarning("Esito non consegnato: nessuna connessione realtime e nessun indirizzo email (target {Target}).", message.Target);
+            _logger.LogWarning("Esito non consegnato via email: nessun indirizzo (target {Target}).", message.Target);
     }
 }
 

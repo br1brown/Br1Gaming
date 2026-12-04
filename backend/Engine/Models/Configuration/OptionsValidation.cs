@@ -30,4 +30,15 @@ public static class OptionsValidationExtensions
         services.AddOptions<NotificationsOptions>().ValidateOnStart();
         return services;
     }
+
+    /// <summary>Valida subito le opzioni registrate da <see cref="AddEngineOptionsValidation"/>, prima del lavoro di avvio
+    /// (migrazioni, sweep) che <c>ValidateOnStart</c> lascerebbe girare con una configurazione sbagliata.</summary>
+    public static void ValidateEngineOptions(this IServiceProvider services)
+    {
+        // Leggere Value esegue i validatori registrati: un valore fuori limite lancia OptionsValidationException.
+        _ = services.GetRequiredService<IOptions<SecurityOptions>>().Value;
+        _ = services.GetRequiredService<IOptions<MailOptions>>().Value;
+        _ = services.GetRequiredService<IOptions<MediaOptions>>().Value;
+        _ = services.GetRequiredService<IOptions<NotificationsOptions>>().Value;
+    }
 }

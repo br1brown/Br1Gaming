@@ -3,7 +3,7 @@ using Backend.Identity;
 
 namespace Backend.Controllers;
 
-/// <summary>Endpoint dell'Engine che espone l'identità del sito localizzata: <c>GET /identity</c>. Solo API key, non login. Identità non configurata ⇒ risposta null.</summary>
+/// <summary>Endpoint dell'Engine che espone l'identità del sito localizzata: <c>GET /identity</c>. Solo API key, non login. Identità non configurata ⇒ 204 senza corpo.</summary>
 [Route("identity")]
 public sealed class EngineIdentityController : EngineApiController
 {

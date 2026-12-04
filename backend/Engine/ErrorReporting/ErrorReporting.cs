@@ -47,7 +47,7 @@ public sealed record ClientErrorReport
     public string? StackTrace { get; init; }
 }
 
-/// <summary>Segnalazione errori dell'Engine (singleton): webhook HTTP generico, non un sostituto di un vero APM. Chiamato solo per bug veri o status ≥500, mai per un 4xx applicativo; accodato su <c>IBackgroundTaskQueue</c>, mai atteso nella risposta HTTP.</summary>
+/// <summary>Segnalazione errori dell'Engine: webhook HTTP generico, non un sostituto di un vero APM. Client HTTP tipizzato (transient). Chiamato solo per bug veri o status ≥500, mai per un 4xx applicativo; accodato su <see cref="ErrorReportQueue"/>, mai atteso nella risposta HTTP.</summary>
 public interface IErrorReportingService
 {
     /// <summary>True quando <c>Features.ErrorReporting</c> è acceso e la configurazione (<c>ErrorReporting.WebhookUrl</c>) è presente.</summary>

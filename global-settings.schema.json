@@ -148,7 +148,7 @@
             },
             "RateLimiting": {
               "type": "object",
-              "description": "Rate limiting delle API: soglia globale (per IP) e soglia dedicata al login (POST /auth/login).",
+              "description": "Rate limiting delle API: soglia globale (per IP), soglia dedicata al login (POST /auth/login) e stream di notifiche aperti insieme per IP.",
               "additionalProperties": false,
               "properties": {
                 "Enabled": {
@@ -173,6 +173,12 @@
                     "PermitLimit": { "type": "integer", "description": "Richieste ammesse per finestra.", "default": 5, "minimum": 1 },
                     "WindowSeconds": { "type": "integer", "description": "Durata della finestra, in secondi.", "default": 60, "minimum": 1 }
                   }
+                },
+                "StreamConnections": {
+                  "type": "integer",
+                  "description": "Stream delle notifiche (GET /notifications/stream) aperti insieme da uno stesso IP client, uno per scheda: oltre, 429.",
+                  "default": 20,
+                  "minimum": 1
                 }
               }
             }

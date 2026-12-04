@@ -21,7 +21,7 @@ public sealed class BoundedByteCache : IDisposable
     }
 
     /// <summary>Recupera un payload dalla cache, se presente.</summary>
-    public bool TryGet(string key, out byte[] value)
+    private bool TryGet(string key, out byte[] value)
     {
         if (_cache.TryGetValue(key, out byte[]? cached) && cached is not null)
         {
@@ -33,7 +33,7 @@ public sealed class BoundedByteCache : IDisposable
     }
 
     /// <summary>Inserisce un payload in cache, dichiarandone la dimensione in byte.</summary>
-    public void Set(string key, byte[] value)
+    private void Set(string key, byte[] value)
     {
         using var entry = _cache.CreateEntry(key);
         entry.Size = value.LongLength;
@@ -62,7 +62,8 @@ public sealed class BoundedByteCache : IDisposable
         }
         finally
         {
-            _inProgress.TryRemove(key, out _);
+            // Solo la voce di questo lavoro: una più recente sulla stessa chiave (aggiunta dopo la fine di questa) resta.
+            _inProgress.TryRemove(new KeyValuePair<string, Lazy<Task<byte[]>>>(key, lazy));
         }
     }
 

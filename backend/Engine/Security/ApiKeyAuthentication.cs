@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 
 namespace Backend.Security;
@@ -32,6 +33,9 @@ public static class SecurityDefaults
 
 	/// <summary>Policy di rate limiting sull'endpoint di login.</summary>
 	public const string LoginRateLimitPolicy = "login";
+
+	/// <summary>Policy di rate limiting sullo stream SSE delle notifiche: connessioni contemporanee per IP.</summary>
+	public const string NotificationStreamRateLimitPolicy = "notification-stream";
 }
 
 /// <summary>Opzioni dello schema API key: l'elenco delle chiavi valide.</summary>
@@ -97,6 +101,7 @@ public class ApiKeyHandler : AuthenticationHandler<ApiKeySchemeOptions>
 		Response.StatusCode = 401;
 
 		var problemDetailsService = Context.RequestServices.GetRequiredService<IProblemDetailsService>();
+		var localizer = Context.RequestServices.GetRequiredService<IStringLocalizer<SharedResource>>();
 		await problemDetailsService.WriteAsync(new ProblemDetailsContext
 		{
 			HttpContext = Context,
@@ -104,7 +109,7 @@ public class ApiKeyHandler : AuthenticationHandler<ApiKeySchemeOptions>
 			{
 				Status = 401,
 				Title = "Unauthorized",
-				Detail = "API key non valida o mancante."
+				Detail = localizer["error_unauthorized"].Value
 			}
 		});
 	}

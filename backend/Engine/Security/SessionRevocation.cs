@@ -7,17 +7,18 @@ using Backend.Models.Configuration;
 namespace Backend.Security;
 
 /// <summary>Revoca dei JWT per sessione: un token non si può ritirare, ma si può rifiutare al prossimo uso. La cancellazione
-/// dell'account (<c>DELETE /me/data</c>) chiama <see cref="Revoke"/>; il middleware JWT chiede <see cref="IsRevoked"/> a ogni
+/// dell'account (<c>DELETE /me/data</c>) chiama <see cref="RevokeAsync"/>; il middleware JWT chiede <see cref="IsRevokedAsync"/> a ogni
 /// token firmato e non scaduto. Il default dell'Engine è <see cref="MemorySessionRevocation"/> (per istanza); un progetto con più
 /// istanze del backend registra la propria implementazione (es. su Redis) nel blocco "SERVIZI APPLICATIVI" di <c>Program.cs</c>,
 /// e vince sul default (<c>TryAddSingleton</c>).</summary>
 public interface ISessionRevocation
 {
     /// <summary>Respinge da ora ogni token della sessione di <paramref name="user"/> emesso fino a questo istante.</summary>
-    void Revoke(ClaimsPrincipal user);
+    Task RevokeAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default);
 
-    /// <summary>True se la sessione di <paramref name="user"/> è stata revocata dopo l'emissione del suo token.</summary>
-    bool IsRevoked(ClaimsPrincipal user);
+    /// <summary>True se la sessione di <paramref name="user"/> è stata revocata dopo l'emissione del suo token. Chiamato a ogni
+    /// richiesta autenticata: <see cref="ValueTask{TResult}"/> perché una risposta da cache non allochi.</summary>
+    ValueTask<bool> IsRevokedAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Chiavi e claim condivisi da ogni implementazione di <see cref="ISessionRevocation"/>.</summary>
@@ -77,19 +78,20 @@ public sealed class MemorySessionRevocation : ISessionRevocation
     }
 
     /// <inheritdoc />
-    public void Revoke(ClaimsPrincipal user)
+    public Task RevokeAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default)
     {
         var key = SessionRevocation.SessionKey(user);
-        if (key is null) return;
-        _cache.Set(key, _clock.GetUtcNow().ToUnixTimeMilliseconds(), _lifetime);
+        if (key is not null)
+            _cache.Set(key, _clock.GetUtcNow().ToUnixTimeMilliseconds(), _lifetime);
+        return Task.CompletedTask;
     }
 
     /// <inheritdoc />
-    public bool IsRevoked(ClaimsPrincipal user)
+    public ValueTask<bool> IsRevokedAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default)
     {
         var key = SessionRevocation.SessionKey(user);
-        if (key is null || !_cache.TryGetValue(key, out long revokedAt)) return false;
+        if (key is null || !_cache.TryGetValue(key, out long revokedAt)) return ValueTask.FromResult(false);
         var loginTime = SessionRevocation.LoginTimeMs(user);
-        return loginTime is null || loginTime <= revokedAt;
+        return ValueTask.FromResult(loginTime is null || loginTime <= revokedAt);
     }
 }

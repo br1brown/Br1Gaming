@@ -85,9 +85,10 @@ public sealed class EngineBlobController : EngineApiController
     {
         var info = await _blobs.GetInfoAsync(slug, ct) ?? throw new NotFoundException("blob");
         var isImage = _imageContentTypes.Contains(info.ContentType);
-        var resolvedSize = ResolveWebOptSize(size);
+        // La dimensione conta solo con webopt: senza, `size` è ignorato (e non produce avvisi nel log).
+        var resolvedSize = webopt ? ResolveWebOptSize(size) : 0;
 
-        Logger.LogInformation("Blob richiesto: {Slug}", slug);
+        Logger.LogDebug("Blob richiesto: {Slug}", slug);
 
         // Cache HTTP: lo slug è immutabile (ogni upload conia un GUID nuovo), la risposta è cacheabile
         // a lungo. L'ETag (mtime+size+variante) copre le cache condivise; la variante r/w distingue

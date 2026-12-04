@@ -69,16 +69,17 @@ public static class SecurityExtensions
                     ClockSkew = TimeSpan.Zero
                 };
                 // Un token firmato e non scaduto può essere stato revocato (account cancellato con
-                // DELETE /me/data): dopo la firma si chiede a SessionRevocation, e un token emesso
-                // prima della revoca è respinto come uno scaduto (401), non resta valido fino a scadenza.
+                // DELETE /me/data, logout da tutti i dispositivi, account disabilitato): dopo la firma si
+                // chiede a ISessionRevocation, e un token emesso prima della revoca è respinto come uno
+                // scaduto (401), non resta valido fino a scadenza.
                 options.Events = new JwtBearerEvents
                 {
-                    OnTokenValidated = context =>
+                    OnTokenValidated = async context =>
                     {
                         var revocation = context.HttpContext.RequestServices.GetRequiredService<ISessionRevocation>();
-                        if (context.Principal is not null && revocation.IsRevoked(context.Principal))
-                            context.Fail("Sessione revocata: l'account è stato cancellato dopo l'emissione del token.");
-                        return Task.CompletedTask;
+                        if (context.Principal is not null
+                            && await revocation.IsRevokedAsync(context.Principal, context.HttpContext.RequestAborted))
+                            context.Fail("Sessione revocata dopo l'emissione del token.");
                     }
                 };
             });
@@ -215,6 +216,21 @@ public static class SecurityExtensions
                 {
                     PermitLimit = apiRateLimiting.Login.PermitLimit,
                     Window = TimeSpan.FromSeconds(apiRateLimiting.Login.WindowSeconds),
+                    QueueLimit = 0
+                });
+            });
+
+            // Dedicata a GET /notifications/stream: ogni stream tiene la connessione aperta per ore, quindi
+            // conta quanti ne sono aperti insieme per IP (ApiConfig.RateLimiting.StreamConnections), non quanti al minuto.
+            options.AddPolicy(SecurityDefaults.NotificationStreamRateLimitPolicy, context =>
+            {
+                var partitionKey = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                if (!apiRateLimiting.Enabled)
+                    return RateLimitPartition.GetNoLimiter(partitionKey);
+
+                return RateLimitPartition.GetConcurrencyLimiter(partitionKey, _ => new ConcurrencyLimiterOptions
+                {
+                    PermitLimit = apiRateLimiting.StreamConnections,
                     QueueLimit = 0
                 });
             });
