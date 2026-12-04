@@ -106,7 +106,7 @@ export class PagedErrorDirective {
             <app-loading [loading]="loading()">
                 @if (error() && items().length === 0) {
                     @if (errorTemplate(); as tpl) {
-                        <ng-container [ngTemplateOutlet]="tpl.template" [ngTemplateOutletContext]="{ retry: retry }" />
+                        <ng-container [ngTemplateOutlet]="tpl.template" [ngTemplateOutletContext]="{ retry: reloadFn }" />
                     } @else {
                         <div class="alert alert-danger d-flex flex-wrap align-items-center gap-3" role="alert">
                             <span>{{ 'pagedListError' | translate }}</span>
@@ -203,17 +203,15 @@ export class PagedListComponent<T> {
     protected readonly goToFn = (page: number): void => this.goTo(page);
     protected readonly reloadFn = (): void => this.reload();
 
-    private reloadOnSeen = false;
-    private lastReloadOn: unknown;
     private lastLoadedPage: number | null = null;
 
     constructor() {
-        // Il valore osservato cambia (non al primo giro): pagina 1 e ricarica. Se si era già a pagina 1 la ricarica passa dal contatore.
+        // Il valore osservato cambia (l'effect rigira solo allora; il primo giro è il valore iniziale): pagina 1 e ricarica.
+        // Se si era già a pagina 1 la ricarica passa dal contatore.
+        let first = true;
         effect(() => {
-            const value = this.reloadOn();
-            if (!this.reloadOnSeen) { this.reloadOnSeen = true; this.lastReloadOn = value; return; }
-            if (Object.is(value, this.lastReloadOn)) return;
-            this.lastReloadOn = value;
+            this.reloadOn();
+            if (first) { first = false; return; }
             untracked(() => {
                 if (this.page() !== 1) this.page.set(1);
                 else this.reload();
@@ -241,8 +239,6 @@ export class PagedListComponent<T> {
 
     /** Ricarica la pagina corrente (dopo una modifica che cambia l'elenco). */
     reload(): void { this.reloads.update(n => n + 1); }
-
-    protected readonly retry = (): void => this.reload();
 
     /** Va a una pagina: fuori intervallo (o non intera) si porta al limite più vicino. */
     goTo(page: number): void {

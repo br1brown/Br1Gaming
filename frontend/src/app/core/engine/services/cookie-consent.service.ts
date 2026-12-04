@@ -58,6 +58,11 @@ export function buildPhysicalCookieKey(rawKey: CookieKey | EngineCookieKey, conf
     return `${prefix}_${safeKey}`;
 }
 
+/** Il progetto ha almeno una voce di `category` in COOKIE_MAP. */
+function projectUsesCategory(category: ConsentCategory): boolean {
+    return (Object.values(COOKIE_MAP) as CookieConfig[]).some(c => c.category === category);
+}
+
 /** Gestione centralizzata del consenso (ePrivacy + GDPR), "Privacy by Default": Technical è esente per legge (si dichiara, non si chiede); Analytics/Profiling/TechnicalOptional sbloccano la scrittura solo a consenso esplicito. */
 @Injectable({ providedIn: 'root' })
 export class CookieConsentService {
@@ -79,32 +84,20 @@ export class CookieConsentService {
 
     // ─── CATEGORIE: isNeeded ────────────────────────────────────────────
     //
-    // Ogni computed guarda esclusivamente la propria fetta di COOKIE_MAP.
+    // Dipendono solo dalla configurazione (COOKIE_MAP, site.ts): fisse per tutta la vita dell'app.
 
     /** True se c'è almeno una voce TechnicalOptional che richiede una VERA scelta (SW/PWA built-in o un cookie di progetto in quella categoria); tutte condividono lo stesso switch. Technical vero è esente per legge, non passa da qui — vedi `hasTechnicalCategory`. */
     readonly isTechnicalOptionalNeeded = computed(() =>
-        this.siteConfig.isWebApp
-        || (Object.values(COOKIE_MAP) as CookieConfig[]).some(c => c.category === ConsentCategory.TechnicalOptional)
-    );
+        this.siteConfig.isWebApp || projectUsesCategory(ConsentCategory.TechnicalOptional));
 
-    readonly isAnalyticsNeeded = computed(() =>
-        (Object.values(COOKIE_MAP) as CookieConfig[]).some(c => c.category === ConsentCategory.Analytics)
-    );
+    readonly isAnalyticsNeeded = computed(() => projectUsesCategory(ConsentCategory.Analytics));
 
-    readonly isProfilingNeeded = computed(() =>
-        (Object.values(COOKIE_MAP) as CookieConfig[]).some(c => c.category === ConsentCategory.Profiling)
-    );
+    readonly isProfilingNeeded = computed(() => projectUsesCategory(ConsentCategory.Profiling));
 
-    /** True se c'è almeno una voce Technical da dichiarare in banner e policy: cookie tecnici del progetto, `bearerToken` col login,
-     *  `smokePaused` con lo smoke acceso, le memorie del consenso con un'altra categoria attiva. Una nuova voce Technical dell'Engine va aggiunta qui. */
+    /** True se c'è almeno una voce Technical da dichiarare in banner e policy, del progetto o dell'Engine attiva in questa
+     *  configurazione (`bearerToken` col login, `smokePaused` con lo smoke, le memorie del consenso con un'altra categoria attiva). */
     readonly hasTechnicalCategory = computed(() =>
-        (Object.values(COOKIE_MAP) as CookieConfig[]).some(c => c.category === ConsentCategory.Technical)
-        || this.siteConfig.loginPage != null
-        || this.siteConfig.aspetto.smoke.enable
-        || this.isTechnicalOptionalNeeded()
-        || this.isAnalyticsNeeded()
-        || this.isProfilingNeeded()
-    );
+        Object.values(this._cm).some(c => c?.category === ConsentCategory.Technical));
 
     /** True se almeno una categoria richiede una scelta dell'utente (quindi il banner deve
      *  comparire). I cookie strettamente necessari NON bastano da soli a farlo comparire: non c'è
@@ -153,16 +146,9 @@ export class CookieConsentService {
             engine[CookieConsentService.NGSW_WORKER] = ENGINE_COOKIE_MAP['ngsw-worker.js'];
         }
 
-        // Architettura reattiva: le proprietà isXxxNeeded() sono computed signals.
-        // Durante la fase di costruttore (o init), chiamarle potrebbe restituire dati falsati o dare errore
-        // se altri signal di cui dipendono non si sono stabilizzati.
-        // Per questo motivo, qui ricalcoliamo la stessa logica "a mano" in modo sincrono usando i dati grezzi.
-        const isTechnicalOptionalNeededNow =
-            this.siteConfig.isWebApp
-            || (Object.values(COOKIE_MAP) as CookieConfig[]).some(c => c.category === ConsentCategory.TechnicalOptional);
-
-        const isAnalyticsNeededNow = (Object.values(COOKIE_MAP) as CookieConfig[]).some(c => c.category === ConsentCategory.Analytics);
-        const isProfilingNeededNow = (Object.values(COOKIE_MAP) as CookieConfig[]).some(c => c.category === ConsentCategory.Profiling);
+        const isTechnicalOptionalNeededNow = this.isTechnicalOptionalNeeded();
+        const isAnalyticsNeededNow = this.isAnalyticsNeeded();
+        const isProfilingNeededNow = this.isProfilingNeeded();
 
         // Se una categoria richiede consenso, registriamo i cookie built-in che memorizzano quel consenso
         if (isTechnicalOptionalNeededNow) engine[CONSENT_KEYS.technicalOptional] = CONSENT_COOKIE_MAP[CONSENT_KEYS.technicalOptional];
@@ -459,7 +445,7 @@ export class CookieConsentService {
     // ─── HELPER INTERNI ───────────────────────────────────────────────
 
     /** Il consenso a una categoria è dato adesso? Legge i signal, quindi un `computed`/`effect` lo segue. Technical è sempre `true`
-     *  (esente per legge), indipendente da `hasTechnicalCategory()`, che non vede ogni voce Technical (es. `bearerToken`). */
+     *  (esente per legge), che ci siano voci Technical o no. */
     isCategoryAccepted(category: ConsentCategory): boolean {
         switch (category) {
             case ConsentCategory.Technical: return true;

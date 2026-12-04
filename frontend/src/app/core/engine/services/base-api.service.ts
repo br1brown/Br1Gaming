@@ -1,7 +1,7 @@
 import { DOCUMENT, inject, InjectionToken } from '@angular/core';
 import { HttpClient, HttpContext, HttpContextToken, HttpHeaders, HttpParams, httpResource } from '@angular/common/http';
 import type { HttpResourceRef } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, type Observable } from 'rxjs';
 import { TranslateService } from './translate.service';
 import { TokenService } from './token.service';
 import { NotificationConnection } from './notification-connection';
@@ -136,73 +136,50 @@ export abstract class BaseApiService {
 
     /** Esegue una richiesta GET. */
     protected api_get<T>(url: string, params?: HttpParams, opts?: ApiCallOptions): Promise<T> {
-        if (this.ssrBackendUnconfigured) return Promise.reject(new SsrBackendUnconfiguredError());
-        return firstValueFrom(
-            this.http.get<T>(this.resolveUrl(url), {
-                headers: this.build_api_Headers(),
-                params,
-                context: this.apiContext(opts),
-            })
-        );
+        return this.send<T>('GET', url, opts, { params });
     }
 
     /** GET dati binari (immagini, PDF...): `responseType: 'blob'` non è compatibile con la firma generica di `api_get<T>`, quindi un metodo dedicato — ma stessa pipeline resolveUrl/header/interceptor. */
     protected api_get_blob(url: string, params?: HttpParams, opts?: ApiCallOptions): Promise<Blob> {
-        if (this.ssrBackendUnconfigured) return Promise.reject(new SsrBackendUnconfiguredError());
-        return firstValueFrom(
-            this.http.get(this.resolveUrl(url), {
-                headers: this.build_api_Headers(),
-                params,
-                responseType: 'blob',
-                context: this.apiContext(opts),
-            })
-        );
+        return this.send<Blob>('GET', url, opts, { params, responseType: 'blob' });
     }
 
     /** Esegue una richiesta POST inviando un body JSON. */
     protected api_post<T>(url: string, body: unknown, opts?: ApiBodyCallOptions): Promise<T> {
-        if (this.ssrBackendUnconfigured) return Promise.reject(new SsrBackendUnconfiguredError());
-        return firstValueFrom(
-            this.http.post<T>(this.resolveUrl(url), body, {
-                headers: this.build_api_Headers(),
-                params: opts?.params,
-                context: this.apiContext(opts),
-            })
-        );
+        return this.send<T>('POST', url, opts, { body, params: opts?.params });
     }
 
     /** Esegue una richiesta PUT inviando un body JSON. */
     protected api_put<T>(url: string, body: unknown, opts?: ApiBodyCallOptions): Promise<T> {
-        if (this.ssrBackendUnconfigured) return Promise.reject(new SsrBackendUnconfiguredError());
-        return firstValueFrom(
-            this.http.put<T>(this.resolveUrl(url), body, {
-                headers: this.build_api_Headers(),
-                params: opts?.params,
-                context: this.apiContext(opts),
-            })
-        );
+        return this.send<T>('PUT', url, opts, { body, params: opts?.params });
     }
 
     /** Esegue una richiesta DELETE. */
     protected api_delete<T = void>(url: string, params?: HttpParams, opts?: ApiCallOptions): Promise<T> {
-        if (this.ssrBackendUnconfigured) return Promise.reject(new SsrBackendUnconfiguredError());
-        return firstValueFrom(
-            this.http.delete<T>(this.resolveUrl(url), {
-                headers: this.build_api_Headers(),
-                params,
-                context: this.apiContext(opts),
-            })
-        );
+        return this.send<T>('DELETE', url, opts, { params });
     }
 
     /** POST con `FormData` (upload multipart). Non imposta `Content-Type` a mano: Angular/browser lo fa da sé col boundary corretto, impostarlo a mano lo spezzerebbe. */
     protected api_post_form<T>(url: string, formData: FormData, opts?: ApiCallOptions): Promise<T> {
+        return this.send<T>('POST', url, opts, { body: formData });
+    }
+
+    /** Pipeline comune dei wrapper: fallisce subito in SSR senza backend, poi URL, header e contesto per l'interceptor. */
+    private send<T>(
+        method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+        url: string,
+        opts: ApiCallOptions | undefined,
+        request: { body?: unknown; params?: HttpParams; responseType?: 'json' | 'blob' },
+    ): Promise<T> {
         if (this.ssrBackendUnconfigured) return Promise.reject(new SsrBackendUnconfiguredError());
         return firstValueFrom(
-            this.http.post<T>(this.resolveUrl(url), formData, {
+            this.http.request(method, this.resolveUrl(url), {
+                body: request.body,
+                params: request.params,
                 headers: this.build_api_Headers(),
                 context: this.apiContext(opts),
-            })
+                responseType: request.responseType ?? 'json',
+            }) as Observable<T>
         );
     }
 

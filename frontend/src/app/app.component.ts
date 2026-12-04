@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter, skip } from 'rxjs';
 
 import { ContestoSito } from './site';
-import { RouteChrome, CHROME_DATA_KEY } from './core/engine/siteBuilder';
+import { RouteChrome, CHROME_DATA_KEY, chromeShowsSmoke } from './core/engine/siteBuilder';
 import { CONTENT_WIDTH_CLASSES, CONTENT_WIDTH_OFFSET_LG, CONTENT_WIDTH_SHELL_MAX } from './core/engine/design-system-presets';
 import { onNavigationEnd } from './core/engine/routing';
 import { AppearanceService } from './core/engine/services/appearance.service';
@@ -97,13 +97,9 @@ export class AppComponent {
 
     readonly showBreadcrumb = computed(() => aspetto.breadcrumb.show && (this.routeChrome().showBreadcrumb ?? true));
 
-    // Stesso gate su `smoke.enable`; un ruolo che non nomina `showSmoke` ha lo smoke dove c'è il
-    // pannello e la vista non è full-bleed.
+    // Stesso gate su `smoke.enable`, poi la stessa regola del build (`chromeShowsSmoke`).
     // Nota: prefers-reduced-motion è delegata internamente allo SmokeEffectComponent per non rompere l'idratazione.
-    readonly showSmoke = computed(() =>
-        this.smoke.enable &&
-        (this.routeChrome().showSmoke ?? (this.showPanel() && !this.fitViewport()))
-    );
+    readonly showSmoke = computed(() => this.smoke.enable && chromeShowsSmoke(this.routeChrome(), aspetto.pannello));
 
     constructor() {
         // SSR: serializza i flag risolti in TransferState così il client li ha già al primo render.

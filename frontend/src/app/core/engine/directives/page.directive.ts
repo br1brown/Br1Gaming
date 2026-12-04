@@ -4,16 +4,19 @@ import { ContestoSito, PageType } from '../../../site';
 import { applyPathParams } from '../siteBuilder';
 import { TranslateService } from '../services/translate.service';
 
-/** Risolve un `PageType` e naviga via `RouterLink` (hostDirective). `href` è re-iniettato a mano
- *  (serve a "Copia Link"); `target` è esposto come input, altrimenti un `target="_blank"` finirebbe
- *  in una navigazione in-app. */
+/** Risolve un `PageType` in un link. Pagina interna: naviga via `RouterLink` (hostDirective), che
+ *  calcola anche l'`href` (base href e query comprese). Pagina esterna (`isExternal`): `href` all'URL,
+ *  nuova scheda salvo un `target` esplicito, `rel="noopener noreferrer"`; il click lo gestisce il browser. */
 @Directive({
     selector: '[appPage]',
-    hostDirectives: [{ directive: RouterLink, inputs: ['target'] }],
-    host: { '[attr.href]': '_href()' },
+    hostDirectives: [RouterLink],
+    host: {
+        '[attr.href]': '_external() ?? routerLink.href',
+        '[attr.rel]': '_external() ? "noopener noreferrer" : null',
+    },
 })
 export class PageDirective {
-    private readonly routerLink = inject(RouterLink);
+    protected readonly routerLink = inject(RouterLink);
     private readonly translate = inject(TranslateService);
 
     readonly appPage = input.required<PageType>();
@@ -22,26 +25,37 @@ export class PageDirective {
     readonly appPageParams = input<Record<string, string>>();
     /** Query params del link, bindati a parte su RouterLink — mai concatenati nel path. */
     readonly appPageQueryParams = input<Record<string, string>>();
+    /** `target` del link, passato a RouterLink: con `_blank` il click apre una nuova scheda invece di navigare nell'app. */
+    readonly target = input<string>();
 
-    protected readonly _path = computed(() => {
+    private readonly _page = computed(() => {
         const type = this.appPage();
-        const path = ContestoSito.getPath(type, this.translate.currentLang());
-        if (path == null && isDevMode()) {
+        const info = ContestoSito.getPageInfo(type, this.translate.currentLang());
+        if (info == null && isDevMode()) {
             console.warn(`[appPage] "${String(type)}" non risolve a nessuna pagina registrata (disabilitata o mai dichiarata in pages): link puntato a "/".`);
         }
-        return applyPathParams(path ?? '/', this.appPageParams(), `[appPage]="${String(type)}"`);
+        return { path: info?.path ?? '/', isExternal: info?.isExternal === true, type };
     });
 
-    protected readonly _href = computed(() => {
-        const path = this._path();
-        const qp = this.appPageQueryParams();
-        return qp && Object.keys(qp).length > 0 ? `${path}?${new URLSearchParams(qp).toString()}` : path;
+    /** URL della pagina esterna, o `null` per una pagina interna. */
+    protected readonly _external = computed(() => {
+        const page = this._page();
+        return page.isExternal ? page.path : null;
     });
 
     constructor() {
         effect(() => {
-            this.routerLink.routerLink = this._path();
+            const page = this._page();
+            if (page.isExternal) {
+                // Senza routerLink il click non passa dal router: il browser segue l'href esterno.
+                this.routerLink.routerLink = null;
+                this.routerLink.queryParams = null;
+                this.routerLink.target = this.target() ?? '_blank';
+                return;
+            }
+            this.routerLink.routerLink = applyPathParams(page.path, this.appPageParams(), `[appPage]="${String(page.type)}"`);
             this.routerLink.queryParams = this.appPageQueryParams() ?? null;
+            this.routerLink.target = this.target();
         });
     }
 }

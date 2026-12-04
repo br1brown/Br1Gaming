@@ -1103,9 +1103,14 @@ function anyPageShowsSmoke(pages: readonly SitePage[], pannello: boolean): boole
         if (!page.enabled) return false;
         if (isParentPage(page)) return anyPageShowsSmoke(page.children, pannello);
         if (page.kind !== 'leaf') return false;
-        const { showSmoke, showPanel, fitViewport } = page.chrome;
-        return showSmoke ?? (pannello && (showPanel ?? true) && !(fitViewport ?? false));
+        return chromeShowsSmoke(page.chrome, pannello);
     });
+}
+
+/** Lo smoke su una rotta, a smoke acceso nel design system: `showSmoke` del ruolo, altrimenti dove c'è il pannello e la
+ *  vista non è full-bleed. Regola unica per il build (`anyPageShowsSmoke`) e per la shell (`AppComponent.showSmoke`). */
+export function chromeShowsSmoke(chrome: RouteChrome, pannello: boolean): boolean {
+    return chrome.showSmoke ?? (pannello && (chrome.showPanel ?? true) && !(chrome.fitViewport ?? false));
 }
 
 /** Spegne (`enabled: false`) la pagina con quel PageType, ovunque sia nell'albero. */

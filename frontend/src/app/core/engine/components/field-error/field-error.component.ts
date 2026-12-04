@@ -1,5 +1,7 @@
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import type { AbstractControl, ValidationErrors } from '@angular/forms';
+import { EMPTY, scan, switchMap } from 'rxjs';
 import { TranslateService } from '../../services/translate.service';
 
 /** Chiave i18n di serie per ogni errore dei validatori di Angular; l'ultimo argomento è il parametro `{0}` del testo. */
@@ -25,8 +27,6 @@ const DEFAULT_KEYS: Readonly<Record<string, { key: string; arg?: (e: unknown) =>
  *  I validatori di Angular e dell'Engine hanno un testo di serie, `messages` traduce i codici del progetto, un errore `server` stringa si mostra com'è. */
 @Component({
     selector: 'app-field-error',
-    // Lo stato di un controllo non è un signal: serve il controllo a ogni giro, niente OnPush.
-    changeDetection: ChangeDetectionStrategy.Eager,
     // `id="..."` sull'elemento ospite è l'INPUT `id`, ma Angular lascia anche l'attributo sul DOM: due elementi con lo stesso id (l'ospite e il div del messaggio),
     // e `aria-describedby` punterebbe al primo. L'id vero è quello del div.
     host: { '[attr.id]': 'null' },
@@ -41,7 +41,15 @@ export class FieldErrorComponent {
     /** Codice di un errore del progetto → chiave i18n del testo (il parametro `{0}` è `requiredLength`/`min`/`max` se c'è). Vince sui testi di serie. */
     readonly messages = input<Readonly<Record<string, string>>>({});
 
-    protected message(): string | null {
+    /** Cambia a ogni evento del controllo (stato, touched, valore), anche fuori da un evento del template
+     *  (validatore asincrono, `setErrors` dopo un await, `markAllAsTouched` da un timer); segue il cambio di `control`. */
+    private readonly controlTick = toSignal(
+        toObservable(this.control).pipe(switchMap(c => c?.events ?? EMPTY), scan(n => n + 1, 0)),
+        { initialValue: 0 },
+    );
+
+    protected readonly message = computed<string | null>(() => {
+        this.controlTick();
         const c = this.control();
         if (!c || !c.invalid || !c.touched) return null;
 
@@ -57,7 +65,7 @@ export class FieldErrorComponent {
             if (errors[code] !== undefined) return this.translate.translate(def.key, def.arg?.(errors[code]) ?? '');
         }
         return this.translate.translate('fieldErrorInvalid');
-    }
+    });
 
     private argOf(error: unknown): unknown {
         const e = error as { requiredLength?: number; min?: number; max?: number } | null;

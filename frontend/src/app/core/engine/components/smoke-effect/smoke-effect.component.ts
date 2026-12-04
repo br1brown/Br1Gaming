@@ -19,9 +19,8 @@ import { injectPrefersReducedMotion } from '../../utils/breakpoints';
     selector: 'app-smoke-effect',
     templateUrl: './smoke-effect.component.html',
     styleUrl: './smoke-effect.component.scss',
-    // `(window:resize)`: Angular attacca/stacca da solo il listener col ciclo di vita del componente.
     // Decorazione di sfondo: fuori dall'albero di accessibilità (niente regione "orfana" fuori dai landmark).
-    host: { '(window:resize)': 'onResize()', 'aria-hidden': 'true' },
+    host: { 'aria-hidden': 'true' },
 })
 export class SmokeEffectComponent {
     readonly config = input.required<SmokeSettings>();
@@ -35,8 +34,6 @@ export class SmokeEffectComponent {
     private animationId = 0;
     private particles: Particle[] = [];
     private rgb: { r: number; g: number; b: number } = { r: 0, g: 0, b: 0 };
-    // true solo dopo il setup in afterNextRender (canvas pronto): onResize() può scattare prima.
-    private ready = false;
 
     constructor() {
         // afterNextRender gira solo nel browser, mai in SSR — isBrowser check non necessario
@@ -47,7 +44,6 @@ export class SmokeEffectComponent {
             if (!ctx) return;
 
             this.resizeCanvas(canvas);
-            this.ready = true;
 
             // rgb calcolato una sola volta: animate() gira a 60fps,
             // non vogliamo riparsare la stringa hex ad ogni frame
@@ -56,7 +52,11 @@ export class SmokeEffectComponent {
             this.initParticles(canvas);
             this.ctx = ctx;
             this.destroyRef.onDestroy(() => cancelAnimationFrame(this.animationId));
-            // Avvio e pausa li decide l'effect qui sotto: nasce con `ready` e col canvas pronti.
+            // Listener passivo fuori dai template: un resize ridimensiona il canvas senza far girare la change detection.
+            const onResize = (): void => this.resizeCanvas(canvas);
+            window.addEventListener('resize', onResize, { passive: true });
+            this.destroyRef.onDestroy(() => window.removeEventListener('resize', onResize));
+            // Avvio e pausa li decide l'effect qui sotto: nasce col canvas pronto.
             this.syncPause();
         });
         // Niente `@if` su reduced-motion (mismatch di idratazione con l'SSR): il canvas resta, il loop no.
@@ -65,7 +65,7 @@ export class SmokeEffectComponent {
 
     /** Allinea il loop a pausa e reduced-motion: ferma e svuota, o (ri)parte una volta sola. Prima del setup non fa niente. */
     private syncPause(): void {
-        if (!this.ready || !this.ctx) return;
+        if (!this.ctx) return;
         const canvas = this.canvasRef().nativeElement;
         cancelAnimationFrame(this.animationId);
         this.animationId = 0;
@@ -76,11 +76,6 @@ export class SmokeEffectComponent {
         // Zoneless: requestAnimationFrame non innesca change detection, quindi il loop
         // di animazione non tiene mai l'app "instabile". Nessun wrapping NgZone necessario.
         this.animate(canvas, this.ctx);
-    }
-
-    onResize(): void {
-        if (!this.ready) return;
-        this.resizeCanvas(this.canvasRef().nativeElement);
     }
 
     private resizeCanvas(canvas: HTMLCanvasElement): void {

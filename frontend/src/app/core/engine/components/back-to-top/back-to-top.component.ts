@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { afterNextRender, Component, DestroyRef, inject, signal } from '@angular/core';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { ContestoSito } from '../../../../site';
 import { BACK_TO_TOP_SOGLIA_PX } from '../../design-system-presets';
@@ -13,7 +13,6 @@ import { prefersReducedMotion } from '../../utils/breakpoints';
   imports: [TranslatePipe],
   templateUrl: './back-to-top.component.html',
   styleUrl: './back-to-top.component.scss',
-  host: { '(window:scroll)': 'onScroll()' }
 })
 export class BackToTopComponent {
   private readonly isBrowser = injectIsBrowser();
@@ -23,14 +22,21 @@ export class BackToTopComponent {
   private readonly soglia = BACK_TO_TOP_SOGLIA_PX[ContestoSito.config.aspetto.fab.tornaSuSoglia];
 
   constructor() {
+    const destroyRef = inject(DestroyRef);
+    // Listener passivo fuori dai template: uno scroll non fa girare la change detection, solo il set() del frame.
+    afterNextRender(() => {
+      const onScroll = (): void => this.onScroll();
+      window.addEventListener('scroll', onScroll, { passive: true });
+      destroyRef.onDestroy(() => window.removeEventListener('scroll', onScroll));
+    });
     // Annulla il frame in volo allo smontaggio: evita un set() su componente distrutto.
-    inject(DestroyRef).onDestroy(() => {
+    destroyRef.onDestroy(() => {
       if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     });
   }
 
-  onScroll(): void {
-    if (!this.isBrowser || this.rafId !== null) return;
+  private onScroll(): void {
+    if (this.rafId !== null) return;
     this.rafId = requestAnimationFrame(() => {
       this.isVisible.set(window.scrollY > this.soglia);
       this.rafId = null;

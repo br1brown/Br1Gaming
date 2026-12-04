@@ -1,6 +1,5 @@
-import { Component, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { Router } from '@angular/router';
-import { injectCurrentUrl } from '../../routing';
+import { Component, ElementRef, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
+import { injectIsPathActive } from '../../utils/route-active';
 import { isDesktopViewport, supportsHover } from '../../utils/breakpoints';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { NavLinkComponent } from '../nav-link/nav-link.component';
@@ -25,10 +24,10 @@ let nextSubmenuId = 0;
     templateUrl: './nav-submenu.component.html',
 })
 export class NavSubmenuComponent {
-    private readonly router = inject(Router);
-    private readonly currentUrl = injectCurrentUrl();
+    private readonly isPathActive = injectIsPathActive();
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly isBrowser = injectIsBrowser();
+    private readonly menuState = inject(NavMenuState, { optional: true });
 
     readonly item = input.required<NavLink & { children: NavLink[] }>();
 
@@ -37,8 +36,13 @@ export class NavSubmenuComponent {
     /** Id del pannello, collegato al toggle con `aria-controls`. */
     protected readonly menuId = `nav-submenu-${nextSubmenuId++}`;
 
-    /** Stato di apertura usato su mobile (su desktop il flyout apre via CSS hover/focus). */
-    readonly expanded = signal(false);
+    /** Stato di apertura usato su mobile (su desktop il flyout apre via CSS hover/focus). Torna chiuso
+     *  quando la navbar chiude tutto (Escape, click fuori, navigazione): aperto "di nascosto", al
+     *  prossimo giro sarebbe già espanso. */
+    readonly expanded = linkedSignal(() => {
+        this.menuState?.collapseAll();
+        return false;
+    });
     /** true quando il flyout desktop va aperto verso sinistra per restare dentro il viewport. */
     readonly flipLeft = signal(false);
 
@@ -47,31 +51,14 @@ export class NavSubmenuComponent {
     /** Chiave `track` per il template — vedi doc su `navLinkKey` in shell-nav.ts. */
     readonly navLinkKey = navLinkKey;
 
-    readonly isActive = computed(() => {
-        this.currentUrl(); // dipendenza signal: re-eval ad ogni navigazione
-        return this.hasActiveDescendant(this.item().children);
-    });
-
-    constructor() {
-        // Quando la navbar chiude tutto (Escape, click fuori, navigazione) si richiude anche questo
-        // accordion: aperto "di nascosto", al prossimo giro sarebbe già espanso.
-        const menuState = inject(NavMenuState, { optional: true });
-        if (menuState) {
-            effect(() => {
-                menuState.collapseAll();
-                untracked(() => this.expanded.set(false));
-            });
-        }
-    }
+    readonly isActive = computed(() => this.hasActiveDescendant(this.item().children));
 
     /** True se una qualsiasi foglia interna del sottoalbero è la rotta corrente. */
     private hasActiveDescendant(children: NavLink[]): boolean {
         return children.some(child =>
             isNavGroup(child)
                 ? this.hasActiveDescendant(child.children)
-                : !child.isExternal && this.router.isActive(child.path, {
-                    paths: 'exact', queryParams: 'ignored', fragment: 'ignored', matrixParams: 'ignored',
-                }));
+                : !child.isExternal && this.isPathActive(child.path));
     }
 
     /** Apertura/chiusura dell'accordion mobile: no-op su desktop con hover reale (già guidato da CSS),

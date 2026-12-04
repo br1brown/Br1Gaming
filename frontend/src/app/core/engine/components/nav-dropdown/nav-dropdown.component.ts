@@ -1,11 +1,9 @@
-import { Component, ElementRef, computed, effect, inject, input, output } from '@angular/core';
-import { Router } from '@angular/router';
-import { injectCurrentUrl } from '../../routing';
+import { Component, ElementRef, afterRenderEffect, computed, inject, input, output } from '@angular/core';
+import { injectIsPathActive } from '../../utils/route-active';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { NavLinkComponent } from '../nav-link/nav-link.component';
 import { NavSubmenuComponent } from '../nav-submenu/nav-submenu.component';
 import { NavLink, isNavGroup, navLinkKey } from '../../shell-nav';
-import { injectIsBrowser } from '../../utils/platform';
 
 /** Margine dal bordo inferiore del viewport quando si calcola il tetto d'altezza del dropdown. */
 const DROPDOWN_VIEWPORT_MARGIN = 16;
@@ -22,10 +20,8 @@ let nextDropdownId = 0;
     templateUrl: './nav-dropdown.component.html',
 })
 export class NavDropdownComponent {
-    private readonly router = inject(Router);
-    private readonly currentUrl = injectCurrentUrl();
+    private readonly isPathActive = injectIsPathActive();
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-    private readonly isBrowser = injectIsBrowser();
 
     readonly item = input.required<NavLink & { children: NavLink[] }>();
     /** Id del pannello, collegato al toggle con `aria-controls`. */
@@ -40,13 +36,11 @@ export class NavDropdownComponent {
     /** Chiave `track` per il template — vedi doc su `navLinkKey` in shell-nav.ts. */
     readonly navLinkKey = navLinkKey;
 
-    readonly isActive = computed(() => {
-        this.currentUrl(); // dipendenza signal: re-eval ad ogni navigazione
-        return this.hasActiveDescendant(this.item().children);
-    });
+    readonly isActive = computed(() => this.hasActiveDescendant(this.item().children));
 
     constructor() {
-        effect(() => {
+        // Misura dopo il disegno del pannello aperto (solo nel browser: afterRenderEffect non gira in SSR).
+        afterRenderEffect(() => {
             if (this.open()) this.updateMaxHeight();
         });
     }
@@ -56,16 +50,13 @@ export class NavDropdownComponent {
         return children.some(child =>
             isNavGroup(child)
                 ? this.hasActiveDescendant(child.children)
-                : !child.isExternal && this.router.isActive(child.path, {
-                    paths: 'exact', queryParams: 'ignored', fragment: 'ignored', matrixParams: 'ignored',
-                }));
+                : !child.isExternal && this.isPathActive(child.path));
     }
 
     /** All'apertura del dropdown di 1° livello calcola il tetto d'altezza (scrolla al proprio
      *  interno invece di sforare il fondo pagina), da `rect.bottom` — non `rect.top` come nel
      *  submenu: il dropdown di 1° livello apre sotto il pulsante, non a fianco dell'ancora. */
     private updateMaxHeight(): void {
-        if (!this.isBrowser) return;
         const root = this.host.nativeElement.querySelector<HTMLElement>(':scope > .dropdown');
         const panel = root?.querySelector<HTMLElement>(':scope > .dropdown-menu');
         if (!root || !panel) return;

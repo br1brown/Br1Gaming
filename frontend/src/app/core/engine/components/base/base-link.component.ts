@@ -2,7 +2,7 @@ import { Directive, Signal, computed, input } from '@angular/core';
 
 /** Base condivisa dalle famiglie "contatti" e "navigazione": semplici link (`<a href>`) con
  *  icona-badge e label opzionale, nessun servizio da iniettare. Il concreto fornisce
- *  href/glyph/color/displayLabel e delega il rendering a `LinkBadgeComponent`. */
+ *  href/glyph/color/displayLabel; il template, comune a tutti, è `base-link.component.html` (un `LinkBadgeComponent`). */
 @Directive({
     host: {
         // Allineati al centro, non alla linea di base: un glifo grande (disco) o un logo immagine

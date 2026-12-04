@@ -28,9 +28,6 @@
 @media (prefers-reduced-motion: reduce) {
     .btn-floating { transition: none; }
     .btn-floating:hover, .btn-floating:focus-visible { transform: none; }
-    .shake-on-hover:hover { animation: none; }
-    .zoom-on-hover { transition: none; }
-    .zoom-on-hover:hover { transform: none; }
     .pulse-live { animation: none; }
 
     /* View Transitions API (transizioni di pagina del router): niente animazione.

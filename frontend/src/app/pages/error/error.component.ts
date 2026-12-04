@@ -65,7 +65,7 @@ export class ErrorComponent {
         let descKey = `errore${code}Descrizione`;
 
         // Questo switch mappa SOLO gli errori di PAGINA (routing, es. navigazione a route protetta).
-        // Gli errori di RISORSA (API che fallisce) li mappa base-api.service.ts con chiavi `risorsaXXX`.
+        // Gli errori di RISORSA (API che fallisce) li mappa api-error.interceptor.ts con chiavi `risorsaXXX`.
         // Separati apposta: "Pagina non trovata" (Router) vs "Risorsa non trovata" (API).
         switch (code) {
             case 0:

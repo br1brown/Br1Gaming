@@ -9,12 +9,13 @@ import { InternalSitePage, isInternalPage, isParentPage, resolvePagePath, RouteC
 import { authGuard, leaveGuard, roleGuard } from './route-guards';
 import { languageResolver } from './route-language';
 import { TranslateService } from './services/translate.service';
+import { ShellNavService } from './services/shell-nav.service';
 import { KEEP_OLD_INSTANCE_DATA_KEY } from './route-reuse';
 
 /**
  * Signal che riemette `project(router)` ad ogni `NavigationEnd`, partendo da `initial`.
  * Centralizza il pattern `toSignal(router.events → NavigationEnd)` usato in più punti (shell di
- * `app.component`, URL corrente). Va chiamata in un injection context (inietta `Router`).
+ * `app.component`, pagina corrente in `PageMetaService`). Va chiamata in un injection context (inietta `Router`).
  */
 export function onNavigationEnd<T>(project: (router: Router) => T, initial: T): Signal<T> {
     const router = inject(Router);
@@ -22,11 +23,6 @@ export function onNavigationEnd<T>(project: (router: Router) => T, initial: T): 
         router.events.pipe(filter(e => e instanceof NavigationEnd), map(() => project(router))),
         { initialValue: initial }
     );
-}
-
-export function injectCurrentUrl(): Signal<string> {
-    const router = inject(Router);
-    return onNavigationEnd(() => router.url, router.url);
 }
 
 /** Merge dei param di rotta lungo tutta la catena attiva (root → foglia) di uno snapshot del
@@ -91,8 +87,19 @@ function toAngularRoute(page: InternalSitePage, lang: string): Route {
         data: {
             ...page.data,       // data liberi del figlio (site.ts) — diventano @Input() via withComponentInputBinding.
             pageType: page.pageType, // identità stabile della pagina — letto da guard/resolver/PageBaseComponent.
+            requiresAuth: page.requiresAuth ?? false, // letto da SessionExpiryNoticeService lungo la catena attiva.
             requiresRole: page.requiresRole, // letto da roleGuard.
-            lang,                // lingua della rotta: da qui PageBaseComponent sincronizza TranslateService.
+            lang,                // lingua della rotta: letta da authGuard e dall'input `lang` di PageBaseComponent.
+            ...(isParentPage(page) ? {} : {
+                // pageFade: acceso solo con le transizioni del design system (config.aspetto.transizioni);
+                // il ruolo (page.pageFade, da ruoloPagina.<ruolo>.pageFade) può solo spegnerlo.
+                pageFade: ContestoSito.config.aspetto.transizioni && (page.pageFade ?? true),
+                // Letto da EngineRouteReuseStrategy (route-reuse.ts).
+                [KEEP_OLD_INSTANCE_DATA_KEY]: page.keepOldInstance ?? false,
+                // CHROME_DATA_KEY: i flag di layout (showNav/showFooter/fitViewport...) letti SOLO dalla
+                // shell (app.component, fuori dal <router-outlet>) via snapshot — mai spacchettati qui.
+                [CHROME_DATA_KEY]: page.chrome,
+            }),
         }
     };
 
@@ -105,31 +112,19 @@ function toAngularRoute(page: InternalSitePage, lang: string): Route {
         // Modifiche non salvate (LeaveGuardService): consultato da qualunque navigazione che lascia
         // la pagina — link navbar compresi, che un guard di Dominio non potrebbe intercettare.
         route.canDeactivate = [leaveGuard];
-        route.data = {
-            ...route.data,
-            pageType: page.pageType,
-            requiresRole: page.requiresRole, // ripetuto come lang: route.data viene riscritto per intero.
-            lang, // ripetuto: qui route.data viene RISCRITTO per intero, non è un duplicato accidentale.
-            // pageFade: acceso solo con le transizioni del design system (config.aspetto.transizioni);
-            // il ruolo (page.pageFade, da ruoloPagina.<ruolo>.pageFade) può solo spegnerlo.
-            pageFade: ContestoSito.config.aspetto.transizioni && (page.pageFade ?? true),
-            // Letto da EngineRouteReuseStrategy (route-reuse.ts).
-            [KEEP_OLD_INSTANCE_DATA_KEY]: page.keepOldInstance ?? false,
-            // CHROME_DATA_KEY: i flag di layout (showNav/showFooter/fitViewport...) letti SOLO dalla
-            // shell (app.component, fuori dal <router-outlet>) via snapshot — mai spacchettati qui.
-            [CHROME_DATA_KEY]: page.chrome,
-        };
-
-        // lang passato ESPLICITAMENTE in chiusura, non letto da translate.currentLang(): il resolver
-        // gira PRIMA che il componente esista, quindi prima che PageBaseComponent possa aver
-        // sincronizzato la lingua — currentLang() qui risolverebbe ancora alla pagina precedente.
+        // La lingua della rotta, fissata qui: ogni nodo lingua ha il suo albero di rotte.
         route.resolve = { contentByResolve: contentLoaderResolver(page.pageType, lang) };
     }
 
     return route;
 }
 
-/** `error/…`: rotte uniche, nella lingua di default (il 404 sta invece nel nodo di ogni lingua). */
+/** Header e footer pronti nella lingua corrente, senza cambiarla: per le rotte d'errore, che non hanno una lingua propria. */
+function currentLanguageShellResolver(): Promise<void> {
+    return inject(ShellNavService).ready(inject(TranslateService).currentLang());
+}
+
+/** `error/…`: rotte uniche, senza prefisso, nella lingua corrente (il 404 sta invece nel nodo di ogni lingua). */
 function buildErrorRoutes(): Routes {
     const routes: Routes = [];
     const authPage = ContestoSito.config.loginPage;
@@ -150,12 +145,13 @@ function buildErrorRoutes(): Routes {
             // (tradotto) — una `title` statica finirebbe su schermo verbatim, mai tradotta.
             path: 'error/:errorCode',
             loadComponent: () => import('../../pages/error/error.component').then(m => m.ErrorComponent),
-            // Una sola rotta per tutte le lingue, senza prefisso: vale la lingua di default.
-            resolve: { languageSync: languageResolver },
+            // Una sola rotta per tutte le lingue, senza prefisso: tiene la lingua in cui si stava navigando (una 404 su
+            // /en/… resta in inglese; su un caricamento diretto è quella di default). Aspetta solo il guscio in quella lingua.
+            resolve: { shellReady: currentLanguageShellResolver },
             // Rotta di errore: resta nell'Engine (non passa dalla DSL delle pagine), ma la sua chrome
             // è comunque il ruolo 'error' risolto dal design system attivo — non un valore hardcoded
             // qui (vedi ERROR_CHROME_DEFAULT/ruoloPagina.error in design-system-presets.ts).
-            data: { lang: environment.defaultLang, pageFade: errorPageFade(), [CHROME_DATA_KEY]: ContestoSito.config.errorChrome satisfies RouteChrome }
+            data: { pageFade: errorPageFade(), [CHROME_DATA_KEY]: ContestoSito.config.errorChrome satisfies RouteChrome }
         },
         {
             path: 'error',

@@ -18,7 +18,7 @@ Cosa fa l'Engine: ogni pagina si dichiara come oggetto (path, title, component, 
 Basta aggiungere `description` o `otherSEO` alla dichiarazione della pagina. Un resolver intercetta il cambio pagina e inietta prima del rendering i tag Head, OpenGraph e i dati strutturati.
 
 ### 3. Signals Nativo (zoneless)
-Gestione dello stato locale e globale con l'API nativa `Signals` di Angular 22. Niente NgRx, niente boilerplate. I componenti sono OnPush (il default di Angular 22): lo stato che il template mostra sta in signal o input; `ChangeDetectionStrategy.Eager` solo per chi legge stato che non è un signal, come `app-field-error` col controllo di un form reattivo.
+Gestione dello stato locale e globale con l'API nativa `Signals` di Angular 22. Niente NgRx, niente boilerplate. I componenti sono OnPush (il default di Angular 22): lo stato che il template mostra sta in signal o input. Lo stato di un form reattivo non è un signal: `app-field-error` e `[appFieldError]` lo seguono da `control.events`, così il messaggio si aggiorna anche quando lo stato cambia fuori da un evento del template (validatore asincrono, `setErrors` dopo un `await`).
 
 L'app è zoneless: non c'è `zone.js`, la change detection è guidata dai signal e dagli eventi gestiti da Angular (binding di template e `host`). Conseguenze pratiche:
 - Aggiorna lo stato con i signal (`signal()`, `computed()`, `set/update`): la UI si rinfresca da sé.
@@ -751,7 +751,7 @@ Limiti:
 | `'svelto'` (default) | 0.25s / 0.15s / 0.15s | lieve |
 | `'morbido'` | 0.45s / 0.28s / 0.2s | marcato |
 
-`prefers-reduced-motion` è rispettato a prescindere dal valore. Una transizione nuova, dell'Engine o tua, usa una di queste tre variabili (mai una durata letterale) e ha la sua guardia `@media (prefers-reduced-motion: reduce) { … none }`: un solo idioma in tutto il codebase. Restano fuori solo gli effetti in loop scelti apposta (`.shake-on-hover`, `.pulse-live`), anch'essi spenti sotto reduced-motion.
+`prefers-reduced-motion` è rispettato a prescindere dal valore. Una transizione nuova, dell'Engine o tua, usa una di queste tre variabili (mai una durata letterale) e ha la sua guardia `@media (prefers-reduced-motion: reduce) { … none }`: un solo idioma in tutto il codebase. Resta fuori solo l'effetto in loop scelto apposta (`.pulse-live`), anch'esso spento sotto reduced-motion.
 
 **Elevazione, larghezza, FAB.** `elevazione` è il gruppo di come le superfici si staccano dalla pagina. `elevazione.ombra` dà l'ombra a pannello contenuti, dropdown, menu contestuale, FAB e barre. `elevazione.angoli` dà il raggio d'angolo a tutto il sito, scelto insieme: pannello, dropdown e menu (`--elevazioneRaggio`; i FAB restano tondi e sotto md il pannello va a filo schermo, senza raggio) e l'intera scala `$border-radius-*` di Bootstrap, quindi bottoni, campi, card, badge e `.rounded-*`. `'vivi'` è tutto a spigolo (per un sito con foto a filo), `'morbidi'` il raggio di sempre col pannello a 0.85rem e Bootstrap di serie, `'tondi'` circa il doppio. La pillola (`.rounded-pill`, `--bs-border-radius-pill`) resta tale; l'immagine ingrandita ha `lightboxArrotondato`. Ombra e angoli si combinano liberamente (ombra piatta con angoli tondi, o il contrario). `larghezza` è la colonna di pannello e breadcrumb; senza pannello il contenuto occupa l'intera riga. `fab.tornaSuSoglia` sposta la comparsa di "torna su"; `fab.cookie` dimensiona il bottone che riporta il banner cookie, a sinistra, dal lato opposto a "torna su". `badgeNotifiche` e `lightboxArrotondato` completano la chrome.
 

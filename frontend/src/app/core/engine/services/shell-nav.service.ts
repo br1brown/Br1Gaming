@@ -58,7 +58,7 @@ export class ShellNavService {
     private readonly tokenService = inject(TokenService);
     private readonly identityService = inject(IdentityService);
     private readonly localization = inject(LocalizationService);
-    // Il resolver del progetto può chiamare `inject()` dopo un await: gira sempre in questo contesto.
+    // Il resolver del progetto gira in questo contesto, ma solo fino al primo await: un `inject()` dopo lancia NG0203.
     private readonly injector = inject(EnvironmentInjector);
 
     /** Il login entra nella chiave solo dopo l'idratazione: l'HTML del server è sempre da ospite, e il primo render del

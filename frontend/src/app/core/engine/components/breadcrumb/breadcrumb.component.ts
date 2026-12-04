@@ -40,6 +40,8 @@ export class BreadcrumbComponent {
     readonly items = computed<BreadcrumbItem[]>(() => {
         const type = this.pageMeta.currentPageType();
         if (type == null) return [];
+        // Dipendenza dalla navigazione: fra due pagine dello stesso tipo cambiano solo i parametri (`:slug`).
+        this.router.lastSuccessfulNavigation();
         return this.breadcrumb.trailFor(type, {
             lang: this.translate.currentLang(),
             params: mergeRouteParams(this.router.routerState.snapshot),

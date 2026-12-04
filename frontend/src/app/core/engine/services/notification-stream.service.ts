@@ -173,9 +173,7 @@ export class NotificationStreamService {
      * fallback. Riusato dal campanellino così la logica di testo vive in un solo posto.
      */
     resolveText(notification: StreamNotification): string {
-        const payload = (notification.payload ?? {}) as Partial<ToastPayload>;
-        if (payload.messageKey) return this.translate.translate(payload.messageKey, ...(payload.messageParams ?? []));
-        return payload.message ?? notification.type;
+        return this.toastText(notification) ?? notification.type;
     }
 
     private ingest(notification: StreamNotification): void {

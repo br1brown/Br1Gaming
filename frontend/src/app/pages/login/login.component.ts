@@ -19,9 +19,7 @@ export class LoginComponent extends PageBaseComponent<void> {
     private readonly route = inject(ActivatedRoute);
 
     // Avviso informativo (non un errore) mostrato quando l'authGuard ha rediretto qui.
-    // `computed()`, non un signal statico: al primo render la lingua può ancora essere quella del
-    // bootstrap (l'effect di PageBaseComponent che la allinea da route.data.lang gira dopo, non
-    // sincrono nel costruttore) — reattivo, si aggiorna da solo appena i cataloghi sono quelli giusti.
+    // `computed()`: il testo segue la lingua anche se la si cambia restando sulla pagina.
     protected readonly infoMessage = computed(() =>
         this.route.snapshot.queryParamMap.get('reason') === 'auth'
             ? this.translate.translate('loginRichiestoMotivo')

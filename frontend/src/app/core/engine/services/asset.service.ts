@@ -1,8 +1,5 @@
 import { inject, Injectable, OnDestroy } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
-import { Router, NavigationEnd } from '@angular/router';
-import { filter } from 'rxjs';
 import { type AssetWidth } from '../asset-config';
 import { injectIsBrowser } from '../utils/platform';
 
@@ -20,24 +17,14 @@ export const CdnCgi = {
 @Injectable({ providedIn: 'root' })
 export class AssetService implements OnDestroy {
     private readonly sanitizer = inject(DomSanitizer);
-    private readonly router = inject(Router);
     private readonly isBrowser = injectIsBrowser();
 
     public static _UrlvirtualPathAsset = (id: string): string => {
         return `${CdnCgi.asset}?id=${id}`;
     };
 
-    // Set per tracciare tutti i Blob URL creati ed evitare perdite di memoria
+    // Blob URL creati e non ancora revocati: occupano memoria finché chi li ha creati non li rilascia con `revoke`.
     private readonly blobUrls = new Set<string>();
-
-    constructor() {
-        // I Blob URL occupano memoria finché non vengono revocati esplicitamente: il servizio li
-        // libera a ogni cambio pagina (eventi router).
-        this.router.events.pipe(
-            filter(event => event instanceof NavigationEnd),
-            takeUntilDestroyed()
-        ).subscribe(() => this.revokeAll());
-    }
 
     /** Costruisce l'URL per una risorsa remota gestita dal server, con eventuale ridimensionamento on-the-fly. */
     getUrl(id: string, width?: AssetWidth): string {
@@ -50,7 +37,8 @@ export class AssetService implements OnDestroy {
         return url;
     }
 
-    /** Crea un URL temporaneo per un Blob/File: anteprime di immagini caricate dall'utente o file scaricati via API. */
+    /** Crea un URL temporaneo per un Blob/File: anteprime di immagini caricate dall'utente o file scaricati via API.
+     *  L'URL è di chi lo crea: lo rilascia con `revoke` quando lo sostituisce e quando viene distrutto. */
     getUrlFromBlob(blob: Blob): { rawUrl: string, angularUrl: SafeUrl } {
         // I Blob URL esistono solo nel browser, non in SSR
         if (!this.isBrowser) {
@@ -71,10 +59,13 @@ export class AssetService implements OnDestroy {
         }
     }
 
-    /** 
-     * Libera esplicitamente la memoria occupata dai Blob URL.
-     * Fondamentale per evitare che il browser crashi in sessioni lunghe con molti media.
-     */
+    /** Rilascia un Blob URL creato da `getUrlFromBlob` (il `rawUrl`); un URL vuoto o già rilasciato non fa niente. */
+    revoke(rawUrl: string): void {
+        if (!this.blobUrls.delete(rawUrl)) return;
+        URL.revokeObjectURL(rawUrl);
+    }
+
+    /** Rilascia tutti i Blob URL ancora aperti, anche quelli di altri: le immagini che li usano non si ricaricano più. */
     revokeAll(): void {
         this.blobUrls.forEach(url => {
             URL.revokeObjectURL(url); // Rilascia la risorsa nel browser
@@ -82,8 +73,7 @@ export class AssetService implements OnDestroy {
         this.blobUrls.clear();
     }
 
-    /** Revoca i Blob URL residui quando il servizio viene rimosso (la subscription
-     *  al router si chiude da sola via takeUntilDestroyed). */
+    /** Revoca i Blob URL residui quando il servizio viene rimosso. */
     ngOnDestroy(): void {
         this.revokeAll();
     }

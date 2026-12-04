@@ -22,8 +22,8 @@ export abstract class PageBaseComponent<T> {
     /** Tipo logico della pagina. Iniettato via route.data con withComponentInputBinding. */
     protected readonly pageType = input.required<PageType>();
 
-    /** Lingua della route corrente (es. "it", "en"). Iniettata via route.data come `pageType` —
-     *  è la fonte di verità URL→lingua: il costruttore la sincronizza su TranslateService. */
+    /** Lingua della route corrente (es. "it", "en"), iniettata via route.data come `pageType`. TranslateService è già
+     *  allineato su di lei: lo fa il resolver del nodo lingua prima che la pagina esista. */
     protected readonly lang = input.required<string>();
 
     /** Dati grezzi dal resolver al momento della navigazione (SSR + client). */

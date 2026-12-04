@@ -1,6 +1,6 @@
-import { Component, computed, inject, input, output } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
-import { injectCurrentUrl } from '../../routing';
+import { Component, computed, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { injectIsPathActive } from '../../utils/route-active';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { NavLink } from '../../shell-nav';
 
@@ -15,8 +15,7 @@ import { NavLink } from '../../shell-nav';
     templateUrl: './nav-link.component.html',
 })
 export class NavLinkComponent {
-    private readonly router = inject(Router);
-    private readonly currentUrl = injectCurrentUrl();
+    private readonly isPathActive = injectIsPathActive();
 
     readonly link = input.required<NavLink>();
     readonly cssClass = input<string>('');
@@ -25,12 +24,7 @@ export class NavLinkComponent {
     /** Notifica il click su un elemento navigabile (esterno/interno). Lo span attivo non emette. */
     readonly linkClick = output<void>();
 
-    readonly isActive = computed(() => {
-        this.currentUrl(); // dipendenza signal: re-eval ad ogni navigazione
-        return this.router.isActive(this.link().path, {
-            paths: 'exact', queryParams: 'ignored', fragment: 'ignored', matrixParams: 'ignored',
-        });
-    });
+    readonly isActive = computed(() => !this.link().isExternal && this.isPathActive(this.link().path));
 
     readonly resolvedClass = computed(() => {
         const base = this.cssClass();

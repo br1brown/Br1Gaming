@@ -1,4 +1,5 @@
 import {
+    afterNextRender,
     Component,
     ElementRef,
     Injector,
@@ -41,13 +42,14 @@ export class ContextMenuOverlayComponent {
     // Signal-based: si ricostruisce da sola quando `items` cambia (es. opzioni async), nessun
     // ri-query manuale del DOM. withWrap/withHomeAndEnd riproducono lo stesso comportamento
     // di prima (frecce con giro, Home/End al primo/ultimo); l'orientamento verticale è il default.
-    private readonly keyManager = new FocusKeyManager(this.items, inject(Injector))
+    private readonly injector = inject(Injector);
+    private readonly keyManager = new FocusKeyManager(this.items, this.injector)
         .withWrap()
         .withHomeAndEnd();
 
-    /** Sposta il focus al primo menuitem abilitato */
+    /** Sposta il focus al primo menuitem abilitato, dopo che le voci sono state disegnate. */
     focusFirst(): void {
-        requestAnimationFrame(() => this.keyManager.setFirstItemActive());
+        afterNextRender(() => this.keyManager.setFirstItemActive(), { injector: this.injector });
     }
 
     onSelect(option: ContextMenuOption): void {

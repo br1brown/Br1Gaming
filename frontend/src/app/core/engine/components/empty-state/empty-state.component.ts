@@ -28,7 +28,7 @@ export class EmptyStateComponent {
     /** Chiave i18n (o testo) di una riga di spiegazione o suggerimento. */
     readonly descriptionKey = input<string | null>(null);
     /** Classi Font Awesome dell'icona; vuoto = nessuna icona. */
-    readonly icon = input('fa-regular fa-folder-open');
+    readonly icon = input('fa-solid fa-folder-open');
     /** Variante compatta, senza icona grande: dentro un dropdown o una card piccola. */
     readonly compact = input(false);
 }

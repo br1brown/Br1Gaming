@@ -13,7 +13,7 @@ export interface PdfActionConfig {
 @Component({
     selector: 'app-pdf-action',
     imports: [BusyIconComponent],
-    templateUrl: './pdf-action.component.html',
+    templateUrl: '../base/base-action.component.html',
 })
 export class PdfActionComponent extends BaseActionComponent {
     private readonly share = inject(ShareService);
@@ -21,6 +21,8 @@ export class PdfActionComponent extends BaseActionComponent {
     readonly config = input.required<PdfActionConfig>();
 
     protected readonly defaultLabelKey = 'apriPdfAzione';
+    /** Glifo del bottone (template comune `base-action.component.html`). */
+    protected readonly glyph = 'fa-solid fa-file-pdf';
 
     override readonly displayLabel = computed(() =>
         this.translate.translate(

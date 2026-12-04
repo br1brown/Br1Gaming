@@ -9,12 +9,14 @@ type ShareInput = string | Blob | HTMLCanvasElement;
 @Component({
     selector: 'app-share-action',
     imports: [BusyIconComponent],
-    templateUrl: './share-action.component.html',
+    templateUrl: '../base/base-action.component.html',
 })
 export class ShareActionComponent extends BaseActionComponent {
     private readonly share = inject(ShareService);
 
     protected readonly defaultLabelKey = 'condividiAzione';
+    /** Glifo del bottone (template comune `base-action.component.html`). */
+    protected readonly glyph = 'fa-solid fa-share-nodes';
 
     /** Restituisce il dato da condividere (sync o async): il componente smista da solo verso
      *  shareText/shareBlob/shareCanvas, il chiamante non tocca mai ShareService. */

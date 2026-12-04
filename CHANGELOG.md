@@ -2,6 +2,24 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Frontend: lingua delle pagine d'errore, sessione sulle pagine annidate, link esterni, campi d'errore in OnPush
+
+- Una pagina d'errore (`/error/…`) riportava tutto il sito alla lingua di default: ora resta nella lingua in cui si navigava. Se una navigazione verso un'altra lingua fallisce dopo il cambio (un `contentLoader` che lancia), la lingua torna quella della pagina su cui si resta.
+- Alla scadenza della sessione, una pagina riservata annidata (o sotto un contenitore riservato) non riportava al login: ora conta ogni livello della rotta (`requiresAuth` in `route.data`).
+- `[appPage]` su una pagina dichiarata come esterna navigava dentro l'app verso un indirizzo inesistente: ora apre l'URL, in una nuova scheda di serie (`target` per cambiarlo). Per le pagine interne l'`href` lo calcola `RouterLink`, base href e query comprese.
+- `app-field-error` e `[appFieldError]` seguono lo stato del controllo da `control.events`: il messaggio compare anche quando lo stato cambia fuori da un evento del template (validatore asincrono, errore del server dopo un `await`). `app-field-error` torna OnPush.
+- Le immagini dei QR (e del lightbox) liberano il proprio blob URL quando lo sostituiscono o spariscono; prima ogni ridisegno ne lasciava uno in memoria, e a ogni navigazione si revocavano tutti, anche quelli ancora mostrati. `AssetService.revoke(rawUrl)` rilascia un URL di `getUrlFromBlob`.
+- Il controllo degli aggiornamenti di versione parte anche senza il consenso ai cookie tecnici facoltativi (senza, il service worker non c'è e il controllo periodico è l'unico canale).
+- Menu, breadcrumb e link di login sanno qual è la pagina corrente da `Router.lastSuccessfulNavigation` (helper `injectIsPathActive` in `utils/route-active.ts`) invece di `Router.isActive`, deprecato, e di una sottoscrizione per link; il breadcrumb segue anche i parametri. Scroll e resize del pulsante «torna su» e dell'effetto di sfondo non ridisegnano più l'app a ogni evento.
+- Contatti, azioni e «mi piace»/preferiti condividono un template per famiglia (`components/base/*.html`); like e favorite non chiedono più `defaultLabelKey`. Icone `fa-regular` (non caricate) diventano `fa-solid`.
+
+**Al merge** (breaking):
+- Tolte le classi globali `.shake-on-hover`, `.zoom-on-hover` e l'altezza 80vh imposta a ogni `.carousel-item`: chi le usava le definisce nei propri stili.
+- `brandColors`, `detectSocialKey`, `socialIcon` si importano da `components/social-link/social-networks.ts`, non più da `social-link.component.ts`.
+- `FieldErrorDirective.showError` e `describedBy` sono signal: da codice si leggono con `()`.
+- `injectCurrentUrl` (in `routing.ts`) non esiste più: `injectIsPathActive` per sapere se un percorso è quello corrente.
+- Un figlio che chiama `AssetService.getUrlFromBlob` da sé rilascia l'URL con `revoke` quando non serve più: non lo fa più la navigazione.
+
 ### `app-paged-list` carica con `resource()`
 
 La lista a pagine non tiene più a mano contatore delle richieste, stato di caricamento e attesa del render sul server: li fa la `resource` di Angular, stabile dalla 22. Comportamento invariato: risposte superate scartate, dati di prima tenuti durante il caricamento e dopo un errore, ritorno all'ultima pagina se l'elenco si accorcia, scroll a dati disegnati. `reload()` chiesto durante un caricamento lo sostituisce, come prima.

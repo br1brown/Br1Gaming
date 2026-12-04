@@ -5,7 +5,6 @@ import { filter, interval } from 'rxjs';
 import { ContestoSito } from '../../../site';
 import { NotificationService } from './notification.service';
 import { TranslateService } from './translate.service';
-import { CookieConsentService, isTechnicalOptionalConsentGiven } from './cookie-consent.service';
 import { injectIsBrowser } from '../utils/platform';
 
 /** Intervallo di controllo di default: 10 minuti — override via `SiteConfig.versionCheckIntervalMs`. */
@@ -18,7 +17,6 @@ export class VersionCheckService {
     private readonly translate = inject(TranslateService);
     private readonly notify = inject(NotificationService);
     private readonly swUpdate = inject(SwUpdate);
-    private readonly consent = inject(CookieConsentService);
     private readonly destroyRef = inject(DestroyRef);
     private readonly isBrowser = injectIsBrowser();
 
@@ -36,10 +34,8 @@ export class VersionCheckService {
         // terminare il rendering (timeout server); il controllo versione ha senso solo nel client.
         if (!this.isBrowser) return;
 
-        // Se la PWA richiede il consenso TechnicalOptional, avvia il check solo se fornito 
-        // (il SW non verrebbe registrato altrimenti). Se non richiesto (es. sito non-PWA), 
-        // il polling parte subito essendo l'unico meccanismo di aggiornamento.
-        if (this.consent.isTechnicalOptionalNeeded() && !isTechnicalOptionalConsentGiven()) return;
+        // Il polling parte sempre, anche quando la PWA aspetta il consenso TechnicalOptional: senza consenso
+        // il Service Worker non è registrato e il polling è l'unica strada per sapere di una nuova versione.
 
         // Recupera la versione attuale iniettata nel meta tag dell'index.html
         this.currentVersion = this.document

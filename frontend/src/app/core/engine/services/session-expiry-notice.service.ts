@@ -73,11 +73,12 @@ export class SessionExpiryNoticeService {
 
     private onScaduta(): void {
         this.notify.toast(this.translate.translate('sessioneScadutaAvviso'), 'warning');
-        // Pagina riservata: lo stesso redirect del guard, così il login riporta qui.
+        // Pagina riservata (lei o un contenitore sopra di lei, come li marca routing.ts): lo stesso redirect del guard,
+        // così il login riporta qui.
         let route = this.router.routerState.snapshot.root;
         while (route.firstChild) route = route.firstChild;
+        if (!route.pathFromRoot.some(r => r.data['requiresAuth'] === true)) return;
         const pageType = route.data['pageType'] as PageType | undefined;
-        if (pageType == null || !ContestoSito.pages.some(page => page.pageType === pageType && page.requiresAuth)) return;
         const loginPage = ContestoSito.config.loginPage;
         if (loginPage == null) return;
         const lang = (route.data['lang'] as string | undefined) ?? environment.defaultLang;
