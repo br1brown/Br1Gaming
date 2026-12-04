@@ -1,7 +1,7 @@
 {
   "createdBy": "Creato con <strong>{0}</strong>",
   "dashboardHome": "Template Demo",
-  "heroTagline": "Template Angular 21 production-ready. SSR · PWA · i18n · WCAG AA · Bootstrap 5.",
+  "heroTagline": "Template Angular 22 production-ready. SSR · PWA · i18n · WCAG AA · Bootstrap 5.",
   "heroStatServices": "Servizi Engine",
   "heroStatDirectives": "Direttive",
   "heroStatComponents": "Action Components",
@@ -74,7 +74,7 @@
   "modalFormSubmit": "Invia",
   "modalResultSubmitted": "Form inviato",
   "siteDesc": "Template di base per mostrare le funzionalità core",
-  "homeDesc": "Demo interattiva delle funzionalità del template Angular 21",
+  "homeDesc": "Demo interattiva delle funzionalità del template Angular 22",
   "socialDesc": "Pagina dedicata ai social",
   "settingsDesc": "Gestisci le tue preferenze e impostazioni",
   "githubDesc": "Guarda il codice sorgente su GitHub",

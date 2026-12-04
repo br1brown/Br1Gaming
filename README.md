@@ -8,7 +8,7 @@
 
 Br1WebEngine si prende in carico la parte noiosa di ogni progetto web (routing, SEO, SSR, CORS, rate limiting, JWT, gestione degli errori), così parti dalla logica che ti interessa e non dall'ennesimo file di configurazione da riempire a mano.
 
-Stack: Angular 21 (standalone, zoneless), ASP.NET Core (.NET 9), Node 24 SSR, Docker. Il tutto è guidato da un singolo file di configurazione; il resto è dettaglio.
+Stack: Angular 22 (standalone, zoneless), ASP.NET Core (.NET 9), Node 24 SSR, Docker. Il tutto è guidato da un singolo file di configurazione; il resto è dettaglio.
 
 ## 💡 Funzionalità Integrate
 
@@ -86,7 +86,7 @@ Filosofia in una riga: nascondere la complessità senza portarti via il controll
 | Dimenticare la sicurezza sugli endpoint | Tutti gli endpoint ereditano Rate Limiter e CORS in automatico. |
 | Configurare DB relazionali per testare | `FileContentStore` usa JSON in RAM con localizzazione integrata. |
 | Leak di stack trace in produzione | Middleware globale per errori `RFC 9457` Problem Details. |
-| Redux boilerplate per il frontend | Uso nativo di `Signals` e `withFetch` di Angular 21 (zoneless). |
+| Redux boilerplate per il frontend | Uso nativo di `Signals` e di `HttpClient` su fetch di Angular 22 (zoneless). |
 
 ---
 
@@ -96,7 +96,7 @@ Frontend e backend vivono separati, ciascuno a casa propria, ma condividono la s
 
 ```text
 ┌──────────────────────────────────────────────────────┐
-│  Frontend — Node SSR (Angular 21 + Express)          │
+│  Frontend — Node SSR (Angular 22 + Express)          │
 │  porta 3000                                          │
 │  ┌──────────────┐  ┌────────────┐  ┌──────────────┐  │
 │  │ Angular SSR  │  │/api/* proxy│  │/cdn-cgi/*    │  │
@@ -131,7 +131,7 @@ backend/                Web API ASP.NET Core (.NET 9)
 ├── db/                 volume db-data: SQLite (EF Core) per la proprietà dei file caricati
 └── uploads/            file caricati via EngineBlobController (volume uploads-data)
 
-frontend/src/app/       Angular 21 (standalone, zoneless)
+frontend/src/app/       Angular 22 (standalone, zoneless)
 ├── core/engine/        ⚙️  Engine: DSL, SSR, servizi infrastrutturali — INTOCCABILE
 ├── site.ts             assembla le pagine dichiarate in pages/*.pages.ts: legal, shell, login/home
 ├── pages/              schermate (estendono PageBaseComponent) + dichiarazioni di rotta (*.pages.ts)
@@ -272,7 +272,7 @@ dotnet run
 ```
 Espone di default `/health`.
 
-**Avvio Frontend (Angular 21):**
+**Avvio Frontend (Angular 22):**
 ```bash
 cd frontend
 npm install

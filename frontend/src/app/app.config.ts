@@ -4,8 +4,8 @@
  */
 
 import { ApplicationConfig, ErrorHandler, TransferState, inject, isDevMode, provideAppInitializer, provideZonelessChangeDetection } from '@angular/core';
-import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
-import { provideClientHydration, withEventReplay, withIncrementalHydration } from '@angular/platform-browser';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { provideClientHydration, withEventReplay } from '@angular/platform-browser';
 import { provideServiceWorker } from '@angular/service-worker';
 import { provideRouter, RouteReuseStrategy, withComponentInputBinding, withEnabledBlockingInitialNavigation, withInMemoryScrolling, withViewTransitions } from '@angular/router';
 import { routes } from './core/engine/routing';
@@ -36,10 +36,10 @@ export const appConfig: ApplicationConfig = {
         // Zoneless: niente zone.js. La change detection è guidata dai signal e dagli
         // eventi gestiti da Angular (template/host). L'app è interamente signal-based.
         provideZonelessChangeDetection(),
-        // Idratazione incrementale: i blocchi `@defer (hydrate ...)` vengono comunque
+        // Idratazione incrementale (di serie): i blocchi `@defer (hydrate ...)` vengono comunque
         // renderizzati dall'SSR (SEO invariata) ma idratati solo al trigger — sotto,
         // l'event replay conserva i click avvenuti prima dell'idratazione.
-        provideClientHydration(withEventReplay(), withIncrementalHydration()),
+        provideClientHydration(withEventReplay()),
 
         provideRouter(
             routes,
@@ -64,7 +64,7 @@ export const appConfig: ApplicationConfig = {
         // HttpClient con supporto fetch (migliore performance/compatibilità) e l'interceptor
         // che normalizza gli errori HTTP in ApiError e li notifica in automatico (opt-out via
         // { silent: true } per chi ha una UI d'errore propria, es. il login).
-        provideHttpClient(withFetch(), withInterceptors([apiErrorInterceptor, ssrTimeoutInterceptor])),
+        provideHttpClient(withInterceptors([apiErrorInterceptor, ssrTimeoutInterceptor])),
 
         /** Inizializzazione app: sessione, traduzioni, tema */
         provideAppInitializer(async () => {

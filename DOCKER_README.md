@@ -186,7 +186,7 @@ Lo sviluppo non passa da Docker. `global-settings.local.json` (`SecretKey` per i
 # Backend (.NET 9)
 cd backend && dotnet run        # oppure Visual Studio
 
-# Frontend (Angular 21)
+# Frontend (Angular 22)
 cd frontend && npm install && npm run start
 ```
 

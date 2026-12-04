@@ -26,7 +26,7 @@ const DEFAULT_KEYS: Readonly<Record<string, { key: string; arg?: (e: unknown) =>
 @Component({
     selector: 'app-field-error',
     // Lo stato di un controllo non è un signal: serve il controllo a ogni giro, niente OnPush.
-    changeDetection: ChangeDetectionStrategy.Default,
+    changeDetection: ChangeDetectionStrategy.Eager,
     // `id="..."` sull'elemento ospite è l'INPUT `id`, ma Angular lascia anche l'attributo sul DOM: due elementi con lo stesso id (l'ospite e il div del messaggio),
     // e `aria-describedby` punterebbe al primo. L'id vero è quello del div.
     host: { '[attr.id]': 'null' },

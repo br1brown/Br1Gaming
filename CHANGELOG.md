@@ -2,6 +2,18 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Angular 22 e TypeScript 6
+
+Il frontend passa da Angular 21 a 22.3 e da TypeScript 5.9 a 6.0 (angular-eslint 22). Restano Node 24 e zoneless. `HttpClient` su fetch e idratazione incrementale sono ora di serie: `withFetch()` e `withIncrementalHydration()` escono da `app.config.ts`. `tsconfig.json` perde `downlevelIteration` e `baseUrl` con gli alias `@core`/`@shared`/`@layout`/`@env`, deprecati da TypeScript 6 e non usati.
+
+I componenti dell'Engine diventano OnPush, il nuovo default di Angular: lo stato che mostrano sta già in signal e input. `app-field-error` dichiara `ChangeDetectionStrategy.Eager` (prima `Default`, ora deprecato), perché legge lo stato del controllo di un form reattivo, che non è un signal.
+
+**Al merge** (breaking, nel codice di Dominio):
+- Un componente senza `changeDetection` diventa OnPush: si aggiorna quando cambia un signal o un input che legge, o su un evento del suo template. Un campo normale cambiato dopo un `await`, un timer o una sottoscrizione non si vede più finché non succede altro. Per tenere il comportamento di prima: `changeDetection: ChangeDetectionStrategy.Eager`; meglio ancora, lo stato in un `signal`.
+- Nei template `a?.b` vale `undefined`, non più `null`, quando `a` manca: un confronto `=== null` su quell'espressione cambia esito.
+- Un `canMatch` di progetto riceve un terzo parametro; il router eredita i parametri della rotta padre sempre (`paramsInheritanceStrategy: 'always'`).
+- Il codice TypeScript di progetto compila con TypeScript 6.
+
 ### Il deploy sostituisce la configurazione solo dopo il preflight; il backup copia il database acceso senza perdere scritture
 
 `deploy.sh` e `deploy-release.sh` scrivevano `.br1-settings.effective.json` prima del preflight: un preflight fallito lasciava sul disco la configurazione nuova sotto ai container vecchi, che la rileggevano al primo riavvio. Ora la configurazione unita va in un file candidato e prende il posto dell'effettiva solo a preflight riuscito. I container si ricreano anche quando cambia un file montato oltre alle impostazioni: `security-headers.override.json`, i font in `fonts/`, il file `hostingInfo` (prima un font nuovo restava fuori finché non cambiava altro). Una chiave `deploy-istanza` scritta con le maiuscole ferma il deploy con un messaggio, invece di essere ignorata.

@@ -64,7 +64,7 @@ Prima di esporre un progetto derivato da questo template:
 
 ## Dipendenze principali
 
-- **Angular 21** — aggiornato regolarmente
+- **Angular 22** — aggiornato regolarmente
 - **ASP.NET Core 9** — supporto LTS
 - **Bootstrap 5** — stabile
 

@@ -1,4 +1,4 @@
-# Br1WebEngine - Frontend (Angular 21)
+# Br1WebEngine - Frontend (Angular 22)
 
 > 📚 Parte della documentazione di Br1WebEngine: indice e tabella "dove metto le mani" nel [README principale](../README.md). Le sezioni "Developer Journey" qui sotto sono il come passo-passo del frontend.
 
@@ -18,7 +18,7 @@ Cosa fa l'Engine: ogni pagina si dichiara come oggetto (path, title, component, 
 Basta aggiungere `description` o `otherSEO` alla dichiarazione della pagina. Un resolver intercetta il cambio pagina e inietta prima del rendering i tag Head, OpenGraph e i dati strutturati.
 
 ### 3. Signals Nativo (zoneless)
-Gestione dello stato locale e globale con l'API nativa `Signals` di Angular 21. Niente NgRx, niente boilerplate.
+Gestione dello stato locale e globale con l'API nativa `Signals` di Angular 22. Niente NgRx, niente boilerplate. I componenti sono OnPush (il default di Angular 22): lo stato che il template mostra sta in signal o input; `ChangeDetectionStrategy.Eager` solo per chi legge stato che non è un signal, come `app-field-error` col controllo di un form reattivo.
 
 L'app è zoneless: non c'è `zone.js`, la change detection è guidata dai signal e dagli eventi gestiti da Angular (binding di template e `host`). Conseguenze pratiche:
 - Aggiorna lo stato con i signal (`signal()`, `computed()`, `set/update`): la UI si rinfresca da sé.
@@ -88,7 +88,7 @@ Una nuova area è un file più una riga di spread; una pagina in un'area esisten
 ### 3. Manipola il DOM in modo dichiarativo (compatibile con l'idratazione)
 Usa binding dichiarativi (`[class.hidden]="!isVisible()"`) e Template Refs: l'accesso al DOM passa per Angular e resta valido anche in SSR.
 
-Idratazione incrementale per le pagine lunghe: l'Engine registra già `withIncrementalHydration()` (`app.config.ts`); nelle pagine lunghe basta avvolgere le sezioni sotto la piega in un blocco `@defer (hydrate on viewport)`:
+Idratazione incrementale per le pagine lunghe: è di serie in Angular 22; nelle pagine lunghe basta avvolgere le sezioni sotto la piega in un blocco `@defer (hydrate on viewport)`:
 
 ```html
 @defer (hydrate on viewport) {
