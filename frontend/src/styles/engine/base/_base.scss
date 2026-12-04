@@ -98,3 +98,10 @@ app-root {
     min-height: 100vh;
     min-height: 100dvh;
 }
+
+/* Rotella di `index.html` dentro `<app-root>`: la vede solo una pagina non resa dal server, finché l'avvio non la sostituisce. */
+.app-loading .spinner-border {
+    --bs-spinner-width: 4rem;
+    --bs-spinner-height: 4rem;
+    --bs-spinner-border-width: 0.4rem;
+}

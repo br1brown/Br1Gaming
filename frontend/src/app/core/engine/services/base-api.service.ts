@@ -1,10 +1,11 @@
-import { inject, InjectionToken } from '@angular/core';
+import { DOCUMENT, inject, InjectionToken } from '@angular/core';
 import { HttpClient, HttpContext, HttpContextToken, HttpHeaders, HttpParams, httpResource } from '@angular/common/http';
 import type { HttpResourceRef } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { TranslateService } from './translate.service';
 import { TokenService } from './token.service';
 import { NotificationConnection } from './notification-connection';
+import { API_PREFIX } from '../asset-config';
 
 /** RFC 9457 (Problem Details for HTTP APIs): formato usato da molti framework backend (ASP.NET Core, Spring, NestJS). */
 export interface ProblemDetails {
@@ -95,7 +96,7 @@ export abstract class BaseApiService {
 
     // Configurazioni opzionali per SSR
     private readonly ssrOrigin = inject(SSR_BACKEND_ORIGIN, { optional: true });
-    protected readonly apiProxyPrefix = inject(SSR_API_PREFIX, { optional: true }) ?? '/api';
+    protected readonly apiProxyPrefix = inject(SSR_API_PREFIX, { optional: true }) ?? API_PREFIX;
     private readonly ssrApiKey = inject(SSR_API_KEY, { optional: true });
 
     /** True in SSR senza `BACKEND_ORIGIN` (es. estrazione rotte in CI): falliamo subito, così i `.catch()` dei resolver restituiscono dati vuoti senza bloccare il build. */
@@ -105,9 +106,14 @@ export abstract class BaseApiService {
         return this.ssrOrigin !== null && this.ssrOrigin !== undefined && !this.ssrOrigin;
     }
 
+    private readonly document = inject(DOCUMENT);
+
+    /** Stesso indirizzo da server e browser, a meno dell'origine (`/api/…` su entrambi, il backend accetta il prefisso):
+     *  così la cache HTTP di Angular (`HTTP_TRANSFER_CACHE_ORIGIN_MAP` in app.config.server.ts) riconosce nel browser
+     *  le risposte già ottenute dal server e non le richiede di nuovo. */
     protected resolveUrl(url: string): string {
-        const base = this.ssrOrigin ?? this.apiProxyPrefix;
-        return BaseApiService.joinUrl(base, url);
+        const origin = this.ssrOrigin ?? this.document.location.origin;
+        return BaseApiService.joinUrl(origin + this.apiProxyPrefix, url);
     }
 
     /** Utility statica per concatenare path evitando doppi slash o slash mancanti. */

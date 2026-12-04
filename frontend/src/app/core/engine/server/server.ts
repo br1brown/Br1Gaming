@@ -13,6 +13,7 @@ import {
 import { serverEnv, assertRequiredEnv, getBr1Settings, computeLegalFacts } from './server-env';
 import { fingerprintIdentitySections } from '../scripts/config/config-fingerprint';
 import { readFeaturesLikeBackend } from '../scripts/config/features';
+import { readApiPrefixLikeBackend } from '../scripts/config/api-prefix';
 import { environment } from '../../../../environments/environment';
 import { API_PREFIX } from '../asset-config';
 import { browserDistFolder } from './server-paths';
@@ -44,7 +45,7 @@ const canonicalHost: string | null = tryParseUrl(site.baseUrl)?.host.toLowerCase
 if (environment.configFingerprint !== fingerprintIdentitySections(getBr1Settings())) {
     console.warn(
         '[br1-engine] src/environments/environment.ts sembra disallineato da global-settings.json ' +
-        '(project/Localization/site/Features). Esegui `npm run generate:statics` (già incluso in ' +
+        '(project/Localization/site/Features/Api). Esegui `npm run generate:statics` (già incluso in ' +
         '`npm run dev`/`start`/`build`: capita solo lanciando `ng serve` direttamente).'
     );
 }
@@ -441,6 +442,14 @@ if (isMainModule(import.meta.url)) {
                 '[br1-engine] Features del file montato non coincide con quello compilato nel frontend: ' +
                 `compilato ${JSON.stringify(environment.features)}, montato ${JSON.stringify(runtimeFeatures)}. ` +
                 'Features va solo in global-settings.json (non nel .local), poi va ricompilato il frontend.'
+            );
+        }
+        // Stesso confronto per il prefisso: diverso, le chiamate SSR al backend risponderebbero 404.
+        const runtimeApiPrefix = readApiPrefixLikeBackend(getBr1Settings() as Record<string, unknown>);
+        if (runtimeApiPrefix !== environment.apiPrefix) {
+            throw new Error(
+                `[br1-engine] Api.Prefix del file montato (${runtimeApiPrefix}) non coincide con quello compilato nel frontend ` +
+                `(${environment.apiPrefix}). Api va solo in global-settings.json (non nel .local), poi va ricompilato il frontend.`
             );
         }
     } catch (error) {

@@ -16,6 +16,7 @@
       "en": "Base template showcasing the core building blocks"
     }
   },
+  "Api": { "Prefix": "/api" },
   "Features": { "Login": false, "PublicLogin": true, "Mail": false, "ErrorReporting": false, "Forms": false },
   "Custom": {
     "esempio": "valore di progetto leggibile anche dal browser via APP_CUSTOM"

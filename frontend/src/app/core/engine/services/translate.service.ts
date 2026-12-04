@@ -62,12 +62,11 @@ export class TranslateService {
 
     // ─── Pubblico ─────────────────────────────────────────────────────────
 
+    /** Imposta la lingua quando i cataloghi sono arrivati; fra due richieste vince l'ultima, mai una risposta in ritardo. */
     async setLanguage(lang: string): Promise<void> {
         const resolved = this.resolveLanguage(lang);
         const token = ++this.setLanguageToken;
         const merged = await this.fetchAndMergeCatalogs(resolved);
-        // Una setLanguage() più recente è partita (ed è magari già arrivata) nel frattempo: questa
-        // risposta è obsoleta, non deve sovrascrivere uno stato lingua già più aggiornato del suo.
         if (token !== this.setLanguageToken) return;
         this.translations.set(merged);
         this.currentLang.set(resolved);
@@ -87,7 +86,7 @@ export class TranslateService {
         return Object.assign({}, ...catalogs);
     }
 
-    /** Chiamato una volta al bootstrap prima che il router attivi la prima route, così i cataloghi i18n sono già caricati. Risolve sempre alla lingua default: `PageBaseComponent` la corregge subito dopo leggendo `route.data.lang`. */
+    /** Cataloghi del default al bootstrap; la lingua della pagina la imposta poi il resolver della rotta, prima del primo render. */
     async setInitialLanguage(): Promise<void> {
         await this.setLanguage(this.localeConfig.defaultLang);
     }

@@ -14,25 +14,11 @@ import { returnUrlParam } from './login-return';
  *  da `routing.ts`; senza registrati risponde subito `true`. */
 export const leaveGuard: CanDeactivateFn<unknown> = () => inject(LeaveGuardService).canLeave();
 
-/** Allinea `TranslateService.currentLang()` a `route.data['lang']` PRIMA che qualunque guard o
- *  resolver a valle (compreso `authGuard` sotto) legga `currentLang()` — senza, chi gira in fase
- *  Guard/Resolve trova ancora la lingua di bootstrap (`PageBaseComponent` la corregge solo al
- *  montaggio, che avviene dopo). Applicato SEMPRE in `routing.ts`: Angular completa l'intera fase
- *  Guard prima della fase Resolve, quindi basta un guard qualsiasi in coda per garantire l'ordine. */
-export const languageSyncGuard: CanActivateFn = async (route) => {
-    const translate = inject(TranslateService);
-    const lang = route.data['lang'] as string | undefined;
-    if (lang && lang !== translate.currentLang()) {
-        await translate.setLanguage(lang);
-    }
-    return true;
-};
-
 /**
  * GUARD DI AUTENTICAZIONE — protegge le route con `requiresAuth: true`.
  * Se l'utente non è loggato: rediregere al login (se configurato) o mostrare una modale di errore.
  */
-export const authGuard: CanActivateFn = async (route, state) => {
+export const authGuard: CanActivateFn = (route, state) => {
     const authService = inject(AuthService);
     const router = inject(Router);
     const notification = inject(NotificationService);
@@ -42,11 +28,8 @@ export const authGuard: CanActivateFn = async (route, state) => {
         return true; // loggato: nessun blocco, il resto della funzione non gira nemmeno.
     }
 
-    // `route.data['lang']` = lingua della pagina che l'utente stava cercando di raggiungere (es. 'en'
-    // per un deep-link a /en/impostazioni). NON `translate.currentLang()`: su un deep-link fresco
-    // (nessuna pagina precedente ancora montata) questo guard gira PRIMA che PageBaseComponent abbia
-    // sincronizzato lo stato lingua — currentLang() sarebbe ancora quella del bootstrap (sempre la
-    // lingua default), quindi porterebbe l'utente a un login nella lingua sbagliata.
+    // La lingua della pagina cercata, non `currentLang()`: i guard girano prima del resolver di lingua,
+    // e su un deep-link a /en/… lo stato è ancora quello del bootstrap.
     const lang = (route.data['lang'] as string | undefined) ?? environment.defaultLang;
 
     const redirectPage = ContestoSito.config.loginPage; // PageType della pagina di login, se configurata in site.ts.
@@ -66,12 +49,8 @@ export const authGuard: CanActivateFn = async (route, state) => {
         }
     }
 
-    // Nessuna pagina di login configurata: restiamo dove siamo e mostriamo una modale d'errore.
-    // Prima carichiamo i cataloghi della lingua giusta se non sono già quelli attivi (altrimenti il
-    // messaggio uscirebbe nella lingua sbagliata, stesso motivo di `lang` sopra).
-    if (lang !== translate.currentLang()) {
-        await translate.setLanguage(lang);
-    }
+    // Nessuna pagina di login: si resta sulla pagina di partenza, e il messaggio esce nella sua lingua.
+    // Cambiarla qui lascerebbe la lingua cambiata dopo una navigazione respinta.
     notification.error(
         translate.translate('errore401Titolo'),
         translate.translate('errore401Descrizione')

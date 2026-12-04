@@ -106,6 +106,15 @@ export interface GlobalSettings {
     Forms?: boolean;
   };
   /**
+   * Indirizzo delle API visto dal browser. Letto dal frontend a compilazione e dal backend all'avvio: solo in questo file, né in global-settings.local.json né in variabili d'ambiente, come Features.
+   */
+  Api?: {
+    /**
+     * Primo segmento degli indirizzi delle API (es. '/api' → https://sito/api/identity). Un segmento solo, minuscolo, lettere, cifre e trattini. Non può coincidere con una lingua, con il primo segmento di una pagina, con un percorso del server Node (assets, health, internal…) o con una rotta del backend: il build o l'avvio si fermano. Assente = '/api'.
+     */
+    Prefix?: string;
+  };
+  /**
    * Sicurezza specifica del progetto: chiavi API, origini CORS, reverse proxy e token JWT. Gli header di sicurezza fissi (uguali per ogni progetto) vivono in security-headers.json, file del template che il progetto figlio non gestisce.
    */
   Security?: {

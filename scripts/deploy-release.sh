@@ -91,17 +91,17 @@ ok()   { echo -e "  ${GREEN}OK${RESET} $*"; }
 warn() { echo -e "  ${YELLOW}WARN${RESET} $*"; }
 fail() { echo -e "  ${RED}ERR${RESET} $*" >&2; ERRORS=$((ERRORS + 1)); }
 
-# Riavvia un servizio compose SOLO se è attualmente in esecuzione (restart, non rebuild).
-# Riallinea all'ApiKey nuova il lato NON toccato da un deploy parziale (vedi fondo script).
-restart_if_running() {
+# Allinea alla configurazione nuova il lato NON toccato da un deploy parziale, se è in esecuzione: se non gira,
+# non c'è nulla da riallineare (vedi fondo script).
+align_if_running() {
     local svc="$1" cid
     cid="$(docker compose "${compose_files[@]}" ps -q "$svc" 2>/dev/null || true)"
     if [[ -n "$cid" && "$(docker inspect -f '{{.State.Running}}' "$cid" 2>/dev/null)" == "true" ]]; then
-        info "Riavvio '$svc' per riallineare la chiave..."
-        if docker compose "${compose_files[@]}" restart "$svc" >/dev/null 2>&1; then
-            ok "'$svc' riavviato: chiave riallineata"
+        # Stessa immagine; ricreato solo se la sua impronta di configurazione (BR1_SETTINGS_FINGERPRINT) è cambiata.
+        if docker compose "${compose_files[@]}" up -d --no-build --no-deps --wait --wait-timeout 120 "$svc" >/dev/null 2>&1; then
+            ok "'$svc' allineato alla configurazione"
         else
-            warn "Riavvio di '$svc' fallito: riavvialo a mano ('docker compose ${compose_files[*]} restart $svc') per evitare 401"
+            warn "'$svc' non riparte con la configurazione nuova: se è il frontend e sono cambiati Features o Api.Prefix va ripubblicato ('--frontend'), altrimenti guarda 'docker compose ${compose_files[*]} logs $svc'"
         fi
     else
         info "'$svc' non in esecuzione: nessun riallineamento necessario"
@@ -135,27 +135,8 @@ if [[ ! -f global-settings.local.json ]]; then
     fi
 fi
 
-# Legge Security.ApiConfig.Keys[0] da un file JSON (vuoto se il file non c'è o è illeggibile).
-_read_api_key() {
-    [[ -f "$1" ]] || { printf ''; return 0; }
-    BR1_KEYFILE="$1" node --input-type=module --eval "
-import { readFileSync } from 'fs';
-try { const s = JSON.parse(readFileSync(process.env.BR1_KEYFILE, 'utf-8')); process.stdout.write(String(s.Security?.ApiConfig?.Keys?.[0] ?? '')); }
-catch { process.stdout.write(''); }
-" 2>/dev/null || true
-}
-
-# ApiKey ATTUALE (dei container in esecuzione): catturata PRIMA di rigenerare il file effective.
-OLD_API_KEY="$(_read_api_key "./.br1-settings.effective.json")"
-
 br1_load_config || { echo -e "  ${RED}ERR${RESET} Lettura/merge di global-settings(.local).json fallito (JSON non valido?)" >&2; exit 1; }
 ok "Configurazione letta (${BR1_SETTINGS_FILE})"
-
-# ApiKey NUOVA (dopo la rigenerazione). Se differisce, il lato non deployato ma in esecuzione
-# ha la chiave vecchia in cache e va riavviato per riallinearsi (vedi fondo script).
-NEW_API_KEY="$(_read_api_key "$BR1_SETTINGS_FILE")"
-KEY_CHANGED=false
-[[ "$OLD_API_KEY" != "$NEW_API_KEY" ]] && KEY_CHANGED=true
 
 [[ -z "$COMPOSE_PROJECT_NAME" ]] && fail "COMPOSE_PROJECT_NAME non derivabile (project.name in global-settings.json, deploy-istanza nel .local)"
 [[ -n "$COMPOSE_PROJECT_NAME" && ! "$COMPOSE_PROJECT_NAME" =~ ^[a-z0-9_-]+$ ]] && fail "COMPOSE_PROJECT_NAME contiene caratteri non validi (ammessi: a-z, 0-9, - e _)"
@@ -352,10 +333,9 @@ if [[ "$DEPLOY_BACKEND" == true ]]; then br1_backup_before_deploy; fi
 echo
 echo -e "${BOLD}Pubblicazione${RESET}"
 info "Sostituzione dei container di produzione con le immagini ${RELEASE_TAG}..."
-# Se l'ApiKey è ruotata, un servizio con immagine invariata NON verrebbe ricreato da `up`
-# e terrebbe in cache la chiave vecchia (→ 401 su ogni /api). Forziamo la ricreazione.
+# Il file di configurazione è montato, non nell'immagine: `up` ricrea anche un servizio con immagine invariata
+# quando la sua impronta (BR1_SETTINGS_FINGERPRINT, scripts/lib/br1-config.sh) è cambiata.
 up_flags=(-d --wait --wait-timeout 120)
-[[ "$KEY_CHANGED" == true ]] && up_flags+=(--force-recreate)
 docker compose "${compose_files[@]}" up "${up_flags[@]}" "${services[@]}"
 ok "Container avviati e sani"
 
@@ -376,15 +356,14 @@ if (( ${#_current_images[@]} > 0 )); then
     ok "Tag locali delle release precedenti rimossi (restano su GHCR e nella Release per il rollback)"
 fi
 
-# ── COERENZA CHIAVE FRONTEND↔BACKEND (deploy parziale + ApiKey ruotata) ──────
-# Identica a deploy.sh: se la chiave è cambiata e hai deployato UN SOLO lato, l'altro (in
-# esecuzione) ha ancora la chiave vecchia in cache → 401. Il file è montato: basta un restart.
-if [[ "$KEY_CHANGED" == true ]]; then
+# ── COERENZA FRONTEND↔BACKEND (configurazione cambiata + deploy parziale) ──────
+# Identica a deploy.sh: se il file effective è cambiato e hai deployato UN SOLO lato, l'altro (in
+# esecuzione) ha la configurazione vecchia (ApiKey → 401, Api.Prefix → 404). `up` lo ricrea se la sua impronta è cambiata.
+if [[ "$DEPLOY_FRONTEND" == false || "$DEPLOY_BACKEND" == false ]]; then
     echo
     echo -e "${BOLD}Coerenza frontend↔backend${RESET}"
-    info "ApiKey cambiata rispetto al deploy precedente: riallineo i lati non deployati"
-    [[ "$DEPLOY_FRONTEND" == false ]] && restart_if_running frontend
-    [[ "$DEPLOY_BACKEND"  == false ]] && restart_if_running backend
+    [[ "$DEPLOY_FRONTEND" == false ]] && align_if_running frontend
+    [[ "$DEPLOY_BACKEND"  == false ]] && align_if_running backend
 fi
 
 echo

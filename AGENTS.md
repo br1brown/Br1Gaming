@@ -551,7 +551,7 @@ export const cfg = buildSite({
 ```
 
 #### Comporre l'identità da una fonte diversa dal file
-Il caso base si riempie in `data/identity.json` (campi nello schema engine `Engine/Models/Identity/identity.schema.json`). Nome e un recapito del titolare restano comunque nel file: la Privacy Policy composta dall'Engine li mostra, e il build li cerca lì. Per prendere un pezzo da un DB/API si fa l'override del metodo dedicato, nient'altro: stesso tipo in ingresso e in uscita, arricchisci e ritorna. Dichiari col framework (`DayOfWeek`, `TimeOnly`, codici ISO), non stringhe magiche né nozioni di schema.org: l'Engine deriva resa e JSON-LD.
+Il caso base si riempie in `data/identity.json` (campi nello schema engine `Engine/Models/Identity/identity.schema.json`). Nome e un recapito del titolare stanno di norma nel file, e la Privacy Policy composta dall'Engine li mostra. Non sono un controllo di build: sono dato letto a runtime da `GET /identity`, quindi si possono anche togliere dal file e comporre qui sotto (senza dati la sezione identità della Privacy non compare; il pre-lancio di `deploy.sh` avvisa se mancano nel file, senza bloccare). Per prendere un pezzo da un DB/API si fa l'override del metodo dedicato, nient'altro: stesso tipo in ingresso e in uscita, arricchisci e ritorna. Dichiari col framework (`DayOfWeek`, `TimeOnly`, codici ISO), non stringhe magiche né nozioni di schema.org: l'Engine deriva resa e JSON-LD.
 
 `OpeningHours` (a differenza degli altri campi di `SiteIdentity`) **non è nello schema di `identity.json`**: cambia per motivi operativi (stagione, festività) più spesso di quanto sia ragionevole legarlo a un deploy, e va sempre valorizzato qui via codice, mai a mano nel file.
 ```csharp

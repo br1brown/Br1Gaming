@@ -17,7 +17,7 @@ L'Engine si estende ereditando o registrando servizi in DI, mai modificando `Eng
 - **Sostituire un servizio**: Rimpiazza `IContentStore` (es. DB), `IEngineMailer`, `INotificationStream` (es. Redis), `IDeliveryService` registrandoli in DI in `Program.cs`. Lo storage binario (`FileBlobStore`) è classe concreta: si estende/override in `Store/AppBlobStore.cs`, non si sostituisce via interfaccia. (Ricetta: [AGENTS.md](../AGENTS.md#sostituire-un-servizio-dellengine)).
 - **Validazione ed errori**: Usa `AbstractValidator<T>` (auto-registrato). Lancia eccezioni derivate da `ApiException` per restituire JSON strutturati. Usa `CurrentSession<T>()` per il payload JWT. (Ricette: [AGENTS.md](../AGENTS.md#errori), [AGENTS.md](../AGENTS.md#leggere-la-sessione)).
 - **Dati personali (Oblio/Export)**: Riempi `Store/AppPersonalDataStore.cs`, l'`IPersonalDataStore` del sito. Gli endpoint `GET/DELETE /me/data` sono già pronti e protetti. (Ricetta: [AGENTS.md](../AGENTS.md#esportare-e-cancellare-i-dati-personali)).
-- **Configurazione**: `Features`, `Localization.*`, `Custom:` in `global-settings.json`; `Security.*`, `Mail.*`, `ErrorReporting.*` in `global-settings.local.json`. Header web in `security-headers.json`.
+- **Configurazione**: `Features`, `Api.Prefix`, `Localization.*`, `Custom:` in `global-settings.json`; `Security.*`, `Mail.*`, `ErrorReporting.*` in `global-settings.local.json`. Header web in `security-headers.json`.
 - **Servizi esterni**: Registra un `HttpClient` tipizzato. Per i webhook, usa `EngineApiController` con `[AllowAnonymous]` e valida la firma sul body grezzo.
 - **Funzioni opzionali (`Features`)**: `Login`, `PublicLogin`, `Mail`, `ErrorReporting`, `Forms` in `global-settings.json` (committato, voce assente = spenta). Il flag accende, la configurazione in `global-settings.local.json` è il requisito: configurazione presente con flag spento = funzione spenta; flag acceso senza configurazione = il backend non parte (`FeaturesOptions.EnsureRequirements`). Il frontend compila gli stessi flag, per questo `Features` sta esclusivamente in `global-settings.json`: una chiave `Features`/`Features:*` in variabili d'ambiente o riga di comando ferma l'avvio del backend qualunque sia il valore; `Features` nel `.local` ferma `generate:statics` e il deploy. Dettaglio in [Funzioni opzionali (`Features`)](#funzioni-opzionali-features).
 - **Error reporting**: `Features.ErrorReporting: true` più `ErrorReporting.WebhookUrl` in `global-settings.local.json`: POST automatici sugli errori ≥500 (server) e sulle eccezioni JS non gestite nel browser (client, via `EngineClientErrorController`). Dettaglio in [§10](#10-error-reporting-webhook).
@@ -654,7 +654,7 @@ I file vengono cercati e fusi in quest'ordine (gli ultimi vincono, lo stesso dee
 1. `../global-settings.json` poi `global-settings.json` — base committata (dev `cwd=backend/` → `../`; Docker `cwd=/app`)
 2. `../global-settings.local.json` poi `global-settings.local.json` — override coi segreti (gitignored)
 3. `../security-headers.json` poi `security-headers.json` — header del template (sezione `Security.Headers`)
-4. variabili d'ambiente (`Mail__Password` → `Mail:Password`), con precedenza sui file: il posto per iniettare un segreto dalla piattaforma. Eccezione: una chiave `Features`/`Features:*` qui ferma l'avvio (vedi [Funzioni opzionali](#funzioni-opzionali-features)).
+4. variabili d'ambiente (`Mail__Password` → `Mail:Password`), con precedenza sui file: il posto per iniettare un segreto dalla piattaforma. Eccezione: una chiave `Features`/`Features:*` o `Api`/`Api:*` qui ferma l'avvio (vedi [Funzioni opzionali](#funzioni-opzionali-features)).
 
 I file sono `optional: true` (se uno manca valgono i default dei modelli `*Options`). In dev locale è il punto 2 a portare `Security.ApiConfig.Keys` al backend senza env var né deploy. In Docker/prod il `.local` non esiste (i segreti sono già fusi nel file effettivo montato) e il punto 2 non ha effetto.
 
@@ -704,6 +704,8 @@ Le funzioni che toccano dati personali o servizi esterni partono spente e si acc
 ### Ordine della pipeline HTTP
 
 L'ordine dei middleware è critico e va mantenuto. I primi 6 vivono dentro `UseTemplateSecurity()` (`Engine/Security/SecurityExtensions.cs`), gli altri in `Program.cs`:
+
+Prima di tutti, `UsePathBase` col prefisso delle API (`Api.Prefix` di `global-settings.json`, `/api` se assente): `/api/x` vale `/x`. Il Node SSR chiama il backend con lo stesso percorso del browser (che passa dal proxy del frontend), così la cache HTTP di Angular riconosce nel browser le risposte già ottenute dal server. Il percorso senza prefisso resta valido. Il prefisso lo compila anche il frontend: per questo sta solo in `global-settings.json`, come `Features` (in variabili d'ambiente ferma l'avvio, nel `.local` ferma build e deploy), e il backend non parte se non è un segmento solo, minuscolo, o se coincide col primo segmento di una sua rotta (`ApiOptions`).
 
 | # | Middleware | Perché in questa posizione |
 | :-- | :--- | :--- |

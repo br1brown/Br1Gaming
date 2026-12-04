@@ -321,7 +321,7 @@ public class BaseController : EngineApiController
 `;
 
 // identity.json azzerato a scheletro, salvo titolare ed email chiesti alla cerimonia: la Privacy Policy
-// composta dall'Engine li vuole, e senza il build si ferma. Il resto il figlio lo riempie o lo lascia vuoto
+// composta dall'Engine li mostra, e senza la sezione identità non compare (non è un controllo di build). Il resto il figlio lo riempie o lo lascia vuoto
 // (footer e JSON-LD nascondono i campi assenti). Lo schema (engine, in Engine/Models/Identity/) dà
 // validazione e autocomplete su questo file.
 const minimalIdentityJson = (titolare, email) => `{
@@ -563,12 +563,12 @@ async function main() {
         return;
     }
 
-    // Titolare del trattamento: la Privacy Policy di serie lo mostra, e senza nome e recapito il build si ferma.
+    // Titolare del trattamento: la Privacy Policy di serie lo mostra; senza nome e recapito la sezione identità non compare (il build non si ferma).
     console.log('\n  La Privacy Policy vuole il titolare del trattamento (finisce in backend/data/identity.json).');
     const titolare = (await ask('  Ragione sociale, o nome e cognome: ')).trim();
     const email = (await ask('  Email di contatto del titolare: ')).trim();
     if (!titolare || !email) {
-        console.warn('  ⚠  Titolare o email vuoti: il build si fermerà finché non li scrivi in backend/data/identity.json.');
+        console.warn('  ⚠  Titolare o email vuoti: la Privacy Policy resterà senza titolare finché non li scrivi in backend/data/identity.json.');
     }
     ejectDemo(titolare, email);
 

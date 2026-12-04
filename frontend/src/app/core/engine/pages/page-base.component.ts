@@ -1,4 +1,4 @@
-import { computed, Directive, effect, HostBinding, inject, input, untracked } from '@angular/core';
+import { computed, Directive, effect, HostBinding, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService } from '../../services/api.service';
 import { AssetService } from '../services/asset.service';
@@ -70,18 +70,6 @@ export abstract class PageBaseComponent<T> {
     }
 
     constructor() {
-        // PUNTO UNICO "URL → stato lingua app": ogni pagina, al mount, allinea TranslateService alla
-        // lingua della propria route (gira una volta per ogni nuova istanza pagina).
-        effect(() => {
-            const lang = this.lang();
-            // `untracked`: senza, il cambio lingua di un'ALTRA istanza pagina in transizione
-            // rieseguirebbe questo effect e rimetterebbe la lingua vecchia mentre il resolver
-            // della nuova pagina sta ancora fetchando (race sulla lingua dopo lo switch).
-            if (lang !== untracked(() => this.translate.currentLang())) {
-                void this.translate.setLanguage(lang);
-            }
-        });
-
         effect(() => {
             const resolved = this._resolved();
             const info = resolved?.info;

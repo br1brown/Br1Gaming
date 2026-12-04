@@ -387,9 +387,8 @@ export class NavbarComponent {
         void this.applyLanguageSwitch(lang);
     }
 
-    /** Cambio lingua: prima lo stato (attende i cataloghi della nuova lingua), poi la navigazione al path equivalente, con i param della route sostituiti (altrimenti `:slug` finirebbe letterale nell'URL, 404). */
+    /** Cambio lingua = navigazione al path equivalente, coi param sostituiti (`:slug` letterale sarebbe un 404); la lingua la imposta il resolver. */
     private async applyLanguageSwitch(lang: string): Promise<void> {
-        await this.translate.setLanguage(lang);
         const currentType = this.pageMeta.currentPageType();
         const homeType = ContestoSito.config.homePage;
         const template = (currentType != null ? ContestoSito.getPath(currentType, lang) : null)

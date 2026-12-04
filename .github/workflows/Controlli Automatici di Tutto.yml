@@ -42,7 +42,7 @@ jobs:
               - "global-settings.json"
               - "global-settings.schema.json"
               - ".nvmrc"
-              # titolare della Privacy Policy, controllato da generate:statics
+              # titolare della Privacy Policy: dato runtime (GET /identity), nessun controllo di build lo legge
               - "backend/data/identity.json"
               - "scripts/test/**"
               - ".github/workflows/Controlli Automatici di Tutto.yml"

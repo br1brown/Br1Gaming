@@ -23,7 +23,7 @@
 #   FRONTEND_BASE_URL     https://<hostname> (se impostato)
 #   NG_ALLOWED_HOSTS      hostname consentito
 #   BEHIND_PROXY          yes|no (da Security.BehindProxy)
-#   BR1_PROJECT_JSON      global-settings.json minificato (project/Localization/site/Features/Custom, NO segreti),
+#   BR1_PROJECT_JSON      global-settings.json minificato (project/Localization/site/Features/Api/Custom, NO segreti),
 #                         build arg per iniettare l'identità e la config nel bundle frontend
 #
 # Path RELATIVI di proposito: Node li risolve dalla cwd (la root del repo) e
@@ -96,7 +96,7 @@ br1_load_config() {
     # Config EFFETTIVA = global-settings.json + .local (merge profondo, array sostituiti). Senza .local
     # (CI, primo avvio) genera valori usa-e-getta: ApiKey sempre, e la configurazione delle funzioni
     # accese in Features. Così git resta senza segreti e lo stack parte comunque.
-    # Rifiuta Features nel .local (il build del frontend legge solo il file base: frontend e backend
+    # Rifiuta Features e Api nel .local (il build del frontend legge solo il file base: frontend e backend
     # si dividerebbero, stessa regola di generate-statics) e chiavi che differiscono solo per le
     # maiuscole nello stesso oggetto: .NET legge la configurazione senza distinguerle e si fermerebbe
     # all'avvio con un errore di chiave duplicata.
@@ -109,8 +109,9 @@ const fail = msg => { console.error('[br1-config] ' + msg); process.exit(1); };
 let cfg = JSON.parse(readFileSync('global-settings.json', 'utf-8'));
 if (existsSync('global-settings.local.json')) {
     const local = JSON.parse(readFileSync('global-settings.local.json', 'utf-8'));
-    if (isObj(local) && Object.keys(local).some(k => k.toLowerCase() === 'features'))
-        fail('Features sta in global-settings.local.json: va solo in global-settings.json.');
+    for (const section of ['Features', 'Api'])
+        if (isObj(local) && Object.keys(local).some(k => k.toLowerCase() === section.toLowerCase()))
+            fail(section + ' sta in global-settings.local.json: va solo in global-settings.json.');
     cfg = merge(cfg, local);
 }
 const caseDup = (o, path) => {
@@ -149,6 +150,13 @@ writeFileSync('.br1-settings.effective.json', JSON.stringify(cfg, null, 2) + '\n
 
     # Montato nei container al posto del file base (un solo file per backend e SSR).
     export BR1_SETTINGS_FILE="$effective"
+    # Impronta del file montato, nell'ambiente dei servizi (docker-compose.yml): i container lo leggono solo all'avvio,
+    # e così `up` li ricrea quando cambia, anche con l'immagine invariata.
+    export BR1_SETTINGS_FINGERPRINT="$(node --input-type=module --eval "
+import { readFileSync } from 'fs';
+import { createHash } from 'crypto';
+process.stdout.write(createHash('sha256').update(readFileSync('$effective')).digest('hex'));
+")"
 
     local _line
     while IFS= read -r _line; do
@@ -186,7 +194,7 @@ process.stdout.write([
         BR1_HOSTING_INFO=""
     fi
 
-    # Config di PROGETTO (project/Localization/site/Features/Custom) minificata per il build del frontend.
+    # Config di PROGETTO (project/Localization/site/Features/Api/Custom) minificata per il build del frontend.
     # È global-settings.json grezzo: NON contiene segreti (quelli sono in .local, non qui),
     # quindi è sicuro passarlo come build ARG. generate-statics lo legge da BR1_PROJECT_JSON.
     export BR1_PROJECT_JSON="$(node --input-type=module --eval "
@@ -222,7 +230,7 @@ if (process.env.CHECK_IDENTITY === '1') {
   if (existsSync(identityPath)) {
     try {
       const id = JSON.parse(readFileSync(identityPath, 'utf-8'));
-      // Stessa regola del build (checkControllerIdentity), che nel build Docker del solo frontend non gira.
+      // Solo un promemoria: nessun build controlla l'identità (è dato runtime, GET /identity).
       const filled = v => typeof v === 'string' ? v.trim() !== '' : !!v && typeof v === 'object' && Object.values(v).some(x => typeof x === 'string' && x.trim() !== '');
       const tit = id.titolareDelTrattamento || {};
       const c = id.contatti || {};
@@ -232,7 +240,7 @@ if (process.env.CHECK_IDENTITY === '1') {
         warns.push('backend/data/identity.json e ancora l identita di esempio del template (Esempio S.r.l., @esempio.it): finirebbe in footer, pagine legali, JSON-LD e security.txt. Sostituiscila con i dati veri.');
       }
       if (!(filled(id.ragioneSociale) || filled(tit.nome)) || ![c.email, c.pec, c.telefono, tit.email].some(filled)) {
-        warns.push('backend/data/identity.json non ha nome e recapito del titolare del trattamento: la Privacy Policy composta dall Engine resta senza titolare (il build locale e la CI si fermano). Se la Privacy e un tuo testo (markdown nello slot), ignora.');
+        warns.push('backend/data/identity.json non ha nome e recapito del titolare del trattamento: la Privacy Policy composta dall Engine resta senza titolare (il build non si ferma, la sezione identità non compare). Se la Privacy e un tuo testo (markdown nello slot) o l identita e composta altrove (ComposeIdentityAsync, IIdentityStore), ignora.');
       }
     } catch {}
   }

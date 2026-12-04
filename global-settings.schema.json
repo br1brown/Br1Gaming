@@ -115,6 +115,20 @@
         "Forms": { "type": "boolean", "default": false, "description": "Il sito raccoglie dati personali tramite form (contatti, newsletter, prenotazioni...). Accende la sezione dedicata della Privacy Policy." }
       }
     },
+    "Api": {
+      "type": "object",
+      "description": "Indirizzo delle API visto dal browser. Letto dal frontend a compilazione e dal backend all'avvio: solo in questo file, né in global-settings.local.json né in variabili d'ambiente, come Features.",
+      "additionalProperties": false,
+      "properties": {
+        "Prefix": {
+          "type": "string",
+          "pattern": "^/[a-z0-9]+(-[a-z0-9]+)*$",
+          "default": "/api",
+          "description": "Primo segmento degli indirizzi delle API (es. '/api' → https://sito/api/identity). Un segmento solo, minuscolo, lettere, cifre e trattini. Non può coincidere con una lingua, con il primo segmento di una pagina, con un percorso del server Node (assets, health, internal…) o con una rotta del backend: il build o l'avvio si fermano. Assente = '/api'.",
+          "examples": ["/api", "/servizi-api"]
+        }
+      }
+    },
     "Security": {
       "type": "object",
       "description": "Sicurezza specifica del progetto: chiavi API, origini CORS, reverse proxy e token JWT. Gli header di sicurezza fissi (uguali per ogni progetto) vivono in security-headers.json, file del template che il progetto figlio non gestisce.",

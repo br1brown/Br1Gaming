@@ -2,6 +2,34 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### La lingua la decide il router, prima del primo render; il browser non ripete le richieste del server
+
+Prima la lingua si allineava in tre punti (`languageSyncGuard`, un effect in `PageBaseComponent`, uno in `ErrorComponent`) e header e footer si componevano nell'inizializzatore dell'app, nella lingua di default. Al primo caricamento di una pagina in un'altra lingua il guscio nasceva nella lingua sbagliata e si correggeva dopo, e il footer poteva perdere e ritrovare in fondo i gruppi dell'identità. Ora c'è un punto solo, `languageResolver`, sul nodo che `routing.ts` crea per ogni lingua, con `withEnabledBlockingInitialNavigation()`: la prima navigazione finisce prima che l'app si disegni. È un resolver, quindi gira dopo i guard: una navigazione respinta non cambia lingua. Ogni nodo ha la sua `**`, quindi `/en/pagina-inesistente` è un 404 in inglese. `ShellNavService` è un `resource` sulla chiave (lingua, login, identità), senza contatori né stato passato a mano.
+
+Il README prometteva già che le GET fatte in SSR arrivassero al browser con la cache HTTP di Angular, ma la cache non colpiva mai: il server chiamava `http://backend/x`, il browser `/api/x`, e le chiavi non coincidevano. Ogni pagina resa dal server ripeteva nel browser le sue richieste (contenuto, identità, API del menu). Ora entrambi chiamano `/api/x`, il backend accetta il prefisso (`UsePathBase`) e `HTTP_TRANSFER_CACHE_ORIGIN_MAP` allinea le origini. Il prefisso sta in `global-settings.json` (`"Api": { "Prefix": "/api" }`), letto da build, Node SSR, proxy di sviluppo e backend: assente vale `/api`. Come `Features`, nel `.local` o in una variabile d'ambiente ferma build, deploy o backend, e un prefisso che coincide con una lingua, una pagina, un percorso del server Node o una rotta del backend li ferma allo stesso modo.
+
+Le pagine non rese dal server (`requiresAuth`, il 404) mostrano una rotella a tema, dentro `<app-root>` di `index.html`, invece di una pagina bianca.
+
+**Al merge**: niente da fare, arriva tutto dal template. Cosa cambia, per chi usa queste API dell'Engine nel proprio codice:
+- `languageSyncGuard` non esiste più: la lingua è già a posto quando partono i resolver delle pagine.
+- Le rotte di ogni lingua stanno sotto un nodo (`path: ''` per la lingua di default, `path: 'en'` per le altre), con la `**` come ultimo figlio; `route.data.lang` resta ereditato.
+- `BaseApiService.resolveUrl` restituisce un URL assoluto anche nel browser (`https://sito/api/x`).
+- `ShellNavService.resolve(lang)` diventa `refresh()`, senza argomento: ricompone il guscio nella lingua corrente (es. dopo aver cambiato i dati di un menu che viene da un'API).
+- Il bootstrap aspetta header e footer per al più 5 secondi (`SHELL_READY_TIMEOUT_MS`), poi la pagina parte col menu vuoto.
+- `authGuard` senza pagina di login non cambia più lingua prima della modale: il messaggio esce nella lingua della pagina da cui si parte.
+
+### Il deploy applica ogni cambio di configurazione, non solo una nuova ApiKey
+
+`deploy.sh` e `deploy-release.sh` ricreavano i container con un'immagine invariata solo se l'ApiKey era cambiata. Un'altra modifica a `global-settings(.local).json` letta all'avvio (`Features`, `Api.Prefix`, `Mail`…) lasciava il backend in piedi con la configurazione vecchia, mentre il frontend, ricompilato, usava già la nuova: con un prefisso nuovo ogni chiamata SSR rispondeva 404. Ora l'impronta del file montato (`BR1_SETTINGS_FINGERPRINT`) sta nell'ambiente dei due servizi in `docker-compose.yml`: quando cambia, `up` ricrea il container anche con l'immagine invariata, e in un deploy parziale l'altro lato passa da `up --no-deps`, che lo ricrea solo se serve. Il confronto è con la configurazione con cui il container è stato creato, non con il deploy precedente: anche un deploy interrotto a metà si riallinea al successivo. **Al merge**: niente da fare.
+
+### Testo secondario a 7:1, con un gradino prima di nero o bianco
+
+Il testo secondario (`--bs-secondary-color`, didascalie, date) punta a 7:1 (AAA) invece di 4.8:1, perché compare in piccolo. Se la tinta non ci arriva su tutte le superfici scende a 4.8:1 come gli altri testi, e solo dopo a nero o bianco: senza il gradino una palette difficile lo renderebbe identico al testo principale. **Al merge**: il tema si ricompila da sé; il testo secondario esce un po' più contrastato, niente da fare.
+
+### Il titolare della Privacy non è un controllo di build
+
+Nome e recapito del titolare in `backend/data/identity.json` non fermano più il build: l'identità è dato runtime (`GET /identity`) e può arrivare da un `IIdentityStore` o da `ComposeIdentityAsync`. Senza dati la sezione identità della Privacy composta dall'Engine non compare; il pre-lancio di `deploy.sh` avvisa se mancano nel file, senza bloccare. **Al merge**: niente da fare.
+
 ### `liveAudit`: gli audit live su una pagina che vive di un query param
 
 Gli audit live (Pa11y, Lighthouse) aprono ogni pagina SSR pubblica al suo percorso nudo. Una pagina che legge il contenuto da un query param, e senza risponde 404 come deve, li faceva fallire. Ora la pagina dichiara `liveAudit: { query: { … } }`, valori d'esempio con cui l'audit la apre e la controlla davvero, oppure `liveAudit: false` per toglierla dagli audit.

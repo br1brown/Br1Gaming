@@ -1,5 +1,6 @@
 import { RenderMode, provideServerRendering, type ServerRoute, withRoutes } from '@angular/ssr';
-import { ApplicationConfig, CSP_NONCE, REQUEST_CONTEXT, TransferState, mergeApplicationConfig, inject, provideAppInitializer, DOCUMENT } from '@angular/core';
+import { HTTP_TRANSFER_CACHE_ORIGIN_MAP } from '@angular/common/http';
+import { ApplicationConfig, CSP_NONCE, REQUEST, REQUEST_CONTEXT, TransferState, mergeApplicationConfig, inject, provideAppInitializer, DOCUMENT } from '@angular/core';
 
 import { appConfig } from './app.config';
 import { ContestoSito } from './site';
@@ -75,6 +76,15 @@ const serverConfig: ApplicationConfig = {
         }, {
             provide: SSR_API_KEY,
             useValue: serverEnv.backend.apiKey,
+        }, {
+            // Le risposte del backend entrano nella pagina con l'origine che vede il browser: lì la cache HTTP di Angular le
+            // riconosce e il client non ripete le richieste già fatte dal server (identità, contenuti, menu).
+            provide: HTTP_TRANSFER_CACHE_ORIGIN_MAP,
+            useFactory: (): Record<string, string> => {
+                const request = inject(REQUEST, { optional: true });
+                const backend = URL.canParse(serverEnv.backend.origin) ? new URL(serverEnv.backend.origin).origin : null;
+                return request && backend ? { [backend]: new URL(request.url).origin } : {};
+            },
         }, {
             provide: CSP_NONCE,
             useFactory: () => {

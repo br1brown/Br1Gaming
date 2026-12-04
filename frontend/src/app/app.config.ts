@@ -7,7 +7,7 @@ import { ApplicationConfig, ErrorHandler, TransferState, inject, isDevMode, prov
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
 import { provideClientHydration, withEventReplay, withIncrementalHydration } from '@angular/platform-browser';
 import { provideServiceWorker } from '@angular/service-worker';
-import { provideRouter, RouteReuseStrategy, withComponentInputBinding, withInMemoryScrolling, withViewTransitions } from '@angular/router';
+import { provideRouter, RouteReuseStrategy, withComponentInputBinding, withEnabledBlockingInitialNavigation, withInMemoryScrolling, withViewTransitions } from '@angular/router';
 import { routes } from './core/engine/routing';
 import { EngineRouteReuseStrategy } from './core/engine/route-reuse';
 import { AuthService } from './core/services/auth.service';
@@ -21,7 +21,7 @@ import { isTechnicalOptionalConsentGiven } from './core/engine/services/cookie-c
 import { ClientErrorReportingService } from './core/engine/services/client-error-reporting.service';
 import { ContestoSito } from './site';
 import { SITE_CONFIG } from './core/engine/siteBuilder';
-import { SHELL_NAV_RESOLVER, ShellNavService } from './core/engine/services/shell-nav.service';
+import { SHELL_NAV_RESOLVER } from './core/engine/services/shell-nav.service';
 import { navResolver } from './nav';
 import { LOCALE_CONFIG, LOCALE_STATE_KEY, type LocaleConfig } from './core/engine/services/translate.service';
 import { APP_CUSTOM, CUSTOM_STATE_KEY, type AppCustom } from './core/engine/app-custom';
@@ -44,6 +44,9 @@ export const appConfig: ApplicationConfig = {
             routes,
             // Collega piu' facilmente input componente e stato router.
             withComponentInputBinding(),
+            // La prima navigazione, resolver di lingua compreso, finisce prima che il componente radice si crei:
+            // senza, il primo render uscirebbe nella lingua di default e cambierebbe subito dopo.
+            withEnabledBlockingInitialNavigation(),
             // Gestisce il ripristino scroll quando si passa tra pagine diverse del sito.
             withInMemoryScrolling({
                 scrollPositionRestoration: 'enabled',
@@ -67,7 +70,6 @@ export const appConfig: ApplicationConfig = {
             const translateService = inject(TranslateService);
             const authService = inject(AuthService);
             // inject() PRIMA di ogni await: dopo il primo, l'injection context non è più garantito.
-            const shellNavService = inject(ShellNavService);
             // Istanzia AppearanceService subito così il listener prefersReducedMotion
             // è attivo prima che i componenti inizino a leggerne il signal.
             inject(AppearanceService);
@@ -76,14 +78,8 @@ export const appConfig: ApplicationConfig = {
             // Precaricamento delle pagine per intento (`prefetchOnIntent` in site.ts): non fa niente se è spento.
             inject(PagePrefetchService);
 
-            // I titoli delle pagine nelle route sono chiavi di traduzione
-            // La lingua iniziale va quindi caricata prima che l'app cominci a usarli
+            // I cataloghi del default, per ciò che traduce prima che il resolver della rotta dica la lingua della pagina.
             await translateService.setInitialLanguage();
-
-            // Navigazione di header/footer (ShellNavService): attesa qui, PRIMA che un componente
-            // si costruisca — NavbarComponent la legge anche in un field initializer sincrono
-            // (altroDropdownIndex), deve già essere pronta al primo render, non arrivare dopo.
-            await shellNavService.resolve(translateService.currentLang());
 
             // Il ripristino sessione arriva subito dopo, cosi' le pagine protette custom
             // partono gia' con uno stato auth coerente

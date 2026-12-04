@@ -6,9 +6,6 @@ import { TranslateService } from '../../core/engine/services/translate.service';
 import { TranslatePipe } from '../../core/engine/pipes/translate.pipe';
 import { PageDirective } from '../../core/engine/directives/page.directive';
 import { ContestoSito } from '../../site';
-import { injectCurrentUrl } from '../../core/engine/routing';
-import { detectLangFromPath } from '../../core/engine/siteBuilder';
-import { environment } from '../../../environments/environment';
 import { injectIsBrowser } from '../../core/engine/utils/platform';
 
 /** Pagina di errore generica per qualsiasi codice HTTP: un solo componente, chiavi i18n per codice. */
@@ -30,21 +27,8 @@ export class ErrorComponent {
         const raw = inject(ActivatedRoute).snapshot.queryParamMap.get(RETRY_QUERY_PARAM);
         return raw && raw.startsWith('/') && !raw.startsWith('//') ? raw : null;
     })();
-    private readonly url = injectCurrentUrl(); // signal reattivo, si aggiorna ad ogni navigazione (routing.ts).
-
-    // Rotta d'errore unica (non per lingua): niente route.data.lang, la lingua si deduce dal primo segmento dell'URL.
-    readonly lang = computed(() => detectLangFromPath(this.url(), environment.availableLanguages, environment.defaultLang));
 
     constructor() {
-        // Stesso schema dell'effect in PageBaseComponent (URL → stato lingua), qui costruito a mano
-        // perché non c'è quella base comune a disposizione.
-        effect(() => {
-            const lang = this.lang();
-            if (lang && lang !== this.translate.currentLang()) { // guardia: evita fetch ripetuti se la lingua non è cambiata.
-                void this.translate.setLanguage(lang);
-            }
-        });
-
         // document.title tradotto: stesso schema di PageMetaService.setPageMeta (usato da
         // PageBaseComponent per ogni altra pagina), ridotto al solo titolo — una pagina d'errore è
         // sempre noindex, niente canonical/OG/structured data da aggiornare qui.

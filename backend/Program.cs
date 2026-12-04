@@ -100,23 +100,27 @@ var localization = builder.Configuration
 var mail = builder.Configuration
     .GetSection("Mail")
     .Get<MailOptions>() ?? new MailOptions();
-// Features (global-settings.json) è l'interruttore, la configurazione il requisito. Solo da file JSON: il frontend lo
-// compila da global-settings.json, e una variabile d'ambiente accenderebbe qui ciò che navbar e privacy ignorano. Il
-// .local non si distingue qui (è JSON anche lui): Features lì lo rifiutano generate:statics e il deploy.
-// Qualunque chiave Features:* in una fonte non JSON ferma l'avvio, qualunque sia il valore.
-var featuresOutsideJson = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+// Features (global-settings.json) è l'interruttore, la configurazione il requisito. Features e Api solo da file JSON: il
+// frontend li compila da global-settings.json, e una variabile d'ambiente cambierebbe qui ciò che il frontend non sa. Il
+// .local non si distingue qui (è JSON anche lui): lì li rifiutano generate:statics e il deploy.
+// Qualunque chiave Features:* o Api:* in una fonte non JSON ferma l'avvio, qualunque sia il valore.
+var buildTimeOutsideJson = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 foreach (var provider in ((IConfigurationRoot)builder.Configuration).Providers)
 {
     if (provider is Microsoft.Extensions.Configuration.Json.JsonConfigurationProvider)
         continue;
-    if (provider.TryGet("Features", out _))
-        featuresOutsideJson.Add("Features");
-    foreach (var key in provider.GetChildKeys(Array.Empty<string>(), "Features"))
-        featuresOutsideJson.Add($"Features:{key}");
+    foreach (var section in new[] { "Features", "Api" })
+    {
+        if (provider.TryGet(section, out _))
+            buildTimeOutsideJson.Add(section);
+        foreach (var key in provider.GetChildKeys(Array.Empty<string>(), section))
+            buildTimeOutsideJson.Add($"{section}:{key}");
+    }
 }
-if (featuresOutsideJson.Count > 0)
+if (buildTimeOutsideJson.Count > 0)
     throw new InvalidOperationException(
-        $"{string.Join(", ", featuresOutsideJson)} arriva da variabili d'ambiente o riga di comando: Features va solo in global-settings.json, letto anche dal frontend.");
+        $"{string.Join(", ", buildTimeOutsideJson)} arriva da variabili d'ambiente o riga di comando: Features e Api vanno solo in global-settings.json, letto anche dal frontend.");
+var apiPrefix = ApiOptions.ReadPrefix(builder.Configuration);
 var features = builder.Configuration.GetSection("Features").Get<FeaturesOptions>() ?? new FeaturesOptions();
 features.EnsureRequirements(
     security,
@@ -305,6 +309,9 @@ app.Logger.LogInformation("Invalidazione cache sitemap sul frontend {State}.",
 
 // ── PIPELINE HTTP ───────────────────────────────────────────────────
 // L'ordine è critico.
+// `/api/x` vale `/x` (`Api.Prefix`): il Node SSR chiama il backend con lo stesso percorso del browser, che passa dal
+// proxy, e la cache HTTP di Angular riconosce così le risposte già ottenute dal server.
+app.UsePathBase(apiPrefix);
 app.UseTemplateSecurity(security);
 
 app.UseRequestLocalization(
@@ -314,5 +321,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHealthChecks("/health").AllowAnonymous();
+ApiOptions.EnsureNoRouteCollision(app, apiPrefix);
 
 app.Run();

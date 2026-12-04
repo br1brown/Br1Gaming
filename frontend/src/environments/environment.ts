@@ -23,6 +23,8 @@ export interface AppEnvironment {
     availableLanguages: string[];
     config: AppSiteConfig;
     features: AppFeatures;
+    /** Primo segmento degli indirizzi delle API (Api.Prefix), es. "/api". */
+    apiPrefix: string;
     /** Impronta della config alla generazione: server.ts la confronta al boot per scoprire un global-settings.json non rigenerato. */
     configFingerprint: string;
     /** File presenti per pagina legale (cartella → nomi senza lingua): il resolver carica solo questi. */
@@ -41,6 +43,7 @@ export const environment: AppEnvironment = {
             }
     },
     features: {"login":true,"publicLogin":true,"mail":false,"errorReporting":false,"forms":false},
-    configFingerprint: "7eabaeff1b92",
+    apiPrefix: "/api",
+    configFingerprint: "ac25fd0a969f",
     legalFiles: {"privacy":["analytics","cookiePolicy","cookiePolicy/off","errorReporting","form","form/off","intro","login","mail","outro","profiling"],"cookie":["intro","tracking"],"TOS":["form","intro","login","outro"],"legal":["intro","outro"],"accessibility":["intro","outro"]}
 };

@@ -14,6 +14,8 @@ import { normalizeLangTag, toOpenGraphLocale } from '../../utils/lang-tag';
 import { escapeHtml } from '../../utils/html-escape';
 import { fingerprintIdentitySections } from '../config/config-fingerprint';
 import { readFeaturesStrict } from '../config/features';
+import { apiPrefixCollisions, readApiPrefixStrict } from '../config/api-prefix';
+import { resolvePagePath } from '../../siteBuilder';
 import { ensureLocalSettings } from '../config/local-settings';
 import { checkLegalFolders, listLegalFiles } from './legal-check';
 import { activeLegalPartials } from '../../legal/legal-pages';
@@ -71,10 +73,12 @@ function readProjectSettings(): GlobalSettings {
             if (!existsSync(p)) continue;
             local = JSON.parse(readFileSync(p, 'utf-8')) as Record<string, unknown>;
         } catch { continue; /* file illeggibile: ignora l'override, resta il solo base */ }
-        // Il build Docker legge il solo file base (BR1_PROJECT_JSON): Features nel .local
-        // funzionerebbe in locale e dividerebbe frontend e backend in produzione.
-        if (Object.keys(local).some(k => k.toLowerCase() === 'features')) {
-            throw new Error('[statics] Features sta in global-settings.local.json: va solo in global-settings.json.');
+        // Il build Docker legge il solo file base (BR1_PROJECT_JSON): Features o Api nel .local
+        // funzionerebbero in locale e dividerebbero frontend e backend in produzione.
+        for (const section of ['Features', 'Api']) {
+            if (Object.keys(local).some(k => k.toLowerCase() === section.toLowerCase())) {
+                throw new Error(`[statics] ${section} sta in global-settings.local.json: va solo in global-settings.json.`);
+            }
         }
         return deepMergeSettings(base as unknown as Record<string, unknown>, local) as GlobalSettings;
     }
@@ -90,6 +94,8 @@ const _fileProject = _settings.project ?? {};
 // Features decide login e sezioni della Privacy Policy. Lettura rigorosa: una forma che il backend
 // leggerebbe diversamente (chiave in minuscolo, "true" come stringa, chiave ignota) ferma il build.
 const FEATURES = readFeaturesStrict(_settings as Record<string, unknown>);
+// Prefisso delle API: compilato nel bundle (browser e proxy Node), letto dal backend all'avvio dallo stesso file.
+const API_PREFIX = readApiPrefixStrict(_settings as Record<string, unknown>);
 // Login acceso senza una pagina di login: il backend lo attiverebbe, ma nessuno potrebbe usarlo.
 if (FEATURES.login && !ContestoSito.hasLoginPageSlot) {
     throw new Error('[statics] Features.Login/PublicLogin è acceso ma site.ts non valorizza loginPage.');
@@ -178,6 +184,16 @@ const _normalizedSupported = (_supportedRaw && _supportedRaw.length > 0 ? _suppo
     .filter((l): l is string => l !== null)
     .filter((v, i, a) => a.indexOf(v) === i); // deduplication
 const AVAILABLE_LANGS = _normalizedSupported.length > 0 ? _normalizedSupported : [DEFAULT_LANG];
+
+// Solo la lingua di default: le altre stanno sotto il loro prefisso, e lì una pagina "api" non tocca il proxy.
+const _apiPrefixErrors = apiPrefixCollisions(
+    API_PREFIX,
+    AVAILABLE_LANGS,
+    ContestoSito.pages.map(page => resolvePagePath(page.path, DEFAULT_LANG, DEFAULT_LANG).split('/')[0]),
+);
+if (_apiPrefixErrors.length > 0) {
+    throw new Error(`[statics] Api.Prefix "${API_PREFIX}" ${_apiPrefixErrors.join('; ')}: scegline un altro in global-settings.json.`);
+}
 
 // Pagine legali: cartelle assets/legal/<pagina>/<parte>/<lingua>.md (intro, outro, parti della ricetta),
 // verificate sulle stesse lingue che il sito serve (AVAILABLE_LANGS, scritte in environment.ts).
@@ -332,6 +348,8 @@ export interface AppEnvironment {
     availableLanguages: string[];
     config: AppSiteConfig;
     features: AppFeatures;
+    /** Primo segmento degli indirizzi delle API (Api.Prefix), es. "/api". */
+    apiPrefix: string;
     /** Impronta della config alla generazione: server.ts la confronta al boot per scoprire un global-settings.json non rigenerato. */
     configFingerprint: string;
     /** File presenti per pagina legale (cartella → nomi senza lingua): il resolver carica solo questi. */
@@ -345,6 +363,7 @@ export const environment: AppEnvironment = {
     availableLanguages: ${JSON.stringify(AVAILABLE_LANGS)},
     config: ${JSON.stringify(SITE_CONFIG_OUT, null, 8).replace(/\n/g, '\n    ')},
     features: ${JSON.stringify(FEATURES)},
+    apiPrefix: ${JSON.stringify(API_PREFIX)},
     configFingerprint: ${JSON.stringify(CONFIG_FINGERPRINT)},
     legalFiles: ${JSON.stringify(LEGAL_FILES)}
 };
