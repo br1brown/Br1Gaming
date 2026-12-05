@@ -48,7 +48,7 @@ export interface GlobalSettings {
      */
     port?: number;
     /**
-     * Indirizzo IPv4 dell'host su cui Docker pubblica frontend.port. Assente: '127.0.0.1' con Security.BehindProxy true (il reverse proxy sta sulla stessa macchina, la porta non si raggiunge da fuori scavalcandolo), '0.0.0.0' altrimenti. Docker apre le porte pubblicate anche oltre il firewall dell'host (ufw compreso): con un proxy su un'altra macchina, o in un container che arriva alla porta dell'host, serve '0.0.0.0' o l'indirizzo della rete interna. Vive nel .local.
+     * Indirizzo IPv4 dell'host su cui Docker pubblica frontend.port. Assente: '0.0.0.0'. Con un reverse proxy nativo sulla stessa macchina (o in network_mode: host) si può impostare '127.0.0.1' così la porta non si raggiunge da fuori scavalcandolo; con un proxy in un container o su un'altra macchina serve '0.0.0.0' o l'indirizzo della rete interna. Docker apre le porte pubblicate anche oltre il firewall dell'host (ufw compreso). Vive nel .local.
      */
     bind?: string;
     /**
@@ -69,7 +69,7 @@ export interface GlobalSettings {
      */
     publicPort?: number | null;
     /**
-     * Indirizzo IPv4 dell'host su cui Docker pubblica backend.publicPort (solo con 'public: true'). Stesso default di frontend.bind: '127.0.0.1' con Security.BehindProxy true, '0.0.0.0' altrimenti. Vive nel .local.
+     * Indirizzo IPv4 dell'host su cui Docker pubblica backend.publicPort (solo con 'public: true'). Stesso default di frontend.bind ('0.0.0.0'). Vive nel .local.
      */
     bind?: string;
   };

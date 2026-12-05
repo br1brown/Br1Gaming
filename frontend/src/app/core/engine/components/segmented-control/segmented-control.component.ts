@@ -72,16 +72,20 @@ export const YES_NO_UNKNOWN_OPTIONS: readonly SegmentedOption<boolean | null>[] 
         .segmented__btn {
             position: relative; z-index: 1; min-height: 44px; padding: 0 var(--space-3); border: 0; border-radius: 999px;
             background: transparent; color: var(--bs-body-color); font-weight: 600; white-space: nowrap; cursor: pointer;
-            transition: color var(--movimentoMicro);
+            transition: color var(--movimentoMicro), background-color 0s;
         }
-        .segmented__btn.is-active { color: var(--colorPrimaryText); }
+        /* Sfondo anche sul bottone attivo, per chi misura il contrasto (Pa11y non vede il cursore); arriva a fine scorrimento. */
+        .segmented__btn.is-active {
+            color: var(--colorPrimaryText); background-color: var(--colorPrimary);
+            transition: color var(--movimentoMicro), background-color 0s linear var(--movimentoMicro);
+        }
         .segmented__btn:disabled { cursor: default; opacity: .7; }
         .segmented__btn:focus-visible { outline: var(--focusRingWidth) solid var(--focusRingColor); outline-offset: var(--focusRingOffset); }
         @media (prefers-reduced-motion: reduce) { .segmented__thumb, .segmented__btn { transition: none; } }
         /* Alto contrasto: lo sfondo del cursore verrebbe cancellato; resta visibile nei colori di sistema. */
         @media (forced-colors: active) {
             .segmented__thumb { forced-color-adjust: none; background: Highlight; }
-            .segmented__btn.is-active { forced-color-adjust: none; color: HighlightText; }
+            .segmented__btn.is-active { forced-color-adjust: none; color: HighlightText; background-color: Highlight; }
         }
     `,
 })

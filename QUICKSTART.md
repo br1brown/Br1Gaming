@@ -42,7 +42,7 @@ Risponde `[s/N]`: `N` tiene la demo (comoda per esplorare), `s` parte puliti (ej
 | File | Cosa ci metti |
 | :--- | :--- |
 | `global-settings.json` | Nome, lingue, interruttori `Features` (login, mail, segnalazione errori, form) |
-| `global-settings.local.json` | Dominio, porte e segreti (già generato da `setup.mjs`, `Security.Token.SecretKey` compresa). `frontend.hostname` nasce vuoto e il deploy si ferma finché non ci scrivi il tuo dominio (`localhost` per una prova in locale). Il login si accende in `Features` di `global-settings.json` (`PublicLogin` o `Login`). `Security.BehindProxy` nasce `true`: la porta esce su `127.0.0.1`, per il reverse proxy della stessa macchina; senza proxy davanti, `false` (o `frontend.bind: "0.0.0.0"`) |
+| `global-settings.local.json` | Dominio, porte e segreti (già generato da `setup.mjs`, `Security.Token.SecretKey` compresa). `frontend.hostname` nasce vuoto e il deploy si ferma finché non ci scrivi il tuo dominio (`localhost` per una prova in locale). Il login si accende in `Features` di `global-settings.json` (`PublicLogin` o `Login`). `Security.BehindProxy` nasce `true` (il Node si fida degli `X-Forwarded-*` del reverse proxy); senza proxy davanti, `false`. La porta esce su `0.0.0.0`, che va bene anche per un proxy in un container; con un proxy nativo sulla stessa macchina `frontend.bind: "127.0.0.1"` la chiude a chi lo scavalca |
 | `frontend/src/app/pages/*.pages.ts` + `site.ts` | Le tue pagine (path, titolo, componente) nei file di area; slot globali e design system (tono, colore del brand, font) in `site.ts`, menu in `nav.ts` |
 | `backend/data/identity.json` | Dati legali e social del sito (servito su `GET /identity`) |
 

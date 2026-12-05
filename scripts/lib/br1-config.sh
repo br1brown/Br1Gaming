@@ -179,10 +179,12 @@ const langs = Array.isArray(s.Localization?.SupportedLanguages) ? s.Localization
 // NG_ALLOWED_HOSTS già nell'ambiente (es. www e dominio nudo) resta, con l'hostname aggiunto se manca.
 const allowed = (process.env.NG_ALLOWED_HOSTS || '').split(',').map(x => x.trim()).filter(Boolean);
 if (h && !allowed.some(x => x.toLowerCase() === h.toLowerCase())) allowed.push(h);
-// Indirizzo delle porte pubblicate: dietro un reverse proxy (Security.BehindProxy) solo 127.0.0.1, così il sito si
-// raggiunge solo dal proxy della stessa macchina e non scavalcandolo sulla porta (Docker apre le porte pubblicate
-// anche oltre il firewall dell'host, ufw compreso). Senza proxy 0.0.0.0. frontend.bind / backend.bind lo decidono a mano.
-const bindDefault = s.Security?.BehindProxy === true ? '127.0.0.1' : '0.0.0.0';
+// Indirizzo delle porte pubblicate: di default 0.0.0.0, anche dietro un reverse proxy (Security.BehindProxy): il proxy
+// è spesso un container (es. Nginx Proxy Manager) e dal suo network 127.0.0.1 dell'host non si raggiunge, quindi con
+// il loopback il sito va in timeout/504. Per chiudere la porta al solo proxy sulla stessa macchina (nativo o
+// network_mode: host) impostare a mano frontend.bind / backend.bind = "127.0.0.1" nel .local. Docker apre le porte
+// pubblicate anche oltre il firewall dell'host, ufw compreso.
+const bindDefault = '0.0.0.0';
 process.stdout.write([
     'FRONTEND_PORT=' + String(s.frontend?.port || 3000),
     'FRONTEND_BIND=' + (s.frontend?.bind || bindDefault),

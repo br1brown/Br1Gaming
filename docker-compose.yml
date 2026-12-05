@@ -49,9 +49,9 @@ services:
       # Fatti dell'installazione per la Privacy Policy (frontend.hostingInfo nel .local, risolto dal deploy).
       HOSTING_INFO_PATH: /app/hosting-info.json
     ports:
-      # Indirizzo host della porta (scripts/lib/br1-config.sh): 127.0.0.1 dietro un reverse proxy (Security.BehindProxy),
-      # 0.0.0.0 senza, frontend.bind per sceglierlo. Docker apre le porte pubblicate anche oltre il firewall dell'host.
-      - "${FRONTEND_BIND:-127.0.0.1}:${FRONTEND_PORT:?ERRORE: impostare frontend.port in global-settings.json}:3000"
+      # Indirizzo host della porta (scripts/lib/br1-config.sh): 0.0.0.0 di default, frontend.bind per sceglierlo
+      # (127.0.0.1 per un proxy nativo sulla stessa macchina). Docker apre le porte pubblicate anche oltre il firewall dell'host.
+      - "${FRONTEND_BIND:-0.0.0.0}:${FRONTEND_PORT:?ERRORE: impostare frontend.port in global-settings.json}:3000"
     volumes:
       # Il file effettivo dell'ultimo deploy (base + .local), anche per un `up` lanciato a mano; se manca,
       # Docker si ferma invece di creare una cartella al suo posto.
