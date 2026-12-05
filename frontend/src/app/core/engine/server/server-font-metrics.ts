@@ -1,9 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { brotliDecompressSync, inflateSync } from 'node:zlib';
 import { FontMetric, FONT_METRICS } from '../services/font-metrics';
 import { closestFace, SystemFont, SYSTEM_FONTS } from '../font-system';
 import { ContestoSito } from '../../../site';
-import { customFontFacePath } from './custom-font-detect';
+import { basename, dirname, extname } from 'node:path';
+import { customFontFacePath, drawnFontFiles, isWebOnlyFont, realServerFamily } from './custom-font-detect';
+import { serverEnv } from './server-env';
 
 /** Deriva le metriche font dai file REALI installati nel container (parser minimale TTF/OTF/WOFF/WOFF2,
  *  no fontkit), isolato font per font in try/catch + sanity-gate: su un intoppo ripiega sullo snapshot `FONT_METRICS`. */
@@ -267,6 +269,7 @@ function buildMetric(
     const regular = parseFont(pathOf(regularFace.file));
 
     let boldFactor: number;
+    let boldAdvance: Record<number, number> | undefined;
     if (boldFace === regularFace) {
         boldFactor = regularFace.weight >= 700 ? 1 : syntheticBoldFactor(regular);
     } else if (!existsSync(pathOf(boldFace.file))) {
@@ -274,7 +277,9 @@ function buildMetric(
         boldFactor = syntheticBoldFactor(regular);
     } else {
         try {
-            boldFactor = realBoldFactor(regular, parseFont(pathOf(boldFace.file)));
+            const bold = parseFont(pathOf(boldFace.file));
+            boldFactor = realBoldFactor(regular, bold);
+            boldAdvance = advanceTable(bold);
         } catch (err) {
             console.warn(`[font-metrics] ${boldFace.file}: faccia bold non leggibile, grassetto stimato come sintetico: ${(err as Error).message}`);
             boldFactor = syntheticBoldFactor(regular);
@@ -283,7 +288,7 @@ function buildMetric(
 
     // Un glifo fuori tabella (o che il font non ha e prende da un altro) vale un em: meglio andare a
     // capo prima che uscire dal badge.
-    const metric: FontMetric = { advance: advanceTable(regular), fallbackAdvance: 1000, boldFactor };
+    const metric: FontMetric = { advance: advanceTable(regular), fallbackAdvance: 1000, boldFactor, ...(boldAdvance && { boldAdvance }) };
     assertSane(metric);
     return metric;
 }
@@ -300,6 +305,23 @@ function assertSane(m: FontMetric): void {
     if (o < 200 || o > 1000) throw new Error(`metriche: advance di "o" fuori range (${o})`);
     if (M < 300 || M > 1500) throw new Error(`metriche: advance di "M" fuori range (${M})`);
     if (m.boldFactor < 1 || m.boldFactor > 1.4) throw new Error(`metriche: boldFactor fuori range (${m.boldFactor})`);
+}
+
+/** Facce da misurare per i file che sharp disegna: una sola se il grassetto viene dallo stesso file (sintetico, o
+ *  un'istanza di un font variabile), altrimenti regular e bold veri. */
+function drawnFaces(drawn: { regular: string; bold: string }): { file: string; weight: 400 | 700; style: 'normal' }[] {
+    return drawn.bold === drawn.regular
+        ? [{ file: drawn.regular, weight: 400, style: 'normal' }]
+        : [{ file: drawn.regular, weight: 400, style: 'normal' }, { file: drawn.bold, weight: 700, style: 'normal' }];
+}
+
+/** Stesso file su disco (fontconfig può restituire un percorso con link simbolici). */
+function sameFile(a: string, b: string): boolean {
+    try {
+        return realpathSync(a) === realpathSync(b);
+    } catch {
+        return a === b;
+    }
 }
 
 /** Metriche reali per ogni `SYSTEM_FONTS` e font custom del catalogo (fallback su `FONT_METRICS`/
@@ -331,6 +353,35 @@ export function loadServerFontMetrics(): Record<string, FontMetric> {
         // Senza metriche vere il testo si misura con Liberation: con un font più largo esce dai badge.
         result[custom.key] = FONT_METRICS[SystemFont.Liberation];
         const path = customFontFacePath(regularFile);
+
+        // Si misura il font che librsvg disegnerà, non quello dichiarato: se fontconfig risolve il nome su un altro
+        // file (font assente, nome che non trova), il testo è disegnato in quello, e misurarlo col dichiarato lo fa
+        // uscire dai badge. Senza fontconfig (sviluppo) si resta sul file dichiarato.
+        const family = realServerFamily(custom) ?? custom.family;
+        const drawn = drawnFontFiles(family);
+        if (drawn && !sameFile(drawn.regular, path)) {
+            const ttfCopy = serverEnv.site.fontsTtfDir
+                && dirname(drawn.regular) === serverEnv.site.fontsTtfDir
+                && basename(drawn.regular, extname(drawn.regular)) === basename(path, extname(path));
+            if (ttfCopy) {
+                // La copia TTF del font dichiarato (fonts-to-ttf.mjs, all'avvio del container): è lui, si misura su quella.
+                try {
+                    result[custom.key] = buildMetric(drawnFaces(drawn), file => file);
+                } catch (err) {
+                    console.warn(`[font-metrics] "${custom.key}": copia TTF ${drawn.regular} non leggibile, misurato come Liberation: ${(err as Error).message}`);
+                }
+                continue;
+            }
+            const why = isWebOnlyFont(path) ? ' (sharp non disegna WOFF e WOFF2, e la copia TTF che fa il container all\'avvio non c\'è)'
+                : family.includes(',') ? ` (il nome "${family}" ha una virgola, e librsvg lo divide in due famiglie)` : '';
+            console.warn(`[font-metrics] "${custom.key}": le immagini non sono disegnate con ${path}${why} ma con ${drawn.regular}, e si misurano su quello`);
+            try {
+                result[custom.key] = buildMetric(drawnFaces(drawn), file => file);
+            } catch (err) {
+                console.warn(`[font-metrics] "${custom.key}": ${drawn.regular} non leggibile, misurato come Liberation: ${(err as Error).message}`);
+            }
+            continue;
+        }
         if (!existsSync(path)) {
             console.info(`[font-metrics] "${custom.key}": ${path} assente, misurato come Liberation`);
             continue;

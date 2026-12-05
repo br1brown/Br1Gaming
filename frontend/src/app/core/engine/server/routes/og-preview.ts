@@ -38,8 +38,8 @@ function normalizeAndTruncate(text: string, max: number): string {
 }
 
 /** Versione delle anteprime con immagine: entra nella cache key, così un cambio nel modo di comporle
- *  (2: orientamento EXIF applicato) non riusa le anteprime fatte prima. */
-const IMAGE_PREVIEW_VERSION = 2;
+ *  (2: orientamento EXIF applicato; 3: badge misurato sul font davvero disegnato) non riusa le anteprime fatte prima. */
+const IMAGE_PREVIEW_VERSION = 3;
 
 /** Nome di file dell'anteprima (`Content-Disposition: inline`): il titolo in forma di indirizzo, o «anteprima». */
 function previewFileName(title: string, ext: string): string {

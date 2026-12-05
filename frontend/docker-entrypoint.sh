@@ -11,6 +11,10 @@ echo "[entrypoint] PORT=${PORT}"
 # OG userebbero un fallback silenzioso, con le METRICHE (calcolate a parte dal parser TTF diretto
 # di server-font-metrics.ts) disallineate dal font realmente disegnato. Silenzioso: fontconfig è già
 # installato, questo comando non può mancare — se fallisce non è un problema di configurazione mancante.
-fc-cache -f /app/fonts 2>&1 || true
+# Prima, le copie TTF dei font WOFF/WOFF2 del progetto (fonts-to-ttf.mjs): sharp non apre i formati web, e senza
+# le copie le og:image userebbero un font di sistema. Non ferma mai l'avvio: un font che non si converte resta com'è.
+FONTS_TTF_DIR="${FONTS_TTF_DIR:-/tmp/fonts-ttf}"
+node /fonts-to-ttf.mjs "${FONTS_DIR:-/app/fonts}" "$FONTS_TTF_DIR" 2>&1 || true
+fc-cache -f /app/fonts "$FONTS_TTF_DIR" 2>&1 || true
 
 exec node "/app/dist/${DIST_PATH}/server/server.mjs"

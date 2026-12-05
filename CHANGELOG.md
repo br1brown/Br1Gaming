@@ -2,6 +2,20 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### og:image: il font del sito arriva nell'immagine, e il testo non esce più dal badge
+
+- La libvips inclusa in sharp ha un FreeType che non apre WOFF né WOFF2: un font custom in quei formati non è mai arrivato nell'og:image, che ripiegava su un font di sistema (in genere Noto Sans). Ora il container, a ogni avvio, ne scrive una copia TTF in `/tmp/fonts-ttf` (`frontend/fonts-to-ttf.mjs`, lanciato da `docker-entrypoint.sh`: WOFF2 con `woff2_decompress` del pacchetto Alpine `woff2`, WOFF decompresso in Node), registrata in fontconfig: l'og:image usa il font del sito, e il sito continua a servire il WOFF2. Un font che non si converte resta com'è, con una riga nel log, e l'avvio non si ferma; un WOFF2 con accanto il suo TTF non si duplica. Fuori dal container (sviluppo) non c'è conversione, e l'immagine ripiega come prima.
+- Con un font custom variabile (più istanze nello stesso file, es. Light…Bold) il nome di famiglia passato a librsvg era l'output intero di `fc-scan`, una riga per istanza incollate insieme: un nome che non esiste. L'immagine ripiegava su un sans di sistema, mentre la misura usava ancora il font dichiarato, più stretto: il sottotitolo usciva dal badge. Ora vale la prima riga.
+- Un font custom si misura sul file che viene davvero disegnato (`drawnFontFiles()`, `server/custom-font-detect.ts`): fontconfig interrogato con una configurazione che scarta i WOFF/WOFF2 riconosciuti dalla firma, come li scarta sharp. La copia TTF del container conta come il font dichiarato; qualunque altro file (un ripiego, un TTF con la stessa famiglia) si misura lo stesso, e il log lo dice all'avvio, col motivo.
+- Un nome di famiglia con una virgola («Uno, Due») librsvg lo divide in due famiglie e disegna altro: ora la misura segue la stessa divisione.
+- Il grassetto si misurava col regular per un fattore medio, e sui glifi stretti il testo disegnato superava la misura (fino all'8% su «iiii» in Noto Sans Bold). Con una faccia bold vera si misura glifo per glifo sulle sue larghezze (`FontMetric.boldAdvance`); il fattore resta per il grassetto sintetico.
+- Verificato in un container come quello di produzione: misura contro larghezza disegnata da sharp, su 15 font costruiti apposta (variabile in WOFF2, WOFF e TTF, TTF con estensione `.woff2`, file assente, corrotto o di 2 byte, nomi con `-`, `:` e virgola, nome `-v`, coppia regular e bold, link simbolico, gemello WOFF2 + TTF), regular e bold, 26 e 48 px: nessun testo disegnato più largo della misura. La conversione, su WOFF2 variabile, WOFF, file rotti o troncati e WOFF2 col suo TTF accanto.
+
+Al merge
+- Nessuna azione: al prossimo deploy (`deploy.sh` o `deploy-release.sh`, l'immagine si ricostruisce) l'og:image usa il font del sito. Un TTF messo a mano accanto al WOFF2 per aggirare il problema si può togliere.
+- `frontend/fonts-to-ttf.mjs` è un file nuovo di scaffold: al merge vince il template.
+- Le og:image si rigenerano da sole (`LAYOUT_VERSION` e `IMAGE_PREVIEW_VERSION` a 3 nella chiave della cache). Le piattaforme social tengono la loro copia: per aggiornarla subito, si richiede l'anteprima dal loro strumento di debug.
+
 ### Porte pubblicate su 0.0.0.0 anche dietro un reverse proxy
 
 - Il default di `frontend.bind` e `backend.bind` torna `0.0.0.0` anche con `Security.BehindProxy: true`. Con il loopback un reverse proxy in un container (es. Nginx Proxy Manager) non raggiungeva più il sito, perché dalla sua rete il `127.0.0.1` dell'host non c'è: dopo il deploy la home andava in timeout e le API in 504, con i container sani.
