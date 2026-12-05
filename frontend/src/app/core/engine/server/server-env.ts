@@ -216,6 +216,10 @@ interface SiteEnv {
      *  risolve a `frontend/fonts/`). Cartella assente o vuota = nessun font custom (vedi
      *  `custom-font-detect.ts`). Impostato da FONTS_DIR. */
     readonly fontsDir: string;
+    /** Cartella delle copie TTF dei font WOFF/WOFF2 di `fontsDir`, scritte a ogni avvio da `fonts-to-ttf.mjs`
+     *  (docker-entrypoint.sh): sharp non apre i formati web, e per le og:image disegna quelle. Vuota fuori dal
+     *  container. Impostato da FONTS_TTF_DIR (Dockerfile: `/tmp/fonts-ttf`). */
+    readonly fontsTtfDir: string;
     /** Qualità WebP (1-100) della variante web-ottimizzata — STESSO `Media.WebOptQuality` letto
      *  lato backend (`MediaOptions`), unica sorgente `global-settings.json`. Le dimensioni
      *  richiedibili per `?webopt=true&size=N` NON sono qui: sono la whitelist fissa dell'Engine
@@ -333,6 +337,7 @@ export const serverEnv: ServerEnv = {
             previewCryptoSecret: process.env['PREVIEW_CRYPTO_SECRET'] ?? '',
             noindex:             parseBool(process.env['SEO_NOINDEX']),
             fontsDir:            process.env['FONTS_DIR'] || resolve(process.cwd(), 'fonts'),
+            fontsTtfDir:         process.env['FONTS_TTF_DIR'] ?? '',
             webOptQuality:       media?.WebOptQuality ?? 85,
         };
     },

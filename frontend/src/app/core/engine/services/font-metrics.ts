@@ -22,6 +22,10 @@ export interface FontMetric {
     fallbackAdvance: number;
     /** Maggiorazione media del grassetto (il rendering OG usa font-weight 700). */
     boldFactor: number;
+    /** Advance per code point della faccia bold vera, quando c'è un file bold: il grassetto si misura su quelli, glifo per
+     *  glifo, perché il rapporto medio sbaglia proprio sui glifi stretti (una `i` bold cresce più di una `m`). Un glifo
+     *  che manca qui vale l'advance regular per `boldFactor`. */
+    boldAdvance?: Readonly<Record<number, number>>;
 }
 
 /** Liberation Sans (metric-compatibile con Arial/Helvetica). */
@@ -268,13 +272,17 @@ export class FontMetrics {
      *  (`ǎ` → `a`), altrimenti `fallbackAdvance`. */
     static measure(text: string, fontSizePx: number, bold = false, fontKey: string = ContestoSito.config.fonts.serverKey): number {
         const m = FontMetrics.resolve()[fontKey] ?? FONT_METRICS[SystemFont.Liberation];
+        const perGlyphBold = bold && m.boldAdvance !== undefined;
         let units = 0;
         for (const ch of text.normalize('NFC')) {
             const cp = ch.codePointAt(0)!;
             if (ZERO_WIDTH.test(ch)) continue;
-            units += m.advance?.[cp] ?? m.advance?.[baseLetter(ch)] ?? m.fallbackAdvance;
+            const regular = m.advance?.[cp] ?? m.advance?.[baseLetter(ch)] ?? m.fallbackAdvance;
+            units += perGlyphBold
+                ? m.boldAdvance![cp] ?? m.boldAdvance![baseLetter(ch)] ?? regular * m.boldFactor
+                : regular;
         }
         const px = (units * fontSizePx) / 1000;
-        return bold ? px * m.boldFactor : px;
+        return bold && !perGlyphBold ? px * m.boldFactor : px;
     }
 }

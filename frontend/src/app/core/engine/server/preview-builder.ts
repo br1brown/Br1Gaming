@@ -109,7 +109,7 @@ export class PreviewBuilder {
 
     /** Versione dell'impaginazione: entra nella chiave della cache delle anteprime, così un cambio di layout non resta
      *  nascosto dietro le immagini già generate (anche fra due riavvii della stessa versione, quando la cache resta). */
-    static readonly LAYOUT_VERSION = 2;
+    static readonly LAYOUT_VERSION = 3;
 
     // --- Limiti righe (anti-overflow verticale) ---
     /** Max righe del titolo nella preview testuale. */
