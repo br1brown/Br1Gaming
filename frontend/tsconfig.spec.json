@@ -2,7 +2,7 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "outDir": "./dist/out-tsc",
-    "types": ["node", "geojson"]
+    "types": ["node"]
   },
   "include": [
     "src/**/*.spec.ts",
