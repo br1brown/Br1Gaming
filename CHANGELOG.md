@@ -2,6 +2,17 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Porte pubblicate su 0.0.0.0 anche dietro un reverse proxy
+
+- Il default di `frontend.bind` e `backend.bind` torna `0.0.0.0` anche con `Security.BehindProxy: true`. Con il loopback un reverse proxy in un container (es. Nginx Proxy Manager) non raggiungeva più il sito, perché dalla sua rete il `127.0.0.1` dell'host non c'è: dopo il deploy la home andava in timeout e le API in 504, con i container sani.
+- `Security.BehindProxy` non decide più l'indirizzo delle porte: resta per la fiducia negli `X-Forwarded-*` (Node e gateway del backend).
+- Con `0.0.0.0` Docker apre la porta anche oltre il firewall dell'host (ufw compreso): da fuori si raggiunge il sito scavalcando il proxy. Per chiuderla serve un bind esplicito, vedi sotto.
+
+Al merge
+- Un figlio dietro un proxy nativo sulla stessa macchina (nginx o Caddy dell'host, o un container in `network_mode: host`) che contava sul loopback automatico scrive `"bind": "127.0.0.1"` in `frontend` (e in `backend`, se è pubblico) del `.local`, o la porta resta aperta.
+- Con un proxy in un container, per non lasciare la porta aperta: `bind` sull'indirizzo del bridge Docker (es. `172.17.0.1`), che il container del proxy raggiunge e da fuori no.
+- Chi aveva già messo `"bind": "0.0.0.0"` per aggirare il problema può toglierlo.
+
 ### Logout che vale anche sul server, cambio password che chiude le altre sessioni, risposta oltre il tetto dell'SSR scritta nel log
 
 - Il logout toglieva il token solo dal browser: per il server restava valido fino alla scadenza (50 minuti di serie, e rinnovabile). Ora `SessionLogoutService` chiama `POST /session/logout`, che chiude il login di quel dispositivo (`LoginRevocation`, chiave payload di sessione + `sessionStart`); gli altri dispositivi restano collegati. La chiamata non si aspetta: si esce anche offline. Come la revoca di serie vive in memoria, per istanza: un riavvio la perde.

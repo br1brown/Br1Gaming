@@ -3,5 +3,5 @@
 services:
   backend:
     ports:
-      # Indirizzo host come per il frontend (backend.bind, default da Security.BehindProxy).
-      - "${BACKEND_BIND:-127.0.0.1}:${BACKEND_PORT:-8080}:8080"
+      # Indirizzo host come per il frontend (backend.bind, di default 0.0.0.0).
+      - "${BACKEND_BIND:-0.0.0.0}:${BACKEND_PORT:-8080}:8080"
