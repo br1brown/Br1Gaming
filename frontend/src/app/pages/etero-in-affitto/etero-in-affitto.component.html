@@ -84,10 +84,10 @@
                             </div>
                             }
                             @if (plan.checkout) {
-                            <a class="btn btn-touch w-100" [class.btn-primary]="plan.featured" [class.btn-outline-primary]="!plan.featured"
+                            <a class="btn-skeuo btn-touch w-100 justify-content-center text-decoration-none" [class.btn-skeuo-accent]="plan.featured"
                                [appPage]="PageType.Checkout" [appPageQueryParams]="checkoutQuery()[plan.id]">{{ plan.ctaLabel }}</a>
                             } @else {
-                            <button type="button" class="btn btn-touch w-100" [class.btn-primary]="plan.featured" [class.btn-outline-primary]="!plan.featured"
+                            <button type="button" class="btn-skeuo btn-touch w-100 justify-content-center text-decoration-none" [class.btn-skeuo-accent]="plan.featured"
                                     (click)="openPlan(plan)">{{ plan.ctaLabel }}</button>
                             }
                         </div>
