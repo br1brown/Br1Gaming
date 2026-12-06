@@ -27,7 +27,7 @@ export type PageType = (typeof PageType)[keyof typeof PageType];
 export const ContestoSito = buildSite({
 
     // Nessun login/area riservata su questo sito: niente admin, niente editor di contenuti.
-    homePage: PageType.Home,
+    slot: { home: PageType.Home },
 
     // Pagine legali (rotte /policy/* create dall'Engine): il Markdown esiste in assets/legal/<cartella>/.
     // Live solo Cookie e Privacy, per lo stesso motivo di prima di questo aggiornamento dell'Engine:
@@ -50,6 +50,9 @@ export const ContestoSito = buildSite({
     shell: {
         designSystem: br1gamingDesignSystem,
     },
+
+    // Pagina d'errore del progetto («System glitch»): markup suo, codice e testi quelli dell'Engine.
+    errore: { pagina: () => import('./components/shared/pagina-errore/pagina-errore.component').then(m => m.PaginaErroreComponent) },
 
     // Le dichiarazioni pagina vivono nel file di area (pages/app.pages.ts): qui solo lo spread.
     pages: () => [...appPagesDecl],

@@ -5,15 +5,16 @@ import { environment } from '../../../environments/environment';
 import { hasCookiesConfigured } from './services/cookie/cookie-utils';
 import { SITE_MAP_PAGE, buildPolicySection, buildSiteMapPage, filterManagedLegalPages, resolveLegalPages, type LegalDefinition, type LegalPageSpec } from './legal/legal-pages';
 import type { StructuredDataInput } from './services/structured-data';
-import type { BreadcrumbItem, BreadcrumbContext } from './services/breadcrumb';
 import type { NavLink } from './shell-nav';
+import type { BaseAperturaComponent } from './components/base/base-apertura.component';
 import {
     ERROR_CHROME_DEFAULT, LEGAL_CHROME_DEFAULT, NAKED_CHROME,
     validateDesignSystemPreset, risolviAspetto,
     type ContentWidth,
-    type DesignSystemFactory, type DesignSystemPreset, type PageRole, type SpecRuoloPagina, type Aspetto,
+    type DesignSystemFactory, type DesignSystemPreset, type PageRole, type SpecRuoloPagina, type ChromePiatta, type Aspetto, appiattisciRuolo,
 } from './design-system-presets';
-import { resolveFonts, type ResolvedFonts, type CustomFontDef } from './font-system';
+import { resolveFonts, type ResolvedFonts } from './font-system';
+import { ariaDesignSystem } from '../../components/shared/design-systems/engine/aria.design-system';
 
 export type { PageRole, SmokeSettings } from './design-system-presets';
 
@@ -52,6 +53,12 @@ export interface RouteChrome {
     navbarFissa?: boolean;
     /** Nome del sito accanto all'icona su questa rotta (assente: quello del design system). */
     marchioNome?: boolean;
+    /** Mostra l'apertura del sito (`shell.apertura`) su questa rotta: dichiarata dalla shell, accesa dal ruolo, mai con `fitViewport`. */
+    showApertura?: boolean;
+    /** Navbar trasparente sopra l'apertura, piena allo scorrimento (`ruoloPagina.<ruolo>.navbar.sopra`, solo con l'apertura accesa). */
+    navbarSopra?: boolean;
+    /** Il ruolo della pagina (`layout.role`), per chi deve sapere che pagina è senza leggere il design system (l'apertura). */
+    ruolo?: PageRole;
 }
 
 /** Chiave in `route.data` riservata a `RouteChrome`. */
@@ -73,10 +80,9 @@ export interface SiteConfig {
     /** Il design system attivo con ogni default applicato (`risolviAspetto`): unica fonte per navbar,
      *  footer, pannello, colori, movimento e il resto dell'aspetto del sito. */
     aspetto: Aspetto;
-    /** Font risolto (stack CSS, stack server, metriche, @font-face) via `resolveFonts()`: unica fonte per ogni consumer (AppearanceService, server.ts, ImgBuilderService...), nessuno legge il preset direttamente. */
+    /** Font risolti via `resolveFonts()` (stack per ruolo e per chiave, @font-face, font custom): unica fonte per il tema, le
+     *  immagini generate e il server. */
     fonts: ResolvedFonts;
-    /** Catalogo grezzo di ogni `CustomFontDef` del sito (`font.principale` + `font.aggiuntivi`, deduplicati per key), non risolto per ruolo: serve a risolvere QUALUNQUE font custom registrato, anche quelli mai scelti come attivo. */
-    customFontsCatalog: readonly CustomFontDef[];
     /** Configurazione SEO di sito con ogni default applicato (`SiteDefinition.configSEO`). */
     configSEO: ConfigSEORisolta;
     /** Versione canonica dell'applicazione (es. "1.2.0"). */
@@ -92,8 +98,14 @@ export interface SiteConfig {
     showNotifications: boolean;
     /** Abilita funzionalità PWA (Service Worker e installazione offline). Default: `false`. */
     isWebApp: boolean;
+    /** L'apertura del sito (`shell.apertura`), `null` se la shell non la dichiara. */
+    apertura: (() => Promise<Type<BaseAperturaComponent>>) | null;
+    /** Il menu utente del progetto (`shell.menuUtente`), o `null` senza login. */
+    menuUtente: (() => Promise<Type<unknown>>) | null;
+    /** La pagina d'errore (`errore`), coi default già applicati. */
+    errore: Readonly<{ suggerimenti: readonly PageType[]; pagina: (() => Promise<Type<unknown>>) | null }>;
     /** Chrome del ruolo 'error', già risolta dal design system: `routing.ts` la applica alle rotte di errore (404/401...), che restano nell'Engine e non passano dalla DSL delle pagine. */
-    errorChrome: SpecRuoloPagina;
+    errorChrome: ChromePiatta;
     /** Pagina a cui reindirizzare l'utente se non autenticato; senza, la guard mostra una modale d'errore. */
     loginPage?: PageType | null;
     /** Pagina home usata dal logo nella navbar. */
@@ -102,16 +114,49 @@ export interface SiteConfig {
     legalPages: readonly LegalPageSpec[];
     /** `PageType` della Cookie Policy, o `null` se il sito non usa cookie (nessuna Cookie Policy). */
     cookiePolicy: PageType | null;
-    /** Scarica il codice di una pagina quando chi naviga mostra l'intento (puntatore fermo su un link, focus, inizio di un tocco): vedi {@link SiteDefinition.prefetchOnIntent}. */
-    prefetchOnIntent: boolean;
-    /** Override del calcolo breadcrumb per-PageType. */
-    resolveBreadcrumb?: (pageType: PageType, ctx: BreadcrumbContext) => BreadcrumbItem[] | null;
-    /** Intervallo (ms) del polling `VersionCheckService` sul meta `app-version` di `index.html`.
-     *  Default 10 minuti. Un sito con contenuto che cambia raramente può volerlo più diradato
-     *  (meno richieste); non tocca `SwUpdate` (PWA), che resta guidato dal Service Worker. */
-    versionCheckIntervalMs?: number;
-    /** Override della UX all'aggiornamento rilevato (default: dialog bloccante + reload). `apply` incapsula già l'eventuale Service Worker: il figlio decide solo quando/se chiamarlo. */
-    onVersionUpdateAvailable?: (apply: () => void) => void;
+    /** Scarica il codice di una pagina quando chi naviga mostra l'intento: `shell.prefetch` ({@link SiteShellConfig.prefetch}). */
+    prefetch: boolean;
+    /** Aggiornamento di versione (`aggiornamento` di `site.ts`). */
+    aggiornamento: SiteAggiornamento;
+    /** Percorso backend di un'immagine blob dato il GUID (`backend.blobUrl` di `site.ts`); assente = la convenzione di `EngineBlobController`. */
+    blobUrl?: (guid: string) => string;
+}
+
+/** Cosa fa il sito quando ne esce una versione nuova (`aggiornamento` di `site.ts`). */
+export interface SiteAggiornamento {
+    /** Intervallo (ms) del controllo periodico del meta `app-version` di `index.html` (`VersionCheckService`). Default 10
+     *  minuti. Un sito con contenuto che cambia raramente può volerlo più diradato (meno richieste); non tocca `SwUpdate`
+     *  (PWA), che resta guidato dal Service Worker. */
+    intervalloMs?: number;
+    /** Al posto del dialog di serie (bloccante, «Aggiorna» ricarica): `applica` attiva il nuovo Service Worker, se c'è, e
+     *  ricarica; il progetto decide solo quando chiamarlo. Una callback che lancia ricade sul dialog di serie. */
+    quandoDisponibile?: (applica: () => void) => void;
+}
+
+/** Le pagine a cui l'Engine dà un significato fuori da `legal` (`slot` di `site.ts`). */
+export interface SiteSlot {
+    /** La home: il marchio della navbar ci porta, il breadcrumb parte da lei, la pagina d'errore ci rimanda. */
+    home?: PageType | null;
+    /** La pagina di login: target di `authGuard` e di `appLoginLink`. Se esiste e se è linkata in navbar lo decide
+     *  `Features.Login`/`PublicLogin` in global-settings.json, non questo slot. */
+    login?: PageType | null;
+}
+
+/** La pagina d'errore (404, 403, 500, offline…), `errore` di `site.ts`. */
+export interface SiteErrore {
+    /** Pagine da proporre sotto il messaggio («Prova con»): link alle sezioni principali del sito. Default: nessuna. */
+    suggerimenti?: readonly PageType[];
+    /** Una pagina d'errore del progetto al posto di quella di serie: un componente qualunque, senza `PageType`, che riceve
+     *  l'input `errorCode` (numero, `0` per offline). Di solito una sottoclasse di `ErrorPageComponent` con un template
+     *  suo, così codice, testi e «Riprova» restano dell'Engine. Per cambiare solo i testi basta `addon.<lang>.json`. */
+    pagina?: () => Promise<Type<unknown>>;
+}
+
+/** Il backend visto dal frontend (`backend` di `site.ts`). */
+export interface SiteBackend {
+    /** Percorso backend per un'immagine blob dato il GUID (og:image, icona di brand, `/cdn-cgi/asset`). Default: la
+     *  convenzione di `EngineBlobController` (`blob/{guid}?webopt=true`); un endpoint blob diverso nel progetto cambia solo questo. */
+    blobUrl?: (guid: string) => string;
 }
 
 // ======================================================
@@ -177,10 +222,6 @@ export interface ConfigSEO {
          *  Una pagina lo cambia con `otherSEO.ogImage.soloSfondo` ({@link OgImageRef}). */
         soloSfondo?: boolean;
     };
-    /** Percorso backend per un'immagine blob dinamica dato il GUID (og:image, icona di brand...).
-     *  Default: convenzione `BlobController` (`blob/{guid}?webopt=true`) — un endpoint blob
-     *  diverso nel progetto figlio sovrascrive solo questo hook. */
-    resolveBlobImageUrl?: (guid: string) => string;
     /** Personalizza il tag `<title>` (e og:title/twitter:title/og:image:alt). Default: `"${pageTitle} | ${appName}"`. */
     formatBrowserTitle?: (pageTitle: string, appName: string) => string;
     /** Quali dati facoltativi di `identity` finiscono nel JSON-LD del brand. */
@@ -192,7 +233,6 @@ export interface ConfigSEO {
 /** {@link ConfigSEO} con ogni default applicato. */
 export interface ConfigSEORisolta {
     ogImage: { soloSfondo: boolean };
-    resolveBlobImageUrl?: (guid: string) => string;
     formatBrowserTitle?: (pageTitle: string, appName: string) => string;
     jsonld: JsonLdContactExposure;
     dynamicSitemapCache: boolean;
@@ -432,6 +472,9 @@ const normalizeSitePage = (
                 larghezza: ruoloPagina.larghezza,
                 navbarFissa: ruoloPagina.navbarFissa,
                 marchioNome: ruoloPagina.marchioNome,
+                showApertura: ruoloPagina.showApertura,
+                navbarSopra: ruoloPagina.navbarSopra,
+                ruolo: role,
             } satisfies RouteChrome,
             pageFade: ruoloPagina.pageFade,
             ogImage: otherSEO?.ogImage,
@@ -477,37 +520,50 @@ export interface SiteShellConfig {
     /**
      * Design system attivo — l'UNICA fonte di tono/superfici/`ruoloPagina`/palette (vedi
      * `DesignSystemPreset`, `design-system-presets.ts`). Sempre una factory importata, preset
-     * pronto (`components/shared/design-systems/engine/`) o scritto da zero. Assente: i default
-     * dell'Engine, gli stessi di `ariaDesignSystem` (tono dall'OS, pannello chiaro, font di sistema).
+     * pronto (`components/shared/design-systems/engine/`) o scritto da zero. Assente: `ariaDesignSystem`
+     * (tono dall'OS, pannello chiaro, Liberation), il preset con i default.
      */
     designSystem?: DesignSystemFactory;
     /** Mostra il campanellino delle notifiche realtime. Default: false. Disponibilità di una
      *  funzionalità, non estetica — resta una decisione di sito, non del design system. */
     showNotifications?: boolean;
+    /**
+     * L'apertura del sito: un componente del progetto che estende `BaseAperturaComponent`, disegnato in cima al contenuto
+     * di ogni pagina, a tutta larghezza, prima di breadcrumb e pannello (dentro `<main>`). Riceve pagina, ruolo, lingua e
+     * contenuto caricato e decide lui cosa mostrare; se non disegna niente non occupa spazio. Un ruolo la spegne
+     * (`ruoloPagina.<ruolo>.apertura: false`); di serie è spenta in `'legal'`, `'error'` e `'naked'`, e con `fitViewport`
+     * non c'è mai. Assente: nessuna apertura. Si carica in differita come le pagine (`() => import(...)`): fuori dal
+     * bundle iniziale, e senza import circolari con `site.ts`. Il server aspetta il caricamento: l'HTML la contiene già.
+     */
+    apertura?: () => Promise<Type<BaseAperturaComponent>>;
+    /**
+     * Il menu utente della navbar («Accedi», e da loggati chi si è ed «Esci»): un componente del progetto, caricato nel
+     * browser dopo il primo disegno, quindi legge la sessione direttamente da `AuthService`. Le azioni sono le direttive
+     * `appLoginLink` e `appLogout`. Obbligatorio con il login acceso (`slot.login`):
+     * senza, chi entra non avrebbe come uscire.
+     */
+    menuUtente?: () => Promise<Type<unknown>>;
+    /** Scarica il codice di una pagina interna prima del clic (puntatore fermo 100 ms, focus, tocco), una volta per
+     *  pagina; non con `saveData`, in 2G o a scheda nascosta (`PagePrefetchService`). Default `false`. */
+    prefetch?: boolean;
 }
 
 /** Struttura e comportamento del sito passati a `buildSite`. */
 export interface SiteDefinition {
-    /** Pagina di login (target del redirect auth). Se esiste e se è linkata in navbar lo decide
-     *  `Features.Login`/`PublicLogin` in global-settings.json, non questo slot. */
-    loginPage?: PageType | null;
-    /** Pagina home per brand/logo. */
-    homePage?: PageType | null;
+    /** Home e login: le pagine a cui l'Engine dà un significato, come gli slot di `legal`. */
+    slot?: SiteSlot;
     /** Pagine legali: uno slot per pagina standard, valorizzato col `PageType` del progetto. */
     legal: LegalDefinition;
     /** Comportamento della shell. */
     shell?: SiteShellConfig;
     /** Abilita funzionalità PWA. Default: `false`. */
     isWebApp?: boolean;
-    /** Scarica il codice di una pagina interna prima del clic (puntatore fermo 100 ms, focus, tocco), una volta per pagina; non con `saveData`,
-     *  in 2G o a scheda nascosta (`PagePrefetchService`). Default `false`. */
-    prefetchOnIntent?: boolean;
-    /** Override per-`PageType` del calcolo breadcrumb. */
-    resolveBreadcrumb?: (pageType: PageType, ctx: BreadcrumbContext) => BreadcrumbItem[] | null;
-    /** Intervallo di polling di `VersionCheckService`. Vedi {@link SiteConfig.versionCheckIntervalMs}. */
-    versionCheckIntervalMs?: number;
-    /** Override della UX di aggiornamento versione. Vedi {@link SiteConfig.onVersionUpdateAvailable}. */
-    onVersionUpdateAvailable?: (apply: () => void) => void;
+    /** Cosa fa il sito quando ne esce una versione nuova: ogni quanto controlla e come lo dice. */
+    aggiornamento?: SiteAggiornamento;
+    /** Il backend visto dal frontend (percorso delle immagini blob). */
+    backend?: SiteBackend;
+    /** La pagina d'errore: suggerimenti, o una pagina del progetto. */
+    errore?: SiteErrore;
     /** Configurazione SEO di sito (og:image, titolo, JSON-LD, sitemap). Vedi {@link ConfigSEO}. */
     configSEO?: ConfigSEO;
     /** Factory dell'albero pagine. */
@@ -546,6 +602,10 @@ export type PageInfo = {
     /** Ultimo aggiornamento REALE del contenuto (ISO 8601), per `og:updated_time` e `dateModified` del JSON-LD.
      *  Lo porta solo l'`info` di un `contentLoader` (vedi {@link ContentLoaderInfo}); assente = data di build. */
     updatedOn?: string;
+    /** La pagina chiede il login (anche implicito in `requiresRole`): il menu la mostra solo a chi è loggato. */
+    requiresAuth?: boolean;
+    /** Ruoli della pagina (`requiresRole`), in elenco: il menu la mostra solo a chi ne ha uno. */
+    requiresRole?: readonly string[];
 };
 
 export interface BuiltSite {
@@ -635,26 +695,28 @@ function normalizeVersion(v?: string): string {
 
 /** Risolve lo slot `loginPage` con `Features` di global-settings.json: login spento → slot come
  *  assente (il backend non ha gli endpoint); `PublicLogin` → link in navbar. */
-function normalizeLoginPage(input: SiteDefinition['loginPage']): { page: PageType | null; showInHeader: boolean } {
+function normalizeLoginPage(input: SiteSlot['login']): { page: PageType | null; showInHeader: boolean } {
     if (input == null || !environment.features?.login) return { page: null, showInHeader: false };
     return { page: input, showInHeader: environment.features.publicLogin };
 }
 
 
-/** Risolve `shell.designSystem` eseguendo la sua factory — `undefined` se non impostato. Un design
+/** Risolve `shell.designSystem` eseguendo la sua factory, `ariaDesignSystem` se non impostato. Un design
  *  system è codice (`DesignSystemFactory`), non un dato: qui è dove viene chiamato. */
-function resolveDesignSystemPreset(designSystem: DesignSystemFactory | undefined): DesignSystemPreset | undefined {
-    return designSystem?.();
+function resolveDesignSystemPreset(designSystem: DesignSystemFactory | undefined): DesignSystemPreset {
+    return (designSystem ?? ariaDesignSystem)();
 }
 
 /** Quello che serve per interpretare i ruoli di pagina: le spec dichiarate e il design system risolto che le vincola. */
 interface RuoliDelSito {
     ruoloPagina: Partial<Record<PageRole, SpecRuoloPagina>>;
     aspetto: Aspetto;
+    /** La shell dichiara un'apertura (`shell.apertura`): senza, nessun ruolo la accende. */
+    apertura: boolean;
 }
 
 /** Per ogni campo di ruolo vincolato, se il design system risolto (default compresi) lo tiene acceso. */
-const ACCESO_NEL_SITO: Record<Exclude<keyof SpecRuoloPagina, CampoDefault>, (a: Aspetto) => boolean> = {
+const ACCESO_NEL_SITO: Record<Exclude<keyof ChromePiatta, CampoDefault>, (a: Aspetto) => boolean> = {
     showNav: a => a.navbar.show,
     showFooter: a => a.footer.show,
     showPanel: a => a.pannello,
@@ -664,10 +726,10 @@ const ACCESO_NEL_SITO: Record<Exclude<keyof SpecRuoloPagina, CampoDefault>, (a: 
 };
 
 /** Campi di ruolo che NON sono interruttori del sito: `fitViewport` lo decide il ruolo; gli altri sono default del design system, che il ruolo cambia liberamente. */
-type CampoDefault = 'fitViewport' | 'showBrandIcon' | 'larghezza' | 'navbarFissa' | 'marchioNome';
+type CampoDefault = 'fitViewport' | 'showBrandIcon' | 'larghezza' | 'navbarFissa' | 'marchioNome' | 'navbarSopra' | 'showApertura';
 
 /** Un ruolo può solo spegnere gli interruttori del sito (navbar, footer, pannello, breadcrumb, smoke, fade; vedi `CampoDefault` per gli altri): un campo che il design system risolto tiene spento resta spento anche se il ruolo lo accende. */
-function spentoSeSpentoNelSito(chrome: SpecRuoloPagina, aspetto: Aspetto): SpecRuoloPagina {
+function spentoSeSpentoNelSito(chrome: ChromePiatta, aspetto: Aspetto): ChromePiatta {
     let result = chrome;
     for (const field of Object.keys(ACCESO_NEL_SITO) as (keyof typeof ACCESO_NEL_SITO)[]) {
         if (result[field] === true && !ACCESO_NEL_SITO[field](aspetto)) {
@@ -699,10 +761,25 @@ function assertRuoloConosciuto(role: PageRole, ruoli: RuoliDelSito, context: str
 
 /** Risolve il ruolo di una pagina nel bundle di comportamento dettato dal design system attivo.
  *  `'naked'` è fisso (`NAKED_CHROME`); `'error'`/`'legal'` hanno un default di Engine sovrascrivibile. */
-function resolveRuoloPagina(role: PageRole, ruoli: RuoliDelSito): SpecRuoloPagina {
-    if (role === 'naked') return NAKED_CHROME;
+function resolveRuoloPagina(role: PageRole, ruoli: RuoliDelSito): ChromePiatta {
+    if (role === 'naked') return appiattisciRuolo(NAKED_CHROME);
     const base = role === 'error' ? ERROR_CHROME_DEFAULT : role === 'legal' ? LEGAL_CHROME_DEFAULT : {};
-    return spentoSeSpentoNelSito({ ...base, ...specDi(ruoli, role) }, ruoli.aspetto);
+    // In forma piatta i campi sono tutti allo stesso livello: il ruolo vince campo per campo sul default dell'Engine.
+    const spec = spentoSeSpentoNelSito({ ...appiattisciRuolo(base), ...appiattisciRuolo(specDi(ruoli, role)) }, ruoli.aspetto);
+    // L'apertura è un interruttore della shell, non del design system: accesa solo se `shell.apertura` c'è, il ruolo la
+    // spegne, `fitViewport` la toglie sempre. La navbar sopra di lei segue: senza apertura resta una navbar normale.
+    const showApertura = ruoli.apertura && spec.showApertura !== false && spec.fitViewport !== true;
+    return { ...spec, showApertura, navbarSopra: showApertura && spec.navbarSopra === true };
+}
+
+/** Un ruolo con `navbar.sopra` in un sito senza `shell.apertura`: la barra non avrebbe niente sopra cui stare. */
+function assertNavbarSopraConApertura(ruoli: RuoliDelSito): void {
+    if (ruoli.apertura) return;
+    const ruoliSopra = Object.entries(ruoli.ruoloPagina).filter(([, spec]) => spec?.navbar?.sopra === true).map(([r]) => r);
+    if (ruoliSopra.length === 0) return;
+    throw new Error(
+        `[SiteBuilder] ruoloPagina.${ruoliSopra.join(', ')}: navbar.sopra mette la navbar sopra l'apertura del sito, ma ` +
+        `shell.apertura non c'è. Dichiara l'apertura in buildSite({ shell: { apertura } }), o togli navbar.sopra.`);
 }
 
 /** Un booleano di `configSEO`: se dichiarato deve esserlo davvero, altrimenti il build si ferma. */
@@ -731,7 +808,6 @@ function risolviConfigSEO(definition: SiteDefinition): ConfigSEORisolta {
     }
     return {
         ogImage: { soloSfondo: booleanoSEO('configSEO.ogImage.soloSfondo', seo?.ogImage?.soloSfondo, false) },
-        resolveBlobImageUrl: funzioneSEO('configSEO.resolveBlobImageUrl', seo?.resolveBlobImageUrl),
         formatBrowserTitle: funzioneSEO('configSEO.formatBrowserTitle', seo?.formatBrowserTitle),
         jsonld: {
             email: booleanoSEO('configSEO.jsonld.email', seo?.jsonld?.email, false),
@@ -753,17 +829,17 @@ function buildFinalConfig(definition: SiteDefinition): { config: SiteConfig; ruo
     const preset = resolveDesignSystemPreset(shell.designSystem);
     // Validato di nuovo: un DesignSystemFactory scritto a mano (non via extendDesignSystem) non è
     // validato altrove finché qualcuno lo seleziona.
-    if (preset) validateDesignSystemPreset('shell.designSystem', preset);
+    validateDesignSystemPreset('shell.designSystem', preset);
     const aspetto = risolviAspetto(preset);
-    const ruoli: RuoliDelSito = { ruoloPagina: preset?.ruoloPagina ?? {}, aspetto };
-    const login = normalizeLoginPage(definition.loginPage);
+    const ruoli: RuoliDelSito = { ruoloPagina: preset.ruoloPagina ?? {}, aspetto, apertura: shell.apertura != null };
+    assertNavbarSopraConApertura(ruoli);
+    const login = normalizeLoginPage(definition.slot?.login);
     const legalPages = resolveLegalPages(definition.legal, hasCookiesConfigured(definition.isWebApp ?? false));
     const cookieSlot = definition.legal.cookie;
     const cookiePage = cookieSlot == null ? null : typeof cookieSlot === 'object' ? cookieSlot.page : cookieSlot;
     const config: SiteConfig = {
         appName: environment.appName,
-        versionCheckIntervalMs: definition.versionCheckIntervalMs,
-        onVersionUpdateAvailable: definition.onVersionUpdateAvailable,
+        aggiornamento: { ...definition.aggiornamento },
         version: normalizeVersion(environment.version) || '1.0.0',
         description: cfg.description ?? {},
         colorTema: aspetto.colori.brand,
@@ -771,23 +847,17 @@ function buildFinalConfig(definition: SiteDefinition): { config: SiteConfig; ruo
         showLoginInHeader: login.showInHeader,
         showNotifications: shell.showNotifications ?? false,
         isWebApp: definition.isWebApp ?? false,
-        fonts: resolveFonts(aspetto.font),
-        // Il principale (se custom) PIÙ gli aggiuntivi custom, deduplicati per key: il principale
-        // per primo, così se una key comparisse in entrambi vince la sua definizione.
-        customFontsCatalog: (() => {
-            const principale = aspetto.font.principale;
-            const defaultCustom = principale != null && typeof principale !== 'string' ? [principale] : [];
-            const addonCustoms = aspetto.font.aggiuntivi.filter((c): c is CustomFontDef => typeof c !== 'string');
-            const byKey = new Map<string, CustomFontDef>();
-            for (const font of [...defaultCustom, ...addonCustoms]) if (!byKey.has(font.key)) byKey.set(font.key, font);
-            return [...byKey.values()];
-        })(),
+        // Lo stile dei bottoni può chiedere funzioni OpenType come quello dei font: il taglio le tiene per entrambi.
+        fonts: resolveFonts({ ...aspetto.font, stile: { ...aspetto.font.stile, bottoni: aspetto.bottoni.stile } }),
         configSEO: risolviConfigSEO(definition),
-        prefetchOnIntent: definition.prefetchOnIntent ?? false,
-        resolveBreadcrumb: definition.resolveBreadcrumb,
+        prefetch: shell.prefetch ?? false,
+        blobUrl: definition.backend?.blobUrl,
+        apertura: shell.apertura ?? null,
+        menuUtente: shell.menuUtente ?? null,
+        errore: { suggerimenti: definition.errore?.suggerimenti ?? [], pagina: definition.errore?.pagina ?? null },
         errorChrome: resolveRuoloPagina('error', ruoli),
         loginPage: login.page,
-        homePage: definition.homePage ?? null,
+        homePage: definition.slot?.home ?? null,
         legalPages,
         cookiePolicy: legalPages.find(spec => spec.page === cookiePage)?.page ?? null,
     };
@@ -851,6 +921,8 @@ function processPages(
                 ogType: page.ogType ?? 'website',
                 structuredData: page.structuredData,
                 noindex,
+                requiresAuth: !!page.requiresAuth,
+                requiresRole: page.requiresRole === undefined ? undefined : [page.requiresRole].flat(),
             });
             if (page.contentLoader) contentLoaders.set(page.pageType, page.contentLoader);
 
@@ -904,6 +976,10 @@ function assertSlotResolved(slotName: string, type: PageType, pageMap: Map<strin
 /** Valida che tutti gli slot di ruolo pagina puntino a pagine registrate. */
 function validatePageRefs(config: SiteConfig, legalPages: readonly LegalPageSpec[], pageMap: Map<string, PageInfo>): void {
     if (config.loginPage) assertSlotResolved('loginPage', config.loginPage, pageMap);
+    if (config.loginPage && !config.menuUtente) {
+        throw new Error('[SiteBuilder] Login acceso (slot.login) senza shell.menuUtente: serve il menu utente del progetto, '
+            + "un componente del progetto (es. menuUtente: () => import('./components/shared/user-nav/user-nav.component').then(m => m.UserNavComponent)).");
+    }
     if (config.homePage) assertSlotResolved('homePage', config.homePage, pageMap);
     for (const spec of legalPages) {
         assertSlotResolved(`legal["${spec.markdown ?? spec.folder}"]`, spec.page, pageMap);
@@ -1161,8 +1237,8 @@ export function buildSite(definition: SiteDefinition): BuiltSite {
     }
     // Login spento (Features.Login): la pagina puntata da `loginPage` resta dichiarata ma non viene
     // creata, come una pagina con `enabled: false`.
-    if (definition.loginPage != null && !environment.features?.login) {
-        disablePage(sitePages, definition.loginPage);
+    if (definition.slot?.login != null && !environment.features?.login) {
+        disablePage(sitePages, definition.slot.login);
     }
 
     const pageMap = new Map<string, PageInfo>();
@@ -1194,7 +1270,7 @@ export function buildSite(definition: SiteDefinition): BuiltSite {
         serverRenderEntries,
         getPath: (type: PageType, lang = defaultLang) => pageMap.get(pageMapKey(type, lang, defaultLang))?.path ?? null,
         getPageInfo: (type: PageType, lang = defaultLang) => pageMap.get(pageMapKey(type, lang, defaultLang)) ?? null,
-        hasLoginPageSlot: definition.loginPage != null,
+        hasLoginPageSlot: definition.slot?.login != null,
         getLegalPage: (type: PageType) => managedLegalPages.find(spec => spec.page === type) ?? null,
         getSitemapEntries: () => sitemap,
         getSiteMapPages: () => siteMapPages,

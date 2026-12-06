@@ -14,37 +14,48 @@
      e dentro un contenitore si aggancerebbe solo per l'altezza di quel contenitore. Il landmark
      <header> lo porta il componente. -->
 @if (showNavbar()) {
-    <app-navbar [showBrandIcon]="showBrandIcon()" [fissa]="navbarFissa()" [nome]="marchioNome()" />
+    <app-navbar [showBrandIcon]="showBrandIcon()" [fissa]="navbarFissa()" [nome]="marchioNome()" [sopra]="navbarSopra()" />
 }
 <!-- Avanzamento delle navigazioni (Engine): filo sotto la navbar mentre il resolver carica la pagina nuova. -->
 <app-nav-progress />
 
 <main id="main-content" tabindex="-1" class="flex-grow-1"
-      [class.container-fluid]="!fitViewport()"
-      [class.fit-viewport]="fitViewport()">
+      [class.fit-viewport]="fitViewport()"
+      [class.navbar-sopra]="navbarSopra()">
     @if (fitViewport()) {
-        <!-- Full-bleed: niente container/pannello; .fit-viewport (base.scss) fa riempire l'altezza. -->
+        <!-- Full-bleed: niente container/pannello né apertura; .fit-viewport (base.scss) fa riempire l'altezza. -->
         <router-outlet />
     } @else {
-        <div class="row">
-            <!-- Lo spazio sotto il breadcrumb lo dà il breadcrumb stesso: nascosto (home, ruolo,
-                 design system) non lascia un vuoto sopra il pannello. Stessa colonna del contenuto
-                 sotto: quella del pannello (`larghezza`), o tutta la riga senza pannello. -->
-            <div [class]="showPanel() ? contentWidthClass() : 'col-12'">
-                <app-breadcrumb [show]="showBreadcrumb()" />
-            </div>
-            @if (showPanel()) {
-                <div [class]="contentWidthClass()" class="content-panel"
-                     [class.panel-light]="theme.panelTone === 'light'"
-                     [class.panel-dark]="theme.panelTone === 'dark'"
-                     [attr.data-bs-theme]="theme.panelTone">
-                    <router-outlet />
-                </div>
-            } @else {
-                <div class="col-12">
-                    <router-outlet />
+        <!-- Apertura del sito (shell.apertura): dentro <main>, così il suo titolo è nel contenuto principale (salto,
+             landmark), da bordo a bordo, prima di breadcrumb e pannello. Vuota non occupa spazio. -->
+        @if (showApertura()) {
+            @if (aperturaComponent(); as apertura) {
+                <div class="apertura">
+                    <ng-container *ngComponentOutlet="apertura" />
                 </div>
             }
+        }
+        <div class="main-corpo container-fluid">
+            <div class="row">
+                <!-- Lo spazio sotto il breadcrumb lo dà il breadcrumb stesso: nascosto (home, ruolo,
+                     design system) non lascia un vuoto sopra il pannello. Stessa colonna del contenuto
+                     sotto: quella del pannello (`larghezza`), o tutta la riga senza pannello. -->
+                <div [class]="showPanel() ? contentWidthClass() : 'col-12'">
+                    <app-breadcrumb [show]="showBreadcrumb()" />
+                </div>
+                @if (showPanel()) {
+                    <div [class]="contentWidthClass()" class="content-panel"
+                         [class.panel-light]="theme.panelTone === 'light'"
+                         [class.panel-dark]="theme.panelTone === 'dark'"
+                         [attr.data-bs-theme]="theme.panelTone">
+                        <router-outlet />
+                    </div>
+                } @else {
+                    <div class="col-12">
+                        <router-outlet />
+                    </div>
+                }
+            </div>
         </div>
     }
 </main>

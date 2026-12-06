@@ -1,22 +1,27 @@
 import { Component, computed, effect, inject, input } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Title } from '@angular/platform-browser';
-import { isAvailabilityError, RETRY_QUERY_PARAM } from '../../core/engine/pages/content.resolver';
-import { TranslateService } from '../../core/engine/services/translate.service';
-import { TranslatePipe } from '../../core/engine/pipes/translate.pipe';
-import { PageDirective } from '../../core/engine/directives/page.directive';
-import { ContestoSito, PageType } from '../../site';
-import { injectIsBrowser } from '../../core/engine/utils/platform';
+import { isAvailabilityError, RETRY_QUERY_PARAM } from '../../pages/content.resolver';
+import { TranslateService } from '../../services/translate.service';
+import { TranslatePipe } from '../../pipes/translate.pipe';
+import { PageDirective } from '../../directives/page.directive';
+import { ContestoSito } from '../../../../site';
+import { injectIsBrowser } from '../../utils/platform';
 
-/** Pagina di errore generica per qualsiasi codice HTTP: un solo componente, chiavi i18n per codice. */
+/**
+ * Pagina d'errore di serie per qualsiasi codice HTTP (404, 403, 500, offline…): titolo e testo per codice, «Riprova» dove
+ * serve, ritorno alla home e i suggerimenti di `errore.suggerimenti` in `site.ts`. L'aspetto lo dà il ruolo `'error'` del
+ * design system; i testi si cambiano ridefinendo `errore{codice}Titolo`/`Descrizione` in `addon.<lang>.json`, che vince su
+ * `basic`. Per un markup suo un progetto dichiara in `errore.pagina` un componente qualunque (riceve `errorCode`, nessun
+ * `PageType`), di solito una sottoclasse di questa con un template proprio: codice, testi e logica restano questi.
+ */
 @Component({
     selector: 'app-error',
     imports: [TranslatePipe, PageDirective],
-    templateUrl: './error.component.html',
-    styleUrl: './error.component.css',
+    templateUrl: './error-page.component.html',
     host: { class: 'd-flex align-items-center justify-content-center', style: 'min-height: 60vh;' }
 })
-export class ErrorComponent {
+export class ErrorPageComponent {
     private readonly translate = inject(TranslateService);
     private readonly titleService = inject(Title);
     private readonly router = inject(Router);
@@ -38,10 +43,18 @@ export class ErrorComponent {
         });
     }
 
-    protected readonly PageType = PageType;
-
-    /** Pagina home dal contesto (slot `homePage`): il pulsante "torna alla home" compare solo se valorizzata. */
+    /** Pagina home dal contesto (`slot.home`): il pulsante "torna alla home" compare solo se valorizzata. */
     protected readonly homePage = ContestoSito.config.homePage;
+
+    /** Pagine proposte sotto il messaggio (`errore.suggerimenti`), risolte nella lingua corrente; quelle che non
+     *  risolvono (pagina disattivata) spariscono. */
+    protected readonly suggerimenti = computed(() => {
+        const lang = this.translate.currentLang();
+        return ContestoSito.config.errore.suggerimenti.flatMap(type => {
+            const info = ContestoSito.getPageInfo(type, lang);
+            return info ? [{ type, title: info.title }] : [];
+        });
+    });
 
     /** Codice errore HTTP, letto dalla route (param o data) tramite input binding. Predefinito: 404.
      *  `offline` → 0, lo status di una risposta mai arrivata. */

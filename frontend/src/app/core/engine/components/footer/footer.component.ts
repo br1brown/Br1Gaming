@@ -7,7 +7,8 @@ import { pickLocaleText } from '../../siteBuilder';
 import { filterFooterByAuth } from '../../shell-nav';
 import { ShellNavService } from '../../services/shell-nav.service';
 import { TranslateService } from '../../services/translate.service';
-import { AuthService } from '../../../services/auth.service';
+import { TokenService } from '../../services/token.service';
+import { sessionRoles } from '../../utils/session-roles';
 
 @Component({
     selector: 'app-footer',
@@ -17,7 +18,7 @@ import { AuthService } from '../../../services/auth.service';
 })
 export class FooterComponent {
     private readonly translate = inject(TranslateService);
-    private readonly auth = inject(AuthService);
+    private readonly tokenService = inject(TokenService);
     private readonly shellNav = inject(ShellNavService);
 
     /** Descrizione del sito risolta sulla lingua corrente (reattiva al cambio lingua). */
@@ -25,10 +26,9 @@ export class FooterComponent {
     /** Riga "small print" (default `© {anno} **{appName}** | {dirittiRiservatiAzienda}`, markdownLite
      *  nel template): vedi `ShellNavResolver.footerCopyright`/`defaultFooterCopyright` per l'override. */
     readonly footerCopyright = this.shellNav.footerCopyright;
-    /** Filtra le voci/gruppi `authOnly` in base al login corrente — stesso meccanismo della
-     *  navbar (`filterNavByAuth`), qui via `AuthService` (facciata di Dominio) invece del
-     *  `TokenService` d'Engine, come già fa `user-nav.component.ts`. */
-    readonly footerNavLinks = computed(() => filterFooterByAuth(this.shellNav.footer(), this.auth.isLoggedIn()));
+    /** Toglie le voci che la sessione non può aprire (login e ruoli): stessa regola della navbar (`navItemVisible`). */
+    readonly footerNavLinks = computed(() =>
+        filterFooterByAuth(this.shellNav.footer(), this.tokenService.isLoggedIn(), sessionRoles(this.tokenService.session<unknown>())));
     /** Pagine legali (Privacy/Cookie/TOS/Note Legali/Accessibilità) auto-derivate da `config.legalPages`:
      *  vedi `FooterLinkRowComponent` per il perché di una fascia a sé invece di un'altra colonna.
      *  Vuota se il resolver del footer ha chiamato `f.hideLegalStrip()` — chi piazza le pagine legali

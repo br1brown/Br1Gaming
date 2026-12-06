@@ -78,7 +78,7 @@
     min-width: 0;
 }
 
-.lw-readout h2 { color: var(--colorHeading); font-family: var(--fontFamily-LiberationMono); letter-spacing: -0.02em; }
+.lw-readout h2 { color: var(--colorHeading); font-family: var(--bs-font-terminale); letter-spacing: -0.02em; }
 .lw-readout p { color: var(--bs-secondary-color); }
 
 .lw-cta {

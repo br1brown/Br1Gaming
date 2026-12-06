@@ -63,7 +63,7 @@ public class AppBlobStore : FileBlobStore
         var session = CurrentSession();
         var ownerId = await _ownership.GetOwnerAsync(slug, cancellationToken);
         var isOwner = ownerId is not null && ownerId == session?.UserId;
-        var isAdmin = session?.Roles.Contains("admin") ?? false;
+        var isAdmin = session?.Roles.Contains(Ruoli.Admin) ?? false;
         if (!isOwner && !isAdmin)
             throw new ForbiddenException();
     }

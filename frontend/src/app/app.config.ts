@@ -3,13 +3,14 @@
  * La struttura del sito vive in `site.ts` (condivisa con gli script di build).
  */
 
-import { ApplicationConfig, ErrorHandler, TransferState, inject, isDevMode, provideAppInitializer, provideZonelessChangeDetection } from '@angular/core';
+import { ApplicationConfig, ErrorHandler, TransferState, inject, isDevMode, provideAppInitializer, provideZonelessChangeDetection, type Type } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideClientHydration, withEventReplay } from '@angular/platform-browser';
 import { provideServiceWorker } from '@angular/service-worker';
 import { provideRouter, RouteReuseStrategy, withComponentInputBinding, withEnabledBlockingInitialNavigation, withInMemoryScrolling, withViewTransitions } from '@angular/router';
 import { routes } from './core/engine/routing';
 import { EngineRouteReuseStrategy } from './core/engine/route-reuse';
+import { EngineAuthService } from './core/engine/services/auth.service';
 import { AuthService } from './core/services/auth.service';
 import { AppearanceService } from './core/engine/services/appearance.service';
 import { SessionExpiryNoticeService } from './core/engine/services/session-expiry-notice.service';
@@ -45,6 +46,11 @@ export const appConfig: ApplicationConfig = {
             withComponentInputBinding(),
             // La prima navigazione, resolver di lingua compreso, finisce prima che il componente radice si crei:
             // senza, il primo render uscirebbe nella lingua di default e cambierebbe subito dopo.
+            // In sviluppo Angular avvisa (NG05001, «hydration and enabledBlocking… a contradiction»): l'avviso è
+            // atteso, non va «corretto» togliendo questa riga. Angular presume che con l'idratazione il DOM del server
+            // basti; qui il guscio legge la lingua, che decide il router. Misurato: senza, su /en/ `<html lang>` e
+            // menu passano all'italiano per ~200 ms prima di tornare all'inglese; con, l'idratazione finisce allo
+            // stesso momento (nessun secondo giro) e il primo disegno, che è l'HTML del server, non cambia.
             withEnabledBlockingInitialNavigation(),
             // Gestisce il ripristino scroll quando si passa tra pagine diverse del sito.
             withInMemoryScrolling({
@@ -67,14 +73,14 @@ export const appConfig: ApplicationConfig = {
         /** Inizializzazione app: sessione, traduzioni, tema */
         provideAppInitializer(async () => {
             const translateService = inject(TranslateService);
-            const authService = inject(AuthService);
+            const authService = inject(EngineAuthService);
             // inject() PRIMA di ogni await: dopo il primo, l'injection context non è più garantito.
             // Istanzia AppearanceService subito così il listener prefersReducedMotion
             // è attivo prima che i componenti inizino a leggerne il signal.
             inject(AppearanceService);
             // Avvisi di scadenza della sessione (toast prima e alla scadenza, via dalle pagine riservate).
             inject(SessionExpiryNoticeService);
-            // Precaricamento delle pagine per intento (`prefetchOnIntent` in site.ts): non fa niente se è spento.
+            // Precaricamento delle pagine per intento (`shell.prefetch` in site.ts): non fa niente se è spento.
             inject(PagePrefetchService);
 
             // Sessione ripristinata in modo sincrono PRIMA di ogni await: la navigazione iniziale bloccante
@@ -110,6 +116,9 @@ export const appConfig: ApplicationConfig = {
             provide: SHELL_NAV_RESOLVER,
             useValue: navResolver,
         },
+        // Un'istanza sola: chi chiede `EngineAuthService` (form di login, `appLogout`, l'avvio qui sopra) riceve
+        // l'`AuthService` del progetto, così un metodo che il progetto ridefinisce vale anche per l'Engine.
+        { provide: EngineAuthService, useExisting: AuthService satisfies Type<EngineAuthService> },
         {
             // Sezione `Custom` serializzata dall'SSR: la rileggiamo in idratazione.
             // Senza SSR (ng serve / client diretto) la chiave non c'è → fallback `{}`.

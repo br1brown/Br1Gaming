@@ -88,6 +88,32 @@ function stackFor(doc: Document): Layer[] {
     return stack;
 }
 
+/** Da chiamare al clic su `trigger` che apre qualcosa (una modale, una conferma); la funzione restituita, chiamata alla
+ *  chiusura, ridà il focus. Se `trigger` sta in un menu che si chiude col clic (una voce di dropdown, il menu mobile
+ *  della navbar), sparisce con lui e il focus finirebbe sul `body`: allora va al bottone che apre quel menu, trovato da
+ *  `aria-controls` o, per convenzione Bootstrap, dall'`aria-expanded` dello stesso `.dropdown`, e così via verso
+ *  l'esterno. Vince il primo ancora visibile alla chiusura (WCAG 2.4.3). */
+export function captureFocusReturn(trigger: HTMLElement): () => void {
+    const chain: HTMLElement[] = [trigger];
+    const doc = trigger.ownerDocument;
+    for (let el = trigger.parentElement; el && el !== doc.body; el = el.parentElement) {
+        const last = chain.at(-1)!;
+        let toggle: HTMLElement | undefined;
+        if (el.id) {
+            const t = doc.querySelector<HTMLElement>(`[aria-controls~="${CSS.escape(el.id)}"]`);
+            if (t && !el.contains(t)) toggle = t;
+        }
+        if (!toggle && el.matches('.dropdown, .dropup, .dropstart, .dropend, .btn-group')) {
+            toggle = Array.from(el.querySelectorAll<HTMLElement>('[aria-expanded]')).find(t => !t.contains(last));
+        }
+        if (toggle && !chain.includes(toggle)) chain.push(toggle);
+    }
+    return () => {
+        const target = chain.find(el => el.isConnected && el.checkVisibility());
+        if (target) returnFocusTo(target);
+    };
+}
+
 /** Il focus torna al trigger senza scroll automatico: un `focus()` semplice su un elemento sticky
  *  nella fascia coperta da `scroll-padding-top` lo farebbe scorrere per "scoprirlo". Solo se il
  *  trigger è davvero fuori schermo lo si riporta in vista (WCAG 2.4.7). */

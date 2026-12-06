@@ -125,6 +125,15 @@ export const ENGINE_COOKIE_MAP = {
         descriptionKey: 'smokePausedDescrizioneListaCookie',
         durationKey: 'durataPreferenzaListaCookie',
     },
+    /** localStorage. Tono scelto da chi legge (`'light'` o `'dark'`; assente = quello del dispositivo), da `AppearanceService.setSceltaTono`
+     *  e letto da theme-init.js prima del primo disegno. Preferenza esplicita su come vedere il sito → Technical (esente), mai cancellata
+     *  dalla revoca. Inclusa solo se il design system lascia scegliere il tono (`tono.scelta`). */
+    tonoScelto: {
+        category: ConsentCategory.Technical,
+        storage: 'local',
+        descriptionKey: 'tonoSceltoDescrizioneListaCookie',
+        durationKey: 'durataPreferenzaListaCookie',
+    },
     ...CONSENT_COOKIE_MAP
 } as const satisfies Readonly<Record<string, CookieConfig>>;
 
@@ -132,4 +141,4 @@ export type EngineCookieKey = keyof typeof ENGINE_COOKIE_MAP;
 
 /** Chiavi delle voci essenziali del motore su Web Storage: elencate in policy ma MAI cancellate
  *  alla revoca (ultima scelta di consenso + autenticazione). */
-export const ESSENTIAL_ENGINE_STORAGE_KEYS = ['consent_log', 'bearerToken', 'smokePaused'] as const;
+export const ESSENTIAL_ENGINE_STORAGE_KEYS = ['consent_log', 'bearerToken', 'smokePaused', 'tonoScelto'] as const;

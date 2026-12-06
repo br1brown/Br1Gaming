@@ -25,6 +25,7 @@
               [glyphColor]="variant() === 'badge' ? glyphColor() : null"
               [mode]="variant() === 'badge' ? glyphMode() : 'glyph'"
               [image]="variant() === 'badge' ? glyphImage() : null"
+              [mask]="glyphMask()"
               shape="circle"
               [animation]="variant() === 'badge' ? 'lift' : 'none'" />
     @if (showText()) {

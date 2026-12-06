@@ -1,5 +1,5 @@
 import { CanActivateFn, Route, Router, RouterStateSnapshot, Routes } from '@angular/router';
-import { computed, inject, Signal, untracked } from '@angular/core';
+import { computed, inject, Signal, untracked, type Type } from '@angular/core';
 import { ContestoSito } from '../../site';
 import { environment } from '../../../environments/environment';
 import { contentLoaderResolver } from './pages/content.resolver';
@@ -136,18 +136,18 @@ function buildErrorRoutes(): Routes {
 
     routes.push(
         {
-            // :errorCode letto da ErrorComponent via route param → @Input(). Niente `title` nativa
-            // qui: come ogni altra pagina del sito, ErrorComponent imposta document.title da sé
+            // :errorCode letto da ErrorPageComponent via route param → @Input(). Niente `title` nativa
+            // qui: come ogni altra pagina del sito, ErrorPageComponent imposta document.title da sé
             // (tradotto) — una `title` statica finirebbe su schermo verbatim, mai tradotta.
             path: 'error/:errorCode',
-            loadComponent: () => import('../../pages/error/error.component').then(m => m.ErrorComponent),
+            loadComponent: loadErrorPage,
             // Una sola rotta per tutte le lingue, senza prefisso: tiene la lingua in cui si stava navigando (una 404 su
             // /en/… resta in inglese; su un caricamento diretto è quella di default). Aspetta solo il guscio in quella lingua.
             resolve: { shellReady: currentLanguageShellResolver },
             // Rotta di errore: resta nell'Engine (non passa dalla DSL delle pagine), ma la sua chrome
             // è comunque il ruolo 'error' risolto dal design system attivo — non un valore hardcoded
             // qui (vedi ERROR_CHROME_DEFAULT/ruoloPagina.error in design-system-presets.ts).
-            data: { pageFade: errorPageFade(), [CHROME_DATA_KEY]: ContestoSito.config.errorChrome satisfies RouteChrome }
+            data: { pageFade: errorPageFade(), [CHROME_DATA_KEY]: { ...ContestoSito.config.errorChrome, ruolo: 'error' } satisfies RouteChrome }
         },
         {
             path: 'error',
@@ -164,13 +164,19 @@ function errorPageFade(): boolean {
     return ContestoSito.config.aspetto.transizioni && (ContestoSito.config.errorChrome.pageFade ?? true);
 }
 
+/** La pagina d'errore: quella del progetto (`errore.pagina` in site.ts) o quella di serie dell'Engine. */
+function loadErrorPage(): Promise<Type<unknown>> {
+    const custom = ContestoSito.config.errore.pagina;
+    return custom ? custom() : import('./components/error-page/error-page.component').then(m => m.ErrorPageComponent);
+}
+
 /** Il 404 di una lingua, ultimo figlio del suo nodo: la lingua la eredita dal padre. */
 function notFoundRoute(): Route {
     return {
         // Il componente e non un redirect: su una rotta solo-client il server riscrive un 3xx in 404 (SEO), e il browser,
         // vedendo 404, ignorerebbe il Location lasciando la pagina bianca.
         path: '**',
-        loadComponent: () => import('../../pages/error/error.component').then(m => m.ErrorComponent),
-        data: { pageFade: errorPageFade(), [CHROME_DATA_KEY]: ContestoSito.config.errorChrome satisfies RouteChrome },
+        loadComponent: loadErrorPage,
+        data: { pageFade: errorPageFade(), [CHROME_DATA_KEY]: { ...ContestoSito.config.errorChrome, ruolo: 'error' } satisfies RouteChrome },
     };
 }

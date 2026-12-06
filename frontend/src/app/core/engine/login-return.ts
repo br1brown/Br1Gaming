@@ -71,7 +71,7 @@ export function loginUrlFrom(lang: string, here: string): string | null {
     return back ? `${loginPath}?${PARAM_RETURN_URL}=${back}` : loginPath;
 }
 
-/** La home nella lingua data: la pagina dello slot `homePage`, o la radice della lingua (`/` per la lingua di default, `/en` per le altre). Dove si torna senza un ritorno valido. */
+/** La home nella lingua data: la pagina di `slot.home`, o la radice della lingua (`/` per la lingua di default, `/en` per le altre). Dove si torna senza un ritorno valido. */
 function homeFor(lang: string): string {
     const home = ContestoSito.config.homePage;
     const path = home != null ? ContestoSito.getPath(home, lang) : null;

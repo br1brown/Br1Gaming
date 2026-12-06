@@ -31,6 +31,8 @@ export class LinkBadgeComponent {
     /** Composizione del glifo (`IconMode`) e logo a colori al posto del glifo: vedi `IconComponent`. */
     readonly glyphMode = input<'glyph' | 'disc'>('glyph');
     readonly glyphImage = input<string | null>(null);
+    /** Sagoma SVG del progetto al posto del glifo (`IconComponent.mask`). */
+    readonly glyphMask = input<string | null>(null);
     /** Stile visivo: 'badge' (icona tonda, testo a fianco) o 'button' (pill button unico) */
     readonly variant = input<'badge' | 'button'>('badge');
     /** Testo visibile accanto all'icona (label oppure contenuto). */

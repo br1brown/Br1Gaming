@@ -34,6 +34,16 @@
     background-size: 55%;
 }
 
+/* Sagoma SVG del progetto (`mask`): dipinta nel colore del glifo, alla misura di un glifo. */
+.icon__mask {
+    width: var(--iconSize-md);
+    height: var(--iconSize-md);
+    background-color: currentColor;
+    mask-repeat: no-repeat;
+    mask-position: center;
+    mask-size: contain;
+}
+
 /* --- Forma / disposizione (validata da IconShape) --- */
 .icon--circle {
     border-radius: 50%;

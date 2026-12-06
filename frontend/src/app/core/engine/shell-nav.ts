@@ -1,9 +1,11 @@
 import { isDevMode, type Type } from '@angular/core';
 import type { PageType } from '../../site';
+import type { BreadcrumbContext, BreadcrumbItem } from './services/breadcrumb';
 import { applyPathParams } from './siteBuilder';
 import type { Identity } from './dto/identity.dto';
 import { FooterField, FooterFieldDeps, FooterEntry, FooterGroupChild, FooterItemKind, resolveFooterField } from './footer-content';
 import { hasText } from './identity-format';
+import { requiredRoles } from './utils/session-roles';
 
 // Re-esportati: chi consuma la navigazione importa i tipi del footer da qui (stesso modulo di
 // `NavLink`/`NavSectionBuilder`), non separatamente da `footer-content.ts`.
@@ -19,8 +21,10 @@ export type NavLink = {
     /** Bindato a parte (`[queryParams]`) dal componente, mai concatenato in `path`. */
     queryParams?: Record<string, string>;
     children?: NavLink[];
-    /** Mostrata solo a utente loggato, filtrato a runtime da `filterNavByAuth`. */
+    /** Mostrata solo a utente loggato, filtrato a runtime da `filterNavByAuth`. Vale da sé per una pagina con `requiresAuth`. */
     authOnly?: boolean;
+    /** Mostrata solo a chi ha almeno uno di questi ruoli (implica il login). Vale da sé per una pagina con `requiresRole`. */
+    requiresRole?: readonly string[];
     /** Si aggiunge allo stile di default del contenitore, non lo sostituisce. */
     itemClass?: string;
 };
@@ -35,12 +39,27 @@ export function navLinkKey(item: NavLink): string {
     return `${item.path}${qp}#${item.label}`;
 }
 
-/** Filtra ricorsivamente un albero `NavLink` per login: voci/gruppi con `authOnly: true` spariscono se `loggedIn` è false, un gruppo rimasto senza figli sparisce a sua volta. Solo true/false (non ruoli): la granularità per-ruolo va nel proprio `ShellNavResolver`. */
-export function filterNavByAuth(items: NavLink[], loggedIn: boolean): NavLink[] {
+/** Ruoli di un'opzione `requiresRole` normalizzati in elenco; `undefined` se assente. */
+function roleList(value: string | readonly string[] | undefined): readonly string[] | undefined {
+    return value === undefined ? undefined : [value].flat();
+}
+
+/** Vero se una voce può comparire a questa sessione: `authOnly` o `requiresRole` chiedono il login, `requiresRole`
+ *  almeno uno dei ruoli (stessa regola di `roleGuard`, `utils/session-roles.ts`). Un `requiresRole` malformato non apre. */
+export function navItemVisible(item: { authOnly?: boolean; requiresRole?: readonly string[] }, loggedIn: boolean, roles: readonly string[]): boolean {
+    if ((item.authOnly || item.requiresRole !== undefined) && !loggedIn) return false;
+    if (item.requiresRole === undefined) return true;
+    const wanted = requiredRoles(item.requiresRole);
+    return wanted !== null && wanted.some(r => roles.includes(r));
+}
+
+/** Filtra ricorsivamente un albero `NavLink` per la sessione: spariscono le voci che chi legge non può aprire
+ *  (login, ruoli: vedi `navItemVisible`), e un gruppo rimasto senza figli sparisce a sua volta. */
+export function filterNavByAuth(items: NavLink[], loggedIn: boolean, roles: readonly string[] = []): NavLink[] {
     return items.reduce<NavLink[]>((visible, item) => {
-        if (item.authOnly && !loggedIn) return visible;
+        if (!navItemVisible(item, loggedIn, roles)) return visible;
         if (isNavGroup(item)) {
-            const children = filterNavByAuth(item.children, loggedIn);
+            const children = filterNavByAuth(item.children, loggedIn, roles);
             if (children.length === 0) return visible;
             visible.push({ ...item, children });
         } else {
@@ -54,8 +73,13 @@ export function filterNavByAuth(items: NavLink[], loggedIn: boolean): NavLink[] 
  * Opzioni comuni alle tre azioni del builder di navigazione (`addPage`/`addLink`/`addGroup`).
  */
 export interface NavItemOptions {
-    /** Se true, la voce (o l'intero gruppo su `addGroup`) compare solo per utenti loggati, filtrato a runtime (`filterNavByAuth`). Binario, non un sistema di ruoli. Default false. */
+    /** Se true, la voce (o l'intero gruppo su `addGroup`) compare solo per utenti loggati, filtrato a runtime (`filterNavByAuth`).
+     *  Su `addPage` vale da sé il `requiresAuth` della pagina (una pagina riservata compare solo a chi è loggato); `false` la mostra anche ai visitatori, che il guard porta al login. Default: quello della pagina, o false. */
     authOnly?: boolean;
+    /** La voce (o l'intero gruppo) compare solo a chi ha almeno uno dei ruoli: implica il login. Su `addPage` vale da sé il
+     *  `requiresRole` della pagina; qui serve per un link o un gruppo, o per restringere una pagina nel solo menu. Il controllo
+     *  vero resta del backend: nascondere una voce non protegge niente. */
+    requiresRole?: string | readonly string[];
     /** Valori per i segmenti `:xxx` del path (es. `{ slug: 'incel' }` su `/generatori/:xxx`). Un segmento senza valore resta invariato (warning in dev). */
     params?: Record<string, string>;
     /** Bindati a `[queryParams]` dal componente che rende il link, mai concatenati al path risolto. */
@@ -80,24 +104,24 @@ export interface NavSectionBuilder {
 
 /** Rappresentazione intermedia "grezza" prima della risoluzione in `NavLink[]`: un riferimento a `PageType` non porta ancora path/etichetta (dipendono dalla lingua), un link diretto sì. */
 export type RawNavItem =
-    | { kind: 'page'; type: PageType; label?: string; authOnly?: boolean; params?: Record<string, string>; queryParams?: Record<string, string>; itemClass?: string }
-    | { kind: 'link'; label: string; path: string; authOnly?: boolean; params?: Record<string, string>; queryParams?: Record<string, string>; itemClass?: string }
-    | { kind: 'group'; label: string; children: RawNavItem[]; authOnly?: boolean; itemClass?: string };
+    | { kind: 'page'; type: PageType; label?: string; authOnly?: boolean; requiresRole?: readonly string[]; params?: Record<string, string>; queryParams?: Record<string, string>; itemClass?: string }
+    | { kind: 'link'; label: string; path: string; authOnly?: boolean; requiresRole?: readonly string[]; params?: Record<string, string>; queryParams?: Record<string, string>; itemClass?: string }
+    | { kind: 'group'; label: string; children: RawNavItem[]; authOnly?: boolean; requiresRole?: readonly string[]; itemClass?: string };
 
 const isRawGroup = (
     item: RawNavItem
-): item is { kind: 'group'; label: string; children: RawNavItem[]; authOnly?: boolean } =>
+): item is { kind: 'group'; label: string; children: RawNavItem[]; authOnly?: boolean; requiresRole?: readonly string[] } =>
     item.kind === 'group';
 
 /** Strumenti per popolare una sezione di navigazione (header/footer): addPage / addLink / addGroup. */
 export function createNavSectionBuilder(target: RawNavItem[]): NavSectionBuilder {
     return {
-        addPage: (pageType, options) => { target.push({ kind: 'page', type: pageType, label: options?.label, authOnly: options?.authOnly, params: options?.params, queryParams: options?.queryParams, itemClass: options?.itemClass }); },
-        addLink: (label, path, options) => { target.push({ kind: 'link', label, path, authOnly: options?.authOnly, params: options?.params, queryParams: options?.queryParams, itemClass: options?.itemClass }); },
+        addPage: (pageType, options) => { target.push({ kind: 'page', type: pageType, label: options?.label, authOnly: options?.authOnly, requiresRole: roleList(options?.requiresRole), params: options?.params, queryParams: options?.queryParams, itemClass: options?.itemClass }); },
+        addLink: (label, path, options) => { target.push({ kind: 'link', label, path, authOnly: options?.authOnly, requiresRole: roleList(options?.requiresRole), params: options?.params, queryParams: options?.queryParams, itemClass: options?.itemClass }); },
         addGroup: (label, configure, options) => {
             const children: RawNavItem[] = [];
             configure(createNavSectionBuilder(children));
-            target.push({ kind: 'group', label, children, authOnly: options?.authOnly, itemClass: options?.itemClass });
+            target.push({ kind: 'group', label, children, authOnly: options?.authOnly, requiresRole: roleList(options?.requiresRole), itemClass: options?.itemClass });
         },
     };
 }
@@ -105,7 +129,7 @@ export function createNavSectionBuilder(target: RawNavItem[]): NavSectionBuilder
 /** Risolve un `PageType` in path/titolo/isExternal per una lingua — iniettata da chi chiama
  *  `resolveNavItems` (tipicamente `ContestoSito.getPageInfo`), per non legare questo modulo
  *  a `siteBuilder.ts`/`ContestoSito` più di quanto serva. */
-export type PageInfoLookup = (type: PageType, lang: string) => { title: string; path: string; isExternal: boolean } | null;
+export type PageInfoLookup = (type: PageType, lang: string) => { title: string; path: string; isExternal: boolean; requiresAuth?: boolean; requiresRole?: readonly string[] } | null;
 
 /**
  * Risolve gli item grezzi di navigazione in `NavLink` finali per una data lingua: i riferimenti
@@ -121,13 +145,13 @@ export function resolveNavItems(items: RawNavItem[], lookupPage: PageInfoLookup,
                 }
                 if (!entry) return null;
                 const path = applyPathParams(entry.path, item.params, `addPage("${String(item.type)}")`);
-                return { label: item.label ?? entry.title, path, isExternal: entry.isExternal, queryParams: item.queryParams, authOnly: item.authOnly, itemClass: item.itemClass };
+                return { label: item.label ?? entry.title, path, isExternal: entry.isExternal, queryParams: item.queryParams, authOnly: item.authOnly ?? entry.requiresAuth, requiresRole: item.requiresRole ?? entry.requiresRole, itemClass: item.itemClass };
             }
             if (isRawGroup(item)) {
                 const children = resolveNavItems(item.children, lookupPage, lang);
                 // '#group:...' è un sentinel: la navbar lo tratta come dropdown, non ci naviga.
                 return children.length > 0
-                    ? { label: item.label, path: `#group:${item.label}`, isExternal: false, children, authOnly: item.authOnly, itemClass: item.itemClass }
+                    ? { label: item.label, path: `#group:${item.label}`, isExternal: false, children, authOnly: item.authOnly, requiresRole: item.requiresRole, itemClass: item.itemClass }
                     : null;
             }
             // addLink è per URL esterni: avvisa (dev) se il path non lo è — per una pagina interna,
@@ -137,7 +161,7 @@ export function resolveNavItems(items: RawNavItem[], lookupPage: PageInfoLookup,
             if (!isExternal && isDevMode()) {
                 console.warn(`[ShellNav] addLink("${item.label}", "${item.path}") non è un URL esterno: usa addPage per una pagina interna del sito.`);
             }
-            return { label: item.label, path, isExternal, queryParams: item.queryParams, authOnly: item.authOnly, itemClass: item.itemClass };
+            return { label: item.label, path, isExternal, queryParams: item.queryParams, authOnly: item.authOnly, requiresRole: item.requiresRole, itemClass: item.itemClass };
         })
         .filter((item): item is NavLink => item !== null);
 }
@@ -198,6 +222,9 @@ export interface ShellNavResolver {
     footerCopyright?: (ctx: ShellNavContext) => string | Promise<string>;
     /** Icona brand in navbar; assente → favIcon di default. SE comparire è invece `DesignSystemPreset.showBrandIcon`. */
     brandIcon?: (ctx: ShellNavContext) => string | Promise<string>;
+    /** Il percorso del breadcrumb di una pagina, al posto di quello calcolato dall'albero delle pagine (anche per il JSON-LD
+     *  `BreadcrumbList`). `null` = quello calcolato. Sincrono: gira a ogni rendering, anche lato server. */
+    breadcrumb?: (pageType: PageType, ctx: BreadcrumbContext) => BreadcrumbItem[] | null;
 }
 
 // FOOTER: builder e risoluzione dei gruppi con contenuto misto (link + campi Identity + testo libero).
@@ -215,9 +242,9 @@ export interface FooterGroupBuilder {
     /** Chiave/valore libero: `value` non è mai tradotto (è un dato). `skipEmptyValue` (default true) nasconde la voce se `value` è vuoto. */
     addText: (label: string, value: string, options?: { itemClass?: string; kind?: FooterItemKind; skipEmptyValue?: boolean }) => void;
     /** Social esplicito: `url` letterale o da `ctx.identity.social`; l'icona è dedotta dall'URL. */
-    addSocialLink: (url: string, label?: string, options?: { itemClass?: string; authOnly?: boolean }) => void;
+    addSocialLink: (url: string, label?: string, options?: { itemClass?: string; authOnly?: boolean; requiresRole?: string | readonly string[] }) => void;
     /** Via di fuga: componente Angular di progetto per un rendering che gli altri metodi non coprono. `key` distingue due foglie con lo stesso `component` nello stesso gruppo. */
-    addCustom: (component: Type<unknown>, options?: { inputs?: Record<string, unknown>; itemClass?: string; authOnly?: boolean; key?: string }) => void;
+    addCustom: (component: Type<unknown>, options?: { inputs?: Record<string, unknown>; itemClass?: string; authOnly?: boolean; requiresRole?: string | readonly string[]; key?: string }) => void;
 }
 
 /** Builder di primo livello del footer: solo `addPage`/`addLink`/`addGroup` (i contenuti mappati
@@ -236,14 +263,14 @@ type RawFooterLeaf =
     | Extract<RawNavItem, { kind: 'link' }>
     | { kind: 'field'; field: FooterField; itemClass?: string }
     | { kind: 'text'; label: string; value: string; itemKind?: FooterItemKind; itemClass?: string; skipEmptyValue?: boolean }
-    | { kind: 'social'; url: string; label?: string; itemClass?: string; authOnly?: boolean }
-    | { kind: 'custom'; component: Type<unknown>; inputs?: Record<string, unknown>; itemClass?: string; authOnly?: boolean; key?: string }
-    | { kind: 'group'; label: string; children: RawFooterLeaf[]; authOnly?: boolean; itemClass?: string };
+    | { kind: 'social'; url: string; label?: string; itemClass?: string; authOnly?: boolean; requiresRole?: readonly string[] }
+    | { kind: 'custom'; component: Type<unknown>; inputs?: Record<string, unknown>; itemClass?: string; authOnly?: boolean; requiresRole?: readonly string[]; key?: string }
+    | { kind: 'group'; label: string; children: RawFooterLeaf[]; authOnly?: boolean; requiresRole?: readonly string[]; itemClass?: string };
 
 export type RawFooterEntry =
     | Extract<RawNavItem, { kind: 'page' }>
     | Extract<RawNavItem, { kind: 'link' }>
-    | { kind: 'group'; label: string; children: RawFooterLeaf[]; authOnly?: boolean; itemClass?: string };
+    | { kind: 'group'; label: string; children: RawFooterLeaf[]; authOnly?: boolean; requiresRole?: readonly string[]; itemClass?: string };
 
 /** Stato accumulato dal `FooterSectionBuilder` durante la callback del resolver: gli item (come
  *  `RawNavItem[]` per l'header) più `hideLegalStrip`, che non è un item ma una decisione a parte
@@ -255,17 +282,17 @@ export interface FooterBuildState {
 
 function createFooterGroupBuilder(target: RawFooterLeaf[]): FooterGroupBuilder {
     return {
-        addPage: (type, options) => { target.push({ kind: 'page', type, label: options?.label, authOnly: options?.authOnly, params: options?.params, queryParams: options?.queryParams, itemClass: options?.itemClass }); },
-        addLink: (label, path, options) => { target.push({ kind: 'link', label, path, authOnly: options?.authOnly, params: options?.params, queryParams: options?.queryParams, itemClass: options?.itemClass }); },
+        addPage: (type, options) => { target.push({ kind: 'page', type, label: options?.label, authOnly: options?.authOnly, requiresRole: roleList(options?.requiresRole), params: options?.params, queryParams: options?.queryParams, itemClass: options?.itemClass }); },
+        addLink: (label, path, options) => { target.push({ kind: 'link', label, path, authOnly: options?.authOnly, requiresRole: roleList(options?.requiresRole), params: options?.params, queryParams: options?.queryParams, itemClass: options?.itemClass }); },
         addGroup: (label, configure, options) => {
             const children: RawFooterLeaf[] = [];
             configure(createFooterGroupBuilder(children));
-            target.push({ kind: 'group', label, children, authOnly: options?.authOnly, itemClass: options?.itemClass });
+            target.push({ kind: 'group', label, children, authOnly: options?.authOnly, requiresRole: roleList(options?.requiresRole), itemClass: options?.itemClass });
         },
         addField: (field, options) => { target.push({ kind: 'field', field, itemClass: options?.itemClass }); },
         addText: (label, value, options) => { target.push({ kind: 'text', label, value, itemKind: options?.kind, itemClass: options?.itemClass, skipEmptyValue: options?.skipEmptyValue }); },
-        addSocialLink: (url, label, options) => { target.push({ kind: 'social', url, label, itemClass: options?.itemClass, authOnly: options?.authOnly }); },
-        addCustom: (component, options) => { target.push({ kind: 'custom', component, inputs: options?.inputs, itemClass: options?.itemClass, authOnly: options?.authOnly, key: options?.key }); },
+        addSocialLink: (url, label, options) => { target.push({ kind: 'social', url, label, itemClass: options?.itemClass, authOnly: options?.authOnly, requiresRole: roleList(options?.requiresRole) }); },
+        addCustom: (component, options) => { target.push({ kind: 'custom', component, inputs: options?.inputs, itemClass: options?.itemClass, authOnly: options?.authOnly, requiresRole: roleList(options?.requiresRole), key: options?.key }); },
     };
 }
 
@@ -276,12 +303,12 @@ function createFooterGroupBuilder(target: RawFooterLeaf[]): FooterGroupBuilder {
 export function createFooterSectionBuilder(state: FooterBuildState): FooterSectionBuilder {
     const target = state.entries;
     return {
-        addPage: (type, options) => { target.push({ kind: 'page', type, label: options?.label, authOnly: options?.authOnly, params: options?.params, queryParams: options?.queryParams, itemClass: options?.itemClass }); },
-        addLink: (label, path, options) => { target.push({ kind: 'link', label, path, authOnly: options?.authOnly, params: options?.params, queryParams: options?.queryParams, itemClass: options?.itemClass }); },
+        addPage: (type, options) => { target.push({ kind: 'page', type, label: options?.label, authOnly: options?.authOnly, requiresRole: roleList(options?.requiresRole), params: options?.params, queryParams: options?.queryParams, itemClass: options?.itemClass }); },
+        addLink: (label, path, options) => { target.push({ kind: 'link', label, path, authOnly: options?.authOnly, requiresRole: roleList(options?.requiresRole), params: options?.params, queryParams: options?.queryParams, itemClass: options?.itemClass }); },
         addGroup: (label, configure, options) => {
             const children: RawFooterLeaf[] = [];
             configure(createFooterGroupBuilder(children));
-            target.push({ kind: 'group', label, children, authOnly: options?.authOnly, itemClass: options?.itemClass });
+            target.push({ kind: 'group', label, children, authOnly: options?.authOnly, requiresRole: roleList(options?.requiresRole), itemClass: options?.itemClass });
         },
         hideLegalStrip: () => { state.hideLegalStrip = true; },
     };
@@ -340,14 +367,14 @@ function resolveFooterLeaf(item: RawFooterLeaf, lookupPage: PageInfoLookup, iden
             return [{ kind: 'value', label: item.label, value: item.value, itemKind: item.itemKind ?? 'text', itemClass: item.itemClass }];
         }
         case 'social':
-            return hasText(item.url) ? [{ kind: 'social', url: item.url.trim(), label: item.label, itemClass: item.itemClass }] : [];
+            return hasText(item.url) ? [{ kind: 'social', url: item.url.trim(), label: item.label, itemClass: item.itemClass, authOnly: item.authOnly, requiresRole: item.requiresRole }] : [];
         case 'custom':
-            return [{ kind: 'custom', component: item.component, inputs: item.inputs, itemClass: item.itemClass, authOnly: item.authOnly, key: item.key }];
+            return [{ kind: 'custom', component: item.component, inputs: item.inputs, itemClass: item.itemClass, authOnly: item.authOnly, requiresRole: item.requiresRole, key: item.key }];
         case 'group': {
             const children = item.children.flatMap(child => resolveFooterLeaf(child, lookupPage, identity, deps, lang));
             // Un gruppo censito in nav.ts ma rimasto senza figli (campi tutti vuoti per questo sito,
             // pagine disabilitate) sparisce anche lui: mai una colonna con solo il titolo e niente sotto.
-            return children.length > 0 ? [{ kind: 'group', label: item.label, authOnly: item.authOnly, itemClass: item.itemClass, children }] : [];
+            return children.length > 0 ? [{ kind: 'group', label: item.label, authOnly: item.authOnly, requiresRole: item.requiresRole, itemClass: item.itemClass, children }] : [];
         }
         case 'page': {
             const entry = lookupPage(item.type, lang);
@@ -356,7 +383,7 @@ function resolveFooterLeaf(item: RawFooterLeaf, lookupPage: PageInfoLookup, iden
                 return [];
             }
             const path = applyPathParams(entry.path, item.params, `addPage("${String(item.type)}")`);
-            return [{ kind: 'link', label: item.label ?? entry.title, path, isExternal: entry.isExternal, queryParams: item.queryParams, authOnly: item.authOnly, itemClass: item.itemClass }];
+            return [{ kind: 'link', label: item.label ?? entry.title, path, isExternal: entry.isExternal, queryParams: item.queryParams, authOnly: item.authOnly ?? entry.requiresAuth, requiresRole: item.requiresRole ?? entry.requiresRole, itemClass: item.itemClass }];
         }
         case 'link': {
             const path = applyPathParams(item.path, item.params, `addLink("${item.label}")`);
@@ -364,7 +391,7 @@ function resolveFooterLeaf(item: RawFooterLeaf, lookupPage: PageInfoLookup, iden
             if (!isExternal && isDevMode()) {
                 console.warn(`[ShellNav] addLink("${item.label}", "${item.path}") non è un URL esterno: usa addPage per una pagina interna del sito.`);
             }
-            return [{ kind: 'link', label: item.label, path, isExternal, queryParams: item.queryParams, authOnly: item.authOnly, itemClass: item.itemClass }];
+            return [{ kind: 'link', label: item.label, path, isExternal, queryParams: item.queryParams, authOnly: item.authOnly, requiresRole: item.requiresRole, itemClass: item.itemClass }];
         }
     }
 }
@@ -399,15 +426,15 @@ export function footerLeafKey(entry: FooterGroupChild): string {
  *  anche lui), estesa a `FooterGroupChild` così un `addField`/`addText` dentro un gruppo `authOnly`
  *  segue la stessa sorte del gruppo che lo contiene. I campi Identity in sé non hanno `authOnly`
  *  (sono dati pubblici del sito, non contenuto riservato) e non vengono mai filtrati qui. */
-export function filterFooterByAuth(entries: FooterEntry[], loggedIn: boolean): FooterEntry[] {
-    return filterFooterChildrenByAuth(entries, loggedIn) as FooterEntry[];
+export function filterFooterByAuth(entries: FooterEntry[], loggedIn: boolean, roles: readonly string[] = []): FooterEntry[] {
+    return filterFooterChildrenByAuth(entries, loggedIn, roles) as FooterEntry[];
 }
 
-function filterFooterChildrenByAuth(children: FooterGroupChild[], loggedIn: boolean): FooterGroupChild[] {
+function filterFooterChildrenByAuth(children: FooterGroupChild[], loggedIn: boolean, roles: readonly string[]): FooterGroupChild[] {
     return children.reduce<FooterGroupChild[]>((visible, child) => {
-        if ('authOnly' in child && child.authOnly && !loggedIn) return visible;
+        if (!navItemVisible(child as { authOnly?: boolean; requiresRole?: readonly string[] }, loggedIn, roles)) return visible;
         if (child.kind === 'group') {
-            const filteredChildren = filterFooterChildrenByAuth(child.children, loggedIn);
+            const filteredChildren = filterFooterChildrenByAuth(child.children, loggedIn, roles);
             if (filteredChildren.length === 0) return visible;
             visible.push({ ...child, children: filteredChildren });
         } else {

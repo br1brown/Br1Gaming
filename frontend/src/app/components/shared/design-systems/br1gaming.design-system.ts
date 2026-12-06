@@ -14,7 +14,7 @@ const c = campionario({
 /** Design system di Br1Gaming — «arcade notturno»: parte da `notte` (sito fissato scuro) con sfondo
  *  blu inchiostro e superfici `distinte` (niente pannello salvo il ruolo `storia`), così il brand
  *  azzurro colora gli accenti senza invadere lo sfondo. Noto per leggere, Liberation Mono a
- *  disposizione dello SCSS (`--fontFamily-LiberationMono`) per i tocchi da terminale. */
+ *  disposizione dello SCSS (`--bs-font-terminale`) per i tocchi da terminale. */
 export const br1gamingDesignSystem: DesignSystemFactory = extendDesignSystem(notteDesignSystem, {
     colori: {
         brand: c.ghiaccio,
@@ -29,14 +29,13 @@ export const br1gamingDesignSystem: DesignSystemFactory = extendDesignSystem(not
     },
     font: {
         principale: SystemFont.Noto,
-        aggiuntivi: [SystemFont.LiberationMono],
+        aggiuntivi: { terminale: SystemFont.LiberationMono },
     },
     elevazione: { angoli: 'tondi', ombra: 'sospesa' },
     movimento: 'morbido',
-    densita: 'ariosa',
+    impaginazione: { densita: 'ariosa' },
     navbar: { superficie: 'body', fissa: true },
     fab: { tornaSuSoglia: 'pronta' },
-    lightboxArrotondato: false,
     smoke: {
         enable: true,
         color: c.ghiaccio,
@@ -45,14 +44,14 @@ export const br1gamingDesignSystem: DesignSystemFactory = extendDesignSystem(not
     },
     ruoloPagina: {
         // La home espone già tutto come sezioni.
-        home: { showNav: false },
-        storia: { showPanel: true, showSmoke: false },
+        home: { navbar: { show: false } },
+        storia: { pannello: true, smoke: false },
         // Minigiochi a schermo pieno (duce-non-duce, burocrazia).
         giochini: { fitViewport: true },
         // Umarell.
         cantiere: { ...NAKED_CHROME, fitViewport: true },
         // Lombroso: senza footer ma senza fitViewport, perché il verdetto ha lunghezza variabile e la pagina
         // deve scorrere da sé invece di bloccarsi all'altezza del viewport.
-        NoFooter: { showFooter: false },
+        NoFooter: { footer: { show: false } },
     },
 });

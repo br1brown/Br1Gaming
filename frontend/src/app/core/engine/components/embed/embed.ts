@@ -5,7 +5,7 @@ import { ConsentCategory } from '../../services/cookie/cookie-type';
 /** Embed di terze parti, parte pura: un provider valida l'id e costruisce l'indirizzo dell'iframe, `resolveEmbed` lo accetta solo `https:`
  *  e con l'host nella lista `hosts` del provider, altrimenti dà `null`. */
 
-/** Un provider di embed. I quattro di serie sono in {@link EMBED_PROVIDERS}; uno proprio si scrive con {@link defineEmbedProvider}. */
+/** Un provider di embed. I cinque di serie sono in {@link EMBED_PROVIDERS}; uno proprio si scrive con {@link defineEmbedProvider}. */
 export interface EmbedProvider {
     /** Chiave breve (`youtube`): serve anche a scegliere i colori e l'icona di marca. */
     key: string;
@@ -149,8 +149,45 @@ const spreaker = defineEmbedProvider({
     size: { height: 200 },
 });
 
+// Percorsi di instagram.com che non sono un profilo: un indirizzo così non diventa un riquadro.
+const INSTAGRAM_RISERVATI = new Set(['explore', 'accounts', 'about', 'developer', 'legal', 'direct', 'stories', 'reels', 'p', 'reel', 'tv']);
+
+const instagram = defineEmbedProvider({
+    key: 'instagram', label: 'Instagram', glyph: 'fa-brands fa-instagram', category: ConsentCategory.Profiling,
+    privacyUrl: 'https://privacycenter.instagram.com/policy',
+    hosts: ['www.instagram.com'],
+    // Un post (`p/CODICE`), un reel (`reel/CODICE`) o il riquadro di un profilo (il nome utente).
+    idPattern: /^(?:(?:p|reel)\/[A-Za-z0-9_-]{5,40}|[A-Za-z0-9._]{1,30})$/,
+    embedUrl: id => `https://www.instagram.com/${id}/embed`,
+    openUrl: id => `https://www.instagram.com/${id}/`,
+    parseUrl: url => {
+        if (!hostIs(url, 'instagram.com', 'www.instagram.com')) return null;
+        const post = /^\/(p|reel)\/([A-Za-z0-9_-]{5,40})\/?(?:embed\/?)?$/.exec(url.pathname);
+        if (post) return `${post[1]}/${post[2]}`;
+        const profile = /^\/([A-Za-z0-9._]{1,30})\/?(?:embed\/?)?$/.exec(url.pathname);
+        return profile && !INSTAGRAM_RISERVATI.has(profile[1].toLowerCase()) ? profile[1] : null;
+    },
+    size: { height: 640 },
+});
+
 /** I provider di serie. Uno proprio si passa come oggetto in `EmbedSource.provider`: nessun registro globale da mutare. */
-export const EMBED_PROVIDERS: Readonly<Record<string, EmbedProvider>> = Object.freeze({ youtube, vimeo, spotify, spreaker });
+export const EMBED_PROVIDERS: Readonly<Record<string, EmbedProvider>> = Object.freeze({ youtube, vimeo, spotify, spreaker, instagram });
+
+/**
+ * Lo stesso provider con parametri in più nell'indirizzo del player (aspetto, tema, pulsanti nascosti), senza ridefinirlo:
+ * `withEmbedParams(EMBED_PROVIDERS['spreaker'], { theme: 'light', 'hide-logo': 'on' })`. Host, id, consenso e forma restano
+ * quelli del provider; un parametro che il provider scrive già viene sostituito.
+ */
+export function withEmbedParams(provider: EmbedProvider, params: Readonly<Record<string, string>>): EmbedProvider {
+    return defineEmbedProvider({
+        ...provider,
+        embedUrl: id => {
+            const url = new URL(provider.embedUrl(id));
+            for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
+            return url.toString();
+        },
+    });
+}
 
 /** Cosa si mostra (titolo, sottotitolo, copertina, altezza, link) e da quale consenso dipende, sommato a cosa si incorpora.
  *  `title` è obbligatorio: nomina l'iframe per chi usa un lettore di schermo. */
@@ -263,7 +300,7 @@ export function normalizeConsent(value: unknown): { keys: readonly string[] | nu
 }
 
 /** L'embed pronto da disegnare, o `null` se il provider manca, l'id non è valido o l'indirizzo non passa i controlli.
- *  Non lancia mai. `providers` sostituisce i quattro di serie. */
+ *  Non lancia mai. `providers` sostituisce i cinque di serie. */
 export function resolveEmbed(source: EmbedSource, providers: Readonly<Record<string, EmbedProvider>> = EMBED_PROVIDERS, context: EmbedContext = {}): ResolvedEmbed | null {
     // Un contenuto può arrivare da un file o dal backend: `null`, una stringa, un provider senza `idPattern` o una funzione di un provider proprio che lancia
     // non devono mai rompere la pagina. Qualunque cosa vada storta, `null`.

@@ -197,9 +197,14 @@ app-cookie-banner .cookie-banner-modern .cookie-banner__actions .btn {
         gap: var(--space-2);
     }
 
+    /* Colonna fissa a metà: un'etichetta più larga (lingua, bottoni.stile, testo ingrandito, WCAG 1.4.4/1.4.10)
+       va a capo invece di uscire dal bottone. Il text-nowrap del template vale da md in su, dove i bottoni si
+       allargano col testo. */
     app-cookie-banner .cookie-banner-modern .cookie-banner__actions .btn {
         width: 100%;
         padding-inline: var(--space-3);
+        white-space: normal !important;
+        text-wrap: balance;
     }
 
     /* "Salva scelte" (3° bottone) → riga intera */

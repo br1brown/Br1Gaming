@@ -43,13 +43,13 @@ Prima di scrivere una riga, tieni a mente una linea di confine. Ciò che vive so
 
 | Area | Di chi è | Cosa ci fai |
 | :--- | :--- | :--- |
-| `core/engine/**` | **Engine** (intoccabile) | Servizi, direttive, componenti shell, builder, server SSR, script di build, inclusa la libreria di componenti riusabili (`core/engine/components/**`: azione, contatto, social, `app-login-form`, `app-upload-form`, `app-markdown-editor`, footer, `app-icon`…). Lo consumi tramite token, signal e direttive, senza modificarlo. `app-user-nav` non è qui: è Dominio a contratto fisso, vedi riga sotto |
+| `core/engine/**` | **Engine** (intoccabile) | Servizi, direttive, componenti shell, builder, server SSR, script di build, inclusa la libreria di componenti riusabili (`core/engine/components/**`: azione, contatto, social, `app-login-form`, `app-upload-form`, `app-markdown-editor`, footer, `app-icon`…). Lo consumi tramite token, signal e direttive, senza modificarlo. `app-user-nav` non è qui: è Dominio, vedi riga sotto |
 | `components/shared/design-systems/engine/` | **Engine** (al merge vince il template) | Gli 8 preset condivisi di design system, pronti all'uso: si estendono con `extendDesignSystem` o si copiano in un file di progetto, senza modificarli (vedi «Preset di Design System: scegliere ed estendere») |
 | `site.ts` | Tuo | Il DSL del sito: assembla `PageType` dai file di area (`pages/*.pages.ts`), pagine, shell, design system attivo. È il primo file da guardare |
 | `nav.ts` | Tuo | Le voci di menu (navbar/footer), risolte a runtime da `ShellNavService` (Engine) tramite l'injection token `SHELL_NAV_RESOLVER`: lo implementi tu, l'Engine lo consuma |
 | `app.component.ts` / `.html` | **Template** (scaffold: la **shell**, al merge vince il template) | Monta navbar, footer, cookie banner, fascia offline, back-to-top, pausa e smoke, e avvia `VersionCheckService.init()`. Non si modifica: un servizio sempre attivo di progetto (es. un handler di `NotificationStreamService`) va in un componente o servizio tuo. `<app-navbar>` resta figlio diretto di `app-root`: è l'host ad agganciarsi in cima con `navbar.fissa` |
-| `components/shared/**` (tranne `design-systems/engine/`) | Tuo | I TUOI componenti riusabili, legati al dominio del progetto (una card di prodotto, un widget specifico), o un bottone/canale in più che estende una base dell'Engine. Esempi vivi: `login-form/` estende `BaseLoginFormComponent` (Engine) con uno username visibile, vedi «Personalizzare il Login»; `user-nav/` è Dominio a contratto fisso (`navbar.component.ts` lo importa per path e nome, il corpo è libero), vedi «Componenti Pronti all'Uso»; `design-systems/example.design-system.ts` estende il preset `muro` con `extendDesignSystem` e una palette propria, vedi «Preset di Design System: scegliere ed estendere» |
-| `core/services/**` | Tuo | `api.service.ts` (il client API che estendi con i tuoi endpoint), `auth.service.ts`, `cookie-registry.ts` (`COOKIE_MAP`) |
+| `components/shared/**` (tranne `design-systems/engine/`) | Tuo | I TUOI componenti riusabili, legati al dominio del progetto (una card di prodotto, un widget specifico), o un bottone/canale in più che estende una base dell'Engine. Esempi vivi: `login-form/` estende `BaseLoginFormComponent` (Engine) con uno username visibile, vedi «Personalizzare il Login»; `user-nav/` è il menu utente, collegato da `shell.menuUtente` in `site.ts` (nome e forma liberi), vedi «Componenti Pronti all'Uso»; `design-systems/example.design-system.ts` estende il preset `muro` con `extendDesignSystem` e una palette propria, vedi «Preset di Design System: scegliere ed estendere» |
+| `core/services/**` | Tuo | `api.service.ts` (il client API che estendi con i tuoi endpoint), `auth.service.ts` (`AuthService`, la sessione tipizzata sul tuo `SessionInfo`), `cookie-registry.ts` (`COOKIE_MAP`) |
 | `core/dto/**` | Tuo | I contratti dati (`session.dto.ts`, `auth.dto.ts`) allineati a mano ai record C# |
 | `pages/**` | Tuo | Le schermate, ognuna estende `PageBaseComponent` |
 | `styles/**` | Tuo (entry `styles.scss`) | Stili globali: parti da `styles.scss`, i tuoi partial in `styles/app/`. `styles/engine/` è dell'Engine e non si tocca |
@@ -120,7 +120,7 @@ Cosa va nel template HTML (classi Bootstrap):
 - Componenti (`card`, `alert`, `btn`, `spinner-border`, `badge`, `list-group`)
 - Responsive (`col-md-6`, `d-none d-lg-block`)
 
-Gli stili sono in SCSS, con un punto di partenza: `src/styles.scss`. Le fondamenta dell'Engine (Bootstrap compilato coi colori del design system, token, layout, accessibilità: `styles/engine/bootstrap.scss` e `styles/engine/base`) sono cablate dalla build (`angular.json → "styles"`) e caricate in ogni caso: non compaiono in `styles.scss` e non si rompono per sbaglio. A te restano `src/styles.scss` (l'entry), `src/styles/app/` (i tuoi partial, importati con `@use 'app/...'`) e lo strato opzionale dell'Engine. La scelta del font è del design system attivo (§«Font: `SystemFont` + `font.aggiuntivi`»).
+Gli stili sono in SCSS, con un punto di partenza: `src/styles.scss`. Le fondamenta dell'Engine (Bootstrap compilato coi colori del design system, token, layout, accessibilità: `styles/engine/bootstrap.scss` e `styles/engine/base`) sono cablate dalla build (`angular.json → "styles"`) e caricate in ogni caso: non compaiono in `styles.scss` e non si rompono per sbaglio. A te restano `src/styles.scss` (l'entry), `src/styles/app/` (i tuoi partial, importati con `@use 'app/...'`) e lo strato opzionale dell'Engine. La scelta del font è del design system attivo (§«Font: tre ruoli e gli aggiuntivi, come i colori»).
 
 In `styles.scss`:
 - `@use 'engine/nav'`: strato opzionale dell'Engine per navbar/footer/dropdown. Per un menu con un tuo stile grafico, commenta questa riga e scrivi il tuo (es. in `styles/app/_nav.scss`): gli stili nav agiscono su classi globali (`.nav-link`, `.navbar .dropdown-menu`…) rese dal componente, e si ridipingono dai tuoi file. L'opt-out è a livello di CSS: il markup della navbar resta del componente Engine.
@@ -147,8 +147,8 @@ Cosa va nel file `.scss` del componente (ciò che Bootstrap non esprime):
 | Token | Valori | Per cosa |
 | :--- | :--- | :--- |
 | `--space-1` … `--space-5` | da `$spacers` (0.25 / 0.5 / 1 / 1.5 / 3rem) | Padding, gap, margini interni negli SCSS. Derivati in `bootstrap.scss` dalla mappa di Bootstrap, non ricopiati: `var(--space-3)` ≡ `.p-3` per costruzione. Nei template si usano le utility Bootstrap (`.p-N`, `.gap-N`, `.mb-5` fra sezioni) |
-| `--densitaRespiro`, `--densitaRespiroLargo` | da `densita` (1rem / 1.5rem con `normale`) | Respiro interno del pannello e distacco fra chrome e contenuto, sotto e da md. Generati dal design system, come `--movimento*` |
-| `--larghezzaShell` | da `larghezza` (80 / 90 / 100rem) | Larghezza massima dello shell: oltre, contenuto, navbar e footer si centrano. Senza pannello (superfici `distinte`/`tenue`/`fusione`, o spento dal ruolo) `<main>` aggiunge anche il respiro interno del pannello, sopra e ai lati: testo e breadcrumb partono alla stessa distanza da barra e bordo in entrambi i casi. Lo decide l'Engine (`_layout.scss`), non una classe nella shell |
+| `--densitaRespiro`, `--densitaRespiroLargo` | da `impaginazione.densita` (1rem / 1.5rem con `normale`) | Respiro interno del pannello e distacco fra chrome e contenuto, sotto e da md. Generati dal design system, come `--movimento*` |
+| `--larghezzaShell` | da `impaginazione.larghezza` (80 / 90 / 100rem) | Larghezza massima dello shell: oltre, contenuto, navbar e footer si centrano. Senza pannello (superfici `distinte`/`tenue`/`fusione`, o spento dal ruolo) `<main>` aggiunge anche il respiro interno del pannello, sopra e ai lati: testo e breadcrumb partono alla stessa distanza da barra e bordo in entrambi i casi. Lo decide l'Engine (`_layout.scss`), non una classe nella shell |
 | `.shell-line` | classe | La linea del contenuto per il chrome: il contenitore di navbar e footer. Logo, voci, colonne del footer partono e finiscono dove il contenuto, a ogni larghezza: il testo del foglio o della pagina su mobile, il bordo della card (o il testo senza pannello) da md, più il rientro di `larghezza` da lg, fino a `--larghezzaShell`. Legge il design system del sito (`--superficiPannello`, `--larghezzaColonne`) e la `larghezza` del ruolo della rotta, se la dichiara; non il pannello della pagina: la navbar non si sposta se un ruolo spegne il pannello |
 | `--fs-xs`, `--fs-sm` | 0.75rem; da `$font-size-sm` (0.875rem) | Sotto il corpo due soli gradini: `--fs-sm` derivato da Bootstrap (`.small`, `.btn-sm`), `--fs-xs` il minimo (fine-print, contatori), mai sotto. Il corpo è `--bs-body-font-size` |
 | `--lh-tight`, `--lh-relaxed` | da `$line-height-sm` (1.25); 1.65 | Interlinee oltre il corpo (`--bs-body-line-height`): stretta per titoli e controlli, larga per i testi lunghi |
@@ -182,10 +182,10 @@ Le pagine vivono nei file di area `pages/*.pages.ts` (uno per gruppo tematico, e
 
 | Vive nel file di area (`pages/*.pages.ts`), per pagina | Vive in `site.ts`, a livello di sito |
 | :--- | :--- |
-| `path`, `pageType`, `title`, `component` (lazy) | `homePage` / `loginPage` (brand link, redirect auth) |
+| `path`, `pageType`, `title`, `component` (lazy) | `slot: { home, login }` (brand link, redirect auth) |
 | `requiresAuth` (guard + SSR off), `renderMode` | `legal` (quali pagine legali esistono) |
-| `layout` (il `role`: CHE COSA è la pagina) | `shell`: `designSystem` (tono, colori, navbar/footer/pannello e il comportamento per ruolo via `ruoloPagina`) e `showNotifications` |
-| `description`, `otherSEO` (`ogImage`, `ogType`, `structuredData`, `noindex`) | `isWebApp`, `configSEO` (i default SEO del sito: `ogImage`, `jsonld`, `formatBrowserTitle`, `resolveBlobImageUrl`, `dynamicSitemapCache`; l'og:image senza scritte è `configSEO.ogImage.soloSfondo`, sovrascrivibile per pagina con `ogImage: { …, soloSfondo }`, vedi «`OgImageRef`») |
+| `layout` (il `role`: CHE COSA è la pagina) | `shell`: `designSystem` (tono, colori, navbar/footer/pannello e il comportamento per ruolo via `ruoloPagina`), `apertura`, `showNotifications`, `prefetch` |
+| `description`, `otherSEO` (`ogImage`, `ogType`, `structuredData`, `noindex`) | `isWebApp`, `configSEO` (i default SEO del sito: `ogImage`, `jsonld`, `formatBrowserTitle`, `dynamicSitemapCache`; l'og:image senza scritte è `configSEO.ogImage.soloSfondo`, sovrascrivibile per pagina con `ogImage: { …, soloSfondo }`, vedi «`OgImageRef`») |
 | `children` (gruppo di menu annidato, es. le `/policy/*` dell'Engine) o `externalUrl` (link esterno) | — |
 | `enabled: false` (spegne la pagina ovunque in un colpo: rotta, menu, sitemap, padre incluso) | `pages`, la riga che tocca le aree, fatta di spread: `pages: () => [...appPagesDecl]` |
 
@@ -261,27 +261,27 @@ Per l'URL canonico della pagina corrente (condivisioni, link assoluti, `<link re
 Il login è opzionale e si accende in `Features` di `global-settings.json` (letto a compilazione e scritto in `environment.features`), con `Security.Token.SecretKey` (`global-settings.local.json`) come requisito:
 - `Features.Login`: login riservato agli amministratori. La pagina esiste ma non è linkata in navbar, e la Privacy Policy non ne parla.
 - `Features.PublicLogin`: login pubblico, con link in navbar e parte `login` nella Privacy Policy. Vince su `Login`, che non serve accendere.
-- Entrambi spenti: lo slot `loginPage` vale come assente e la pagina di login non viene generata, anche con la chiave presente.
-- Login acceso senza `loginPage` in `site.ts` = errore al build. `Features` va scritto esattamente come da schema (chiavi note, valori `true`/`false`, mai nel `.local`): altrimenti il build si ferma.
+- Entrambi spenti: lo slot `slot.login` vale come assente e la pagina di login non viene generata, anche con la chiave presente.
+- Login acceso senza `slot.login` in `site.ts` = errore al build. `Features` va scritto esattamente come da schema (chiavi note, valori `true`/`false`, mai nel `.local`): altrimenti il build si ferma.
 
 La pagina di login è `noindex` e fuori dalla sitemap di default; `otherSEO: { noindex: false }` sulla sua dichiarazione la riporta nell'indice.
 
-**Ritorno dopo il login.** `authGuard` rimanda al login con `?returnUrl=` (l'indirizzo richiesto, parametri compresi, in base64url: `returnUrlParam`/`decodeReturnUrl`, al più 4000 caratteri) e `returnPageType`; la direttiva `appLoginLink` (`<a appLoginLink class="…">Accedi</a>`) fa lo stesso da qualunque link: la usa la voce «Accedi» della navbar (`user-nav`), così da ogni pagina dopo l'accesso si torna lì, e un'azione che chi non è loggato non vede («Modifica»). Sul login mette `aria-current="page"`; `#l="appLoginLink"` espone `onLoginPage()` per le classi dello stato attivo. La pagina di login di Dominio chiude con una riga: `await router.navigateByUrl(loginReturnTarget(route.snapshot.queryParamMap, translate.currentLang(), fallback))` (`core/engine/login-return.ts`). Ordine: `returnUrl`, poi `returnPageType` (scartato se il percorso ha un segmento `:param`), poi `fallback` (di serie la home della lingua corrente). `validReturnUrl` accetta solo indirizzi interni (una sola `/` iniziale, niente spazi né `\`, non la pagina di login stessa): un `//altro.it` o un `https://…` codificato vale `null`, nessun open redirect.
+**Ritorno dopo il login.** `authGuard` rimanda al login con `?returnUrl=` (l'indirizzo richiesto, parametri compresi, in base64url: `returnUrlParam`/`decodeReturnUrl`, al più 4000 caratteri) e `returnPageType`; la direttiva `appLoginLink` (`<a appLoginLink class="…">Accedi</a>`) fa lo stesso da qualunque link: la usa la voce «Accedi» della navbar (`app-user-nav`), così da ogni pagina dopo l'accesso si torna lì, e un'azione che chi non è loggato non vede («Modifica»). Sul login mette `aria-current="page"`; `#l="appLoginLink"` espone `onLoginPage()` per le classi dello stato attivo. La pagina di login di Dominio chiude con una riga: `await router.navigateByUrl(loginReturnTarget(route.snapshot.queryParamMap, translate.currentLang(), fallback))` (`core/engine/login-return.ts`). Ordine: `returnUrl`, poi `returnPageType` (scartato se il percorso ha un segmento `:param`), poi `fallback` (di serie la home della lingua corrente). `validReturnUrl` accetta solo indirizzi interni (una sola `/` iniziale, niente spazi né `\`, non la pagina di login stessa): un `//altro.it` o un `https://…` codificato vale `null`, nessun open redirect.
 
-**Pagine per ruolo.** `requiresRole: 'admin'` (o `['admin', 'editor']`, basta uno) accanto a `requiresAuth` nella dichiarazione della pagina: implica il login e SSR spento; chi è loggato senza il ruolo va a `/error/403`. Su una pagina contenitore vale per l'intero sottoalbero. I ruoli sono `roles` nel payload di sessione (`SessionInfo.roles`, un array: gli stessi che `AuthController` emette come claim di ruolo; una stringa non vale nessun ruolo). Il guard è chiuso nel dubbio: `requiresRole` malformato → 403. Con padre e figlio che dichiarano ruoli diversi servono entrambi. Il guard evita solo di mostrare una pagina che le sue chiamate rifiuterebbero: la protezione vera è `[Authorize(Roles = "admin")]` nel backend. Come `requiresAuth`, non nasconde la voce di menu (`authOnly`).
+**Pagine per ruolo.** `requiresRole: 'admin'` (o `['admin', 'editor']`, basta uno) accanto a `requiresAuth` nella dichiarazione della pagina: implica il login e SSR spento; chi è loggato senza il ruolo va a `/error/403`. Su una pagina contenitore vale per l'intero sottoalbero. I ruoli sono `roles` nel payload di sessione (`SessionInfo.roles`, un array: gli stessi che `AuthController` emette come claim di ruolo; una stringa non vale nessun ruolo). Il guard è chiuso nel dubbio: `requiresRole` malformato → 403. Con padre e figlio che dichiarano ruoli diversi servono entrambi. Il guard evita solo di mostrare una pagina che le sue chiamate rifiuterebbero: la protezione vera è `[Authorize(Roles = "admin")]` nel backend. Nel menu, la voce di una pagina con `requiresRole` compare solo a chi ha il ruolo (§«Ruoli» sotto).
 
 Sul frontend serve:
 
 ```typescript
 // site.ts → quale pagina è il login (redirect auth); se esiste e se è in navbar lo decide Features
-loginPage: PageType.Login,
+slot: { home: PageType.Home, login: PageType.Login },
 ```
 
 ### Proteggere una Pagina
 
 In `pages`, imposta `requiresAuth: true` sulla pagina da proteggere. L'Engine aggiunge `renderMode: 'client'` (niente SSR per quella pagina) e attiva l'auth guard. Finché il browser non ha l'app si vede la rotella che `index.html` tiene dentro `<app-root>`, nei colori del tema.
 
-Cosa fa il guard con un utente non loggato (`authGuard` in `core/engine/route-guards.ts`): se in `site.ts` c'è una `loginPage`, redirige lì (nella lingua della pagina chiesta) con i query param `returnUrl` (l'indirizzo chiesto, vedi «Ritorno dopo il login»), `returnPageType` (la pagina di partenza, ripiego) e `reason=auth` (la pagina di login mostra un avviso inline invece di una modale). Senza `loginPage`, resta sulla pagina corrente e mostra la modale di errore 401.
+Cosa fa il guard con un utente non loggato (`authGuard` in `core/engine/route-guards.ts`): se in `site.ts` c'è `slot.login`, redirige lì (nella lingua della pagina chiesta) con i query param `returnUrl` (l'indirizzo chiesto, vedi «Ritorno dopo il login»), `returnPageType` (la pagina di partenza, ripiego) e `reason=auth` (la pagina di login mostra un avviso inline invece di una modale). Senza `slot.login`, resta sulla pagina corrente e mostra la modale di errore 401.
 
 ```typescript
 pages: (ctx) => [
@@ -297,11 +297,23 @@ pages: (ctx) => [
 
 Su una pagina contenitore `requiresAuth: true` vale per tutti i figli. Un figlio dichiarato `requiresAuth: false` sotto un contenitore riservato ferma il build: resterebbe dietro il guard del padre, ma reso dal server, in sitemap e indicizzabile. Lo si sposta fuori dal contenitore, o si toglie `requiresAuth` dal figlio.
 
-> `requiresAuth` protegge la rotta, non nasconde la voce di menu. Sono due cose distinte: un `addPage(PageType.AreaRiservata)` nel resolver del menu (`nav.ts`, vedi «Navigazione Multilivello») resta visibile anche a chi non è loggato (che al click finisce al login/401). Per nascondere la voce finché non si è loggati, usa `authOnly` sul builder del menu.
+> Il menu segue la pagina: un `addPage(PageType.AreaRiservata)` in `nav.ts` (header e footer) compare solo a chi è loggato, e una pagina con `requiresRole` solo a chi ha il ruolo. Per mostrare a tutti una pagina `requiresAuth` (chi clicca finisce al login) si scrive `addPage(…, { authOnly: false })`; una pagina con `requiresRole` resta nascosta a chi non ha il ruolo, perché chi clicca finirebbe su un 403. `addLink` e `addGroup` accettano le stesse opzioni (`authOnly`, `requiresRole`) per una voce che non è una pagina. Il filtro è comodità, non sicurezza: il controllo vero resta il guard e, soprattutto, il backend.
+
+### Ruoli
+
+I ruoli stanno in `roles` del payload di sessione (`SessionInfo.Roles` nel backend), confrontati esatti, maiuscole comprese, come `[Authorize(Roles = …)]`. Per non scriverli due volte con due grafie, il progetto li tiene in costanti allineate a mano: `Ruoli` in `core/dto/session.dto.ts` e in `backend/Models/Ruoli.cs`.
+
+```typescript
+{ path: 'admin', pageType: AppPages.Admin, title: 'admin', requiresRole: Ruoli.Admin, component: … }   // guard + menu
+protected readonly isAdmin = injectHasRole(Ruoli.Admin);   // Signal<boolean>, in un injection context
+@if (isAdmin()) { <button …>Elimina</button> }
+```
+
+`injectHasRole` da `core/engine/services/auth.service.ts` resta `false` fino all'idratazione: la sessione sta nel browser, il server non la conosce, e un bottone che compare nel markup del server per poi sparire romperebbe l'idratazione. `EngineAuthService.hasRole(…)` è la stessa domanda, non legata all'idratazione, per il codice che gira già nel browser (un click, un effetto).
 
 ### Leggere la Sessione in una Pagina
 
-`AuthService` (iniettabile ovunque) espone segnali reattivi:
+`AuthService` (Dominio, `core/services/auth.service.ts`) è una riga: estende `EngineAuthService<SessionInfo>`, che fa il lavoro (login, logout, ripristino all'avvio) e lo tipizza sul tuo payload. L'Engine non lo importa: guard, footer e navbar leggono `TokenService`, il form di login e `appLogout` chiedono `EngineAuthService` e ricevono questa stessa istanza (la collega `app.config.ts`), quindi un metodo ridefinito qui vale ovunque. Espone segnali reattivi:
 
 ```typescript
 readonly auth = inject(AuthService);
@@ -322,7 +334,7 @@ I contratti di autenticazione vivono fuori da `core/engine/**` (`src/app/core/dt
 | DTO | File | Cos'è |
 | :--- | :--- | :--- |
 | `SessionInfo` | `core/dto/session.dto.ts` | Payload del claim `session` del JWT, decodificato da `AuthService`. Corrisponde al record C# `SessionInfo` (`backend/Models/SessionInfo.cs`): i due vanno tenuti in sincronia **a mano** (niente codegen). |
-| `LoginRequest` / `LoginResult` | `core/dto/auth.dto.ts` | Body e risposta di `POST /auth/login`. Stesso principio: allinea i campi al backend. |
+| `LoginRequest` / `LoginResult` | `core/engine/dto/auth.dto.ts` (Engine), riesportati da `core/dto/auth.dto.ts` | Body e risposta del login (`POST /auth/login`): la forma la fissa l'Engine, che invia e legge. |
 
 Aggiungere un campo al profilo di sessione (es. `brandColor`) è un'unica modifica coordinata: il campo nel record C# e lo stesso campo qui in `SessionInfo`.
 
@@ -331,7 +343,7 @@ Aggiungere un campo al profilo di sessione (es. `brandColor`) è un'unica modifi
 | Componente | Selector | Ruolo |
 | :--- | :--- | :--- |
 | `LoginFormComponent` (Engine, `core/engine/components/login-form/`) | `app-login-form` | Form riusabile (username fisso e nascosto, campo password); emette `(loggedIn)` al successo. Non cambia pagina da sé. |
-| `UserNavComponent` (**Dominio a contratto fisso**, `components/shared/user-nav/`) | `app-user-nav` | Area Login/Logout nella navbar. Il link di login compare con `Features.PublicLogin`; il logout, da loggati, compare in ogni caso. Gestisce il logout con modale di conferma. `navbar.component.ts` (Engine) lo importa per path e nome fisso: template e comportamento sono liberi, path/classe/selector no. Vedi «Dominio a contratto fisso» nel README radice. |
+| `UserNavComponent` (**Dominio**, `components/shared/user-nav/`) | `app-user-nav` | Area utente nella navbar, collegata da `shell.menuUtente` in `site.ts` e composta con `AuthService`, `injectHasRole`, `appLoginLink`, `appLogout`. Nella demo «Accedi» da visitatore e, da loggati, un menu a tendina col nome e il ruolo e sotto «Esci». |
 | `UploadFormComponent` | `app-upload-form` | Componente "dumb" per drag-and-drop e selezione file (anche multipla via `[multiple]`). Emette `File[]` nativi e lascia la chiamata API al componente genitore. |
 | `MarkdownEditorComponent` (Engine, `core/engine/components/markdown-editor/`) | `app-markdown-editor` | Campo di form per contenuti resi da `MarkdownPipe`: barra con scorciatoie, scrittura colorata dallo stesso lexer, anteprima reale. Dettaglio in «Editor Markdown». |
 | `FieldErrorDirective` (Engine, `core/engine/directives/field-error.directive.ts`) | `[appFieldError]="id-errore"` | Su un campo di form: `.is-invalid`, `aria-invalid` e `aria-describedby` verso il messaggio, insieme e solo a campo toccato (o form inviato con `markAllAsTouched`). `[appFieldHint]` aggiunge l'id di un testo d'aiuto sempre letto. Il messaggio lo mostra `app-field-error`, con la stessa condizione (`touched && invalid`). |
@@ -342,8 +354,32 @@ Aggiungere un campo al profilo di sessione (es. `brandColor`) è un'unica modifi
 | `SiteMapComponent` (Engine, `core/engine/components/site-map/`) | `app-site-map` | Mappa del sito in HTML (WCAG 2.4.5): l'elenco delle pagine pubbliche nella lingua corrente, anche fuori indice (`getSiteMapPages()`; riservate, login, rotte con `:param` e pagine con `inSiteMap: false` no; una pagina nuova compare da sola). **L'Engine la monta già da sé** come pagina e link nella fascia delle policy del footer (`legal.siteMap: false` la spegne): il componente serve solo a chi la vuole dentro una pagina sua. |
 | `LoadingComponent` (Engine) | `app-loading` | Blocco di contenuto in attesa (`[loading]`): spinner con `role="status"`, poi il contenuto proiettato. Per un bottone si usa `BusyIconComponent`. |
 | `ImgFallbackDirective` (Engine) | `img[appImgFallback]` | Per un `<img>` con `src` diretto: segnaposto neutro se il file non si carica (`[appAsset]` lo fa già da sé). Un'immagine decorativa (`alt=""`) invece sparisce. |
-| `OfflineBannerComponent` (Engine) | `app-offline-banner` | Fascia fissa in fondo allo schermo quando la rete del browser cade ("Sei offline…"), che diventa "Connessione ripristinata" per pochi secondi al ritorno; `role="status"`, annunciata senza interrompere. Distinta dall'errore API (backend giù ≠ telefono senza rete). Finché è visibile scrive la propria altezza in `--bottomBarOffset` su `<html>`, che i FAB (torna su, cookie) sommano al loro `bottom` per non finire coperti. Montata dalla shell accanto al cookie banner; testi `offlineAvviso`/`offlineRipristinato`, sovrascrivibili in `addon.<lang>.json`. |
+| `OfflineBannerComponent` (Engine) | `app-offline-banner` | Fascia fissa in fondo allo schermo quando la rete del browser cade ("Sei offline…"), che diventa "Connessione ripristinata" per pochi secondi al ritorno; `role="status"`, annunciata senza interrompere. Distinta dall'errore API (backend giù ≠ telefono senza rete). Finché è visibile conta nella somma `--bottomBarOffset` su `<html>` (`BottomBarsService`), che i FAB (torna su, cookie) aggiungono al loro `bottom` per non finire coperti. Una barra tua fissa in fondo (un carrello, un totale) fa lo stesso con `appBarraFondo` (sotto). Montata dalla shell accanto al cookie banner; testi `offlineAvviso`/`offlineRipristinato`, sovrascrivibili in `addon.<lang>.json`. |
+| `BarraFondoDirective` (Engine, `core/engine/directives/bottom-bar.directive.ts`) | `[appBarraFondo]` | Una barra fissa in fondo allo schermo: la classe `barra-fondo` (fissa, area sicura dei telefoni, fondo del tema, ombra verso l'alto, nascosta in stampa) e la sua altezza nella somma `--bottomBarOffset`, così i FAB e lo `scroll-padding` del focus le restano sopra. Più barre si sommano. `<div appBarraFondo>…</div>` |
+| `.velo-sfondo` (classe, Engine) | — | Un testo sopra l'effetto smoke o un'immagine: un velo del colore di fondo del tema (75%, `--veloSfondo` per cambiarlo) dietro al solo testo, che resta leggibile senza spegnere l'effetto. In `forced-colors` diventa il fondo di sistema. `<h1><span class="velo-sfondo px-2">Titolo</span></h1>` |
 | `NavProgressComponent` (Engine) | `app-nav-progress` | Filo di avanzamento di 3px sotto la navbar mentre una navigazione carica la pagina nuova (i contenuti si risolvono prima del cambio pagina: senza, un click su un'API lenta sembra non fare niente). Compare solo oltre 150ms, indeterminato, si completa a fine navigazione; `aria-busy` su `<main>` nel frattempo; fermo con `prefers-reduced-motion`. Montato dalla shell dopo la navbar. |
+
+### Menu utente (`shell.menuUtente`)
+
+Il menu utente è un componente di Dominio, con il markup che il progetto vuole. Lo compone con pezzi dell'Engine, gli stessi in ogni sito, senza ereditare niente: le direttive per le azioni. La navbar lo carica da `site.ts` nel browser, dopo il primo disegno: non c'è una versione del server da idratare, quindi la sessione si legge direttamente da `AuthService` (`isLoggedIn()`, `session()`), e non lo importa per percorso. Con il login acceso è obbligatorio: senza, il build si ferma (chi entra non avrebbe come uscire).
+
+```typescript
+// site.ts
+shell: {
+    menuUtente: () => import('./components/shared/user-nav/user-nav.component').then(m => m.UserNavComponent),
+},
+```
+
+| Pezzo (Engine) | Cos'è |
+| :--- | :--- |
+| `appLoginLink` | Il link «Accedi», col ritorno alla pagina in cui si è |
+| `appLogout` | «Esci»: conferma, logout (anche sul server), la rotta ricaricata perché i guard la rivalutino |
+
+Il menu a tendina della demo è suo: un `signal` per l'apertura e `injectDismiss` (Escape, click fuori, focus di ritorno) con il markup dei dropdown della navbar (`.dropdown`, `.nav-dropdown-toggle`, `.dropdown-menu`, `.dropdown-item`), così stili e comportamento sul telefono sono quelli degli altri menu. Le direttive chiudono da sé il menu mobile.
+
+### Cambio password
+
+Non è dell'Engine: dipende da come sono fatti gli account (un account solo, nessuna mail per il recupero, un provider esterno). Chi lo vuole scrive endpoint e modale nel progetto, con `notify.modal` per la modale e la sottoclasse `AuthService` che salva il token nuovo (`this.tokenService.store`): ricetta «Cambio password» in [AGENTS.md](../AGENTS.md).
 
 ### Personalizzare il Login: `BaseLoginFormComponent`
 
@@ -376,7 +412,7 @@ Il token sta in `localStorage` (chiave `bearerToken`), come fanno i siti con ses
 
 ### Gestione Errori di Login
 
-`AuthService.login()` traduce i codici HTTP in messaggi i18n tramite `mapLoginError()` (in `auth.service.ts`):
+`EngineAuthService.login()` traduce i codici HTTP in messaggi i18n (`mapError`, in `core/engine/services/auth.service.ts`):
 
 | Codice | Chiave i18n usata | Quando accade |
 | :--- | :--- | :--- |
@@ -391,7 +427,7 @@ Senza la mappatura esplicita del 429, un rate-limit sul login mostrerebbe "error
 
 ## 🚧 Pagine di Errore
 
-Il template include una pagina d'errore generica (`ErrorComponent`) per qualsiasi codice HTTP: 404, 403, 500, ecc. Un componente copre ogni codice: lo legge dalla rotta e risolve i testi via i18n. Il suo aspetto (navbar, footer, pannello) lo decide il ruolo `'error'` del design system attivo (§«Ruoli di Pagina (`layout.role`)»).
+L'Engine include una pagina d'errore generica (`ErrorPageComponent`, `core/engine/components/error-page/`) per qualsiasi codice HTTP: 404, 403, 500, ecc. Un componente copre ogni codice: lo legge dalla rotta e risolve i testi via i18n. Sotto il messaggio, i link a `errore.suggerimenti` di `site.ts` (`errore: { suggerimenti: [PageType.Contatti] }`, «Prova con:»; le pagine che non esistono si saltano); Tre livelli di personalizzazione, dal più leggero: **i testi** si cambiano ridefinendo le chiavi `errore{codice}Titolo`/`errore{codice}Descrizione` (o `erroreGenerico`, `erroreImprevisto`, `erroreSuggerimenti`) in `addon.<lang>.json`, che vince su `basic`; **l'aspetto** lo decide il ruolo `'error'` del design system; **una pagina tutta tua** è `errore.pagina: () => import(…)` in `site.ts`, un componente qualunque senza `PageType` né voce nella DSL delle pagine, che riceve `errorCode` come input (numero; `offline` arriva come `0`). Per tenere testi, «Riprova» e suggerimenti e cambiare solo il markup, estendi `ErrorPageComponent` con un template tuo. Il suo aspetto (navbar, footer, pannello) lo decide il ruolo `'error'` del design system attivo (§«Ruoli di Pagina (`layout.role`)»).
 
 ### Come ci si arriva
 
@@ -399,11 +435,11 @@ Le rotte d'errore sono generate dall'Engine (`core/engine/routing.ts`):
 
 | Rotta | Comportamento |
 | :--- | :--- |
-| `**` (qualsiasi URL non riconosciuto) | rende `ErrorComponent` (404) direttamente, senza redirect, nella lingua del prefisso (`/en/…` in inglese): ogni lingua ha la sua |
-| `error/:errorCode` | mostra `ErrorComponent` con quel codice |
-| `error/offline`, `error/502`, `error/503`, `error/504` | Problemi di **disponibilità** della pagina che stava caricando (`isAvailabilityError` in `content.resolver.ts`): il resolver dei contenuti ci arriva da sé, con l'URL da ritentare nel query param `retry` (solo path interni; in query e non nello state perché in SSR il redirect è un 302 HTTP e un reload lo perderebbe), e `ErrorComponent` offre un bottone **Riprova** che torna a quell'URL (rilancia il resolver); senza `retry` (pagina aperta da sé) resta solo "Torna alla home". Tre situazioni, distinte da ciò che il browser vede: status 0 senza rete → "Sei offline" (dispositivo); status 0 con la rete → "Server non raggiungibile" (il server del sito non risponde: hosting, DNS); 502/504 dal proxy SSR (backend irraggiungibile o in timeout) e 503 dal backend (manutenzione, saturo) → "Servizio non disponibile" (il sito risponde, il backend no). Un 500 resta fuori: è un bug, segnalato da `ErrorReporting`, non un "riprova". **Lato server**: con `BACKEND_ORIGIN` configurato l'SSR chiama il backend direttamente, e un backend irraggiungibile (status 0 sul server) è un 502 come per il proxy: 302 verso `error/502?retry=…`, servita con status HTTP 502 (`getSeoStatusForPath`); `error/offline` chiesta al server risponde 503 con `Retry-After: 60`. Senza `BACKEND_ORIGIN` (`npm run start`, estrazione rotte in CI) le chiamate SSR sono rifiutate con `SsrBackendUnconfiguredError`, che **non** è un problema di disponibilità: contenuto vuoto e il browser ricarica dopo l'idratazione, come prima. Con la PWA attiva `error/offline` è la pagina che si vede aprendo senza rete un URL non in cache: il service worker serve la shell, il resolver fallisce, si finisce qui invece che su una pagina vuota. Chiavi `erroreOffline*`, `erroreIrraggiungibile*`, `erroreServizio*`, `riprovaAzione`. |
+| `**` (qualsiasi URL non riconosciuto) | rende `ErrorPageComponent` (404) direttamente, senza redirect, nella lingua del prefisso (`/en/…` in inglese): ogni lingua ha la sua |
+| `error/:errorCode` | mostra `ErrorPageComponent` con quel codice |
+| `error/offline`, `error/502`, `error/503`, `error/504` | Problemi di **disponibilità** della pagina che stava caricando (`isAvailabilityError` di `base-api.service.ts`, usata da `content.resolver.ts`): il resolver dei contenuti ci arriva da sé, con l'URL da ritentare nel query param `retry` (solo path interni; in query e non nello state perché in SSR il redirect è un 302 HTTP e un reload lo perderebbe), e `ErrorPageComponent` offre un bottone **Riprova** che torna a quell'URL (rilancia il resolver); senza `retry` (pagina aperta da sé) resta solo "Torna alla home". Tre situazioni, distinte da ciò che il browser vede: status 0 senza rete → "Sei offline" (dispositivo); status 0 con la rete → "Server non raggiungibile" (il server del sito non risponde: hosting, DNS); 502/504 dal proxy SSR (backend irraggiungibile o in timeout) e 503 dal backend (manutenzione, saturo) → "Servizio non disponibile" (il sito risponde, il backend no). Un 500 resta fuori: è un bug, segnalato da `ErrorReporting`, non un "riprova". **Lato server**: con `BACKEND_ORIGIN` configurato l'SSR chiama il backend direttamente, e un backend irraggiungibile (status 0 sul server) è un 502 come per il proxy: 302 verso `error/502?retry=…`, servita con status HTTP 502 (`getSeoStatusForPath`); `error/offline` chiesta al server risponde 503 con `Retry-After: 60`. Senza `BACKEND_ORIGIN` (`npm run start`, estrazione rotte in CI) le chiamate SSR sono rifiutate con `SsrBackendUnconfiguredError`, che **non** è un problema di disponibilità: contenuto vuoto e il browser ricarica dopo l'idratazione, come prima. Con la PWA attiva `error/offline` è la pagina che si vede aprendo senza rete un URL non in cache: il service worker serve la shell, il resolver fallisce, si finisce qui invece che su una pagina vuota. Chiavi `erroreOffline*`, `erroreIrraggiungibile*`, `erroreServizio*`, `riprovaAzione`. |
 | `error` | redirect a `error/500` |
-| `error/401` | redirect alla pagina di login (`loginPage`), se configurata |
+| `error/401` | redirect alla pagina di login (`slot.login`), se configurata |
 
 Il caso `401` è speciale: un utente non autenticato non finisce su una pagina d'errore cieca ma sul login. Senza pagina di login configurata, l'`authGuard` resta sulla pagina corrente e mostra una modale di accesso negato (vedi «Sistema di Autenticazione (JWT)»).
 
@@ -428,7 +464,7 @@ L'Engine tiene separati due tipi di errore, con messaggi diversi di proposito:
 | | Errore di **pagina** (routing) | Errore di **risorsa** (API) |
 | :--- | :--- | :--- |
 | Quando | L'utente va su una rotta inesistente o protetta | Una chiamata API fallisce |
-| Chi lo gestisce | `ErrorComponent` | `apiErrorInterceptor` → `NotificationService.handleApiError()` |
+| Chi lo gestisce | `ErrorPageComponent` | `apiErrorInterceptor` → `NotificationService.handleApiError()` |
 | Esempio 404 | "Pagina non trovata" | "Risorsa non trovata" |
 | Esempio 403 | "Accesso vietato" (`errore403Titolo`) | "Accesso negato" (`risorsa403Titolo`) |
 
@@ -520,7 +556,7 @@ this.consent.reject();
 - L'avviso nel banner compare per le categorie che il segnale tiene spente e nomina quelle presenti nel sito (chiavi `gpcRilevatoAnalyticsBannerCookie`, `gpcRilevatoProfilazioneBannerCookie`, `gpcRilevatoBannerCookie` per entrambe).
 
 ### Dichiarazione Cookie in Policy
-La Cookie Policy mostra, dopo la sua `intro` (dopo il testo, con uno slot `markdown`), l'elenco per categorie che unisce le voci dell'Engine che il sito usa davvero (i cookie che ricordano il consenso e `consent_log` quando c'è una categoria da accettare, `ngsw-worker.js` con `isWebApp`, `bearerToken` quando il login è acceso, anche riservato, `smokePaused` con lo smoke acceso) e quelle di `COOKIE_MAP`. Le parti di testo legate a una funzione (`login`, `form`, `analytics`…) sono in «Pagine legali (`legal`)».
+La Cookie Policy mostra, dopo la sua `intro` (dopo il testo, con uno slot `markdown`), l'elenco per categorie che unisce le voci dell'Engine che il sito usa davvero (i cookie che ricordano il consenso e `consent_log` quando c'è una categoria da accettare, `ngsw-worker.js` con `isWebApp`, `bearerToken` quando il login è acceso, anche riservato, `smokePaused` con lo smoke acceso, `tonoScelto` con `tono.scelta`) e quelle di `COOKIE_MAP`. Le parti di testo legate a una funzione (`login`, `form`, `analytics`…) sono in «Pagine legali (`legal`)».
 
 ### Google Consent Mode v2
 Con GA4 o Ads:
@@ -564,12 +600,12 @@ A runtime non si scrive CSS di colore: il tono lo porta l'attributo `data-bs-the
 
 ### Preset di Design System: scegliere ed estendere
 
-`shell.designSystem` riceve un `DesignSystemFactory` importato, una funzione `() => DesignSystemPreset`: nessun nome di registro, nessuna stringa. Senza design system valgono i default dell'Engine, gli stessi di `aria` (tono dall'OS, pannello chiaro, font di sistema).
+`shell.designSystem` riceve un `DesignSystemFactory` importato, una funzione `() => DesignSystemPreset`: nessun nome di registro, nessuna stringa. Senza design system vale `aria` (tono dall'OS, pannello chiaro, SourceSans). Un design system deve sempre scegliere `font.principale`: è il font del sito e delle og:image, e un design system risolto senza ferma il build.
 
 Ogni design system, condiviso o di progetto, si scrive con `extendDesignSystem(base, patch)`:
 - `base` è `emptyDesignSystem` (nessun campo), un preset condiviso o un altro design system;
 - `patch` è un oggetto raggruppato per area (`tono`, `colori`, `navbar`…) oppure una funzione `(risolto) => patch` che riceve la base già risolta;
-- dentro un gruppo la patch si fonde campo per campo con la base, anche in `colori.palette` e in ogni ruolo di `ruoloPagina`; `undefined` vale "non specificato" e lascia il valore della base; `font.aggiuntivi` (un array) sostituisce quello della base; una voce di palette ereditata resta, non si toglie.
+- dentro un gruppo la patch si fonde campo per campo con la base, anche in `colori.palette` e in ogni ruolo di `ruoloPagina`; `undefined` vale "non specificato" e lascia il valore della base; anche `font.aggiuntivi` si fonde chiave per chiave; una voce di palette o di `font.aggiuntivi` ereditata resta, non si toglie.
 
 ```typescript
 // components/shared/design-systems/clienteX.design-system.ts
@@ -589,20 +625,20 @@ buildSite({ shell: { designSystem: clienteX } });
 
 Contratto:
 - **Tipi.** Un nome di campo sbagliato o un valore fuori elenco è un errore di `tsc`, con la patch-oggetto come con la patch-funzione (radice, gruppi, ruoli).
-- **Validazione.** `validateDesignSystemPreset` gira a ogni risoluzione (in `buildSite` e in `generate:statics`) e ferma tutto con un messaggio in italiano su: valore fuori elenco (con l'elenco ammesso), booleano che non è booleano, `og.testo` che non è una funzione, `smoke.opacity` non finita o fuori da 0–1, `font.scala` non numerica o fuori da 0.875–1.5, `breadcrumb.maxVoci` che non è un intero ≥ 3 né `'none'`, un colore fuori da `colori.campioni` quando c'è (§«Campionario»), campo sconosciuto (radice, gruppo, ruolo), `ruoloPagina.naked`, nome di palette non ammesso (§«Colori»), font non valido (§«Font: `SystemFont` + `font.aggiuntivi`»), hex non validi. Un design system nuovo non vuole uno spec dedicato: la struttura la garantisce questa validazione, e il contrasto di una palette specifica è contenuto che il progetto cambia a piacere.
+- **Validazione.** `validateDesignSystemPreset` gira a ogni risoluzione (in `buildSite` e in `generate:statics`) e ferma tutto con un messaggio in italiano su: valore fuori elenco (con l'elenco ammesso), booleano che non è booleano, `og.testo` che non è una funzione, `smoke.opacity` non finita o fuori da 0–1, `font.scala` non numerica o fuori da 0.875–1.5, `breadcrumb.maxVoci` che non è un intero ≥ 3 né `'none'`, un colore fuori da `colori.campioni` quando c'è (§«Campionario»), campo sconosciuto (radice, gruppo, ruolo), `ruoloPagina.naked`, nome di palette non ammesso (§«Colori»), font non valido (§«Font: tre ruoli e gli aggiuntivi, come i colori»), hex non validi. Un design system nuovo non vuole uno spec dedicato: la struttura la garantisce questa validazione, e il contrasto di una palette specifica è contenuto che il progetto cambia a piacere.
 
 **Gli 8 preset condivisi** (`components/shared/design-systems/engine/`, Engine: al merge vince il template) sono pappa pronta: si estendono con `extendDesignSystem`, o si copiano in un file di progetto in `components/shared/design-systems/` per farne un design system tuo. Non si modificano sul posto.
 
 | Preset | Export | `tono.forza` | `tono.pannello` | Altro | Font |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Aria | `ariaDesignSystem` | segue l'OS | `'light'` (default) | nessun campo: i default dell'Engine | di sistema, non self-hosted |
-| Carta | `cartaDesignSystem` | segue l'OS | `'light'` | — | `NotoSerif` |
-| Lavagna | `lavagnaDesignSystem` | segue l'OS | `'dark'` | — | `LiberationMono` |
-| Giorno | `giornoDesignSystem` | `'light'` | `'auto'` (default con `forza`) | — | `Roboto` |
-| Notte | `notteDesignSystem` | `'dark'` | `'auto'` (default con `forza`) | — | `Roboto` |
-| Lanterna | `lanternaDesignSystem` | `'dark'` | `'light'` | — | `DejaVu` |
-| Ombra | `ombraDesignSystem` | `'light'` | `'dark'` | — | `DejaVu` |
-| Muro | `muroDesignSystem` | `'dark'` | `'auto'` (default con `forza`) | `colori.superfici: 'fusione'` (il brand è lo sfondo, nessun pannello), `navbar.superficie: 'body'` | `LiberationSerif` |
+| Aria | `ariaDesignSystem` | segue l'OS | `'light'` (default) | solo il font: per il resto i default dell'Engine | `SourceSans`, codice in `SourceCodePro` |
+| Carta | `cartaDesignSystem` | segue l'OS | `'light'` | — | `Merriweather` |
+| Lavagna | `lavagnaDesignSystem` | segue l'OS | `'dark'` | — | `JetBrainsMono`, anche per il codice |
+| Giorno | `giornoDesignSystem` | `'light'` | `'auto'` (default con `forza`) | — | `Lato` |
+| Notte | `notteDesignSystem` | `'dark'` | `'auto'` (default con `forza`) | — | `Lato` |
+| Lanterna | `lanternaDesignSystem` | `'dark'` | `'light'` | — | `Montserrat` |
+| Ombra | `ombraDesignSystem` | `'light'` | `'dark'` | — | `Montserrat` |
+| Muro | `muroDesignSystem` | `'dark'` | `'auto'` (default con `forza`) | `colori.superfici: 'fusione'` (il brand è lo sfondo, nessun pannello), `navbar.superficie: 'body'` | `LinuxLibertine` |
 
 Ogni file porta nel nome il preset (`engine/muro.design-system.ts`). La combinazione "segue l'OS + pannello del tono del sito" non ha un preset: è `tono: { pannello: 'auto' }`.
 
@@ -622,42 +658,48 @@ Ogni campo è facoltativo; il default è quello che vale senza design system. Og
 | `colori.testo` | hex | assente: calcolato | Colore esatto di testo e titoli, senza correzione: il build avvisa sotto 4.5:1 |
 | `colori.campioni` | `Record<nome, hex>` (da `campionario()`) | `{}` | I colori del brand, usati per riferimento dagli altri campi; generano solo `--campione<Nome>` (§«Campionario») |
 | `colori.palette` | `Record<nome, hex>` | `{}` | `primary`/`secondary`/`info`/`success`/`warning`/`danger` sostituiscono quelli di Bootstrap, ogni altro nome aggiunge un colore. `primary` accetta anche `{ chiaro, scuro }`: un hex per tono |
+| `colori.social` | `'marchio'` / `'tema'` | `'marchio'` | Pastiglie di social, WhatsApp e Telegram: colori ufficiali della rete o quelli del tema (§«`app-social-link`») |
+| `social.icone` | `{ rete: 'percorso.svg' }` | `{}` | Loghi del progetto al posto delle icone di serie, rete per rete (§«`app-social-link`») |
 | `movimento` | `'fermo'` / `'scatto'` / `'svelto'` / `'morbido'` | `'svelto'` | Transizione fra pagine, fade d'ingresso, animazioni di comparsa, alone dei toggle attivi |
 | `elevazione.ombra` | `'piatta'` / `'sospesa'` / `'flottante'` | `'sospesa'` | Ombra di pannello, dropdown, menu contestuale, cookie banner, FAB e delle barre (navbar, footer, fasce in fondo) |
-| `elevazione.angoli` | `'vivi'` / `'morbidi'` / `'tondi'` | `'morbidi'` | Raggio d'angolo di pannello, dropdown e menu, e la scala `$border-radius-*` di Bootstrap per bottoni, campi, card e badge |
-| `densita` | `'compatta'` / `'normale'` / `'ariosa'` | `'normale'` | Respiro fra chrome, pannello e contenuto: spazio interno del pannello e distacco da navbar, footer e bordi (sui gradini di `$spacers`: 0.5/1, 1/1.5, 1.5/3rem sotto e da md) |
+| `elevazione.angoli` | `'vivi'` / `'morbidi'` / `'tondi'` | `'morbidi'` | Raggio d'angolo di pannello, dropdown e menu, e la scala `$border-radius-*` di Bootstrap per bottoni, campi, card e badge; con `'vivi'` anche l'immagine ingrandita è squadrata |
+| `impaginazione.larghezza` | `'colonna'` / `'ampio'` / `'pieno'` | `'ampio'` | Larghezza della colonna di pannello e breadcrumb |
+| `impaginazione.densita` | `'compatta'` / `'normale'` / `'ariosa'` | `'normale'` | Respiro fra chrome, pannello e contenuto: spazio interno del pannello e distacco da navbar, footer e bordi (sui gradini di `$spacers`: 0.5/1, 1/1.5, 1.5/3rem sotto e da md) |
 | `navbar.show` | `boolean` | `true` | `false`: nessuna navbar, su nessuna pagina |
 | `navbar.fissa` | `boolean` | `false` | Navbar agganciata in cima allo scroll (sticky); si sgancia da sola oltre un quinto dell'altezza visibile |
 | `navbar.superficie` | `'brand'` / `'body'` | `'brand'` | Sfondo di navbar e footer: immersivo di brand o uguale alla pagina |
 | `navbar.etichettaMenu` | `boolean` | `false` | Etichetta «Menu» accanto alle tre barre del pulsante mobile (da chiuso). Spenta: solo le tre barre; il nome accessibile («Menu: Apri/chiudi navigazione») resta |
 | `navbar.bordoMenu` | `boolean` | `false` | Bordo attorno al pulsante mobile del menu. Spento: solo le tre barre (area di tocco comunque da 44 px) |
-| `marchio.icona` | `boolean` | `true` | Icona di brand in navbar. Combinazioni con `marchio.nome`: icona+nome (default), solo icona (`nome: false`), solo nome (`icona: false`); con entrambi `false` il marchio sparisce del tutto, link alla home compreso (se la home non ha una voce di menu, nessuna pagina la raggiunge più dalla navbar) |
-| `marchio.nome` | `boolean` | `true` | Nome del sito accanto all'icona. `false`: resta solo l'icona (il nome resta per gli screen reader). Torna visibile da solo se l'icona non c'è davvero (ruolo, nessun asset) o non si carica (404): è un fallback, non una garanzia di layout |
-| `marchio.dimensioneIcona` | `'media' \| 'grande'` | `'media'` | Altezza dell'icona: `'media'` quanto il testo (1.5em), `'grande'` 2.5rem, per il logo da solo |
+| `navbar.marchio.icona` | `boolean` | `true` | Icona di brand in navbar. Combinazioni con `navbar.marchio.nome`: icona+nome (default), solo icona (`nome: false`), solo nome (`icona: false`); con entrambi `false` il marchio sparisce del tutto, link alla home compreso (se la home non ha una voce di menu, nessuna pagina la raggiunge più dalla navbar) |
+| `navbar.marchio.nome` | `boolean` | `true` | Nome del sito accanto all'icona. `false`: resta solo l'icona (il nome resta per gli screen reader). Torna visibile da solo se l'icona non c'è davvero (ruolo, nessun asset) o non si carica (404): è un fallback, non una garanzia di layout |
+| `navbar.marchio.dimensioneIcona` | `'media' \| 'grande'` | `'media'` | Altezza dell'icona: `'media'` quanto il testo (1.5em), `'grande'` 2.5rem, per il logo da solo |
+| `navbar.marchio.font` | chiave di `font.aggiuntivi` | — (il font della navbar) | Il nome del sito in un font aggiuntivo, col suo `font.stile` (una firma, un logotipo); le voci del menu restano nel corpo. Una chiave che non è fra gli aggiuntivi ferma il build |
+| `navbar.badgeNotifiche` | `'numero'` / `'puntino'` | `'numero'` | Badge delle notifiche non lette sul campanellino: conteggio o indicatore |
 | `footer.show` | `boolean` | `true` | `false`: nessun footer, su nessuna pagina |
 | `breadcrumb.show` | `boolean` | `false` | Breadcrumb sulle pagine (mai sulla home) |
 | `breadcrumb.stile` | `'traccia'` / `'freccia'` / `'punto'` | `'traccia'` | Separatore `/`, `›`, `·` |
 | `breadcrumb.maxVoci` | intero ≥ 3 o `'none'` | `4` | Oltre la soglia il percorso diventa "Home … penultimo ultimo" |
 | `fab.tornaSuSoglia` | `'pronta'` / `'standard'` / `'tardiva'` | `'standard'` | Scroll (150/300/600px) oltre cui compare "torna su" |
 | `fab.cookie` | `'discreto'` / `'standard'` | `'discreto'` | Dimensione del bottone che riporta il banner cookie |
-| `larghezza` | `'colonna'` / `'ampio'` / `'pieno'` | `'ampio'` | Larghezza della colonna di pannello e breadcrumb |
-| `badgeNotifiche` | `'numero'` / `'puntino'` | `'numero'` | Badge delle notifiche non lette: conteggio o indicatore |
-| `iconeSocial` | `'marchio'` / `'tema'` | `'marchio'` | Pastiglie di social, WhatsApp e Telegram: colori ufficiali della rete o quelli del tema (§«`app-social-link`») |
-| `lightboxArrotondato` | `boolean` | `true` | Angoli arrotondati sull'immagine ingrandita |
 | `smoke` | `{ enable, color, opacity?, intensita? }` | spento | Effetto di particelle di sfondo (§«Effetto smoke») |
-| `font.principale` | `SystemFont` o `CustomFontDef` | font di sistema | Font del sito, web e og:image (§«Font: `SystemFont` + `font.aggiuntivi`») |
-| `font.aggiuntivi` | `FontChoice[]` | `[]` | Font serviti e raggiungibili da SCSS, non attivi |
+| `font.principale` | `SystemFont` o `CustomFontDef` | **obbligatorio** | Font del corpo (`--bs-body-font-family`) e delle og:image (§«Font: tre ruoli e gli aggiuntivi, come i colori») |
+| `font.mono` | `SystemFont` o `CustomFontDef` | monospace di Bootstrap | `--bs-font-monospace`: codice e `.font-monospace` |
+| `font.titoli` | `SystemFont` o `CustomFontDef` | il font del corpo | `--bs-font-headings`: `h1`-`h6` e `.display-*` |
+| `font.aggiuntivi` | `{ chiave: FontChoice }` | `{}` | `.font-<chiave>` e `--bs-font-<chiave>` |
+| `font.stile` | `{ ruolo o chiave: proprietà CSS }` | `{}` | Come si presenta ogni font (maiuscolo, corsivo, spaziatura…), dove Bootstrap mette il font (§«Lo stile di ogni font») |
 | `font.scala` | numero fra 0.875 e 1.5 | `1` | Moltiplica la base del rem: testo, titoli, spazi e controlli crescono insieme |
 | `og.testo` | `(input) => { title, subtitle, font? }` | assente | Testo e font riservati all'og:image |
 | `ruoloPagina` | `Record<ruolo, SpecRuoloPagina>` | `{}` | Comportamento per ruolo di pagina (§«Ruoli di Pagina (`layout.role`)») |
 
-Gli interruttori del sito (navbar, footer, pannello, breadcrumb, smoke, fade) lasciati spenti dal design system risolto (default compresi) restano spenti su ogni pagina: un ruolo di pagina spegne, non riaccende. Fanno eccezione i campi che sono default (icona e nome del marchio, navbar fissa, `larghezza`): il ruolo li cambia in entrambe le direzioni. La dimensione dell'icona resta solo del design system.
+Gli interruttori del sito (navbar, footer, pannello, breadcrumb, smoke, fade) lasciati spenti dal design system risolto (default compresi) restano spenti su ogni pagina: un ruolo di pagina spegne, non riaccende. Fanno eccezione i campi che sono default (icona e nome del marchio, navbar fissa, larghezza): il ruolo li cambia in entrambe le direzioni. La dimensione dell'icona resta solo del design system.
 
 ### Tono
 
 `tono.forza` è l'aderenza al tema del browser.
 - **Assente**: il sito segue `prefers-color-scheme`. `theme-init.js` imposta `data-bs-theme` su `<html>` prima del primo paint, `AppearanceService` lo aggiorna senza reload se la preferenza cambia, e l'SSR scrive un tono iniziale (quello che il brand suggerisce, perché la preferenza OS non arriva al server) più due `<meta name="theme-color">`, chiaro e scuro.
 - **`'light'` / `'dark'`**: il sito resta su quel tono in ogni fase (SSR, `theme-init.js`, runtime, nessun listener `matchMedia`) con un unico `<meta name="theme-color">`. Serve a un design a contrasto fisso, studiato per una combinazione precisa, che un OS di tono opposto romperebbe.
+
+`tono.scelta: true` lascia scegliere a chi legge: nella navbar, accanto alla lingua, un'icona apre un menu con «Chiaro», «Scuro» e «Come il dispositivo». La scelta si ricorda sul dispositivo (voce `tonoScelto` in `localStorage`, `Technical`: una preferenza chiesta da chi legge, esente da consenso) e `theme-init.js` la legge prima del primo paint, quindi una pagina ricaricata non lampeggia nel tono dell'OS. «Come il dispositivo» cancella la voce e torna a `prefers-color-scheme`. La voce compare nella Cookie Policy solo con `tono.scelta` acceso: un sito senza selettore non scrive niente e non ha niente da dichiarare. Con `tono.forza` il tono è deciso e non c'è niente da scegliere: le due insieme sono un errore di validazione, anche quando `forza` arriva dal preset esteso (`notte`, `lanterna`…). Il pannello resta del suo tono (`tono.pannello`), come con la preferenza dell'OS. Per un comando in più (una pagina di impostazioni) `AppearanceService` espone `sceltaTonoDisponibile`, `sceltaTono()` (`'light'`, `'dark'`, `'auto'`) e `setSceltaTono(scelta)`, gli stessi del menu della navbar.
 
 `tono.pannello` decide il tono del pannello contenuti (`.content-panel`), indipendente dal resto della pagina: `'light'` di default (un foglio leggibile a ogni luce), `'auto'` quando c'è `tono.forza` (sito uniforme senza dichiararlo). `'auto'` significa "il tono del sito". Un valore esplicito vince anche con `tono.forza`: un pannello chiaro in un sito scuro (`lanterna`) o viceversa (`ombra`) è una composizione voluta.
 
@@ -734,7 +776,7 @@ Nomi ammessi: camelCase ASCII, `^[a-z][a-zA-Z0-9]*$` (`oro`, `oroChiaro`, `blu2`
 - due voci che producono la stessa classe o lo stesso token.
 
 **Garanzie di contrasto (WCAG 2.1).**
-- Testo, titoli, link, testo secondario e primary come testo (`--colorPrimaryFg`) sono tarati su tutte le superfici del tono (testo e titoli no, se li fissa `colori.testo`: lì solo l'avviso del build): base, card, hover, muted, tertiary, con obiettivo 4.8:1. Il testo secondario punta più in alto, 7:1 (AAA), perché compare in piccolo; se la tinta non ci arriva scende a 4.8:1 come gli altri, prima di arrivare a nero o bianco. Quando la tinta del brand non ci arriva su superfici vicine alla luminanza media, il ripiego è nero o bianco e la garanzia scende a 4.5:1 (AA). Il bordo delle superfici regge ≥3:1 su tutte. Sono le superfici dell'Engine, non i `bg-*-subtle` di Bootstrap: `text-body-secondary` sopra un `bg-primary-subtle` scende sotto AA (nel template 3,8:1), lì il testo va in `text-primary-emphasis`, che Bootstrap deriva proprio per quel fondo. Se le superfici richieste dal design system (`colori.superfici`, `colori.sfondo`, `vividezza`) collassano su un colore solo, la palette è degenerata (testo, link e fill del primario tutti su nero o bianco) e `generate:statics` si ferma con un errore che nomina brand e superfici; gli altri ripieghi sono riassunti in una riga di avviso del build.
+- Testo, titoli, link, testo secondario e primary come testo (`--colorPrimaryFg`) sono tarati su tutte le superfici del tono (testo e titoli no, se li fissa `colori.testo`: lì solo l'avviso del build): base, card, hover, muted, tertiary, con obiettivo 4.8:1. Il testo secondario punta più in alto, 7:1 (AAA), perché compare in piccolo; se la tinta non ci arriva scende a 4.8:1 come gli altri, prima di arrivare a nero o bianco. Quando la tinta del brand non ci arriva su superfici vicine alla luminanza media, il ripiego è nero o bianco e la garanzia scende a 4.5:1 (AA). Il bordo delle superfici regge ≥3:1 su tutte. Sono le superfici dell'Engine, non i `bg-*-subtle` di Bootstrap: `text-body-secondary` sopra un `bg-primary-subtle` scende sotto AA (nel template 3,8:1), lì il testo va in `text-primary-emphasis`, che Bootstrap deriva proprio per quel fondo. Se le superfici richieste dal design system (`colori.superfici`, con la vividezza che ne deriva, e `colori.sfondo`) collassano su un colore solo, la palette è degenerata (testo, link e fill del primario tutti su nero o bianco) e `generate:statics` si ferma con un errore che nomina brand e superfici; gli altri ripieghi sono riassunti in una riga di avviso del build.
 - Se le superfici sono così vivide che nessun colore reggerebbe su tutte, lo scarto fra di loro si riduce da sé fino a farle coincidere: la leggibilità vince sulla separazione.
 - La variante emphasis di ogni colore di tema (`.text-*-emphasis`, testo degli alert) regge 4.5:1 sul proprio subtle e sulle cinque superfici; se le funzioni di Bootstrap non bastano si passa a nero o bianco, e se neanche quello basta la build emette un `@warn` con colore e tono.
 - Ogni tono ha una polarità reale: con superfici vivide il tono scuro di un brand chiaro ha un fondo chiaro, e si usano le derivazioni per fondo chiaro, compresi il bordo traslucido (cornice del pannello, dropdown, modali) e l'hover dei link.
@@ -754,7 +796,7 @@ Limiti:
 
 **Navbar e footer.** `navbar.show: false` e `footer.show: false` li tolgono da ogni pagina. `navbar.fissa` aggancia la navbar in cima allo scroll: è `position: sticky` sull'host `app-navbar` e resta nel flusso e nessuna pagina deve riservarle spazio (niente margini da indovinare, vale per ogni ruolo e per `fitViewport`). Quando supererebbe un quinto dell'altezza visibile (zoom del browser, testo ingrandito, telefono in orizzontale, voci che vanno a capo) si sgancia e scorre con la pagina, per non togliere lettura (WCAG 1.4.10). Agganciata, focus da tastiera e ancore si fermano sotto di lei (`scroll-padding-top` da `--navOffset`, WCAG 2.4.11). Lo stesso in fondo: `scroll-padding-bottom` da `--bottomOverlayOffset`, la parte più alta fra la fascia offline (`--bottomBarOffset`), la barra dei cookie (`--cookieBarOffset`, scritta dal banner con la sua altezza reale) e l'angolo del «Torna su» quando c'è. Un overlay fisso in basso di progetto che deve tenere il focus fuori da sotto di sé scrive la propria altezza in una di quelle variabili. Funziona perché `app-navbar` è figlio diretto di `app-root` nella shell: non avvolgerlo in un contenitore. `navbar.superficie` decide lo sfondo di entrambi: `'brand'` è una superficie immersiva ricavata dal brand (`colori.brand`) (il brand pieno se è scuro, un pastello se è chiaro; nel tono scuro un quasi-nero tinto), riconoscibile a colpo d'occhio; `'body'` usa gli stessi valori dello sfondo pagina, senza cesura fra chrome e contenuto (serve ai design system a superficie unica come `muro`). `marchio.icona: false` toglie l'icona di brand (`marchio.nome` e `marchio.dimensioneIcona` ne regolano nome e altezza); QUALE icona mostrare lo decide `brandIcon` in `nav.ts` (vedi «Navigazione Multilivello»).
 
-**Breadcrumb.** Spento di default. Con `breadcrumb.show: true` compare su ogni pagina tranne la home, e un ruolo lo toglie dove non serve. `breadcrumb.stile` sceglie il separatore, `breadcrumb.maxVoci` la soglia oltre cui il percorso si accorcia. Il percorso e il suo override (`resolveBreadcrumb`) sono in «`app-breadcrumb`».
+**Breadcrumb.** Spento di default. Con `breadcrumb.show: true` compare su ogni pagina tranne la home, e un ruolo lo toglie dove non serve. `breadcrumb.stile` sceglie il separatore, `breadcrumb.maxVoci` la soglia oltre cui il percorso si accorcia. Il percorso e il suo override (`breadcrumb` in `nav.ts`) sono in «`app-breadcrumb`».
 
 **Movimento.** Un asse per ogni gesto animato, con tre durate: transizione e fade di pagina (`--movimentoPagina`), comparsa di un pannello — dropdown, lightbox, menu, cookie banner (`--movimentoPannello`), feedback di hover/press su un controllo già visibile — FAB, icone, caret, voci di menu (`--movimentoMicro`); più l'alone dei toggle attivi.
 
@@ -767,7 +809,7 @@ Limiti:
 
 `prefers-reduced-motion` è rispettato a prescindere dal valore. Una transizione nuova, dell'Engine o tua, usa una di queste tre variabili (mai una durata letterale) e ha la sua guardia `@media (prefers-reduced-motion: reduce) { … none }`: un solo idioma in tutto il codebase. Resta fuori solo l'effetto in loop scelto apposta (`.pulse-live`), anch'esso spento sotto reduced-motion.
 
-**Elevazione, larghezza, FAB.** `elevazione` è il gruppo di come le superfici si staccano dalla pagina. `elevazione.ombra` dà l'ombra a pannello contenuti, dropdown, menu contestuale, FAB e barre. `elevazione.angoli` dà il raggio d'angolo a tutto il sito, scelto insieme: pannello, dropdown e menu (`--elevazioneRaggio`; i FAB restano tondi e sotto md il pannello va a filo schermo, senza raggio) e l'intera scala `$border-radius-*` di Bootstrap, quindi bottoni, campi, card, badge e `.rounded-*`. `'vivi'` è tutto a spigolo (per un sito con foto a filo), `'morbidi'` il raggio di sempre col pannello a 0.85rem e Bootstrap di serie, `'tondi'` circa il doppio. La pillola (`.rounded-pill`, `--bs-border-radius-pill`) resta tale; l'immagine ingrandita ha `lightboxArrotondato`. Ombra e angoli si combinano liberamente (ombra piatta con angoli tondi, o il contrario). `larghezza` è la colonna di pannello e breadcrumb; senza pannello il contenuto occupa l'intera riga. `fab.tornaSuSoglia` sposta la comparsa di "torna su"; `fab.cookie` dimensiona il bottone che riporta il banner cookie, a sinistra, dal lato opposto a "torna su". `badgeNotifiche` e `lightboxArrotondato` completano la chrome.
+**Elevazione, impaginazione, FAB.** `elevazione` è il gruppo di come le superfici si staccano dalla pagina. `elevazione.ombra` dà l'ombra a pannello contenuti, dropdown, menu contestuale, FAB e barre. `elevazione.angoli` dà il raggio d'angolo a tutto il sito, scelto insieme: pannello, dropdown e menu (`--elevazioneRaggio`; i FAB restano tondi e sotto md il pannello va a filo schermo, senza raggio) e l'intera scala `$border-radius-*` di Bootstrap, quindi bottoni, campi, card, badge e `.rounded-*`. `'vivi'` è tutto a spigolo (per un sito con foto a filo), `'morbidi'` il raggio di sempre col pannello a 0.85rem e Bootstrap di serie, `'tondi'` circa il doppio. La pillola (`.rounded-pill`, `--bs-border-radius-pill`) resta tale; l'immagine ingrandita è arrotondata salvo con `'vivi'`. Ombra e angoli si combinano liberamente (ombra piatta con angoli tondi, o il contrario). `impaginazione` è la geometria del contenuto: `larghezza` la colonna di pannello e breadcrumb (senza pannello il contenuto occupa l'intera riga), `densita` il respiro attorno. `fab.tornaSuSoglia` sposta la comparsa di "torna su"; `fab.cookie` dimensiona il bottone che riporta il banner cookie, a sinistra, dal lato opposto a "torna su". `navbar.badgeNotifiche` sceglie il badge del campanellino.
 
 ```typescript
 export const istituzionale = extendDesignSystem(cartaDesignSystem, {
@@ -778,41 +820,60 @@ export const istituzionale = extendDesignSystem(cartaDesignSystem, {
 });
 ```
 
+### Bottoni, link e colori del browser
+
+**Bottoni** (gruppo `bottoni`). Bootstrap ha già le variabili per i bottoni, e il design system le riempie prima della compilazione, come per i font: `.btn`, `.btn-sm`, `.btn-lg` e chi li usa (gruppi, bottoni dei componenti dell'Engine) le seguono da soli.
+- `forma`: `'angoli'` (default, il raggio di `elevazione.angoli`) o `'pillola'` (`$btn-border-radius*` sul raggio pillola; il bottone del menu mobile resta sul raggio normale, un'icona a pillola non si legge come bottone).
+- `font`: quale font dei bottoni, `'principale'` (default), `'titoli'`, `'mono'` o la chiave di un aggiuntivo (`$btn-font-family`). Un nome che non è nessuno dei due ferma la validazione.
+- `stile`: come `font.stile`, ma solo le proprietà del testo che hanno senso su un bottone (`textTransform`, `letterSpacing`, `wordSpacing`, `fontWeight`, `fontStyle`, `fontStretch`, `fontVariantCaps`, `fontVariantNumeric`, `fontFeatureSettings`), con gli stessi controlli sui valori. Colori, misure e bordi non ci sono: sono del tema (varianti, `elevazione.angoli`, `forma`). Le funzioni OpenType chieste restano nel taglio dei font.
+
+```typescript
+bottoni: { forma: 'pillola', font: 'titoli', stile: { textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 } },
+```
+
+**Link** (gruppo `link`). `sottolineatura: 'sempre'` (default) è il link di Bootstrap. `'passaggio'` toglie la sottolineatura e la rimette al passaggio e al focus, ma un link senza sottolineatura si distingue dal testo solo per il colore, e allora WCAG (tecnica G183, errore F73) chiede almeno 3:1 fra link e testo attorno, oltre al 4.5:1 sullo sfondo. Il motore colore cerca, per ogni tono mostrato, il colore del link più vicino a quello di serie che regge entrambe le soglie su tutte le superfici (stessa tinta, schiarita o scurita, poi meno satura); se non c'è, in quel tono il link resta sottolineato e `generate:statics` lo dice in una riga. Succede spesso nel tono scuro: fra un testo chiaro (≥4.5:1 sul fondo) e un fondo scuro non resta posto per un colore a 3:1 da entrambi. Bottoni, voci di menu, `.nav-link` e paginazione non cambiano: Bootstrap non li sottolinea comunque. Un sottoalbero di tono diverso (il pannello chiaro in un sito scuro) segue il suo tono.
+
+**Colori del browser.** Senza un campo da scegliere: selezione del testo (`::selection`, il primary col suo testo leggibile), spunte, radio, range e barra di avanzamento nativi (`accent-color`, il primary) e barra di scorrimento (`scrollbar-color`, bordo e fondo della superficie) prendono i colori del tono, ridichiarati in ogni `[data-bs-theme]` perché un pannello di tono diverso abbia i suoi.
+
 ### Ruoli di Pagina (`layout.role`)
 
-Una pagina dichiara CHE COSA è (`layout: { role }`), mai COME appare: navbar, footer, pannello, breadcrumb, smoke, fade, icona di brand e vista a tutto schermo li decide il design system attivo, per ruolo, in `ruoloPagina` (`SpecRuoloPagina`: `showNav`, `showFooter`, `showPanel`, `showBreadcrumb`, `showSmoke`, `pageFade`, `fitViewport`, più i default `showBrandIcon`, `larghezza`, `navbarFissa`, `marchioNome`). Nessuno di questi campi esiste sulla singola pagina: per un layout diverso si cambia ruolo o si registra un ruolo nuovo.
+Una pagina dichiara CHE COSA è (`layout: { role }`), mai COME appare: navbar, footer, pannello, breadcrumb, smoke, fade, icona di brand e vista a tutto schermo li decide il design system attivo, per ruolo, in `ruoloPagina`. Un ruolo (`SpecRuoloPagina`) si scrive con gli stessi gruppi del design system, così si legge come la cosa che cambia: `navbar` (`show`, `fissa`, `sopra`, `marchio: { icona, nome }`), `footer: { show }`, `breadcrumb: { show }`, `impaginazione: { larghezza }`, e i booleani `pannello`, `smoke`, `fade`, `apertura`, `fitViewport`. Nessuno di questi campi esiste sulla singola pagina: per un layout diverso si cambia ruolo o si registra un ruolo nuovo.
 
 **Regola.** Per gli interruttori del sito (tabella sotto) un ruolo spegne, non accende. Conta il design system risolto, default compresi: se il design system non accende una cosa, nessuna pagina la mostra. Un campo che il ruolo non nomina segue il design system.
 
 | Campo del ruolo | Acceso soltanto se il design system risolto ha… |
 | :--- | :--- |
-| `showNav` | `navbar.show` (default `true`) |
-| `showFooter` | `footer.show` (default `true`) |
-| `showBreadcrumb` | `breadcrumb.show: true` (default `false`) |
-| `pageFade` | `movimento` diverso da `'fermo'` |
-| `showPanel` | `colori.superfici` con pannello (`'foglio'`, `'tenue-flottante'`) |
-| `showSmoke` | `smoke.enable: true` |
+| `navbar.show` | `navbar.show` (default `true`) |
+| `footer.show` | `footer.show` (default `true`) |
+| `breadcrumb.show` | `breadcrumb.show: true` (default `false`) |
+| `fade` | `movimento` diverso da `'fermo'` |
+| `pannello` | `colori.superfici` con pannello (`'foglio'`, `'tenue-flottante'`) |
+| `smoke` | `smoke.enable: true` |
 | `fitViewport` | nessun vincolo: lo decide il ruolo |
 
 **Default, non interruttori.** Questi campi del ruolo non sono nella tabella perché il design system dà il valore di partenza e il ruolo lo cambia liberamente, in entrambe le direzioni (anche accendere ciò che il design system tiene spento). Un ruolo che non li nomina segue il design system.
 
 | Campo del ruolo | Default (design system) | Valori |
 | :--- | :--- | :--- |
-| `showBrandIcon` | `marchio.icona` | `boolean` |
-| `marchioNome` | `marchio.nome` | `boolean` |
-| `navbarFissa` | `navbar.fissa` | `boolean` |
-| `larghezza` | `larghezza` | `'colonna'`, `'ampio'`, `'pieno'` |
+| `navbar.marchio.icona` | `navbar.marchio.icona` | `boolean` |
+| `navbar.marchio.nome` | `navbar.marchio.nome` | `boolean` |
+| `navbar.fissa` | `navbar.fissa` | `boolean` |
+| `impaginazione.larghezza` | `impaginazione.larghezza` | `'colonna'`, `'ampio'`, `'pieno'` |
+| `apertura` | acceso se `shell.apertura` c'è; spento nei ruoli `legal`, `error` e `naked` | `boolean`; mai con `fitViewport` |
+| `navbar.sopra` | spento (nessun campo del design system) | `boolean`, con l'apertura accesa nello stesso ruolo |
 
-`larghezza` cambia la geometria di tutta la shell sulla rotta: contenuto, navbar e footer si spostano insieme (la navbar non resta sulla larghezza della pagina di prima). `densita` e `marchio.dimensioneIcona` restano solo del design system, per scelta: variare il respiro da pagina a pagina frammenterebbe l'aspetto senza una ragione di contenuto. Un esempio, una pagina legale stretta con logo da solo: `ruoloPagina: { legal: { larghezza: 'colonna', marchioNome: false } }`.
+Un ruolo che estende un altro design system si fonde a ogni livello: `{ navbar: { fissa: true } }` aggiunto a `{ navbar: { show: false } }` li tiene entrambi.
+
+`impaginazione.larghezza` cambia la geometria di tutta la shell sulla rotta: contenuto, navbar e footer si spostano insieme (la navbar non resta sulla larghezza della pagina di prima). `impaginazione.densita` e `navbar.marchio.dimensioneIcona` restano solo del design system, per scelta: variare il respiro da pagina a pagina frammenterebbe l'aspetto senza una ragione di contenuto. Un esempio, una pagina legale stretta con logo da solo: `ruoloPagina: { legal: { impaginazione: { larghezza: 'colonna' }, navbar: { marchio: { nome: false } } } }`.
 
 **Ruoli di serie.**
 
 | Ruolo | Uso | Default dell'Engine |
 | :--- | :--- | :--- |
 | `'default'` | pagina di contenuto (il ruolo di una pagina senza `layout`) | i default globali del design system |
-| `'legal'` | testo lungo: l'Engine lo assegna alle pagine legali generate | niente smoke (`LEGAL_CHROME_DEFAULT`), sovrascrivibile in `ruoloPagina.legal` |
-| `'error'` | le rotte di errore (`routing.ts`), fuori dalla DSL delle pagine | niente pannello (`ERROR_CHROME_DEFAULT`), sovrascrivibile in `ruoloPagina.error` |
-| `'naked'` | pagina nuda (landing, embed) | niente navbar, footer, pannello, breadcrumb né smoke; il fade segue `movimento`. Fisso: `ruoloPagina.naked` è un errore di validazione |
+| `'legal'` | testo lungo: l'Engine lo assegna alle pagine legali generate | niente smoke né apertura (`LEGAL_CHROME_DEFAULT`), sovrascrivibile in `ruoloPagina.legal` |
+| `'error'` | le rotte di errore (`routing.ts`), fuori dalla DSL delle pagine | niente pannello né apertura (`ERROR_CHROME_DEFAULT`), sovrascrivibile in `ruoloPagina.error` |
+| `'naked'` | pagina nuda (landing, embed) | niente navbar, footer, pannello, breadcrumb, smoke né apertura; il fade segue `movimento`. Fisso: `ruoloPagina.naked` è un errore di validazione |
 
 **Ruoli custom.** Un progetto registra un ruolo scrivendone la chiave in `ruoloPagina`, nella patch di `extendDesignSystem`; da lì `layout.role: '<nome>'` è valido in qualunque pagina. `PageRole` accetta qualunque stringa (con l'autocomplete sui quattro di serie): il controllo lo fa `buildSite()` al boot, che si ferma con un errore leggibile su un ruolo né di serie né registrato (conta la chiave propria: `'toString'` non è un ruolo). Un ruolo custom non eredita i default di `'error'` o `'legal'`: i campi che non nomina seguono i default globali. Per partire da uno di quei default, componilo (`ERROR_CHROME_DEFAULT` e `LEGAL_CHROME_DEFAULT` sono esportati da `design-system-presets.ts`).
 
@@ -821,7 +882,7 @@ Una pagina dichiara CHE COSA è (`layout: { role }`), mai COME appare: navbar, f
 export const mioDesign = extendDesignSystem(cartaDesignSystem, {
     breadcrumb: { show: true },
     ruoloPagina: {
-        legal: { showBreadcrumb: false },     // niente breadcrumb sulle policy
+        legal: { breadcrumb: { show: false } },   // niente breadcrumb sulle policy
         mappa: { fitViewport: true },          // ruolo custom per una vista a tutto schermo
     },
 });
@@ -835,55 +896,144 @@ export const mioDesign = extendDesignSystem(cartaDesignSystem, {
 
 #### Vista a tutto schermo: `fitViewport`
 
-Per viste in cui lo scroll di pagina spezzerebbe l'esperienza (mappe, giochi, dashboard). Un ruolo con `fitViewport: true` rende il `<main>` full-bleed: niente container, padding, pannello, breadcrumb né footer, e niente smoke salvo un `showSmoke: true` nel ruolo, e una regola CSS (`.fit-viewport`) fa riempire al contenuto lo spazio sotto la navbar, senza scroll se il contenuto ci sta. La navbar resta, se il ruolo e il design system la tengono. Vale per tutte le pagine di quel ruolo: per una pagina isolata registra un ruolo custom dedicato, come `mappa` sopra.
+Per viste in cui lo scroll di pagina spezzerebbe l'esperienza (mappe, giochi, dashboard). Un ruolo con `fitViewport: true` rende il `<main>` full-bleed: niente container, padding, pannello, breadcrumb né footer, e niente smoke salvo un `smoke: true` nel ruolo, e una regola CSS (`.fit-viewport`) fa riempire al contenuto lo spazio sotto la navbar, senza scroll se il contenuto ci sta. La navbar resta, se il ruolo e il design system la tengono. Vale per tutte le pagine di quel ruolo: per una pagina isolata registra un ruolo custom dedicato, come `mappa` sopra.
 
 Lato pagina serve una cosa: l'elemento radice del componente cresce con `flex-grow-1` (o `h-100`). L'Engine dà già `display: block` all'host di ogni pagina e, in full-bleed, costruisce la catena flex fino al viewport adattandosi a navbar, footer e orientamento, anche in SSR.
 
-### Font: `SystemFont` + `font.aggiuntivi`
+#### Apertura del sito: `shell.apertura`
 
-`generate:statics` mette in `index.html` un `<link rel="preload" as="font">` per la sola faccia regolare del font principale (riconoscibile da `data-statics="font-preload"`, tolto e rimesso a ogni build): con `font-display: swap` il testo comparirebbe nel font di ripiego e salterebbe a quello vero appena scaricato; dichiararlo prima del CSS lo fa partire subito. Con un font di sistema puro (nessuna faccia) il tag non c'è.
-
-Lo stesso salto (FOUT) sposta anche le righe sotto (CLS), perché il font di ripiego e quello vero non occupano lo stesso spazio: `generate:statics` (`font-fallback-metrics.ts`) calcola, dai file font reali, una `@font-face` di fallback per `font.principale` — uno dei Liberation del catalogo (metric-compatibili con Arial/Helvetica/Courier), scalato con `size-adjust` e riproporzionato con `ascent-override`/`descent-override`/`line-gap-override` sulle proporzioni del font vero (stessa tecnica di strumenti come Fontaine, CSS Fonts Module Level 5) — e lo inserisce nello stack di `--fontFamily` subito dopo il font vero: `"Roboto", "Roboto Fallback", sans-serif, ...`. Il fallback resta lo stesso, sganciato dal peso/stile richiesto: una `@font-face` sola copre regular/bold/italic. Non calcolabile (font di sistema non installati, `font.principale` assente, già un Liberation, metriche implausibili) → nessuna `@font-face` in più, `--fontFamily` resta quello di sempre: `font-display: swap` da solo, come prima di questa leva. Riguarda solo `font.principale`: `font.aggiuntivi` non ha un punto d'uso garantito (mai attivo di per sé) su cui il salto sia certo.
-
-**`font.principale`** è il font dell'intero sito, corpo e titoli, web e og:image: una voce di `SystemFont` oppure un `CustomFontDef` scritto per intero lì dove si sceglie. Assente: il font di sistema del visitatore, senza self-hosting. Una stringa deve essere una voce vera di `SystemFont`.
-
-`SystemFont` è un catalogo di 11 font installati nel container (`FONT_PACKAGES` in `frontend/Dockerfile`): Roboto, Noto, NotoSerif, Liberation, LiberationSerif, LiberationMono, DejaVu, DejaVuSerif, DejaVuMono, OpenSans, JetBrainsMono. Sono self-hosted: il browser riceve i file reali via `@font-face` dall'endpoint `/cdn-cgi/font/:key/:index` (`server/routes/system-font.ts`), e il rendering server delle og:image usa lo stesso file (`PreviewBuilder`, risolto per nome via fontconfig). La build Docker lo verifica: `scripts/checks/system-fonts-installed.ts` controlla che ogni faccia di ogni `SystemFont` esista su disco e che la `family` dichiarata combaci col nome letto da fontconfig (`fc-scan` e `fc-match`), e un disallineamento ferma il build.
-
-**`font.aggiuntivi`** è un array di `FontChoice` (voci di `SystemFont` o `CustomFontDef`) serviti e raggiungibili da SCSS con `--fontFamily-<key>`, senza diventare il font del sito; estendendo un design system l'array sostituisce quello della base. Il font attivo si legge con `var(--fontFamily)`. Un font diverso sui titoli non è un campo: si registra in `font.aggiuntivi` e si scrive la regola CSS nel progetto.
-
-**`font.scala`** (numero, default `1`) moltiplica la base del rem: `html { font-size }` diventa `scala × 100%` (`--fontScala`, `_base.scss`), quindi in percentuale sopra la dimensione che l'utente ha scelto nel browser, mai in px. Tutto ciò che è in rem cresce insieme, nella stessa proporzione: corpo, titoli, `--fs-sm`/`--fs-xs`, spazi (`--space-*`), `--touchTarget` e pastiglie. È la leva per un font con l'occhio piccolo (un Garamond a 16px si legge come un sans da 13px): alzare solo `--bs-body-font-size` lascerebbe indietro i gradini in rem fissi, con un corpo più grande degli `h6`. Ammesso fra 0.875 (sotto, il corpo scende verso `--fs-xs`) e 1.5; breakpoint e misure in px non cambiano.
+La fascia fra la navbar e il contenuto, a tutta larghezza: un'immagine con un titolo, un claim, un invito all'azione. È un componente del progetto, dichiarato una volta nella shell di `site.ts`, che estende `BaseAperturaComponent` (Engine): la shell lo disegna in cima a `<main>`, prima di breadcrumb e pannello, su ogni pagina il cui ruolo lo tiene acceso.
 
 ```typescript
-// components/shared/design-systems/con-titoli.design-system.ts (import di extendDesignSystem e cartaDesignSystem come in clienteX)
+// site.ts — in differita come le pagine: fuori dal bundle iniziale, e il server aspetta il caricamento (l'HTML la contiene già)
+buildSite({ shell: { apertura: () => import('./components/shared/apertura/apertura.component').then(m => m.AperturaComponent) } });
+```
+```typescript
+// components/shared/apertura/apertura.component.ts
+@Component({
+    selector: 'app-apertura', imports: [AperturaImmagineComponent],
+    template: `
+        @if (ruolo() === 'vetrina') {
+            <app-apertura-immagine [immagine]="{ src: 'assets/img/vetrina.jpg', alt: '' }" altezza="meta">
+                <h1>…</h1> <a class="btn btn-primary" …>…</a>
+            </app-apertura-immagine>
+        }`,
+})
+export class AperturaComponent extends BaseAperturaComponent { }
+```
+- **Cosa sa la base**, aggiornato a ogni navigazione: `pagina()` (il `PageType`, `null` sulle rotte d'errore), `ruolo()`, `lingua()` e `contenuto()` (ciò che il `contentLoader` della pagina ha già caricato, tipizzato con `BaseAperturaComponent<T>`). Il template è libero: un'apertura per tutto il sito, una per ruolo, una per pagina. Se non disegna niente non occupa spazio.
+- **Chi la spegne**: un ruolo, con `apertura: false`. Di serie è spenta nei ruoli `legal` (testo da leggere subito), `error` e `naked`; `ruoloPagina.legal.apertura: true` la riaccende. Con `fitViewport` non c'è mai: la vista a tutto schermo è tutta della pagina.
+- **Il titolo**: un `<h1>` nell'apertura sta dentro `<main>`, quindi il link «Salta al contenuto» ci arriva; la pagina sotto non ne vuole un secondo.
+- **`app-apertura-immagine`** (Engine) è il blocco pronto: immagine a tutta larghezza (`immagine: { src, alt }`, `alt` obbligatorio, `''` se decorativa), testo bianco sopra un velo nero al 60% (≥ 5.7:1 su qualunque foto, anche bianca), link sottolineati e anello del focus bianco. `altezza`: `'schermo'` (100svh), `'meta'` (50svh, il default), `'contenuto'`; è un'altezza minima, il testo ingrandito la allunga invece di essere tagliato. `velo: 'riquadro'` mette il velo solo dietro il testo e lascia l'immagine piena. Senza immagine il fondo è il colore `primary`. L'immagine si carica con priorità alta (è quasi sempre l'LCP). Coi colori forzati il testo ha un fondo pieno di sistema.
+
+#### Navbar sopra l'apertura: `navbar.sopra`
+
+`navbar: { sopra: true }` in un ruolo mette la navbar sopra l'apertura. Finché la pagina è in cima la navbar perde il suo sfondo e diventa un velo nero al 60% con testo bianco: bianco su quel velo supera 5.7:1 sopra qualunque immagine, quindi il contrasto non dipende dalla foto. Scorrendo (oltre 8 px) o aprendo il menu mobile torna la navbar di sempre, con la transizione di `movimento` (nessuna sotto `prefers-reduced-motion`); i dropdown restano coi colori del design system anche sopra il velo. Con i colori forzati (Windows a contrasto elevato) la barra resta piena: il browser terrebbe la trasparenza del velo.
+
+**Sotto la barra ci va solo chi lo chiede.** Di serie il contenuto parte sotto la navbar, come senza `navbar.sopra`: nessun testo né controllo finisce sotto la barra (WCAG 1.4.3, e 2.4.11 per il focus da tastiera), qualunque cosa disegni l'apertura. Ci sale solo un elemento dell'apertura con la classe `sotto-navbar` (`app-apertura-immagine` la porta già): il suo sfondo sale sotto la barra fino al bordo della finestra, e il suo contenuto resta sotto di lei, perché la classe gli dà anche il padding dell'altezza della barra (`--navSopra`, misurata dalla navbar). Margine e padding si annullano, quindi all'idratazione il contenuto non si sposta. **Il velo c'è solo se qualcosa sta davvero sotto la barra**: su una pagina del ruolo dove l'apertura non disegna niente, o non usa `sotto-navbar`, la navbar resta piena (lo decide il CSS con `:has()`, già giusto nell'HTML del server).
+
+```typescript
+ruoloPagina: { vetrina: { navbar: { sopra: true }, breadcrumb: { show: false } } },
+```
+Vuole l'apertura nel ruolo: `navbar.sopra` con `fitViewport` o con `apertura: false` ferma la validazione, e con un ruolo `navbar.sopra` senza `shell.apertura` si ferma `buildSite`. Con `navbar.fissa` la barra resta agganciata e diventa piena allo scorrimento; senza, scorre via con la pagina come sempre.
+
+**La struttura di `<main>`.** `<main id="main-content">` è il landmark a tutta larghezza: dentro, l'apertura (`.apertura`) e poi la colonna del contenuto (`.main-corpo`, con larghezza della shell, respiro e pannello). Senza apertura il disegno è identico a prima. Una regola di progetto su `#main-content` che ne toccava padding o larghezza va spostata su `#main-content > .main-corpo`.
+
+### Font: tre ruoli e gli aggiuntivi, come i colori
+
+I font funzionano come i colori: tre ruoli prendono il posto dei font di Bootstrap, e gli aggiuntivi ne seguono le regole con una chiave tua. Tutto si dichiara nel gruppo `font` del design system e si compila dentro Bootstrap (`styles/engine/bootstrap.scss`): nessuna variabile parallela, nessun file a parte.
+
+| Campo | Prende il posto di | Cosa cambia | Assente |
+| :--- | :--- | :--- | :--- |
+| `font.principale` | `$font-family-base` → `--bs-body-font-family` | Corpo e tutto ciò che eredita; il font delle og:image | Lo stack di sistema di Bootstrap |
+| `font.mono` | `$font-family-monospace` → `--bs-font-monospace` | `code`, `pre`, `kbd`, `samp`, `.font-monospace`, l'editor Markdown | Lo stack monospace di Bootstrap |
+| `font.titoli` | `$headings-font-family`, `$display-font-family` → `--bs-font-headings` | `h1`-`h6`, `.h1`-`.h6`, `.display-*` | Il font del corpo |
+| `font.aggiuntivi` | — | Un record `{ chiave: font }`: ogni voce dà la classe `.font-<chiave>` e la variabile `--bs-font-<chiave>` | Nessuna voce |
+
+Ogni valore è una voce di `SystemFont` o un `CustomFontDef`. Le chiavi degli aggiuntivi sono camelCase ASCII come i nomi di `colori.palette` (`firmaAutore` → `.font-firma-autore`, `--bs-font-firma-autore`); `sansSerif`, `monospace`, `headings` ed `emoji` sono già di Bootstrap o dell'Engine e vengono rifiutate. Accanto alle classi di serie di Bootstrap c'è `.font-emoji` (`--bs-font-emoji`): le emoji a colori del sistema davanti al font del corpo.
+
+```typescript
+// components/shared/design-systems/editoriale.design-system.ts (import di extendDesignSystem e cartaDesignSystem come in clienteX)
 import { SystemFont } from '../../../core/engine/font-system';
 
-export const conTitoli = extendDesignSystem(cartaDesignSystem, {
+export const editoriale = extendDesignSystem(cartaDesignSystem, {
     font: {
-        principale: { key: 'brand', family: 'MiaFontBrand', faces: [{ file: 'MiaFontBrand.woff2', weight: 400, style: 'normal' }] },
-        aggiuntivi: [SystemFont.Roboto],   // --fontFamily-Roboto per lo SCSS di progetto
+        titoli: SystemFont.OpenSans,
+        mono: SystemFont.JetBrainsMono,
+        aggiuntivi: { firma: { key: 'firma', faces: ['Firma.woff2'] } },   // .font-firma, --bs-font-firma
     },
 });
 ```
+```html
+<blockquote class="font-firma">…</blockquote>
+<div class="font-monospace">…</div>
+```
 ```scss
-// styles/app/_brand.scss
-h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6 { font-family: var(--fontFamily-Roboto); }
+// styles/app/_brand.scss: una regola che le classi non coprono
+.card:hover .titolo { font-family: var(--bs-font-firma); }
 ```
 
-**`CustomFontDef`**, in `font.principale` o in `font.aggiuntivi`:
-- `key`: `[a-zA-Z0-9_-]+`, diversa da ogni voce di `SystemFont`, non ripetuta dentro `font.aggiuntivi`;
-- `family`: non vuota, senza `"`, `\`, `;`, `{`, `}`, `<`, `>` né a capo;
-- `faces`: almeno una; `file` è il nome di un file (niente cartelle, `/`, `\` o `..`) con estensione `.ttf`, `.otf`, `.woff` o `.woff2`; `weight` 400 o 700; `style` `'normal'` o `'italic'`. Di solito basta la regular: il browser sintetizza bold e italic mancanti. Un WOFF/WOFF2 vale anche per l'og:image: il container ne fa una copia TTF a ogni avvio (vedi «Misura del testo» sotto).
-- Il nome interno del file (quello che legge `fc-scan`) non deve avere virgole: librsvg lo divide in due famiglie e l'og:image ripiega su un altro font.
+Si serve solo ciò che il design system dichiara: `@font-face`, l'endpoint `/cdn-cgi/font` e le og:image conoscono i font del gruppo `font`, nessun altro. Estendendo un design system, `aggiuntivi` si fonde chiave per chiave come la palette: una voce ereditata resta, non si toglie.
+
+#### Lo stile di ogni font
+
+Il ruolo dice quale font; `font.stile` dice come si presenta, ogni volta che quel font compare: proprietà CSS libere per ruolo (`principale`, `mono`, `titoli`) o per chiave di un aggiuntivo, scritte come lo `style` di un componente React o Vue, coi tipi di `csstype` (completamento nell'editor, errore di `tsc` su un nome sbagliato). Per un font di soli titoli che ha solo le maiuscole:
+
+```typescript
+font: {
+    principale: cormorant,
+    titoli: rubanok,
+    stile: {
+        titoli: { textTransform: 'uppercase', letterSpacing: '0.02em' },   // h1-h6, .h1-.h6, .display-*
+        mono: { color: 'var(--bs-secondary-color)' },                       // code, kbd, samp, pre, .font-monospace
+        firma: { fontStyle: 'italic' },                                     // .font-firma (un aggiuntivo)
+    },
+},
+```
+
+| Chiave | Dove finisce lo stile |
+| :--- | :--- |
+| `titoli` | il segnaposto `%heading` di Bootstrap (`h1`-`h6`, `.h1`-`.h6`) e i `.display-*` della sua mappa `$display-font-sizes`: se Bootstrap ne aggiunge, lo stile li segue |
+| `mono` | `code`, `kbd`, `samp`, `pre` (gli elementi a cui il reboot di Bootstrap dà il font del codice) e `.font-monospace` |
+| `principale` | `body`: le proprietà che si ereditano (un maiuscolo, un colore) valgono per tutto il sito |
+| chiave di un aggiuntivo | la sua `.font-<chiave>` |
+
+Lo stile si compila dentro Bootstrap, dopo di lui (`styles/engine/bootstrap.scss`), e vale anche senza il font del ruolo (titoli che seguono il corpo). Vince sulle regole di Bootstrap a parità di selettore, come il peso 500 dei titoli; lo SCSS del progetto vince ancora su di lui. Le lunghezze sono stringhe con l'unità (`'0.02em'`), un numero solo dove CSS lo ammette senza (`fontWeight: 600`, `lineHeight: 1.1`); i token si leggono nei valori (`var(--bs-secondary-color)`). Un colore qui è un colore "duro", come `colori.testo`: nessun controllo di contrasto, e su `mono` vale anche per `kbd`, che Bootstrap disegna chiaro su fondo scuro. Estendendo un design system lo stile si fonde per ruolo e proprietà per proprietà: un preset in maiuscolo resta in maiuscolo quando il figlio aggiunge una spaziatura.
+
+La validazione rifiuta una chiave che non è un ruolo né un aggiuntivo, `fontFamily`, `font` e `all` (il font lo sceglie il ruolo), una proprietà non in camelCase (niente `'text-transform'` né variabili CSS), e un valore che uscirebbe dalla dichiarazione o caricherebbe una risorsa (`;`, `{`, `}`, `<`, `>`, `\`, `!`, commenti, `#{`, `url(`, `image-set(`, caratteri di controllo, virgolette non chiuse). È uno stile di base, non un foglio di stile: media query, `:hover`, annidamenti e un livello solo di titolo (solo `h1`) restano allo SCSS del progetto. Le funzioni OpenType che chiede (`fontFeatureSettings: '"ss01" 1'`, `fontVariantLigatures: 'discretionary-ligatures'`) restano nel taglio dei font (`fontFeatures` in `font-system.ts`). Le og:image non lo leggono: per il testo dell'anteprima c'è `og.testo`.
+
+`generate:statics` mette in `index.html` un `<link rel="preload" as="font">` per la sola faccia regolare del font principale (riconoscibile da `data-statics="font-preload"`, tolto e rimesso a ogni build): con `font-display: swap` il testo comparirebbe nel font di ripiego e salterebbe a quello vero appena scaricato; dichiararlo prima del CSS lo fa partire subito. Con un font di sistema puro (nessuna faccia) il tag non c'è.
+
+Mentre il file si scarica, il testo compare nella famiglia generica dello stack (`sans-serif`, `serif`, `monospace`): il font che il visitatore ha scelto nel browser, senza ripieghi calcolati dall'Engine. Alle visite successive il file è in cache.
+
+`SystemFont` è il catalogo dei font che l'Engine sa installare nel container, 27 voci: sans `Roboto`, `Noto`, `Liberation`, `DejaVu`, `OpenSans`, `Lato`, `SourceSans`, `FiraSans`, `Montserrat`, `Raleway`, `Barlow`, `Overpass`; serif `NotoSerif`, `LiberationSerif`, `DejaVuSerif`, `Merriweather`, `Vollkorn`, `LinuxLibertine`; monospazio `LiberationMono`, `DejaVuMono`, `JetBrainsMono`, `SourceCodePro`, `Hack`, `FiraMono`, `Inconsolata`; calligrafici `Pacifico`, `Parisienne` (una faccia sola: per titoli, firme e marchi, non per il corpo). Ogni voce di `SYSTEM_FONTS` porta il suo pacchetto Alpine (`pacchetto`) e le facce statiche che il pacchetto contiene: quelle mancanti (il corsivo di `FiraMono` e `Inconsolata`, tutto tranne la regular nei calligrafici) le sintetizzano browser e og:image, come per un font del progetto. I preset del template usano solo voci del catalogo; un font fuori catalogo è un `CustomFontDef` nella cartella `fonts/` (sotto), anche in `principale`.
+
+Al browser ogni font arriva come lo serve Google Fonts: in WOFF2 e tagliato in due sottoinsiemi di caratteri, `latin` (italiano, inglese, le lingue dell'Europa occidentale, punteggiatura e simboli comuni) e `altro` (latino esteso, greco, cirillico…), ognuno con il suo `@font-face` e il suo `unicode-range` (`FONT_SUBSETS` in `font-system.ts`). Il browser scarica solo i sottoinsiemi dei caratteri che la pagina usa: una pagina in italiano scarica Merriweather regular in 20 KB invece dei 100 del file d'origine. Il taglio lo fa HarfBuzz, il motore di Google Fonts (`harfbuzzjs`), la compressione l'encoder WOFF2 di Google (`wawoff2`), tutti e due in WebAssembly. Per i `SystemFont` lo fa `generate:statics`, in `frontend/fonts-web/`; per i font del progetto il server all'avvio, in sottofondo, con una copia nella cache delle immagini. Ogni file è riletto e confrontato con la faccia dichiarata. Del taglio restano le funzioni tipografiche che il browser usa da sé (legature, crenatura, diacritici), quelle delle proprietà CSS standard (`font-variant-numeric`, `font-variant-caps`, `font-variant-position`) e quelle che chiede `font.stile`; un insieme stilistico (`ss01`, `salt`) chiesto con `font-feature-settings` solo nello SCSS del progetto no. Le og:image disegnano i file interi. Il sottoinsieme `latin` del regular del font principale è precaricato (`<link rel="preload" type="font/woff2">`), e `font-display: swap` mostra il testo subito nella famiglia generica.
+
+In sviluppo, fuori dal container, i file dei `SystemFont` dichiarati non sono installati: `generate:statics` scarica gli stessi pacchetti Alpine, dallo stesso ramo fissato nel `frontend/Dockerfile` (`ARG NODE_IMAGE`), in `node_modules/.cache/br1-fonts/`, ne controlla l'identità e li usa per il WOFF2 e per le og:image del server di sviluppo. Sito e anteprime in sviluppo usano così gli stessi file della produzione. La prima volta scarica qualche MB (il font emoji ne pesa circa 10), poi riusa la cache; senza rete è un avviso, e il browser usa la sua famiglia generica.
+
+Nell'immagine entrano solo i font che il design system attivo dichiara: `scripts/build/font-packages.ts` calcola dal sito i pacchetti Alpine dei suoi `SystemFont` (più `font-noto-emoji`, le emoji delle og:image), e il `frontend/Dockerfile` installa quelli e nessun altro, nello stage di build e in quello runtime, dove dopo `apk add` restano solo i file delle facce dichiarate. Nessuna lista a mano da tenere in pari col design system. Sono self-hosted: il browser riceve i file reali via `@font-face` dall'endpoint `/cdn-cgi/font/:key/:index/:subset` (`server/routes/system-font.ts`), e le og:image disegnano lo stesso file, registrato dal suo percorso (`server/canvas-fonts.ts`). La build Docker lo garantisce: `scripts/checks/system-fonts-installed.ts` legge da ogni file dei `SystemFont` dichiarati, e del font emoji, famiglia, peso e stile, li confronta con la dichiarazione e registra il file nel motore che disegna le og:image; un file diverso da quello dichiarato o che non si apre ferma il build. Il resto del catalogo lo verifica la CI del template, che installa tutti i pacchetti e controlla ogni faccia (job «Catalogo font», `docker build --target catalogo-font`, che lancia lo stesso controllo con `--tutti`).
+
+**`font.scala`** (numero, default `1`) moltiplica la base del rem: `html { font-size }` diventa `scala × 100%` (`--fontScala`, `_base.scss`), quindi in percentuale sopra la dimensione che l'utente ha scelto nel browser, mai in px. Tutto ciò che è in rem cresce insieme, nella stessa proporzione: corpo, titoli, `--fs-sm`/`--fs-xs`, spazi (`--space-*`), `--touchTarget` e pastiglie. È la leva per un font con l'occhio piccolo (un Garamond a 16px si legge come un sans da 13px): alzare solo `--bs-body-font-size` lascerebbe indietro i gradini in rem fissi, con un corpo più grande degli `h6`. Ammesso fra 0.875 (sotto, il corpo scende verso `--fs-xs`) e 1.5; breakpoint e misure in px non cambiano.
+
+**`CustomFontDef`**, in qualunque campo del gruppo `font`:
+- `key`: `[a-zA-Z0-9_-]+`, diversa da ogni voce di `SystemFont`. La stessa `key` in due campi è lo stesso font: le due definizioni devono coincidere, o il build si ferma;
+- `family`: facoltativa, vale la `key`; se c'è, non vuota, senza `"`, `\`, `;`, `{`, `}`, `<`, `>` né a capo;
+- `faces`: almeno una. Un nome di file da solo (`'Firma.woff2'`) è la regular, peso 400 stile normale; per le altre si scrive `{ file, weight, style }`. `file` è il nome di un file (niente cartelle, `/`, `\` o `..`) con estensione `.ttf`, `.otf`, `.woff` o `.woff2`; `weight` 400 o 700; `style` `'normal'` o `'italic'`; un file per peso e stile (due file con lo stesso peso e stile fermano il build: uno sparirebbe senza dirlo; i `latin` e `latin-ext` di Google Fonts vanno uniti in un file). Di solito basta la regular: browser e og:image sintetizzano bold e italic mancanti. Ogni formato vale anche per l'og:image, WOFF2 compreso, senza conversioni (vedi «Font e misura del testo» sotto).
+
+- `generic`: facoltativa, la famiglia generica che chiude lo stack (`'sans-serif'`, `'serif'`, `'monospace'`, `'cursive'`). È ciò che si vede mentre il file si scarica: senza, vale quella del ruolo (`monospace` in `font.mono`, `sans-serif` altrove), e un font con le grazie o calligrafico compare per un attimo in un bastoni. Un font con le grazie scrive `generic: 'serif'`.
 
 **Dove stanno i file custom.** Nella cartella `fonts/` accanto a `global-settings.json`, alla radice del progetto, senza passare dal mapping degli asset.
-- In produzione la cartella è un volume Docker (`BR1_FONTS_DIR`, vedi [DOCKER_README.md](../DOCKER_README.md)); il container la registra in fontconfig e rilancia `fc-cache` a ogni avvio.
-- In sviluppo `start-frontend-dev.sh` (alla radice) punta `FONTS_DIR` a quella cartella. Lanciando `npm run dev` o `ng serve` direttamente, `FONTS_DIR` va impostata a mano, altrimenti il server la cerca in `frontend/fonts`.
-- In dev su Windows i font di sistema (`/cdn-cgi/font/<Nome>/…`) rispondono 404: sono installati nel container, non sulla macchina di sviluppo.
-- Metriche e nome interno di un font si leggono una volta per processo: dopo aver sostituito un file in `fonts/`, riavvia il server.
+- In produzione la cartella è un volume Docker (`BR1_FONTS_DIR`, vedi [DOCKER_README.md](../DOCKER_README.md)); il server ne registra i file all'avvio, e nel container una faccia che manca o non si apre ferma l'avvio.
+- In sviluppo il server la trova da sé accanto al `global-settings.json` che legge, quindi alla radice del progetto, con `npm start`, `npm run dev` o `ng serve` (`FONTS_DIR` la sostituisce). Il taglio e la conversione in WOFF2 avvengono alla prima richiesta di ogni faccia, qualche secondo la prima volta.
+- All'avvio il server legge ogni faccia dal file e controlla che sia quella dichiarata: un grassetto scritto come regular, o un corsivo come dritto, è un errore (nel container ferma l'avvio, in sviluppo un avviso). Un 400 accetta un file sotto peso 550 (un Light o un Medium come regular vanno bene), un 700 da 550 in su; un font variabile vale per ogni peso del suo asse `wght`, e per entrambi gli stili se ha un asse `ital` o `slnt`.
+- I font delle og:image si registrano una volta per processo: dopo aver sostituito un file in `fonts/`, riavvia il server.
 
-La `family` di un `CustomFontDef` lato web è un'etichetta che `@font-face` lega all'URL del file. Lato server fontconfig indicizza il nome interno del file: `custom-font-detect.ts` lo legge via `fc-scan` e lo usa per le og:image, così la `family` dichiarata non deve indovinarlo.
+**Licenza: la cartella non va su git di serie.** `.gitignore` ignora `fonts/*`: un font comprato di solito si può usare sul sito ma non ridistribuire, e un repo pubblico (o un repo che un giorno lo diventa) lo ridistribuirebbe. Il file si copia a mano sul server, nella `fonts/` del checkout (o nella cartella di `BR1_FONTS_DIR`), come il `.local`. Un font libero (OFL, Apache) si può versionare file per file, con un'eccezione nel `.gitignore` del progetto: `!/fonts/Firma.woff2`. Nel dubbio sulla licenza, il file resta fuori.
 
-I consumer (`AppearanceService`, `server.ts`, `ImgBuilderService`, `PreviewBuilder`) leggono `ContestoSito.config.fonts`, il risultato di `resolveFonts()`, mai il design system direttamente.
+La `family` di un `CustomFontDef` è un'etichetta, sui due lati: nel browser `@font-face` la lega all'URL del file, nelle og:image il server registra il file sotto un nome interno (`br1-<key>`). Il nome scritto dentro il file non conta mai, e un font installato con lo stesso nome non può prenderne il posto.
+
+I consumer (`theme-scss.ts`, `server.ts`, `ImgBuilderService`, `PreviewBuilder`) leggono `ContestoSito.config.fonts`, il risultato di `resolveFonts()`, mai il design system direttamente.
 
 ### Effetto smoke
 
@@ -909,7 +1059,7 @@ g.addCustom(MotionToggleComponent, { inputs: { hint: false } });
 | `'bruma'` | macchie medie, deriva moderata |
 | `'nebbia'` | macchie grandi e dense |
 
-Senza `smoke.enable: true` lo smoke non compare su nessuna pagina. Con l'effetto acceso, un ruolo che non nomina `showSmoke` lo mostra dove c'è il pannello e la vista non è full-bleed; il ruolo `'legal'` lo spegne di default, `'naked'` sempre. Con `prefers-reduced-motion` l'effetto non parte. In `aspetto.smoke` l'effetto arriva già risolto in numeri (`SmokeSettings`).
+Senza `smoke.enable: true` lo smoke non compare su nessuna pagina. Con l'effetto acceso, un ruolo che non nomina `smoke` lo mostra dove c'è il pannello e la vista non è full-bleed; il ruolo `'legal'` lo spegne di default, `'naked'` sempre. Con `prefers-reduced-motion` l'effetto non parte. In `aspetto.smoke` l'effetto arriva già risolto in numeri (`SmokeSettings`).
 
 ### og:image generata
 
@@ -921,24 +1071,25 @@ Perché esiste: un'anteprima social disegnata a mano per ogni pagina non scala, 
 
 Il risultato si cacha su disco come le miniature di `/cdn-cgi/asset`: PNG la card testuale (bordi netti), JPEG quella con immagine. Ogni ripiego di una pagina che ha dichiarato un'immagine (un asset che sharp non rasterizza, un SVG che non si converte, un file corrotto) diventa la card testuale in JPEG 1200×630: la pagina ha dichiarato `og:image:type` `image/jpeg`, e il file originale non lo sarebbe. Un `blobGuid` che il backend non ha risponde 404. La risposta porta `Content-Disposition: inline` col titolo in forma di indirizzo (`<titolo>.png|jpg`, `anteprima` se vuoto). I parametri (`title`, `subtitle`, `id`, `blobGuid`, `plain`) viaggiano nel query param `?p=` come blob AES-GCM di `PreviewCrypto` (`server/preview-crypto.server.ts`): una manomissione fa fallire la decifrazione, 403. La chiave deriva, in ordine, da `PREVIEW_CRYPTO_SECRET`, dalla API key server-side (`Security.ApiConfig.Keys[0]`) e infine da `appName:version`, pubblici entrambi: senza segreto né API key i blob sono forgiabili, e il server lo segnala nel log. L'IV è deterministico (SHA-256 del payload): lo stesso payload dà lo stesso URL, stabile e cacheable.
 
-**Misura del testo.** Per andare a capo e dimensionare il badge, le larghezze dei caratteri si leggono dal font che disegna il testo, compreso quello di `og.testo`: ogni font di sistema e ogni font custom del catalogo, in TTF, OTF, WOFF e WOFF2 (cmap formato 4 o 12), per ASCII, Latin-1, Latin Extended-A e `– — ‘ ’ ‚ “ ” „ • … €`.
-- Il testo si misura e si disegna in NFC. I caratteri invisibili contano zero (zero-width, marcatori di direzione, BOM, selettori di variante, accenti combinanti isolati); un carattere fuori tabella conta come la sua lettera base (`ǎ` come `a`), altrimenti un em pieno: nel dubbio la stima eccede, e il testo va a capo invece di uscire dal badge.
-- Grassetto: con una faccia 700 in `faces` si misura glifo per glifo sulle sue larghezze (un fattore medio sbaglia proprio sui glifi stretti, e il testo uscirebbe); senza (o con il file assente) si stima il grassetto sintetico di fontconfig; se l'unica faccia è già 700 il fattore è 1. Il regular si misura dalla faccia più vicina a 400 in stile normale, qualunque sia l'ordine di `faces` (`closestFace()` in `font-system.ts`).
-- **WOFF e WOFF2 nell'immagine.** sharp disegna l'SVG con un FreeType suo, che non apre WOFF né WOFF2. Il container, a ogni avvio, ne scrive una copia TTF in `FONTS_TTF_DIR` (`/tmp/fonts-ttf`, registrata in fontconfig) con `frontend/fonts-to-ttf.mjs`, lanciato da `docker-entrypoint.sh`: l'og:image disegna la copia, il sito continua a servire l'originale. Fuori dal container (sviluppo) la copia non c'è e l'immagine ripiega su un font di sistema. Un font custom si misura sempre sul file davvero disegnato: fontconfig interrogato senza i WOFF/WOFF2 (riconosciuti dalla firma), come fa sharp (`drawnFontFiles()` in `server/custom-font-detect.ts`). La copia TTF conta come il font dichiarato; un altro file (un ripiego) si misura lo stesso, e il log lo dice all'avvio, col motivo. Il nome passato a librsvg è la prima famiglia che `fc-scan` legge nel file: un font variabile ne elenca una per istanza. Un nome con una virgola librsvg lo divide in due famiglie, e la misura segue la stessa divisione.
-- Senza font di sistema installati (dev fuori dal container, Windows) o con un font illeggibile valgono tabelle integrate, ASCII; il resto segue la regola della stima in eccesso. Un font custom illeggibile si misura come Liberation. All'avvio il log dice quale font ripiega (una riga informativa se non c'è nessun font di sistema, un warn per ogni font che ripiega, un warn col motivo per un file custom corrotto). La decompressione WOFF/WOFF2 ha un tetto di 32 MB.
+**Font e misura del testo.** Il testo delle og:image lo disegna un canvas 2D (`@napi-rs/canvas`, Skia), lo stesso modello del browser: l'impaginazione (`ImgBuilderService.buildPill`, `PreviewBuilder`) produce operazioni di disegno, e un solo pittore (`services/img-draw.ts`) le disegna, nel browser e sul server. sharp resta per la foto di sfondo, la composizione e la codifica.
+- **Font registrati dal file.** All'avvio il server registra ogni faccia dei `SystemFont`, del font emoji e dei font custom del catalogo (`server/canvas-fonts.ts`), in TTF, OTF, WOFF o WOFF2, anche variabili, senza conversioni né fontconfig: ogni faccia col suo peso e stile, come una regola `@font-face`, sotto un nome interno. Il peso lo sceglie il motore come il browser (la faccia più vicina), e un grassetto o un corsivo che il font non ha sono sintetizzati, come nel browser.
+- **Garanzia.** Nel container (`OG_FONTS_STRICT=1`, nel Dockerfile) una faccia che non si registra (file assente, rotto, non un font) ferma l'avvio, con l'elenco: l'og:image non disegna mai in silenzio un font diverso da quello dichiarato. I `SystemFont` e il font emoji li verifica già il build dell'immagine. Fuori dal container (sviluppo, CI) i file di Alpine non ci sono: una riga di avviso, e le anteprime usano il ripiego del motore.
+- **Misura.** La larghezza la dà `measureText` dello stesso motore, nello stesso font, quindi il testo misurato è quello disegnato: niente tabelle di larghezze. Si va a capo e si tronca per grafemi (`Intl.Segmenter`), mai a metà di una bandiera o di un'emoji composta.
+- **Ripiego dichiarato.** Lo stack di ogni og:image è il font scelto, il font principale del sito (per i glifi che il font scelto non ha: un titolo in un font decorativo senza cirillico esce nel font del sito, come nel browser) e, ultimo, Noto Color Emoji (`EMOJI_FONT_FILE`, pacchetto `font-noto-emoji`): emoji a colori, bandiere, toni della pelle e sequenze composte. L'emoji resta ultima, altrimenti le cifre diventerebbero emoji.
+- Il testo si misura e si disegna in NFC.
 
 #### `og.testo`: testo e font riservati all'og:image
 
 Una funzione che riceve `{ title, subtitle, font }` (il font attivo già risolto) e restituisce `{ title, subtitle, font? }` riservati all'og:image: `<title>`, SEO e screen reader restano sul testo reale, e il resto del sito sul suo font. Serve a un font di titolazione tutto maiuscolo o con un set di glifi ridotto. Assente: titolo e sottotitolo così come sono, nel font del sito.
 
-Il `font` restituito deve essere una voce di `SystemFont` o un font custom del catalogo (`font.principale` o `font.aggiuntivi`, riconosciuto per `key`); un valore diverso si ignora (resta il font del sito) con un avviso nel log, una volta per processo per ogni valore distinto.
+Il `font` restituito deve essere uno dei font dichiarati nel gruppo `font` del design system (un ruolo o un aggiuntivo, riconosciuto per `key`): è anche l'elenco dei font che il server conosce. Un valore diverso si ignora (resta il font del sito) con un avviso nel log, una volta per processo per ogni valore distinto.
 
 ```typescript
 // import { type CustomFontDef } from '../../../core/engine/font-system';
-const titolazione: CustomFontDef = { key: 'titolazione', family: 'MiaTitolazione', faces: [{ file: 'MiaTitolazione.woff2', weight: 400, style: 'normal' }] };
+const titolazione: CustomFontDef = { key: 'titolazione', family: 'MiaTitolazione', faces: ['MiaTitolazione.woff2'] };
 
 export const editoriale = extendDesignSystem(cartaDesignSystem, {
-    font: { aggiuntivi: [titolazione] },
+    font: { aggiuntivi: { titolazione } },
     og: { testo: ({ title, subtitle }) => ({ title: title.toUpperCase(), subtitle, font: titolazione }) },
 });
 ```
@@ -1014,7 +1165,7 @@ AppearanceService.computePalette(colorTema, overrides); // palette completa (com
 ```
 `getFillTextColor` segue l'algoritmo di `color-contrast()`: bianco se regge 4.5:1, altrimenti nero se regge 4.5:1, altrimenti il migliore dei due. La misura del contrasto è pubblica; la derivazione di un colore conforme resta interna al servizio. `siteOverrides(cfg)` è l'unica fonte degli override del design system per client, SSR, og:image e build.
 
-**`SITE_CONFIG` e `aspetto`.** `inject(SITE_CONFIG)` (provider in `app.config.ts`, valore `ContestoSito.config`) restituisce la `SiteConfig` già risolta. Il design system arriva in `aspetto` (tipo `Aspetto`, prodotto da `risolviAspetto()` in `design-system-presets.ts`): stessi gruppi e nomi del design system, con ogni default applicato. Restano facoltativi cinque campi, la cui assenza è una scelta: `tono.forza`, `colori.sfondo`, `colori.testo`, `font.principale`, `og.testo`. `aspetto.smoke` è già in numeri; `ruoloPagina` non c'è (i ruoli arrivano risolti nelle rotte).
+**`SITE_CONFIG` e `aspetto`.** `inject(SITE_CONFIG)` (provider in `app.config.ts`, valore `ContestoSito.config`) restituisce la `SiteConfig` già risolta. Il design system arriva in `aspetto` (tipo `Aspetto`, prodotto da `risolviAspetto()` in `design-system-presets.ts`): stessi gruppi e nomi del design system, con ogni default applicato. Restano facoltativi sei campi, la cui assenza è una scelta: `tono.forza`, `colori.sfondo`, `colori.testo`, `font.mono`, `font.titoli`, `og.testo` (`font.principale` è sempre valorizzato: senza, il build si ferma). `aspetto.smoke` è già in numeri; `ruoloPagina` non c'è (i ruoli arrivano risolti nelle rotte).
 
 ```typescript
 import { SITE_CONFIG } from './core/engine/siteBuilder';
@@ -1033,10 +1184,10 @@ site.aspetto.colori.vividezza;      // 0 | 0.5 | 1 (da colori.superfici)
 // fuori da aspetto
 site.appName; site.version;
 site.colorTema;                     // il brand, = site.aspetto.colori.brand
-site.fonts;                         // font risolto: stack web/server, @font-face, --fontFamily-<key>
+site.fonts;                         // font risolti: stack dei ruoli e degli aggiuntivi, @font-face, SystemFont e font custom usati
 site.legalPages;                    // le pagine legali che l'Engine genera
 site.cookiePolicy;                  // PageType della Cookie Policy, o null
-site.homePage; site.loginPage;      // loginPage null con il login spento in Features
+site.homePage; site.loginPage;      // da slot.home/slot.login; loginPage null con il login spento in Features
 site.showNotifications; site.showLoginInHeader;
 ```
 
@@ -1146,7 +1297,7 @@ L'holder è inerte di proposito: leggerlo (lato `BaseApiService`) NON inietta il
 
 Le risposte sono POST, non SSE: il canale è unidirezionale (server → client), e l'utente "risponde" con una normale chiamata API (un metodo di `ApiService` che usa `api_post`), come nell'esempio sopra. Il giro completo è notifica ricca (SSE) → azione utente → POST → eventuale esito (SSE). Un canale bidirezionale (chat, presence) vorrebbe WebSocket/SignalR, fuori scopo qui.
 
-Campanellino in navbar e storico: `shell.showNotifications` è opt-in (default `false`): un campanellino visibile ma mai alimentato è rumore, e si attiva (`shell: { showNotifications: true }`) quando il sito spinge notizie. Acceso, l'Engine mostra in navbar un campanellino (`NotificationBellComponent`) con badge delle non lette (`badgeNotifiche` del design system: conteggio o puntino) e pannello dello storico, alimentato dal signal `notifications()`. La sua presenza attiva lo stream (il componente inietta il servizio): di default un sito non avvia alcuna connessione SSE.
+Campanellino in navbar e storico: `shell.showNotifications` è opt-in (default `false`): un campanellino visibile ma mai alimentato è rumore, e si attiva (`shell: { showNotifications: true }`) quando il sito spinge notizie. Acceso, l'Engine mostra in navbar un campanellino (`NotificationBellComponent`) con badge delle non lette (`navbar.badgeNotifiche` del design system: conteggio o puntino) e pannello dello storico, alimentato dal signal `notifications()`. La sua presenza attiva lo stream (il componente inietta il servizio): di default un sito non avvia alcuna connessione SSE.
 
 Robustezza e accessibilità: la lista client è limitata (ultime 50) e deduplicata per id, così il replay SSE alla riconnessione (vedi backend) non genera doppioni e una scheda longeva non cresce all'infinito. Una notifica senza testo (payload di `type` e basta, gestita da un handler custom) non scrive nella regione `aria-live` e non emette un toast vuoto: resta nello storico, senza far leggere stringhe tecniche allo screen reader. Lato a11y: il nome del pulsante include il conteggio non lette (`"Notifiche, 3 non lette"`), una regione `aria-live` annuncia gli arrivi dal vivo, `Esc` chiude il pannello e le voci sono una lista semantica. (Il pannello è una lista in lettura, non un menu di comandi: niente roving da tastiera in stile CDK Menu, la primitiva sbagliata qui.) Lo storico sopravvive alla sessione: a ogni (ri)connessione dello stream il servizio chiama `GET /api/notifications/history` (`loadHistory()`) e fonde i risultati per id, così il campanellino si popola anche dopo un reload, su una nuova scheda o dopo una riconnessione. Le notifiche mirate a una connessione restano effimere (fuori dallo storico server); broadcast e gruppo persistono, ed è la base per uno storico per utente col login lato server (basta registrare un `INotificationGroupResolver`, vedi backend).
 
@@ -1246,7 +1397,7 @@ Non soltanto `<img>` e `<a>`: `appAsset` accetta i tag con `src` (`img`, `video`
 
 > Sorgente: `appAsset` / `appAssetHref` lavorano con gli asset gestiti da `AssetService` (id in `mapping.json`). Per un file caricato a runtime usa il binding diretto sullo slug: `[src]="api.getBlobUrl(slug)"` / `[href]="api.getBlobUrl(slug)"`.
 
-Lightbox su `<img appAsset>`: `[appAssetLightbox]="true"` mostra l'immagine ingrandita in un overlay (CDK Overlay, dialog ARIA-compliant, chiusura su Escape/backdrop/focus-trap) invece di portarci sopra la pagina o una nuova tab. Angoli arrotondati o no li decide `lightboxArrotondato` del design system.
+Lightbox su `<img appAsset>`: `[appAssetLightbox]="true"` mostra l'immagine ingrandita in un overlay (CDK Overlay, dialog ARIA-compliant, chiusura su Escape/backdrop/focus-trap) invece di portarci sopra la pagina o una nuova tab. Angoli arrotondati o no li decide `elevazione.angoli` del design system: con `'vivi'` l'immagine è squadrata come il resto.
 
 ```html
 <img appAsset="galleria-1" [appAssetWidth]="640" [appAssetLightbox]="true" alt="...">
@@ -1292,7 +1443,7 @@ Le traduzioni vivono in `src/assets/i18n/` (la copia in `public/` è output di b
 1. In `global-settings.json`: `"Localization.SupportedLanguages": ["it", "en", "fr"]` (codici a 2 lettere, **sottotag lingua base**, non varianti regionali come voci distinte, vedi limite sotto). Il nome nativo ("Français") lo deriva il frontend via `Intl.DisplayNames` (`LocalizationService`), e la tendina lo prende da lì.
 2. Aggiungi `basic.fr.json` e `addon.fr.json` in `src/assets/i18n/`. Il template porta i `basic` delle sue lingue (`it`, `en`) e non tocca quello di una lingua in più, che scrivi e mantieni tu: quando un merge aggiunge chiavi Engine, `i18n-check.sh` elenca quelle che mancano in `basic.fr.json`. Senza catalogo per la lingua l'intera pagina ricade sulla lingua di default, testi legali generati compresi.
 3. Aggiungi `fr.md` in ogni cartella di testo legale (`src/assets/legal/<pagina>/<parte>/`) e `<markdown>.fr.md` per ogni pagina con `markdown`: il build si ferma se ne manca uno (vedi «Pagine legali (`legal`)»). Nei path legali una lingua senza chiave usa il segmento inglese.
-4. `i18n-check.sh` in CI verifica che nessuna chiave manchi.
+4. `i18n-check.sh` in CI verifica che nessuna chiave manchi, fra le lingue e rispetto al codice: una chiave scritta per esteso in un template o in `translate.translate('…')` che non sta né in `basic` né in `addon` ferma il controllo.
 5. Nessun passo di routing: rotte, `hreflang` e sitemap per la nuova lingua si generano al prossimo `generate:statics` (vedi «Lingua nell'URL»).
 
 Togliere una lingua: basta rimuoverla da `SupportedLanguages`. I file `basic.*.json`/`addon.*.json` della lingua tolta restano orfani e nessun controllo li guarda (limite noto): cancellali a mano.
@@ -1651,7 +1802,7 @@ Varianti utili: `toSVG(config)` restituisce il QR come stringa SVG (vettoriale, 
 
 ## 🖼️ ImgBuilderService: Generazione Immagini da Testo
 
-`ImgBuilderService` genera immagini WebP da testo (o da testo sovrapposto a un'immagine) con SVG come formato intermedio. Un punto d'ingresso per formato di output (`buildCanvas`/`buildBlob`/`buildFile`), che riceve uno `spec` con `style` a scegliere l'implementazione.
+`ImgBuilderService` genera immagini WebP da testo (o da testo sovrapposto a un'immagine) senza SVG intermedio: l'impaginazione produce operazioni di disegno (`img-draw.ts`) che un solo pittore disegna su un canvas 2D, nel browser come sul server. Un punto d'ingresso per formato di output (`buildCanvas`/`buildBlob`/`buildFile`), che riceve uno `spec` con `style` a scegliere l'implementazione.
 
 **`style: 'plain'`**: testo su sfondo pieno, senza immagine di base. Quattro modalità di layout (default `'wrap'`):
 
@@ -1697,9 +1848,9 @@ const canvas = await this.img.buildCanvas({
 });
 ```
 
-Per allegare l'immagine a un `FormData`/upload c'è `buildFile(spec, filename?)`, che restituisce un `File` WebP pronto (è `buildBlob` avvolto in un `new File([...])`).
+Per allegare l'immagine a un `FormData`/upload c'è `buildFile(spec, filename?)`, che restituisce un `File` WebP pronto, o `null` come `buildBlob` (è `buildBlob` avvolto in un `new File([...])`).
 
-SSR-safe: i metodi statici (`ImgBuilderService.buildSvg()`, `buildPill()`, `buildCaption()`, `wrapText()`…) non toccano DOM né Angular e girano in Node.js: il server li usa per comporre le og:image.
+SSR-safe: i metodi statici (`ImgBuilderService.layoutPlain()`, `buildPill()`, `buildCaption()`, `fitTextBlocks()`, `wrapText()`…) non toccano DOM né Angular e girano in Node.js: il server li usa per comporre le og:image.
 
 Due limiti impliciti, nessuno dei due segnalato al chiamante:
 - **Clamp dimensionale silenzioso**: canvas finale fra 125 e 8000 px per lato (`DIMENSIONE_MIN_PX`/`DIMENSIONE_MAX_PX`). Un testo lunghissimo o un `ratio` estremo oltre il tetto viene riportato al valore massimo/minimo senza errore né warning: un layout inatteso, non un'eccezione.
@@ -1736,12 +1887,12 @@ L'og:image esiste in SSR: i crawler non eseguono JavaScript e vedono la versione
 
 - **`{ id }`**: asset statico risolto da `mapping.json`, come ogni altro `appAsset`. Disponibile a build time.
 - **Per lingua**: `ogImage` della pagina è lo stesso in tutte le lingue. Senza immagine la card si genera dal titolo già tradotto; con un'immagine per lingua l'`id` si sceglie nel `contentLoader` (`ctx.lang`), e `soloSfondo` della pagina resta. Ricetta in `AGENTS.md`.
-- **`{ blobGuid }`**: contenuto caricato a runtime (upload via `EngineBlobController`/`AppBlobStore`) che porta la propria immagine di anteprima, senza registrare nulla in `mapping.json`. Il Node SSR risolve l'URL con la convenzione di default `blob/{guid}?webopt=true`; un figlio con un endpoint blob diverso la sovrascrive con `configSEO.resolveBlobImageUrl: (guid: string) => string` in `site.ts`: l'Engine non assume la forma dell'URL.
+- **`{ blobGuid }`**: contenuto caricato a runtime (upload via `EngineBlobController`/`AppBlobStore`) che porta la propria immagine di anteprima, senza registrare nulla in `mapping.json`. Il Node SSR risolve l'URL con la convenzione di default `blob/{guid}?webopt=true`; un figlio con un endpoint blob diverso la sovrascrive con `backend: { blobUrl: (guid: string) => string }` in `site.ts`: l'Engine non assume la forma dell'URL.
 
 - **`configSEO.ogImage.soloSfondo`** (`site.ts`, default `false`): `true` mostra l'immagine intatta, senza titolo né favicon, su tutto il sito; una pagina lo cambia con `soloSfondo`.
 - **`soloSfondo`** (accanto a `id` o `blobGuid`): `true` = immagine intatta, senza titolo né favicon; `false` = con titolo e favicon; omesso = vale `configSEO.ogImage.soloSfondo` di `site.ts`. La pagina può andare in entrambe le direzioni. Conta solo un booleano: un altro valore (per esempio la stringa `"false"` arrivata da JSON) vale come omesso. Serve un'immagine (`id` o `blobGuid`): la card testuale non ha uno sfondo da mostrare. Con un `contentLoader`, l'`ogImage` del loader si fonde con quello statico della pagina (`mergeOgImage`): un'immagine del loader (`id` o `blobGuid` non vuoto) sostituisce quella statica, senza immagine nel loader (anche `id: undefined` o `''`) resta la statica, o la card generata se la pagina non ne ha, e `soloSfondo` è quello del loader se lo dichiara, altrimenti quello della pagina; un `ogImage` `false` del loader vale `false`, mentre `null` o `undefined` valgono «nessun valore» e resta quello della pagina. Es. `ogImage: { id: 'img4k', soloSfondo: true }`.
 
-Costo di `{ blobGuid }` rispetto a `{ id }`: `{ id }` risolve a un path su disco già nel bundle, senza rete. `{ blobGuid }` vuole un fetch HTTP del Node SSR verso il backend per i byte dell'immagine (a ogni cache-miss), con un secondo fetch di fallback verso la variante non ottimizzata (`webopt` raw) se il primo fallisce e non c'è un `configSEO.resolveBlobImageUrl` custom, di norma perché l'originale supera il tetto di decodifica di `?webopt=true` (40 megapixel, vedi [backend/README.md](../backend/README.md) §"EngineBlobController"). In quel caso `/cdn-cgi/preview` decodifica e ridimensiona con `sharp` l'immagine a piena risoluzione due volte nello stesso processo SSR (sfondo sfocato + primo piano nitido): per un'immagine grandissima è un costo di CPU/memoria per singola anteprima da tenere presente prima di esporre `{ blobGuid }` su contenuto degli utenti senza un limite di risoluzione a monte.
+Costo di `{ blobGuid }` rispetto a `{ id }`: `{ id }` risolve a un path su disco già nel bundle, senza rete. `{ blobGuid }` vuole un fetch HTTP del Node SSR verso il backend per i byte dell'immagine (a ogni cache-miss), con un secondo fetch di fallback verso la variante non ottimizzata (`webopt` raw) se il primo fallisce e non c'è un `backend.blobUrl` custom, di norma perché l'originale supera il tetto di decodifica di `?webopt=true` (40 megapixel, vedi [backend/README.md](../backend/README.md) §"EngineBlobController"). In quel caso `/cdn-cgi/preview` decodifica e ridimensiona con `sharp` l'immagine a piena risoluzione due volte nello stesso processo SSR (sfondo sfocato + primo piano nitido): per un'immagine grandissima è un costo di CPU/memoria per singola anteprima da tenere presente prima di esporre `{ blobGuid }` su contenuto degli utenti senza un limite di risoluzione a monte.
 
 ### JSON-LD Strutturato (grafo Schema.org)
 
@@ -1809,13 +1960,13 @@ La versione è dichiarata in `global-settings.json` (`project.version`) e distri
 
 ### Meccanica
 
-Tab senza Service Worker (con `isWebApp:false`, in ogni caso): polling a intervalli (default 10 minuti, configurabile con `versionCheckIntervalMs` in `site.ts`) che scarica `/index.csr.html` (la shell statica del build SSR; `/index.html` se risponde 404, in sviluppo) e confronta il meta `app-version` → se cambia → notifica → un hard reload attiva la nuova versione.
+Tab senza Service Worker (con `isWebApp:false`, in ogni caso): polling a intervalli (default 10 minuti, configurabile con `aggiornamento.intervalloMs` in `site.ts`) che scarica `/index.csr.html` (la shell statica del build SSR; `/index.html` se risponde 404, in sviluppo) e confronta il meta `app-version` → se cambia → notifica → un hard reload attiva la nuova versione.
 
 PWA / tab con SW attivo: la shell offline del Service Worker è `/index.csr.html` (`ngsw-config.json`, `index`), in cache. Decide SwUpdate, che emette `VERSION_READY` quando la nuova versione è scaricata → l'utente conferma → `activateUpdate()` + reload. Il polling resta acceso accanto e scavalca il SW (header `ngsw-bypass`): se vede una versione nuova prima di SwUpdate, alla conferma la fa scaricare e attivare, poi ricarica. Uno stato irrecuperabile del SW (`SwUpdate.unrecoverable`: la versione in cache non ha più i suoi file sul server) propone lo stesso dialogo, che ricarica e basta.
 
 #### Personalizzare la UX di Aggiornamento
 Di default la notifica è un dialog di conferma bloccante (`NotificationService.confirm`) seguito da un ricaricamento forzato (`window.location.reload()`), che interromperebbe un utente a metà di un form lungo o di una partita.
-In `site.ts` `onVersionUpdateAvailable(apply: () => void)` devia questo comportamento: l'Engine consegna la callback `apply` (che incapsula attivazione SW e ricaricamento) e **il progetto decide come e quando** invocarla (es. una snackbar non bloccante "Aggiorna ora"). Se l'hook fallisce, interviene il dialog di default, e l'aggiornamento non va perso. Esempi d'uso in `AGENTS.md`.
+In `site.ts` `aggiornamento: { quandoDisponibile: (applica) => … }` devia questo comportamento: l'Engine consegna la callback `applica` (che incapsula attivazione SW e ricaricamento) e **il progetto decide come e quando** invocarla (es. una snackbar non bloccante "Aggiorna ora"). Se l'hook fallisce, interviene il dialog di default, e l'aggiornamento non va perso. Esempi d'uso in `AGENTS.md`.
 
 Consenso TechnicalOptional (PWA): il polling parte in ogni caso, anche prima del consenso, perché legge il meta `app-version` via `fetch` senza scrivere niente nel browser. Il consenso decide il Service Worker: senza, non è registrato e il polling è l'unica fonte; accettato, il SW si registra dal caricamento successivo e da lì decide SwUpdate.
 
@@ -1893,29 +2044,36 @@ Oltre a `path`, `title` e `description`, ogni dichiarazione di pagina (nei file 
 A livello top di `site.ts` (oltre a `pages`) si dichiarano struttura e comportamento del sito. Ogni campo ha un default: si dichiarano quelli da cambiare. Il menu di header/footer è un dato risolto a runtime in `nav.ts`, vedi «Navigazione Multilivello».
 ```typescript
 // site.ts
-homePage: PageType.Home,           // pagina del brand/logo nella navbar (se omessa, niente brand in navbar)
-loginPage: PageType.Login,         // dove mandare gli utenti non autenticati (se omessa: resta sulla pagina con la modale 401); esistenza e link in navbar da Features
+slot: {
+    home: PageType.Home,           // pagina del brand/logo nella navbar e radice del breadcrumb (se omessa, niente brand in navbar)
+    login: PageType.Login,         // dove mandare gli utenti non autenticati (se omessa: resta sulla pagina con la modale 401); esistenza e link in navbar da Features
+},
 
 shell: {
     designSystem: demoDesignSystem, // DesignSystemFactory importato: tono, colori, navbar/footer/pannello, ruoli, font, og (vedi «Design system e tema»)
     showNotifications: false,       // campanellino notifiche realtime con storico (default false, opt-in): una funzione del sito, non estetica
+    apertura: () => import('./components/shared/apertura/apertura.component').then(m => m.AperturaComponent),   // vedi «Apertura del sito»
+    prefetch: false,                // scarica la pagina prima del clic (puntatore fermo, focus, tocco), default false, opt-in → vedi «Precaricamento per intento»
 },
 
 isWebApp: false,                   // funzionalità PWA (Service Worker, aggiornamenti, install offline), default false, opt-in
-prefetchOnIntent: false,           // scarica la pagina prima del clic (puntatore fermo, focus, tocco), default false, opt-in → vedi «Precaricamento per intento»
 
 legal: { /* … */ },                // pagine legali → vedi «Pagine legali (`legal`)»
 configSEO: {                       // configurazione SEO di sito. Un tipo sbagliato ferma il build
     ogImage: { soloSfondo: false },          // og:image senza titolo né favicon → vedi «`OgImageRef`»
     jsonld: { /* … */ },                     // dati di identity esposti nel JSON-LD → vedi «JSON-LD Strutturato»
     formatBrowserTitle: (pageTitle, appName) => `${pageTitle} | ${appName}`,
-    resolveBlobImageUrl: (guid) => `blob/${guid}?webopt=true`,   // vedi «`OgImageRef`»
     dynamicSitemapCache: true,               // cache in-process di /sitemap.xml per le pagine con `dynamicParams`, default true
 },
-resolveBreadcrumb: (type, ctx) => null,          // vedi «`app-breadcrumb`»
-versionCheckIntervalMs: 10 * 60 * 1000,
-onVersionUpdateAvailable: (apply) => { /* … */ },           // vedi «Controllo Versione e Aggiornamenti»
+aggiornamento: {                   // vedi «Controllo Versione e Aggiornamenti»
+    intervalloMs: 10 * 60 * 1000,
+    quandoDisponibile: (applica) => { /* … */ },
+},
+backend: {
+    blobUrl: (guid) => `blob/${guid}?webopt=true`,   // percorso delle immagini blob (og:image, icona, /cdn-cgi/asset) → vedi «`OgImageRef`»
+},
 ```
+Il breadcrumb personalizzato non sta qui ma in `nav.ts`, con il resto della navigazione: `breadcrumb: (type, ctx) => …` accanto a `header` e `footer` (vedi «`app-breadcrumb`»).
 
 > `description` (mappa per-lingua `{ it, en, … }`) vive in `global-settings.json → site`. Ogni scelta estetica, brand e smoke compresi, è del design system attivo.
 
@@ -1925,9 +2083,9 @@ Per un sito personale/portfolio imposta `personal: true` in `identity.json`: l'e
 
 > `isWebApp: false` rende il sito non installabile: il Service Worker non si registra (e `CookieConsentService` lo de-registra a runtime), `generate-statics.ts` non genera `manifest.webmanifest` e toglie da `index.html` i trigger di installabilità (`<link rel="manifest">`, `mobile-web-app-capable`, i meta `apple-mobile-web-app-*`), e il server SSR risponde `404` al manifest. Così non compare il prompt "Aggiungi a schermata Home" (a Chrome Android per l'installabilità basta il manifest, anche senza Service Worker). Con `isWebApp: true` la PWA è completa. Favicon e `<link rel="apple-touch-icon">` restano presenti in ogni caso: "Aggiungi a Home" su iOS/Safari funziona anche senza manifest/Service Worker, e anche un sito non installabile ha un'icona vera in home invece del placeholder screenshot.
 
-### Precaricamento per intento (`prefetchOnIntent`)
+### Precaricamento per intento (`shell.prefetch`)
 
-Con `prefetchOnIntent: true` in `site.ts` il codice di una pagina si scarica **prima del clic**, appena chi naviga mostra l'intento: il puntatore fermo su un link per 100 ms, il focus da tastiera, l'inizio di un tocco. Il clic trova il codice già in cache e la pagina si apre subito. Spento di serie.
+Con `shell: { prefetch: true }` in `site.ts` il codice di una pagina si scarica **prima del clic**, appena chi naviga mostra l'intento: il puntatore fermo su un link per 100 ms, il focus da tastiera, l'inizio di un tocco. Il clic trova il codice già in cache e la pagina si apre subito. Spento di serie.
 
 - **Vale per ogni link interno** (navbar, footer, breadcrumb, contenuti, Markdown), senza toccare i template: un solo ascolto delegato sul documento, non una direttiva da mettere sui link. Un link esterno, un `target` diverso da `_self`, un `download`, un `mailto:` o una pagina che non c'è non scaricano niente.
 - **Quanto costa**: una pagina si scarica una volta sola, al massimo due scaricamenti insieme, mai a scheda nascosta, né con `saveData` o una connessione 2G. Un passaggio in volo del puntatore (verso un altro link) non scarica niente. Un errore di rete non si segnala: il clic ritenta da sé. Non c'è traffico dal server: sono richieste dei chunk al solito hosting statico.
@@ -1999,19 +2157,20 @@ Voci di primo livello (Navbar Desktop): le voci che non entrano nella riga finis
 
 Tastiera e screen reader, senza configurazione: ogni dropdown e sottomenu dichiara il pannello che apre (`aria-controls`, `aria-expanded`). Il sottomenu è un disclosure: su desktop il flyout si apre col suo bottone (click, Invio, Spazio, che lo alternano) o col passaggio del mouse, non al focus; si chiude quando il focus esce dal gruppo, e fra voce e flyout non c'è spazio in cui il mouse lo perda. Il CSS che lo mostra guarda la classe `.dropdown-submenu.expanded`, non più `:hover`/`:focus-within`. Escape chiude **solo il livello aperto più di recente** e ridà il focus al suo bottone (dropdown dentro il menu mobile: prima il dropdown, poi il menu), il click fuori dalla navbar chiude i dropdown e richiude anche i sottomenu annidati. Il menu mobile è un pannello a tutto schermo: aprendolo il focus entra nella prima voce e il resto della pagina diventa `inert` (fuori da Tab e screen reader) finché non si chiude; allargando la finestra oltre md si chiude da solo. Lo stesso comportamento di chiusura (Escape a pila, click fuori, focus di ritorno) è disponibile per un pannello tuo con `injectDismiss({ open, close, returnFocus })` da `core/engine/utils/dismiss.ts`; i pannelli su CDK Overlay (menu contestuale, lightbox) usano già quello di CDK.
 
-Voci visibili da loggato (`authOnly`): `addPage`/`addLink`/`addGroup` accettano un terzo parametro opzionale `{ authOnly: true }`: la voce (o, su `addGroup`, l'intero gruppo coi suoi figli) compare in navbar e footer per gli utenti loggati e sparisce per visitatori e bot (nessun link verso una pagina a cui non accederebbero). È il complemento lato menu di `requiresAuth` sulla pagina (vedi «Proteggere una Pagina»): quello protegge la rotta, questo nasconde la voce.
+Voci per login e ruolo: la voce di una pagina segue la pagina. `addPage` di una pagina `requiresAuth` compare in navbar e footer solo a chi è loggato, una `requiresRole` solo a chi ha uno dei ruoli; visitatori e bot non vedono link a pagine dove non entrerebbero. Le opzioni lo cambiano: `addPage` (secondo parametro), `addLink` e `addGroup` (terzo) accettano `{ authOnly, requiresRole }`. Su `addGroup` vale per l'intero gruppo coi suoi figli; `authOnly: false` su una pagina riservata la mostra comunque (chi clicca va al login).
 
 ```typescript
 header: (h) => {
-    h.addPage(PageType.AreaRiservata, { authOnly: true }); // da loggato
+    h.addPage(PageType.AreaRiservata);                     // requiresAuth nella pagina: già solo da loggato
+    h.addLink('https://status.esempio.it', 'navStato', { authOnly: true });   // un link non è una pagina: lo si dice
     h.addGroup('navAdmin', g => {                          // l'intero gruppo, non i figli uno per uno
         g.addPage(PageType.Utenti);
         g.addPage(PageType.Impostazioni);
-    }, { authOnly: true });
+    }, { requiresRole: Ruoli.Admin });
 }
 ```
 
-Volutamente binario (loggato/sloggato, via `TokenService.isLoggedIn()`), non un sistema di ruoli: la navbar resta generica, e un progetto che vuole granularità per ruolo filtra a monte (nel proprio resolver di `nav.ts`, prima di costruire la voce, o componendo il menu in base a `session<T>()`), non nell'Engine.
+È un filtro della vista, non una protezione: il guard protegge la rotta, il backend i dati. Il menu si ricalcola a login, logout e cambio di sessione (`TokenService`).
 
 #### Footer: oltre i link (`addField`/`addText`/`addSocialLink`/`addCustom`)
 
@@ -2037,15 +2196,15 @@ export const navResolver: ShellNavResolver = {
 
 - **`addField(FooterField.<Campo>, { itemClass? })`**: legge e formatta il campo da `Identity` (`GET /identity`), con la formattazione di `identity-format.ts` (indirizzo, valuta...). Si nasconde da sé se l'identità del sito non valorizza quel campo: nessuna chiave i18n né forma dei dati da conoscere lato Dominio. `FooterField` (`core/engine/footer-content.ts`) copre 19 campi: dati societari (`RagioneSociale`/`PartitaIva`/`CodiceFiscale`/`PartitaIvaCodiceFiscale`/`RegistroImprese`/`NumeroRea`/`CodiceSdi`/`CapitaleSociale`/`CapitaleVersato`/`SocioUnico`/`InLiquidazione`), contatti (`SedeLegale`/`Telefono`/`Email`/`Pec`), ruoli GDPR (`RappresentanteLegale`/`TitolareDelTrattamento`/`ResponsabileProtezioneDati`), orari (`OpeningHours`).
 - **`addText(label, value, { itemClass?, kind?, skipEmptyValue? })`**: coppia libera etichetta/valore; `value` non passa MAI da i18n (è un dato, non una stringa di interfaccia). `skipEmptyValue` (default `true`) nasconde la voce se `value` è vuoto, utile quando il valore viene da un'API.
-- **`addSocialLink(url, label?, { itemClass?, authOnly? })`**: deliberatamente NON un `FooterField`: quali profili social mostrare, e in che ordine, è una scelta di progetto esplicita.
-- **`addCustom(component, { inputs?, itemClass?, authOnly?, key? })`**: via di fuga per contenuto arbitrario, reso via `NgComponentOutlet`, stesso ruolo di `kind: 'raw'` in `structured-data.ts`: quando le altre forme non bastano.
+- **`addSocialLink(url, label?, { itemClass?, authOnly?, requiresRole? })`**: deliberatamente NON un `FooterField`: quali profili social mostrare, e in che ordine, è una scelta di progetto esplicita.
+- **`addCustom(component, { inputs?, itemClass?, authOnly?, requiresRole?, key? })`**: via di fuga per contenuto arbitrario, reso via `NgComponentOutlet`, stesso ruolo di `kind: 'raw'` in `structured-data.ts`: quando le altre forme non bastano.
 - **`FooterSectionBuilder.hideLegalStrip()`** (a livello di `footer`, non di gruppo): spegne la fascia automatica delle pagine legali, per chi le inserisce a mano in un gruppo.
 
 Senza `footer` in `nav.ts` vale il footer di serie dell'Engine (`defaultFooterResolver` in `shell-nav.ts`): dati societari, dati legali, contatti e, se l'identità li ha, i social. Un `footer` di progetto lo sostituisce per intero; per aggiungere una colonna e tenere il resto, il `footer` chiama prima `defaultFooterResolver(f, ctx)` e poi aggiunge i suoi gruppi. La riga "small print" in fondo si cambia con `footerCopyright: (ctx) => string` (sincrona o `async`), un campo di `ShellNavResolver` accanto a `header`/`footer`; il testo passa da `markdownLite` (`[testo](url)` e `**grassetto**`). Default: `defaultFooterCopyright` (`© anno **appName** | diritti riservati`).
 
 `ctx` (`ShellNavContext`, lo stesso per header e footer) porta `lang`, `getPath(type, lang)` e `identity: Identity | null`, risolta una volta insieme al resto; lo stato di login si legge da `TokenService`/`AuthService`. `identity` serve a filtrare `identity.social` come nell'esempio sopra, senza una seconda chiamata API.
 
-Icona di brand nella navbar (`brandIcon`): campo opzionale di `ShellNavResolver`, sincrono o `async` come `header`/`footer`, risolto una volta insieme a loro. Restituisce una stringa: assente → `favIcon`, altrimenti lo stesso valore che passeresti ad `[appAsset]` (chiave di `mapping.json` o slug di un blob), per un'icona diversa dal favicon nell'header. È un dato risolto a runtime e dipende anche da un'API. Questo campo decide QUALE icona; SE comparire lo decide `showBrandIcon` del ruolo, o `marchio.icona` del design system se il ruolo non lo nomina (vedi «Ruoli di Pagina (`layout.role`)»).
+Icona di brand nella navbar (`brandIcon`): campo opzionale di `ShellNavResolver`, sincrono o `async` come `header`/`footer`, risolto una volta insieme a loro. Restituisce una stringa: assente → `favIcon`, altrimenti lo stesso valore che passeresti ad `[appAsset]` (chiave di `mapping.json` o slug di un blob), per un'icona diversa dal favicon nell'header. È un dato risolto a runtime e dipende anche da un'API. Questo campo decide QUALE icona; SE comparire lo decide `navbar.marchio.icona` del ruolo, o quello del design system se il ruolo non lo nomina (vedi «Ruoli di Pagina (`layout.role`)»).
 
 ```typescript
 // nav.ts
@@ -2063,7 +2222,7 @@ L'Engine genera le pagine legali: rotta sotto `/policy/`, `PolicyComponent` (`co
 
 #### Slot
 
-La sezione `legal` di `site.ts` funziona come `homePage`/`loginPage`: uno slot per pagina standard, valorizzato con un `PageType` del progetto. Il nome dell'ID è libero (la demo li dichiara nel `PageType` di `site.ts`), il significato lo dà lo slot:
+La sezione `legal` di `site.ts` funziona come `slot: { home, login }`: uno slot per pagina standard, valorizzato con un `PageType` del progetto. Il nome dell'ID è libero (la demo li dichiara nel `PageType` di `site.ts`), il significato lo dà lo slot:
 ```typescript
 legal: {
   privacy: { page: PageType.PrivacyPolicy, updated: new Date('2026-09-22') },  // obbligatoria
@@ -2097,10 +2256,11 @@ Una cartella per pagina, `src/assets/legal/<cartella>/` (`privacy`, `cookie`, `T
 2. Nella Privacy, ambito e dati di navigazione generati dall'Engine (vedi «Dati di navigazione e installazione» sotto).
 3. Nella Cookie Policy composta, l'elenco dei cookie per categoria (Engine + `COOKIE_MAP`).
 4. Le parti delle funzioni attive, nell'ordine della tabella sotto, ognuna col proprio titolo.
-5. Nella Dichiarazione di accessibilità, lo stato di conformità con l'eventuale elenco dei `nonAccessibili`.
-6. `outro/` (facoltativa).
-7. Nella Cookie Policy: con `markdown`, l'elenco dei cookie; poi il pannello delle preferenze (quando il visitatore ha già risposto al banner) e la guida ai browser.
-8. In coda, la sezione dell'identità, generata dal codice, con i campi che servono a quella pagina (un campo non valorizzato non compare; senza dati la sezione non compare, titolo compreso):
+5. Nelle Note legali, la sezione «Hosting e gestione tecnica» generata dall'Engine dai fatti dell'installazione (`renderHostingNote` in `core/engine/legal/hosting-info.ts`).
+6. Nella Dichiarazione di accessibilità, lo stato di conformità con l'eventuale elenco dei `nonAccessibili`.
+7. `outro/` (facoltativa).
+8. Nella Cookie Policy: con `markdown`, l'elenco dei cookie; poi il pannello delle preferenze (quando il visitatore ha già risposto al banner) e la guida ai browser.
+9. In coda, la sezione dell'identità, generata dal codice, con i campi che servono a quella pagina (un campo non valorizzato non compare; senza dati la sezione non compare, titolo compreso):
    - Privacy e Cookie, "Titolare del trattamento" (art. 13 GDPR): ragione sociale, sede legale, P.IVA/CF, titolare del trattamento e DPO se dichiarati, email, PEC, telefono.
    - Termini, "Gestore del sito": ragione sociale, sede legale, P.IVA/CF, email, PEC, telefono.
    - Note legali, "Gestore del sito" (D.Lgs. 70/2003 art. 7, art. 2250 c.c.): in più registro imprese, REA, capitale sociale e versato, socio unico, stato di liquidazione.
@@ -2118,12 +2278,12 @@ Una cartella per pagina, `src/assets/legal/<cartella>/` (`privacy`, `cookie`, `T
 
 Funzione spenta = la parte non compare. Per dire qualcosa proprio a funzione spenta (es. "il sito non salva nulla sul dispositivo" senza Cookie Policy) c'è la sottocartella `off/` della parte (`privacy/mail/off/it.md`), che prende il posto della parte in quel caso: facoltativa. Di serie l'Engine ne porta due, perché ogni sito ne ha bisogno: `privacy/cookiePolicy/off` (nessun cookie né tracciamento, quindi nessun consenso) e `privacy/form/off` («Contatti via email»: chi scrive al titolare ai recapiti della pagina ha i suoi dati trattati solo per rispondere; la sezione compare solo se l'identità che la pagina ha in mano, qualunque ne sia la fonte, dà almeno un'email o una PEC: lo decide `PolicyComponent` a render, con gli stessi campi del footer, senza leggere nessun file). Un progetto le sostituisce con un file proprio nella stessa posizione.
 
-**Riepilogo "in sintesi"**: informativa a strati (un riassunto in linguaggio semplice prima del testo esteso) sulla stessa pagina, invece che su una pagina separata — la forma raccomandata dal Garante quando non c'è un'informativa breve a parte. Compare, come citazione Markdown (`> `), prima di `intro/`, solo sulle pagine dove l'Engine conosce fatti veri da riassumere:
+**Riepilogo "in sintesi"**: informativa a strati (un riassunto in linguaggio semplice prima del testo esteso) sulla stessa pagina, invece che su una pagina separata — la forma raccomandata dal Garante quando non c'è un'informativa breve a parte. Compare, come citazione Markdown (`> `), sotto il titolo di `intro/` e la data, prima del corpo dell'introduzione, solo sulle pagine dove l'Engine conosce fatti veri da riassumere:
 - **Privacy**: da `LegalFacts` (`renderNavigationSummary` in `core/engine/legal/hosting-info.ts`), stessi fatti di «Dati di navigazione e installazione» sotto — quali dati in breve, la conservazione dichiarata (un intervallo, «da 4 a 10 settimane», se i log hanno durate diverse), se l'IP serve anche al rate limiting.
 - **Cookie**: da `COOKIE_MAP` (categorie presenti, quante voci, se serve il consenso — sempre tranne che con le sole voci Technical).
 - **Accessibilità**: dallo stato di conformità (`nonAccessibili` dello slot) — pieno, o parziale col numero di eccezioni note.
 
-Termini di servizio e Note legali non ne hanno uno: sono testo del progetto da cima a fondo, e l'Engine non vi aggiunge un'affermazione che non possa verificare da sé. Come `nav*`/`acc*`, le chiavi `cookieSintesi*`/`accessibilitaSintesi*` di `basic.*.json` si ridefiniscono in `addon.*.json` senza toccare l'Engine.
+Termini di servizio e Note legali non ne hanno uno: non c'è un riepilogo verificabile da fare (le Note legali hanno comunque la sezione generata sull'hosting, punto 5 sopra). Come `nav*`/`acc*`, le chiavi `cookieSintesi*`/`accessibilitaSintesi*` di `basic.*.json` si ridefiniscono in `addon.*.json` senza toccare l'Engine.
 
 Un link a un'altra pagina legale si scrive col nome del suo slot, `[Cookie Policy](policy:cookie)` (slot: `privacy`, `cookie`, `termsOfService`, `legalNotice`, `accessibility`): la pagina lo trasforma nel percorso di quello slot nella lingua corrente, e se quella pagina non esiste resta il solo testo. Uno slot scritto male ferma il build. Le voci `extra` non hanno uno slot: a una di loro si rimanda col suo percorso.
 
@@ -2204,7 +2364,7 @@ readonly fascia   = input<string>();         // dal parametro di rotta `:fascia`
 readonly q        = input<string>();         // dalla query `?q=...`
 ```
 
-> È lo stesso meccanismo della rotta d'errore dell'Engine: `error/:errorCode` → `ErrorComponent` legge `readonly errorCode = input(404, …)`.
+> È lo stesso meccanismo della rotta d'errore dell'Engine: `error/:errorCode` → `ErrorPageComponent` legge `readonly errorCode = input(404, …)`.
 
 4. Il resolver è già cablato: ogni pagina foglia ha `route.resolve = { contentByResolve: … }`, l'Engine risolve il contenuto della pagina (il `contentLoader` dichiarato, eseguito dal `ContentResolver` dell'Engine) e lo consegna nell'input `contentByResolve`, che `PageBaseComponent` legge già (`input<ResolvedPage<T> | null>()`). Estendendo la base hai il contenuto risolto senza scrivere nulla; i tuoi `input()` servono per i canali 1-3. Il `contentLoader` riceve `ctx` con `lang`, `params` (i `:segmenti`) e `query` (i parametri di query, il primo valore per chiave, come al momento della risoluzione: un cambio della sola query sulla stessa pagina non lo rilancia).
 
@@ -2340,7 +2500,7 @@ downloadQr() {
 }
 ```
 
-- **Output `blobChange`**: blob raw per `share.downloadBlob()` / `share.shareText()`
+- **Output `blobChange`**: blob raw per `share.downloadBlob()` / `share.shareBlob()`
 - **Output `errorChange`**: messaggio localizzato (o `null` se la generazione è riuscita)
 - **SSR-safe**: `src = null` server-side
 - **Selector vincolato**: `img[appQrContent]` → errore TypeScript a compile-time su elementi diversi da `<img>`
@@ -2361,7 +2521,7 @@ La directive `ContextMenuDirective` aggiunge un menu contestuale a qualsiasi ele
 readonly menuOptions: ContextMenuOption[] = [
     { label: 'Copia link',  icon: 'fa-solid fa-copy',        action: () => this.copyLink() },
     { label: 'Condividi',   icon: 'fa-solid fa-share-nodes',  action: () => this.shareItem() },
-    { label: 'sep-1', separator: true },   // divisore: label obbligatoria e unica (fa da chiave del @for), non mostrata
+    { label: 'sep-1', separator: true },   // divisore: `label` richiesta dal tipo ma non mostrata, non mostrata
     { label: 'Elimina',     icon: 'fa-solid fa-trash',        action: () => this.deleteItem() },
 ];
 ```
@@ -2421,14 +2581,14 @@ Il percorso (Home → ... → pagina corrente) lo calcola `BreadcrumbService` ri
 // design system di progetto
 export const mioDesignSystem = extendDesignSystem(cartaDesignSystem, {
     breadcrumb: { show: true },                         // acceso su ogni pagina tranne la home
-    ruoloPagina: { legal: { showBreadcrumb: false } },  // tranne le policy
+    ruoloPagina: { legal: { breadcrumb: { show: false } } },  // tranne le policy
 });
 ```
 
-Per un percorso non deducibile dall'albero (es. un'entità di una pagina `dynamicParams` che vuole un livello in più, da dati esterni), sovrascrivi il resolver invece del componente:
+Per un percorso non deducibile dall'albero (es. un'entità di una pagina `dynamicParams` che vuole un livello in più, da dati esterni), sovrascrivi il calcolo in `nav.ts`, accanto a header e footer, invece del componente (vale anche per il JSON-LD):
 ```typescript
-// site.ts
-resolveBreadcrumb: (type, ctx) => {
+// nav.ts
+breadcrumb: (type, ctx) => {
     if (type !== PageType.SocialFeed) return null;    // null → torna al calcolo automatico
     return [
         { label: 'breadcrumbHome', path: '/' },
@@ -2501,9 +2661,11 @@ Network con branding integrato (30+): `facebook`, `instagram`, `twitter` (X), `l
 - **Loghi solo a colori** (`image`: Google): la "G" monocromatica è vietata, la pastiglia bianca porta la G ufficiale a colori.
 - **Glifi scelti per la pastiglia tonda**: `facebook-f`, `linkedin-in`, `pinterest-p`, `vimeo-v`, `reddit-alien`, `x-twitter`, `btc` al posto delle varianti con cerchio o quadrato proprio.
 
-`brandColors(key)` espone gli stessi valori ai componenti contatto (WhatsApp, Telegram) e all'embed: una fonte sola. Le funzioni pure stanno in `social-link/social-networks.ts` (senza componenti; legge `site.ts` per `iconeSocial`) e si importano da lì nel codice di progetto: `detectSocialKey(url)` (la rete dall'URL, `''` se ignota), `socialIcon(key)` (la classe Font Awesome, `undefined` se ignota), `brandColors(key)` (pastiglia e marchio, con `iconeSocial` già applicato). Un link con l'icona giusta in un componente tuo è un `<app-link-badge>` con quei valori, senza ricopiare la mappa.
+`brandColors(key)` espone gli stessi valori ai componenti contatto (WhatsApp, Telegram) e all'embed: una fonte sola. Le funzioni pure stanno in `social-link/social-networks.ts` (senza componenti; legge `site.ts` per `colori.social`) e si importano da lì nel codice di progetto: `detectSocialKey(url)` (la rete dall'URL, `''` se ignota), `socialIcon(key)` (la classe Font Awesome, `undefined` se ignota), `brandColors(key)` (pastiglia e marchio, con `colori.social` già applicato). Un link con l'icona giusta in un componente tuo è un `<app-link-badge>` con quei valori, senza ricopiare la mappa.
 
-**Colori del tema invece del marchio**: con `iconeSocial: 'tema'` nel design system, `brandColors` restituisce la pastiglia neutra del tema, la stessa di email e telefono (sfondo `--bs-emphasis-color`, glifo `--bs-body-bg`), per un sito che vuole tutte le icone uguali. I glifi a disco seguono la stessa coppia di colori, il disco in `--bs-emphasis-color` e il ritaglio in `--bs-body-bg`; un logo che il marchio vieta in monocromo (la "G" di Google) resta nei suoi colori. Un colore non censito (`color` senza `fg`, es. in un `app-link-badge` generico) ha il glifo nero o bianco scelto per contrasto.
+**Colori del tema invece del marchio**: con `colori.social: 'tema'` nel design system, `brandColors` restituisce la pastiglia neutra del tema, la stessa di email e telefono (sfondo `--bs-emphasis-color`, glifo `--bs-body-bg`), per un sito che vuole tutte le icone uguali. I glifi a disco seguono la stessa coppia di colori, il disco in `--bs-emphasis-color` e il ritaglio in `--bs-body-bg`; un logo che il marchio vieta in monocromo (la "G" di Google) resta nei suoi colori. Un colore non censito (`color` senza `fg`, es. in un `app-link-badge` generico) ha il glifo nero o bianco scelto per contrasto.
+
+**Loghi del progetto**: `social: { icone: { instagram: 'assets/social/instagram.svg' } }` nel design system sostituisce l'icona di serie di quella rete in ogni `app-social-link` (e nei contatti che lo usano). L'SVG è una sagoma: si disegna nel colore del glifo (`mask-image`), quindi segue `colori.social` e il contrasto come un glifo Font Awesome, e i suoi colori non contano. Le chiavi sono quelle di `detectSocialKey` (minuscole); il percorso è un `.svg` servito dal sito, controllato al build. Una rete con logo a colori obbligatorio (la «G» di Google) tiene il suo. Un `app-icon` tuo fa lo stesso con l'input `[mask]`.
 
 ### `app-link-badge`: Link a Badge con Icona
 
@@ -2541,7 +2703,7 @@ Componente presentazionale di basso livello: un `<a>` (in nuova scheda se è un 
     <ul>@for (s of items; track s.id) { <li>{{ s.nome }}</li> }</ul>
   </ng-template>
   <ng-template appPagedEmpty> <!-- facoltativo: senza, c'è lo stato vuoto di serie -->
-    <app-empty-state titleKey="nessunRisultato" />
+    <app-empty-state titleKey="nessunRisultatoStato" />
   </ng-template>
   <ng-template appPagedError let-retry="retry"> <!-- facoltativo: senza, un avviso con «Riprova» -->
     <button (click)="retry()">Riprova</button>
@@ -2559,7 +2721,7 @@ Il binding `[appPagedItems]="carica"` serve solo a far dedurre al template il ti
 | Input / uscita | Cosa fa |
 | :--- | :--- |
 | `load` (obbligatorio) | `({ page, pageSize, signal }) => Promise<{ items, total }>`: la decidi tu. `items` = solo gli elementi di quella pagina; `total` = quanti in tutto. `signal` (facoltativo da usare) si interrompe quando la risposta non serve più: passalo a `fetch` per chiudere anche la richiesta. |
-| `pageSize` (20) | Elementi per pagina. Un valore non valido (0, negativo, decimale) ripiega su 20. |
+| `pageSize` (20) | Elementi per pagina. Un decimale si arrotonda per difetto; un valore che resta sotto 1 (0, negativo, non numerico) ripiega su 20. |
 | `reloadOn` | Un valore qualunque (filtri, testo): quando cambia si torna a pagina 1 e si ricarica. Per un testo digitato passa il valore *dopo* il debounce. |
 | `[(page)]` (1) | La pagina, per leggerla o scriverla da fuori (es. nell'indirizzo). Un valore non valido riporta a 1. |
 | `pagination` (`'bottom'`) | `'top'` \| `'both'` \| `'none'`. Con `none` la disegni tu con `goTo(page)` e `state.pages` del template. |
@@ -2849,7 +3011,9 @@ Un video, un podcast, un player di un altro sito, **senza nessuna richiesta a te
 | `vimeo` | `123456` o `123456/hash` (video non in elenco) | `https://player.vimeo.com` |
 | `spotify` | `episode/<22 car.>`, `show/…`, `track/…`, `album/…`, `playlist/…` | `https://open.spotify.com` |
 | `spreaker` | `episode/12345` o `show/678` (l'ultimo episodio) | `https://widget.spreaker.com` |
+| `instagram` | `p/<codice>`, `reel/<codice>` o un nome utente (il profilo) | `https://www.instagram.com` |
 
+- **Opzioni del player** (inizio, autoplay, colore): `withEmbedParams(provider, { start: '30' })` da `embed.ts` rende un provider uguale con quei parametri aggiunti all'indirizzo del frame, da passare come `provider` nel `source`. I parametri non toccano host né id, che restano validati.
 - **`consent` si dichiara per ogni embed**, anche con un provider: l'elenco delle voci di `COOKIE_MAP` (`cookie-registry.ts`) che quel frame scrive o legge, tipizzato su `CookieKey`, quindi un refuso fa fallire il build. La categoria **non si scrive**: si ricava da ogni voce, e se una voce cambia categoria (da `Analytics` a `Profiling`) la cambia per ogni embed che la cita. Con più voci il frame parte da solo quando **tutte** le loro categorie sono accettate, altrimenti c'è la facade fino al clic su «Carica»; voci tutte `Technical` partono subito dopo l'idratazione. `null`: il frame non scrive né legge cookie o storage, ed è un **iframe diretto**, subito, senza facade né clic. Valgono solo `null` e un elenco non vuoto di voci che esistono; un contenuto da un file o dal backend che ne è privo, con un elenco vuoto o con una voce che `COOKIE_MAP` non ha ricade sulla categoria tipica del provider (`EmbedProvider.category`), o su `Profiling`, **mai su `null`**. Per un servizio di cui i cookie non si conoscono, le voci vanno comunque censite: la policy deve elencarle.
 - **`null` è una dichiarazione, non una verifica**: l'Engine non può controllarla. L'iframe è anche nell'HTML del server e il browser contatta comunque il terzo, dandogli IP e intestazioni (user agent): le linee guida 2/2023 dell'EDPB (par. 42-43, 54-55) dicono che anche questi possono ricadere nell'art. 5(3) ePrivacy, e al titolare restano base giuridica e informativa. Va dichiarato da chi ha valutato il caso (un servizio dello stesso titolare, uno senza finalità di tracciamento), non per far sparire la facade. In sviluppo un `null` su un provider che di solito imposta cookie dà un avviso.
 - **Prima del consenso: la facade.** Nessun iframe e nessuna richiesta a terzi: il nome del contenuto, un avviso («caricando il player il tuo browser contatta YouTube…»), il pulsante «Carica il player», il link alla privacy e «Apri su…». Un clic su «Carica» carica il frame **di quel contenuto**, per questa visita, e porta il focus sul frame; se lo stesso componente riceve un altro contenuto, torna la facade. Dopo il caricamento «Apri su…» resta sotto il riquadro: se il frame mostra un errore (profilo privato, `X-Frame-Options`), è la via d'uscita.
@@ -2889,12 +3053,12 @@ protected async invia(): Promise<void> {
 
 ## 🏗️ Script di Build: `generate-statics.ts`
 
-Lo script sincronizza i file statici e inietta nel frontend (via `src/environments/environment.ts`) l'identità minima del progetto: `project.name`/`project.version`, i codici lingua (`Localization`), `site.description`, `Features` e il prefisso delle API (`Api.Prefix`) da `global-settings.json`. I codici lingua sono il seed di build (shell, fallback `pickLocaleText`, routing per lingua); la cultura runtime (nomi nativi, giorni, formattazione) la deriva il frontend via `Intl`. Struttura e comportamento (pagine, `shell`, design system, `isWebApp`, `loginPage`, `legal`) restano in `site.ts`; il menu vive in `nav.ts`. Va eseguito a ogni modifica di `global-settings.json`, di `site.ts`, del design system o dei testi legali: è il pre-hook di `start`, `start:docker`, `dev`, `build` e `watch`; in Docker la config arriva con l'ARG `BR1_PROJECT_JSON`.
+Lo script sincronizza i file statici e inietta nel frontend (via `src/environments/environment.ts`) l'identità minima del progetto: `project.name`/`project.version`, i codici lingua (`Localization`), `site.description`, `Features` e il prefisso delle API (`Api.Prefix`) da `global-settings.json`. I codici lingua sono il seed di build (shell, fallback `pickLocaleText`, routing per lingua); la cultura runtime (nomi nativi, giorni, formattazione) la deriva il frontend via `Intl`. Struttura e comportamento (pagine, `shell`, design system, `isWebApp`, `slot`, `legal`) restano in `site.ts`; il menu vive in `nav.ts`. Va eseguito a ogni modifica di `global-settings.json`, di `site.ts`, del design system o dei testi legali: è il pre-hook di `start`, `start:docker`, `dev`, `build` e `watch`; in Docker la config arriva con l'ARG `BR1_PROJECT_JSON`.
 
 Il build si ferma su:
 - `Features` scritto male (chiave sconosciuta, maiuscole diverse, valore non booleano) o presente in `global-settings.local.json`;
 - `Api.Prefix` non valido (più segmenti, maiuscole, barra finale), presente in `global-settings.local.json`, o uguale a una lingua, al primo segmento di una pagina della lingua di default o a un percorso del server Node (`assets`, `health`, `internal`, `icons`, `cdn-cgi`, `error`);
-- login acceso senza `loginPage` in `site.ts`;
+- login acceso senza `slot.login` in `site.ts`;
 - un design system non valido (`validateDesignSystemPreset`, `colori.brand` compreso), o `site.colorTema` ancora in `global-settings.json` (il messaggio dice dove spostarlo);
 - testi legali non conformi (vedi «Pagine legali (`legal`)»).
 
@@ -2989,7 +3153,7 @@ Vale `project.lastModified` di `global-settings.json` (formato italiano `GG/MM/A
 
 ## 📦 Bundling frontend: budget, code-splitting e i confini del builder
 
-Il builder è `@angular/build:application` (`angular.json → architect.build.builder`): impacchetta con esbuild dietro un'interfaccia dichiarativa, senza un `esbuild.config.*`/`webpack.config.*` da estendere. È un confine di design, non una lacuna: le leve di un progetto figlio stanno in `angular.json`, negli stessi punti di contatto elencati nella tabella «Condivisi con punti di contatto» del [README radice](../README.md).
+Il builder è `@angular/build:application` (`angular.json → architect.build.builder`): impacchetta con esbuild dietro un'interfaccia dichiarativa, senza un `esbuild.config.*`/`webpack.config.*` da estendere. È un confine di design, non una lacuna: le leve di un progetto figlio stanno in `angular.json`, negli stessi punti di contatto elencati nella tabella «Condivisi con punti di contatto» di [AGENTS.md](../AGENTS.md#template-vivo-nascita-e-aggiornamento-dei-progetti-figli).
 
 | Leva | Dove | Effetto |
 | :--- | :--- | :--- |
@@ -3102,6 +3266,7 @@ Un servizio di terze parti (tile di una mappa, analytics, font da CDN, un player
 | `vimeo` | `https://player.vimeo.com` |
 | `spotify` | `https://open.spotify.com` |
 | `spreaker` | `https://widget.spreaker.com` |
+| `instagram` | `https://www.instagram.com` |
 
 ```json
 {
@@ -3173,14 +3338,7 @@ Il valore viene da `security-headers.json`, ma il Node lo emette soltanto su una
 
 ### Protezione Path Traversal (`/assets/legal`)
 
-I file Markdown delle policy legali sono serviti con protezione contro il path traversal:
-```
-GET /assets/legal/privacy/intro/it.md  → OK
-GET /assets/legal/../../etc/passwd     → 403
-GET /assets/legal/%2e%2e/secret        → 403  (anche URL-encoded)
-GET /assets/legal/....//secret         → 403  (anche sequenze miste)
-```
-Usa `path.resolve()` + prefix check con separatore di directory (`path.sep`), più robusto di un replace di `../`; vale anche nelle sottocartelle.
+La lettura lato server dei testi legali (`LEGAL_FILE_READER`, `readLegalFile` in `app.config.server.ts`) risolve il percorso con `path.resolve()` e controlla il prefisso col separatore di directory (`path.sep`), più robusto di un replace di `../`: un percorso che uscirebbe da `assets/legal` non viene letto (`null`), anche nelle sottocartelle. Via HTTP i file passano da `express.static`, che rifiuta da sé i segmenti `..`, in chiaro o codificati.
 
 ### `/assets/files`: Accesso Diretto Bloccato
 
@@ -3199,7 +3357,7 @@ Il browser riceve e analizza l'HTML prima che Angular abbia completato il render
 
 ### Graceful Shutdown
 
-Su `SIGTERM` / `SIGINT` (docker stop, redeploy, rollout k8s) il server smette di accettare nuove connessioni e lascia terminare quelle in corso prima di uscire (`server.close()`), con un timeout di sicurezza a 10s: nessuna risposta troncata a metà durante un redeploy.
+Su `SIGTERM` / `SIGINT` (docker stop, redeploy, rollout k8s) il server smette di accettare nuove connessioni e chiude subito quelle ferme e lascia terminare quelle in corso (`server.close()`); dopo 5 s chiude anche le connessioni ancora aperte (gli stream SSE non finiscono da soli), a 10 s l'uscita è forzata: nessuna risposta troncata a metà durante un redeploy.
 
 ### Compressione gzip con eccezione SSE
 

@@ -27,6 +27,37 @@
     z-index: var(--z-navbar);
 }
 
+/* ── Sopra l'apertura (`ruoloPagina.<ruolo>.navbar.sopra`) ──────────────────────────────────────────────────
+   L'host è tirato su della sua altezza (margin-bottom negativo, dal TS): la pagina parte da sotto la barra.
+   Sopra <main> (z-index 1) anche quando non è agganciata. */
+:host(.navbar-host--sopra) {
+    position: relative;
+    z-index: var(--z-navbar);
+}
+
+:host(.navbar-host--sopra.navbar-host--sticky) {
+    position: sticky;
+}
+
+/* Velo sopra l'apertura: i valori sono in `base/_layout.scss`, accesi solo se nell'apertura c'è davvero qualcosa
+   sotto la barra (`.sotto-navbar`, regola `:has`, giusta già nell'HTML del server). Qui solo i token del tema salvati
+   sull'host, che i menu a tendina rimettono: restano pieni anche sopra il velo. */
+:host(.navbar-host--sopra) {
+    --navSopraBg: var(--colorNavBg);
+    --navSopraText: var(--colorNavText);
+    --navSopraBorder: var(--colorNavBorder);
+}
+
+.navbar.navbar-velo .dropdown-menu {
+    --colorNavBg: var(--navSopraBg);
+    --colorNavText: var(--navSopraText);
+    --colorNavBorder: var(--navSopraBorder);
+}
+
+.navbar {
+    transition: background-color var(--movimentoMicro, 0.15s) ease, color var(--movimentoMicro, 0.15s) ease;
+}
+
 /* Menu mobile aperto: il pannello deve superare il cookie banner (1040); il suo z-index conta solo
    nello stacking context degli antenati posizionati (<nav>, e l'host se agganciato), che salgono con lui. */
 :host(.navbar-host--sticky.navbar-host--menu-open),
@@ -134,9 +165,32 @@
     min-width: 5.5rem;
 }
 
+/* Il selettore del tema è solo un'icona: il menu si allarga quanto il nome più lungo. Su schermo stretto
+   l'icona sta a metà barra e un menu allineato al suo bordo uscirebbe a sinistra: lì si appoggia al
+   blocco dei selettori, col bordo destro accanto alla lingua. */
+.navbar-pickers {
+    position: relative;
+}
+
+.tono-dropdown {
+    position: static;
+}
+
+.tono-dropdown-menu {
+    width: max-content;
+    max-width: calc(100vw - 1rem);
+}
+
+@media (min-width: #{lib.$bp-md}) {
+    .tono-dropdown {
+        position: relative;
+    }
+}
+
 /* .nav-link (con .language-toggle) porta un color proprio di Bootstrap: senza override il testo non
    erediterebbe quello della navbar, come per .navbar-toggler sopra. */
-.language-toggle {
+.language-toggle,
+.tono-toggle {
     color: inherit;
     font-size: var(--fs-sm);
     font-weight: 600;
@@ -223,7 +277,10 @@
 
     .navbar .language-toggle,
     .navbar .language-toggle:hover,
-    .navbar .language-toggle:focus-visible {
+    .navbar .language-toggle:focus-visible,
+    .navbar .tono-toggle,
+    .navbar .tono-toggle:hover,
+    .navbar .tono-toggle:focus-visible {
         background-color: transparent;
     }
 
@@ -267,7 +324,9 @@
 @media (prefers-reduced-motion: reduce) {
     /* Lo stato finale (X) resta come indizio statico: disattiviamo solo il
        movimento animato, in linea con i caret in nav.scss. */
+    .navbar,
     .language-toggle,
+    .tono-toggle,
     .navbar-toggler-icon,
     .navbar-toggler-icon::before,
     .navbar-toggler-icon::after {

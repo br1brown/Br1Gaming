@@ -2,6 +2,7 @@ import { Injectable, inject, isDevMode } from '@angular/core';
 import { ContestoSito, PageType } from '../../../site';
 import { applyPathParams, isParentPage, resolveLangPrefix, resolvePagePath, type ParentPage, type SitePage } from '../siteBuilder';
 import { TranslateService } from './translate.service';
+import { SHELL_NAV_RESOLVER } from './shell-nav.service';
 import { type BreadcrumbItem } from './breadcrumb-jsonld';
 
 export { type BreadcrumbItem, toJsonLdTrail } from './breadcrumb-jsonld';
@@ -31,10 +32,11 @@ function findAncestors(nodes: readonly SitePage[], type: PageType, trail: Parent
 @Injectable({ providedIn: 'root' })
 export class BreadcrumbService {
     private readonly translate = inject(TranslateService);
+    private readonly navResolver = inject(SHELL_NAV_RESOLVER);
 
     /** Calcola il trail del breadcrumb per il PageType specificato. */
     trailFor(type: PageType, ctx: BreadcrumbContext): BreadcrumbItem[] {
-        const override = ContestoSito.config.resolveBreadcrumb?.(type, ctx) ?? null;
+        const override = this.navResolver.breadcrumb?.(type, ctx) ?? null;
         if (override) return override;
 
         const info = ContestoSito.getPageInfo(type, ctx.lang);

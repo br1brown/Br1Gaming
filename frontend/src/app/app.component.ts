@@ -1,4 +1,5 @@
-import { Component, computed, effect, inject, makeStateKey, TransferState } from '@angular/core';
+import { Component, computed, effect, inject, makeStateKey, PendingTasks, signal, TransferState, type Type } from '@angular/core';
+import { NgComponentOutlet } from '@angular/common';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
@@ -21,6 +22,7 @@ import { PageMetaService } from './core/engine/services/page-meta.service';
 import { VersionCheckService } from './core/engine/services/version-check.service';
 import { WebVitalsService } from './core/engine/services/web-vitals.service';
 import { TranslatePipe } from './core/engine/pipes/translate.pipe';
+import type { BaseAperturaComponent } from './core/engine/components/base/base-apertura.component';
 import { injectIsBrowser } from './core/engine/utils/platform';
 
 /** Chiave TransferState della chrome risolta: l'SSR la serializza, il client la rilegge come valore iniziale del signal, così il primo render combacia con l'HTML SSR senza flash navbar/pannello. */
@@ -31,7 +33,7 @@ const aspetto = ContestoSito.config.aspetto;
 /** Shell principale dell'app: non decide quali pagine esistono, consuma le route già trasformate e reagisce alla chrome della pagina attiva (decisa dal design system e dal ruolo della pagina, vedi `RouteChrome`). */
 @Component({
     selector: 'app-root',
-    imports: [RouterOutlet, NavbarComponent, FooterComponent, SmokeEffectComponent, MotionPauseComponent, BackToTopComponent, CookieBannerComponent, OfflineBannerComponent, NavProgressComponent, BreadcrumbComponent, TranslatePipe],
+    imports: [RouterOutlet, NgComponentOutlet, NavbarComponent, FooterComponent, SmokeEffectComponent, MotionPauseComponent, BackToTopComponent, CookieBannerComponent, OfflineBannerComponent, NavProgressComponent, BreadcrumbComponent, TranslatePipe],
     templateUrl: './app.component.html',
     // L'altezza minima a tutto schermo è gestita nativamente su `app-root` in base.scss con
     // `min-height: 100dvh` (altezza dinamica reale su mobile, evita i problemi del 100vh fisso).
@@ -50,7 +52,7 @@ export class AppComponent {
 
     /** Classi Bootstrap della colonna del breadcrumb e del pannello: `larghezza` del ruolo della rotta, o
      *  quella del design system (default `'ampio'`). Senza pannello la pagina usa tutta la riga (`col-12`). */
-    readonly contentWidthClass = computed(() => CONTENT_WIDTH_CLASSES[this.routeChrome().larghezza ?? aspetto.larghezza]);
+    readonly contentWidthClass = computed(() => CONTENT_WIDTH_CLASSES[this.routeChrome().larghezza ?? aspetto.impaginazione.larghezza]);
 
     /** Chrome risolta della rotta attiva. `initialValue` = chrome serializzata dall'SSR: il primo render client usa gli stessi flag dell'HTML SSR, niente sfarfallio prima del primo NavigationEnd. */
     private readonly routeChrome = onNavigationEnd(
@@ -74,12 +76,23 @@ export class AppComponent {
 
     // Passato a NavbarComponent — `marchio.icona` è il default, il ruolo lo cambia in entrambe le direzioni; QUALE icona resta ShellNavService.brandIcon (dato, non chrome),
     // risolto da NavbarComponent stessa.
-    readonly showBrandIcon = computed(() => this.routeChrome().showBrandIcon ?? aspetto.marchio.icona);
+    readonly showBrandIcon = computed(() => this.routeChrome().showBrandIcon ?? aspetto.navbar.marchio.icona);
 
     // Default del design system che il ruolo cambia liberamente (non interruttori): `??` sul valore del
     // design system. Passati alla navbar come input.
     readonly navbarFissa = computed(() => this.routeChrome().navbarFissa ?? aspetto.navbar.fissa);
-    readonly marchioNome = computed(() => this.routeChrome().marchioNome ?? aspetto.marchio.nome);
+    readonly marchioNome = computed(() => this.routeChrome().marchioNome ?? aspetto.navbar.marchio.nome);
+    private readonly router = inject(Router);
+    /** Il componente dell'apertura (`shell.apertura`), caricato in differita; `null` finché non arriva o se il sito non la dichiara.
+     *  Il caricamento è un'attività in sospeso: il server aspetta lui prima di rendere, e l'HTML la contiene già. */
+    readonly aperturaComponent = signal<Type<BaseAperturaComponent> | null>(null);
+    /** Apertura su questa rotta: dichiarata dalla shell, accesa dal ruolo (mai con `fitViewport`, già escluso nel builder).
+     *  Solo a navigazione conclusa: l'apertura legge pagina e contenuto dal router, e nel browser il primo disegno può
+     *  arrivare prima; il blocco reso dal server aspetta lì e si idrata quando compare, come la pagina nel router-outlet. */
+    readonly showApertura = computed(() => (this.routeChrome().showApertura ?? false) && this.router.lastSuccessfulNavigation() != null);
+    /** Navbar sopra l'apertura: dal ruolo (`navbarSopra`, già spento senza apertura). Il velo si accende solo se
+     *  nell'apertura c'è qualcosa sotto la barra (`.sotto-navbar`, regola CSS in `_layout.scss`). */
+    readonly navbarSopra = computed(() => this.routeChrome().navbarSopra ?? false);
 
     // Geometria della shell per ruolo: variabili CSS sull'host `app-root`, che navbar, contenuto e footer
     // ereditano insieme (leggono tutti le stesse `--larghezzaShell`/`--larghezzaColonne`). `null` = il ruolo
@@ -107,6 +120,12 @@ export class AppComponent {
         // è quello della pagina richiesta. Solo server: nel browser sarebbe inutile.
         if (!this.isBrowser) {
             effect(() => this.transferState.set(ROUTE_CHROME_STATE_KEY, this.routeChrome()));
+        }
+
+        const caricaApertura = ContestoSito.config.apertura;
+        if (caricaApertura) {
+            const tasks = inject(PendingTasks);
+            void tasks.run(async () => { this.aperturaComponent.set(await caricaApertura()); });
         }
 
         inject(VersionCheckService).init();

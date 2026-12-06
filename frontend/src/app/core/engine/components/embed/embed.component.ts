@@ -103,7 +103,7 @@ export class EmbedComponent {
 
     /** Cosa incorporare e come presentarlo: vedi {@link EmbedSource}. */
     readonly source = input.required<EmbedSource>();
-    /** I provider fra cui cercare un `provider` dato per chiave: di serie i quattro dell'Engine; per un provider proprio nominato da una chiave (arriva da un contenuto) si passa `{ ...EMBED_PROVIDERS, mio }`. */
+    /** I provider fra cui cercare un `provider` dato per chiave: di serie i cinque dell'Engine; per un provider proprio nominato da una chiave (arriva da un contenuto) si passa `{ ...EMBED_PROVIDERS, mio }`. */
     readonly providers = input<Readonly<Record<string, EmbedProvider>>>(EMBED_PROVIDERS);
     /** I permessi (`sandbox`) del frame al posto di quelli di serie. Sono del codice che scrive il template, mai di un contenuto: chi li allarga ne risponde.
      *  Con `allow-scripts` e `allow-same-origin` insieme un frame della stessa origine toglierebbe da sé la sandbox: per questo un frame del sito si rifiuta. */

@@ -31,7 +31,7 @@ export interface GlobalSettings {
      */
     version?: string;
     /**
-     * Data di ultima modifica dei contenuti, formato italiano GG/MM/AAAA. Alimenta il <lastmod> della sitemap e og:updated_time. Bumpala a mano quando i contenuti cambiano davvero. Se assente/non valida, il build usa la data odierna.
+     * Data di ultima modifica dei contenuti, formato italiano GG/MM/AAAA. Alimenta og:updated_time (non il <lastmod> della sitemap, che porta solo la data vera di ogni pagina). Bumpala a mano quando i contenuti cambiano davvero. Se assente/non valida, il build usa la data odierna.
      */
     lastModified?: string;
   };

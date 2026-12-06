@@ -7,7 +7,7 @@ import { NotificationService } from './notification.service';
 import { TranslateService } from './translate.service';
 import { injectIsBrowser } from '../utils/platform';
 
-/** Intervallo di controllo di default: 10 minuti — override via `SiteConfig.versionCheckIntervalMs`. */
+/** Intervallo di controllo di default: 10 minuti — override con `aggiornamento.intervalloMs` in `site.ts`. */
 const DEFAULT_CHECK_INTERVAL_MS = 10 * 60 * 1000;
 
 /** Monitora gli aggiornamenti dell'app: SwUpdate (PWA/Service Worker attivo) + polling del meta `app-version` in index.html (fallback o `isWebApp:false`). Propone il reload se rileva una nuova versione. */
@@ -46,7 +46,7 @@ export class VersionCheckService {
 
         // Zoneless: l'observable non innesca change detection da solo (check() aggiorna i signal,
         // che la innescano da soli). takeUntilDestroyed pulisce le due sottoscrizioni.
-        interval(ContestoSito.config.versionCheckIntervalMs ?? DEFAULT_CHECK_INTERVAL_MS)
+        interval(ContestoSito.config.aggiornamento.intervalloMs ?? DEFAULT_CHECK_INTERVAL_MS)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe(() => void this.check());
 
@@ -91,7 +91,7 @@ export class VersionCheckService {
         }
     }
 
-    /** Notifica l'aggiornamento: dialog di default, o `SiteConfig.onVersionUpdateAvailable` se dichiarato. `source: 'sw'` fa attivare da `apply()` la nuova versione prima del reload (altrimenti il SW servirebbe ancora la cache), incapsulato: chi riceve `apply` non deve saperlo. */
+    /** Notifica l'aggiornamento: dialog di default, o `aggiornamento.quandoDisponibile` di `site.ts` se dichiarato. `source: 'sw'` fa attivare da `apply()` la nuova versione prima del reload (altrimenti il SW servirebbe ancora la cache), incapsulato: chi riceve `apply` non deve saperlo. */
     private async showUpdateDialog(source: 'sw' | 'poll', version: string): Promise<void> {
         if (this.updateShown || version === this.postponed) return;
         this.updateShown = true;
@@ -108,7 +108,7 @@ export class VersionCheckService {
             })();
         };
 
-        const override = ContestoSito.config.onVersionUpdateAvailable;
+        const override = ContestoSito.config.aggiornamento.quandoDisponibile;
         if (override) {
             // Cattura sia un throw sincrono sia un reject async (override può essere una funzione
             // async): senza il .catch sotto, un reject async passerebbe come unhandled rejection e
@@ -117,13 +117,13 @@ export class VersionCheckService {
                 const result: unknown = override(apply);
                 if (result instanceof Promise) {
                     result.catch((err: unknown) => {
-                        console.error('[VersionCheckService] onVersionUpdateAvailable (async) ha lanciato, ricado sul dialog di default:', err);
+                        console.error('[VersionCheckService] aggiornamento.quandoDisponibile (async) ha lanciato, ricado sul dialog di default:', err);
                         void this.showDefaultUpdateDialog(apply, version);
                     });
                 }
                 return;
             } catch (err) {
-                console.error('[VersionCheckService] onVersionUpdateAvailable ha lanciato, ricado sul dialog di default:', err);
+                console.error('[VersionCheckService] aggiornamento.quandoDisponibile ha lanciato, ricado sul dialog di default:', err);
             }
         }
 
@@ -132,7 +132,7 @@ export class VersionCheckService {
 
     /** Dialog bloccante di default (Rifiuta/Accetta, `allowOutsideClick: false`): estratto a parte
      *  perché va invocato sia dal percorso sincrono di `showUpdateDialog` sia dal `.catch` asincrono
-     *  di un `onVersionUpdateAvailable` che ha già superato il `try/catch` sincrono (vedi sopra). */
+     *  di un `quandoDisponibile` che ha già superato il `try/catch` sincrono (vedi sopra). */
     private async showDefaultUpdateDialog(apply: () => void, version: string): Promise<void> {
         const confirmed = await this.notify.confirm(
             this.translate.translate('nuovaVersioneTitoloStato'),

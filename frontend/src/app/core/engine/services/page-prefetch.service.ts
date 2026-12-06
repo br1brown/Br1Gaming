@@ -11,7 +11,7 @@ const HOVER_DELAY_MS = 100;
 /** Quanti download di pagine alla volta: se ne chiedono altri, la richiesta si perde (arriverà con il prossimo intento). */
 const MAX_IN_FLIGHT = 2;
 
-/** Con `prefetchOnIntent: true` in `site.ts`, scarica il codice di una pagina interna quando il puntatore si ferma 100 ms su un suo link,
+/** Con `shell.prefetch: true` in `site.ts`, scarica il codice di una pagina interna quando il puntatore si ferma 100 ms su un suo link,
  *  al focus o all'inizio di un tocco: un ascolto solo sul documento, una volta per pagina, due download alla volta al massimo.
  *  Non scarica con `saveData`, in 2G o a scheda nascosta; un errore di rete si ignora e il prossimo intento riprova. */
 @Injectable({ providedIn: 'root' })
@@ -19,7 +19,7 @@ export class PagePrefetchService {
     private readonly router = inject(Router);
     private readonly document = inject(DOCUMENT);
     private readonly location = inject(LocationStrategy);
-    private readonly enabled = inject(SITE_CONFIG, { optional: true })?.prefetchOnIntent === true;
+    private readonly enabled = inject(SITE_CONFIG, { optional: true })?.prefetch === true;
 
     private index: PrefetchTarget[] | null = null;
     private indexFor: unknown = null;

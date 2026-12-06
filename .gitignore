@@ -48,6 +48,9 @@ global-settings.local.json
 /fonts/*
 !/fonts/.gitkeep
 
+# Font del catalogo (SystemFont) convertiti in WOFF2 da generate:statics, rigenerati a ogni build.
+/frontend/fonts-web/
+
 # OS generated files
 .DS_Store
 .DS_Store?

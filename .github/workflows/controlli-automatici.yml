@@ -69,11 +69,15 @@ jobs:
               - ".nvmrc"
               # titolare della Privacy Policy: dato runtime (GET /identity), nessun controllo di build lo legge
               - "backend/data/identity.json"
+              # i nomi dei ruoli, specchio di core/dto/session.dto.ts (ruoli-check.sh)
+              - "backend/Models/Ruoli.cs"
               - "scripts/test/**"
               - ".github/workflows/controlli-automatici.yml"
             i18n:
               - "frontend/src/assets/i18n/**"
+              - "frontend/src/app/**"          # le chiavi usate nei template e nel codice
               - "global-settings.json"
+              - "scripts/test/i18n-*"
             infra:
               - "docker-compose*.yml"
               - "security-headers*.json"
@@ -180,6 +184,9 @@ jobs:
       - name: Dipendenze circolari
         run: bash scripts/test/circular-deps-check.sh
 
+      - name: Ruoli allineati fra backend e frontend
+        run: bash scripts/test/ruoli-check.sh
+
       - name: Endpoint system-font (Vitest)
         run: bash scripts/test/system-font-check.sh
 
@@ -201,6 +208,30 @@ jobs:
             git --no-pager diff -- frontend/src/app/core/engine/global-settings.types.ts
             exit 1
           fi
+
+  catalogo-font:
+    name: Catalogo font — ogni SystemFont installabile e identico
+    runs-on: ubuntu-latest
+    needs: [changes]
+    if: needs.changes.outputs.frontend == 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
+
+      - name: Configura Buildx (driver con supporto cache GitHub Actions)
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # L'immagine di un sito installa solo i font del suo design system: questo stage installa i pacchetti Alpine di
+      # TUTTI i SystemFont e ne verifica famiglia, peso e stile, così un font del catalogo che nessun preset usa non si
+      # rompe in silenzio quando Alpine cambia un pacchetto (scripts/checks/system-fonts-installed.ts --tutti).
+      - name: Installa e verifica l'intero catalogo
+        run: |
+          docker buildx build --file frontend/Dockerfile --target catalogo-font \
+            --cache-from "type=gha,scope=frontend-catalogo-font" \
+            --cache-to   "type=gha,scope=frontend-catalogo-font,mode=max" \
+            frontend
 
   i18n:
     name: i18n — completezza traduzioni

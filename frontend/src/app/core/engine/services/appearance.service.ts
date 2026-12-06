@@ -4,6 +4,9 @@ import type { SiteConfig } from '../siteBuilder';
 import { CookieConsentService } from './cookie-consent.service';
 import { injectIsBrowser } from '../utils/platform';
 
+/** Il tono scelto da chi legge (`tono.scelta`): chiaro, scuro, o quello del dispositivo. */
+export type SceltaTono = 'light' | 'dark' | 'auto';
+
 /** I colori semantici di Bootstrap che un design system può rimpiazzare oltre a `secondary`/`info`. */
 export type ColoreSemantico = 'success' | 'warning' | 'danger';
 
@@ -26,6 +29,10 @@ export interface PaletteTokens {
     colorLinkLt: string;
     /** Link dark: hue del brand, ≥4.8:1 su ogni superficie dark. `$link-color-dark`. */
     colorLinkDk: string;
+    /** Link sottolineati a riposo, per tono. `false` solo con `link.sottolineatura: 'passaggio'` e un link trovato che
+     *  regge ≥4.5:1 su ogni superficie e ≥3:1 sul testo del tono (WCAG G183): lì `colorLink*` è quel colore. */
+    linkSottolineatoLt: boolean;
+    linkSottolineatoDk: boolean;
 
     // ── Superfici — light ───────────────────────────────────────────────────
     /** Sfondo pagina light: quasi bianco con leggera tinta (L=0.970, più basso con `vividezza` > 0). `$body-bg`. */
@@ -126,6 +133,8 @@ export interface PaletteOverrides {
     testo?: string;
     /** Colori con nome proprio (i nomi nuovi di `colori.palette`), override "duro" come `secondary`. Vuoto: nessun token in più. */
     coloriNuovi?: Record<string, string>;
+    /** `link.sottolineatura: 'passaggio'`: cerca per ogni tono un link distinguibile dal testo senza sottolineatura. */
+    linkSenzaSottolineatura?: boolean;
     /** Quanto le superfici si avvicinano alla lucentezza (L, OKLCH) del colore di riferimento invece di restare neutre: 0 (default) = near-black/white appena tinto, 1 = sfondo visibilmente quel colore, interpolato in mezzo. Testo, titoli e bordi sono ricercati contro le superfici reali risultanti. */
     vividezza?: number;
 }
@@ -146,6 +155,7 @@ export function siteOverrides(cfg: SiteConfig = ContestoSito.config): PaletteOve
         // Validati da `validateDesignSystemPreset`: fuori da `primary` la palette è fatta solo di hex.
         coloriNuovi: coloriNuovi as Record<string, string>,
         vividezza: cfg.aspetto.colori.vividezza,
+        linkSenzaSottolineatura: cfg.aspetto.link.sottolineatura === 'passaggio',
     };
 }
 
@@ -196,24 +206,60 @@ export class AppearanceService {
     // SSR: tono forzato o naturale del brand (prefers-color-scheme non disponibile). Nel browser lo
     // corregge subito il costruttore, come già fa theme-init.js prima del primo paint.
     private readonly _themeTone: WritableSignal<'light' | 'dark'> = signal(this._forcedThemeTone ?? this._palette.naturalTone);
-    /** Signal reattivo a `prefers-color-scheme`, cambia senza reload; riflesso come `data-bs-theme` su `<html>`. */
+    /** Il tono mostrato: quello scelto da chi legge (`sceltaTono`), o quello del dispositivo (`prefers-color-scheme`, segue i
+     *  suoi cambi senza ricaricare), o quello forzato dal design system. Riflesso come `data-bs-theme` su `<html>`. */
     readonly themeTone: Signal<'light' | 'dark'> = this._themeTone.asReadonly();
+
+    /** Chi legge può scegliere il tono (`tono.scelta` del design system, mai con `tono.forza`): la navbar mostra il selettore. */
+    readonly sceltaTonoDisponibile: boolean = ContestoSito.config.aspetto.tono.scelta && !this._forcedThemeTone;
+    private readonly _sceltaTono = signal<SceltaTono>('auto');
+    /** La scelta di chi legge: `'light'`, `'dark'` o `'auto'` (quello del dispositivo, anche senza `tono.scelta`). In SSR sempre `'auto'`. */
+    readonly sceltaTono: Signal<SceltaTono> = this._sceltaTono.asReadonly();
+    /** Il tono del dispositivo, ultimo letto; `null` in SSR e con un tono forzato. */
+    private deviceDark: boolean | null = null;
 
     constructor() {
         if (this.isBrowser && this.smokeAvailable) this._smokePaused.set(this.consent.get('smokePaused') === true);
         if (!this.isBrowser || this._forcedThemeTone) return;
+        if (this.sceltaTonoDisponibile) {
+            const salvata = this.consent.get('tonoScelto');
+            if (salvata === 'light' || salvata === 'dark') this._sceltaTono.set(salvata);
+        }
         const query = window.matchMedia('(prefers-color-scheme: dark)');
-        const apply = (dark: boolean): void => {
-            const tone = dark ? 'dark' : 'light';
-            this._themeTone.set(tone);
-            // Il CSS del tema è compilato per [data-bs-theme]: l'attributo è l'unico interruttore.
-            const el = this.document.documentElement;
-            el.setAttribute('data-bs-theme', tone);
+        this.deviceDark = query.matches;
+        this.applyTone();
+        const onChange = (e: MediaQueryListEvent): void => {
+            this.deviceDark = e.matches;
+            this.applyTone();
         };
-        apply(query.matches);
-        const onChange = (e: MediaQueryListEvent): void => apply(e.matches);
         query.addEventListener('change', onChange);
         inject(DestroyRef).onDestroy(() => query.removeEventListener('change', onChange));
+    }
+
+    /** Cambia il tono scelto da chi legge e lo ricorda sul dispositivo (`'auto'` dimentica la scelta). Senza `tono.scelta` non fa niente. */
+    setSceltaTono(scelta: SceltaTono): void {
+        if (!this.sceltaTonoDisponibile || !this.isBrowser) return;
+        this._sceltaTono.set(scelta);
+        if (scelta === 'auto') this.consent.remove('tonoScelto');
+        else this.consent.set('tonoScelto', scelta);
+        this.applyTone();
+    }
+
+    /** Il tono da mostrare (scelta, poi dispositivo) su `<html>` e nel colore della barra del browser. */
+    private applyTone(): void {
+        const scelta = this._sceltaTono();
+        const tone = scelta !== 'auto' ? scelta : this.deviceDark ? 'dark' : 'light';
+        this._themeTone.set(tone);
+        // Il CSS del tema è compilato per [data-bs-theme]: l'attributo è l'unico interruttore.
+        this.document.documentElement.setAttribute('data-bs-theme', tone);
+        if (!this.sceltaTonoDisponibile) return;
+        // <meta name="theme-color">: i due meta per media (app.config.server.ts) seguono il dispositivo; con una scelta,
+        // la barra del browser prende il fondo del tono scelto, qualunque sia il dispositivo.
+        for (const meta of Array.from(this.document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"][media]'))) {
+            const media = meta.getAttribute('media') ?? '';
+            const toneOfMeta = scelta !== 'auto' ? scelta : media.includes('dark') ? 'dark' : 'light';
+            meta.setAttribute('content', toneOfMeta === 'dark' ? this._palette.colorBaseDk : this._palette.colorBaseLt);
+        }
     }
 
     /** La coppia di token per lo slot navbar/footer (alias, non nuova matematica): 'brand' = token immersivi dedicati, 'body' = stessi token dello sfondo pagina (nessuna cesura col contenuto). */
@@ -437,8 +483,14 @@ export class AppearanceService {
         // Link, testo secondario, primary come testo, secondario derivato: tarati prima sulla sola
         // superficie muted, che a vividness 0 è la più estrema. Con la vividness l'ordine fra superfici
         // non è più quello: restano identici se reggono già su tutte, altrimenti si spostano in L.
-        const colorLinkLt = AppearanceService.keepOnSurfaces(linkLtBase, surfacesLt, TARGET_TEXT, -0.01);
-        const colorLinkDk = AppearanceService.keepOnSurfaces(linkDkBase, surfacesDk, TARGET_TEXT, +0.01);
+        const linkSottolineaturaLt = AppearanceService.keepOnSurfaces(linkLtBase, surfacesLt, TARGET_TEXT, -0.01);
+        const linkSottolineaturaDk = AppearanceService.keepOnSurfaces(linkDkBase, surfacesDk, TARGET_TEXT, +0.01);
+        // Senza sottolineatura il link si riconosce solo dal colore: serve anche 3:1 sul testo (WCAG G183). Dove la
+        // finestra fra i due vincoli non esiste (di solito il tono scuro), il link resta quello e resta sottolineato.
+        const senzaLt = overrides?.linkSenzaSottolineatura ? AppearanceService.linkDistintoDalTesto(linkSottolineaturaLt, surfacesLt, colorSurfaceTextLt) : null;
+        const senzaDk = overrides?.linkSenzaSottolineatura ? AppearanceService.linkDistintoDalTesto(linkSottolineaturaDk, surfacesDk, colorSurfaceTextDk) : null;
+        const colorLinkLt = senzaLt ?? linkSottolineaturaLt;
+        const colorLinkDk = senzaDk ?? linkSottolineaturaDk;
         // Con `colori.testo` il testo attenuato ne prende la tinta, a un quarto verso la base, e si sposta verso
         // il testo finché regge su tutte le superfici (qui la garanzia resta). Il verso viene dal testo, non dal
         // tono: con la vividezza un tono "chiaro" può avere testo chiaro.
@@ -494,6 +546,8 @@ export class AppearanceService {
             colorPrimaryFillDk,
             colorLinkLt,
             colorLinkDk,
+            linkSottolineatoLt: senzaLt === null,
+            linkSottolineatoDk: senzaDk === null,
 
             // Light surfaces — high L, low chroma, background hue (testo: text hue).
             colorBaseLt: baseLtHex,
@@ -615,6 +669,33 @@ export class AppearanceService {
         if (Math.min(...surfaces.map(s => AppearanceService.calcContrastRatio(hex, s))) >= target) return hex;
         const [L, C, H] = AppearanceService.hexToOklch(hex);
         return AppearanceService.findContrastOnSurfaces(C, H, surfaces, target, L, step);
+    }
+
+    /** Contrasto minimo fra un link senza sottolineatura e il testo attorno (WCAG, tecnica G183). */
+    private static readonly MIN_LINK_TEXT_CONTRAST = 3.0;
+
+    /** Il link più vicino a `link` (stessa tinta; se non basta, via via meno saturo) che regge ≥4.5:1 su ogni superficie e
+     *  ≥3:1 sul testo `testo`: riconoscibile come link senza sottolineatura. `null` se la finestra fra i due non esiste. */
+    private static linkDistintoDalTesto(link: string, surfaces: string[], testo: string): string | null {
+        const ok = (hex: string): boolean =>
+            AppearanceService.calcContrastRatio(hex, testo) >= AppearanceService.MIN_LINK_TEXT_CONTRAST
+            && surfaces.every(s => AppearanceService.calcContrastRatio(hex, s) >= AppearanceService.MIN_TEXT_CONTRAST);
+        if (ok(link)) return link;
+        const [L0, C0, H] = AppearanceService.hexToOklch(link);
+        for (const quota of [1, 0.75, 0.5, 0.25, 0]) {
+            let best: string | null = null;
+            let distanza = Number.POSITIVE_INFINITY;
+            for (let i = 1; i < 400; i++) {
+                const L = i / 400;
+                const hex = AppearanceService.oklchToHex(L, C0 * quota, H);
+                if (Math.abs(L - L0) < distanza && ok(hex)) {
+                    best = hex;
+                    distanza = Math.abs(L - L0);
+                }
+            }
+            if (best) return best;
+        }
+        return null;
     }
 
     /** La ricerca di `findContrastOnSurfaces` senza ripiego: `null` se nessuna L della tinta raggiunge `target` su tutte. */

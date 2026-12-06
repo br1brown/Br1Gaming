@@ -1,8 +1,11 @@
 using System.Globalization;
 using Backend.Delivery;
 using Backend.Notifications;
+using Backend.Security;
 using Backend.Sitemap;
 using Backend.Tasks;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
@@ -52,6 +55,28 @@ public abstract class EngineApiController : ControllerBase
             var value = Request.Headers["X-Connection-Id"].ToString();
             return string.IsNullOrEmpty(value) ? null : value;
         }
+    }
+
+    /// <summary>
+    /// La sessione del chiamante <b>se c'è</b>, su un endpoint che non chiede il login (contenuti pubblici che chi ha un ruolo vede
+    /// in più, come le schede archiviate per un admin). Su questi controller il token non è letto: qui lo si valida con lo stesso schema
+    /// JWT delle rotte protette, quindi firma, scadenza, revoca e ruolo di sessione valgono uguali. Token assente, scaduto, malformato
+    /// o revocato, o login spento: <c>null</c>, un visitatore qualunque, mai un 401. Dopo la chiamata <see cref="ControllerBase.User"/>
+    /// resta quello anonimo: i ruoli si leggono dalla sessione restituita (<c>Roles</c>).
+    /// </summary>
+    protected async Task<T?> OptionalSessionAsync<T>() where T : class
+        => (await OptionalUserAsync())?.GetSession<T>();
+
+    /// <summary>L'utente del token valido, se la richiesta ne porta uno; <c>null</c> per un visitatore.</summary>
+    private async Task<System.Security.Claims.ClaimsPrincipal?> OptionalUserAsync()
+    {
+        if (User.IsInRole(SecurityDefaults.AuthenticatedRole)) return User; // rotta già protetta: il token è già stato letto
+        // Col login spento lo schema JWT non esiste (AuthenticateAsync lancerebbe): nessuno può essere loggato.
+        var schemes = HttpContext.RequestServices.GetRequiredService<IAuthenticationSchemeProvider>();
+        if (await schemes.GetSchemeAsync(JwtBearerDefaults.AuthenticationScheme) is null) return null;
+        var result = await HttpContext.AuthenticateAsync(JwtBearerDefaults.AuthenticationScheme);
+        // Come la policy RequireLogin: serve anche il ruolo emesso da AuthService, non un JWT qualunque firmato con la chiave.
+        return result.Succeeded && result.Principal is { } principal && principal.IsInRole(SecurityDefaults.AuthenticatedRole) ? principal : null;
     }
 
     /// <summary>Cultura della richiesta, risolta da Accept-Language via UseRequestLocalization. Nei service (che non ereditano dalla base) si usa direttamente <see cref="CultureInfo.CurrentCulture"/>.</summary>
