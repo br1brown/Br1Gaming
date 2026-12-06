@@ -16,7 +16,6 @@
 //   @use 'engine/base/lib' as lib;   →  @media (min-width: lib.$bp-md) { ... }
 // @use 'app/example';
 @use 'app/skeuo';
-@use 'app/navbar-vetro';
 
 :root {
     --shellMaxWidth: 1440px;
