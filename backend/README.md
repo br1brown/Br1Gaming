@@ -37,7 +37,7 @@ L'Engine si estende ereditando o registrando servizi in DI, mai modificando `Eng
 
 L'API key identifica l'applicativo client (es. Node SSR), non l'utente finale.
 
-Meccanismo in `Security/ApiKeyAuthentication.cs`:
+Meccanismo in `Engine/Security/ApiKeyAuthentication.cs`:
 - **Match sicuro**: la chiave inviata viene controllata contro l'array `Security.ApiConfig.Keys` (`global-settings.local.json`) tramite `CryptographicOperations.FixedTimeEquals`.
 - **Preflight CORS**: ignorano l'autenticazione.
 - **Fallimento**: JSON `ProblemDetails` 401 immediato, con `detail` localizzato come gli altri errori.
@@ -81,13 +81,13 @@ Si lancia un'eccezione (`throw new NotFoundException("utente")`) e l'`ApiExcepti
 
 ### 3. Routing Adattivo (JWT Opzionale)
 - Il sistema di login si accende con `Features.Login` (riservato) o `Features.PublicLogin` (pubblico) in `global-settings.json`, e richiede `Security.Token.SecretKey` in `global-settings.local.json` (almeno 32 byte UTF-8, regole nel [riferimento `SecurityOptions`](#riferimento-completo-securityoptions-global-settingslocaljson--security)).
-- **Rimozione silente**: con il login spento (`Features`), `TemplateControllerFeatureProvider` toglie dalla discovery `EngineAuthController` e `EngineProtectedController`. Niente rotte spurie in Swagger né logica esposta.
+- **Rimozione silente**: con il login spento (`Features`), `TemplateControllerFeatureProvider` toglie dalla discovery `EngineAuthController` e `EngineProtectedController`. Niente rotte spurie né logica esposta (nemmeno in uno Swagger/OpenAPI che il progetto aggiunga: il template non ne ha).
 
 #### `TemplateControllerFeatureProvider`
 
 - È un hook `IApplicationFeatureProvider<ControllerFeature>` che gira al boot di ASP.NET.
 - Con `SecurityOptions.LoginEnabled` falso (nessuno dei due flag di login acceso) rimuove dalla discovery i controller che ereditano da `EngineAuthController` e `EngineProtectedController`.
-- **Risultato**: ASP.NET e Swagger non generano le rotte. Le tue sottoclassi che dipendono dal login spariscono con lui, in automatico.
+- **Risultato**: ASP.NET non genera le rotte. Le tue sottoclassi che dipendono dal login spariscono con lui, in automatico.
 
 ### 4. Lo Store Basato su File (`FileContentStore`)
 
@@ -235,7 +235,7 @@ Demo: `POST /notifications/demo/ping` (in `BaseController`) pubblica una notific
 
 ### 7. Task in Background e Delivery (notifica/email)
 
-- **Coda in-memory per lavori lunghi**: `BackgroundQueue` esegue task fuori dalla chiamata HTTP, garantendo scope DI proprio e stop sicuro (diversamente da `Task.Run()`). Ritorna fallimento se i task pendenti sono più di 1000.
+- **Coda in-memory per lavori lunghi**: `BackgroundQueue` esegue task fuori dalla chiamata HTTP, garantendo scope DI proprio e stop sicuro (diversamente da `Task.Run()`). `TryEnqueue` ritorna `false` quando ci sono già 1000 task in attesa.
 - **Delivery ibrida (`IDeliveryService`)**: con `DeliveryChannel.Auto` invia un toast realtime se la scheda è connessa. Se nessuna connessione lo riceve, l'Engine accoda subito l'email di notifica come fallback. Con il mailer spento (`IEngineMailer.IsEnabled` falso) non accoda nulla e scrive nel log un avviso di esito non consegnato; stesso avviso se manca l'indirizzo email.
 
 ```csharp
@@ -362,7 +362,7 @@ Il minimo "avvisami quando qualcosa si rompe", senza SDK di vendor: un POST JSON
 
 - **Accensione**: `Features.ErrorReporting: true` in `global-settings.json` più `ErrorReporting.WebhookUrl` nel `.local`. Flag acceso senza URL = il backend non parte; URL presente con flag spento = nessuna chiamata uscente. `IErrorReportingService.IsEnabled` è vero con entrambi; il log di avvio dice "Error reporting attivo" o "spento".
 - **Lato server**: `ApiExceptionHandler` accoda in background una segnalazione per ogni eccezione non applicativa o applicativa con status ≥ 500. Nessuna chiamata da scrivere.
-- **Lato client**: `EngineClientErrorController` (`POST /diagnostics/ui-fault`, basta la API key: vale anche per visitatori anonimi; corpo al massimo 64 KB; al massimo 10 richieste al minuto per IP, oltre `429`, policy `SecurityDefaults.ClientErrorRateLimitPolicy`; per il resto risponde sempre `202`, anche con il reporting spento) riceve le eccezioni JavaScript non gestite nel browser e le accoda allo stesso `IErrorReportingService`; `source: "client"` le distingue da quelle server nello stesso canale. Il frontend registra `ClientErrorReportingService` con il flag acceso (vedi [frontend/README.md](../frontend/README.md#-error-tracking-clienterrorreportingservice)).
+- **Lato client**: `EngineClientErrorController` (`POST /diagnostics/ui-fault`, basta la API key: vale anche per visitatori anonimi; corpo al massimo 64 KB; al massimo 10 richieste al minuto per IP, oltre `429`, policy `SecurityDefaults.ClientErrorRateLimitPolicy`; un corpo che non è JSON valido riceve `400`, uno oltre 64 KB `413`; per il resto risponde sempre `202`, anche con il reporting spento) riceve le eccezioni JavaScript non gestite nel browser e le accoda allo stesso `IErrorReportingService`; `source: "client"` le distingue da quelle server nello stesso canale. Il frontend registra `ClientErrorReportingService` con il flag acceso (vedi [frontend/README.md](../frontend/README.md#-error-tracking-clienterrorreportingservice)).
 - **`project`**: il payload porta `project.name` di `global-settings.json`, così più progetti sulla stessa VPS puntano allo **stesso** webhook restando distinguibili. Lo stack trace oltre 4000 caratteri arriva troncato.
 - **Deduplica**: la stessa segnalazione (fonte, tipo, path e messaggio) ripetuta entro un minuto dalla prima parte una volta sola; a fine minuto, se si è ripetuta, parte l'ultima copia con il conteggio nel campo `occurrences` e «(×N nell'ultimo minuto)» in coda al messaggio. Un errore isolato porta `occurrences: 1`. Il browser (`ClientErrorReportingService`) non deduplica: ogni occorrenza è una `POST`, frenata dal limite per IP sopra. Le segnalazioni passano da una coda propria (`ErrorReportQueue`, 256 voci, la più vecchia cade quando è piena) con un worker dedicato a quattro invii in parallelo (`ErrorReportDispatcher`), separata dalla coda dei task di dominio ([§7](#7-task-in-background-e-delivery-notificaemail)): un webhook lento non mette in fila import ed email, e un visitatore che spara `ui-fault` non satura i lavori veri. Sotto tempesta si perdono alert, mai il sito.
 - **Payload dal browser troncato**: `message` a 1000 caratteri, `exceptionType` a 200, `stackTrace` a 4000; `path` solo se è un pathname relativo (`/pagina`, al massimo 500 caratteri), altrimenti scartato. Il payload è di chiunque abbia la API key, e il webhook lo rende nel canale degli alert: un URL assoluto diventerebbe un link cliccabile.
@@ -556,7 +556,7 @@ Metti tutte le validazioni d'input in un validatore dedicato, ereditando da `Abs
 
 ```csharp
 // Services/LoginRequest.cs (i DTO stanno vicino a chi li espone; le cartelle sono una convenzione, non un vincolo)
-public record LoginRequest(string Username, string Pwd);
+public record LoginRequest(string? Username, string? Pwd);
 
 // Validation/LoginRequestValidator.cs (nome convenzionale: <Tipo>Validator)
 public class LoginRequestValidator : AbstractValidator<LoginRequest>
@@ -1073,7 +1073,10 @@ var session = new SessionInfo
     DisplayName = "Mario Rossi",
     Roles = new[] { "admin" }
 };
-return Ok(new LoginResult(true, Token: Auth.GenerateToken(new[] { SessionPayload.Claim(session) })));
+// Il payload di sessione, più un ClaimTypes.Role per ruolo: così [Authorize(Roles = "admin")] li vede (vedi sotto).
+var claims = new List<Claim> { SessionPayload.Claim(session) };
+claims.AddRange(session.Roles.Select(role => new Claim(ClaimTypes.Role, role)));
+return Ok(new LoginResult(true, Token: Auth.GenerateToken(claims)));
 ```
 
 La verifica delle credenziali è logica di dominio del progetto e vive in `Services/AccountService.cs`, l'unico posto del progetto che conosce gli account degli utenti: `AuthController` le delega la verifica (e resta il punto HTTP: input, esito, emissione del token), `AppPersonalDataStore` le delega la cancellazione dell'account per il diritto all'oblio (vedi [§9](#9-dati-personali-export--diritto-alloblio)). Quando la sorgente cambia (Identity Provider, DB, file utenti) si riscrive l'interno di questa classe e nient'altro. Nella demo le credenziali vivono hardcoded lì: lo username `admin`, confrontato in tempo costante come le API key, e l'hash `PasswordHasher` di `Password1!`, verificato con `PasswordHasher.Verify` anche a username sbagliato (il tempo di risposta non dice quale dei due non corrisponde). Valgono in Development e in nessun altro ambiente (Staging compreso): altrove, finché resta l'hash demo, ogni login è rifiutato con 401. È una classe concreta senza contratto engine-side, di proposito: le sue firme parlano `SessionInfo`, che l'Engine non conosce, i confini contrattuali restano `EngineAuthController` e `IPersonalDataStore`. (Da non confondere con l'identità del sito, `IIdentityStore`: quella sono i dati legali del brand, non gli utenti.) Il meccanismo di emissione del token (`Auth.GenerateToken`, `SessionPayload.Claim`) è invece fornito dall'Engine.
@@ -1115,6 +1118,8 @@ Il token è firmato con HMAC-SHA256, e il middleware accetta quell'algoritmo e n
 > In test di integrazione: per raggiungere un endpoint `EngineProtectedController`, il token fake deve includere il ruolo `"Authenticated"` oltre alla firma corretta. Senza quel ruolo la risposta sarà 403, non 401.
 
 #### Ruoli: payload di sessione e `ClaimTypes.Role`
+
+I nomi dei ruoli di dominio stanno in costanti, `Models/Ruoli.cs` (`Ruoli.Admin`), gemelle di `Ruoli` in `frontend/src/app/core/dto/session.dto.ts`: il confronto è esatto, maiuscole comprese, e una stringa scritta a mano in un punto solo (`"Admin"` contro `"admin"`) dà un 403 a chi il ruolo ce l'ha.
 
 Nel token convivono due nozioni di "ruolo", ed è utile tenerle distinte:
 
@@ -1161,6 +1166,12 @@ public IActionResult Ping()
 ```
 Ricetta rapida: [AGENTS.md](../AGENTS.md#leggere-la-sessione).
 
+**Sessione facoltativa su un endpoint pubblico.** `EngineApiController` (chiave API e basta) espone `OptionalSessionAsync<T>()`: se la richiesta porta un Bearer valido (firma, scadenza, revoca: lo stesso schema JWT dei controller protetti) rende la sessione, altrimenti `null`, senza mai rispondere 401. Un token scaduto o revocato vale come un visitatore, e con il login spento è sempre `null`. Serve a un endpoint che risponde a tutti ma dà di più a chi è loggato; per un endpoint riservato resta `EngineProtectedController`.
+
+### Cambio password
+
+Il cambio password è del progetto, non dell'Engine, e il template non ne porta uno: come sono fatti gli account, dove sta l'hash e quali regole valgono lo sa solo il progetto. L'Engine dà i pezzi: `PasswordHasher` (sotto) per verificare l'attuale e salvare la nuova, `AuthService.RevokeOtherSessionsAsync` per chiudere le altre sessioni e rendere il token nuovo. Una password attuale sbagliata risponde **403**, non 401: il frontend tratta un 401 su una chiamata autenticata come sessione scaduta e farebbe uscire. Ricetta completa (backend e frontend) in [AGENTS.md](../AGENTS.md) «Cambio password».
+
 ### Hash delle password: `PasswordHasher`
 
 `Backend.Security.PasswordHasher` (`Engine/Security/PasswordHasher.cs`): `Hash(password)` e `Verify(password, hash)` con PBKDF2-HMACSHA256 (600 000 iterazioni, sale casuale, confronto a tempo costante). Formato `{iterazioni}.{saltBase64}.{hashBase64}`: i parametri viaggiano con l'hash, quindi `NeedsRehash(hash)` dice quando un hash vecchio va riscritto al prossimo login riuscito. Un formato non valido è `false`, non un'eccezione. Il formato è un contratto: uno script esterno che produce hash per lo stesso database lo replica identico. Per un account inesistente si passa `null` come hash (`Verify(pwd, account?.PasswordHash)`). `Verify` costa sempre almeno le iterazioni correnti, anche con `null`, un hash malformato o uno con meno iterazioni: il tempo di risposta non rivela quali utenti esistono.
@@ -1171,7 +1182,7 @@ Il JWT è stateless: togliere il token dal client non lo invalida sul backend, c
 
 **Cosa garantisce.** `RevokeAsync(user, ct)` segna l'istante per la sessione dell'utente (claim `session`); da lì il middleware JWT (`OnTokenValidated` in `SecurityExtensions`, che chiama `IsRevokedAsync`) respinge con `401` ogni token di quella sessione emesso fino a quell'istante, al millisecondo (claim `loginTimeMs`, o l'inizio del secondo di `loginTime` per un token che ha solo quello; entrambi scritti da `AuthService` a ogni emissione). Un login successivo alla revoca produce un token con `loginTimeMs` più recente e passa. Un token senza `loginTimeMs` né `loginTime` (emesso fuori da `AuthService`) è respinto se la sua sessione è revocata: non ha modo di dimostrare di essere nato dopo. La chiave è il payload di sessione, che per contratto è deterministico per utente (solo dati identificativi): due login dello stesso utente hanno la stessa chiave, e una revoca li copre entrambi. Un payload con un valore che cambia a ogni login (un timestamp, un nonce) rompe questa proprietà: la revoca coprirebbe il solo token che l'ha chiesta. Lo stesso vale per un campo che cambia fra un login e l'altro: il `SessionInfo` della demo porta anche `DisplayName` e `Roles`, comodi ma non identificativi, e con account a cui cambiano nome o ruoli la revoca va fatta per account (`CachedSessionRevocation`, chiave l'id dell'account).
 
-**Chi la chiama.** `DELETE /me/data` ([§9](#9-dati-personali-export--diritto-alloblio)), dopo `EraseAsync`. Un cambio password del progetto chiama `AuthService.RevokeOtherSessionsAsync(User, ct)`: revoca tutte le sessioni e restituisce un token nuovo per chi l'ha chiesto (ricetta in [AGENTS.md](../AGENTS.md#revocare-una-sessione-logout-con-effetto-sul-server)).
+**Chi la chiama.** `DELETE /me/data` ([§9](#9-dati-personali-export--diritto-alloblio)), dopo `EraseAsync`. Un cambio password del progetto (§«Cambio password») chiama `AuthService.RevokeOtherSessionsAsync(User, ct)`: revoca tutte le sessioni e restituisce un token nuovo per chi l'ha chiesto (ricetta in [AGENTS.md](../AGENTS.md#revocare-una-sessione-logout-con-effetto-sul-server)).
 
 **Il logout.** `POST /session/logout` mette una voce in `LoginRevocation` per il login del token (claim `sessionStart`, uguale nei rinnovi): i token di quel login rispondono `401`, quelli degli altri dispositivi no. Un token senza `sessionStart` chiude tutta la sessione dell'utente. La voce sta in memoria quanto un token, per istanza: un riavvio la perde, come il default qui sotto. Il frontend lo chiama da `SessionLogoutService` senza aspettare la risposta: si esce anche offline.
 
@@ -1271,7 +1282,7 @@ Lo slug resta immutabile anche per `ReplaceAsync`: il contenuto esistente non si
 
 **`PUT /blob/{slug}`** sostituisce il contenuto e restituisce il NUOVO slug: `{ "slug": "def456.jpg" }`. Stessa policy, limite e pulizia dell'upload; il controllo di proprietà della `DELETE` (sotto) scatta PRIMA di salvare il nuovo file, così un rifiuto non lascia blob orfani. Lo slug nel path è quello da sostituire.
 
-**`DELETE /blob/{slug}`** esige API key e JWT valido, **più** il controllo di proprietà di `AppBlobStore`: cancella chi ha caricato lo slug o un utente con ruolo `admin`, altrimenti 403. Risponde `204`, o `404` se lo slug non esiste. Uno slug senza proprietario registrato (un file messo nel volume a mano, o caricato prima del registro) lo cancella o sostituisce solo un `admin`.
+**`DELETE /blob/{slug}`** esige API key e JWT valido, **più** il controllo di proprietà di `AppBlobStore`: cancella chi ha caricato lo slug o un utente con ruolo `admin`, altrimenti 403. Risponde `204`. Uno slug inesistente dà `404` solo a un `admin`; a chiunque altro `403`, perché il controllo di proprietà viene prima e uno slug senza proprietario lo tocca solo un admin. Uno slug senza proprietario registrato (un file messo nel volume a mano, o caricato prima del registro) lo cancella o sostituisce solo un `admin`.
 - **Registro**: `BlobOwnershipRegistry` (`Store/BlobOwnershipRegistry.cs`) traccia chi ha caricato cosa e dove vive (colonna `Location`), su `AppDbContext` (`Store/AppDbContext.cs`), EF Core + SQLite (`db/app.db`, cartella separata da `uploads/`). Le righe restano alla cancellazione (`DeletedBy`/`DeletedAt` valorizzati): la tabella tiene traccia di chi ha fatto cosa. Per le proprie entità il progetto aggiunge un `DbSet` allo stesso `AppDbContext`, senza un secondo ORM.
 - **Ordine**: in `DeleteAsync` (e in `ReplaceAsync` sul vecchio slug) prima il commit su database (`MarkDeletedAsync`, il punto di non ritorno), POI la cancellazione fisica. Se il processo muore fra i due passi resta un file orfano, mai una riga "presente" per un file sparito. `AppBlobStore.CleanupOrphanedFilesAsync()` gira una volta all'avvio, rimuove i file che il database segna cancellati e scrive il conteggio nel log quando ne trova; un blob senza riga nel registro non viene mai toccato.
 

@@ -2,19 +2,18 @@
 # =============================================================================
 # i18n-check.sh  —  Verifica completezza file i18n per tutte le lingue
 #
-# Legge le lingue disponibili da global-settings.json (Localization.SupportedLanguages)
-# e per ogni catalogo (basic, addon) verifica che tutte le lingue abbiano
-# esattamente gli stessi tasti.
-#
-# Se domani viene aggiunta o rimossa una lingua da global-settings.json, il test si
-# adatta automaticamente senza modifiche allo script.
+# Legge le lingue da global-settings.json (Localization.SupportedLanguages) e verifica che
+# ogni catalogo (basic, addon) abbia le stesse chiavi in tutte le lingue, e che ogni chiave
+# scritta nel codice esista in un catalogo. I controlli stanno in i18n-checks.mjs: questo
+# script lo lancia e ne riporta l'esito (console e Job Summary).
 #
 # Utilizzo:
 #   ./i18n-check.sh
 #
 # Exit code:
 #   0  Tutti i file presenti e chiavi sincronizzate
-#   1  File mancanti o chiavi non allineate
+#   1  File mancanti, chiavi non allineate, o una chiave scritta nel codice
+#      ('chiave' | translate, translate.translate('chiave')) assente da basic e addon
 #   2  Node.js non disponibile — test saltato
 # =============================================================================
 
@@ -43,12 +42,13 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 I18N_DIR="${SCRIPT_DIR}/../../frontend/src/assets/i18n"
+APP_DIR="${SCRIPT_DIR}/../../frontend/src/app"
+SETTINGS_JSON="${SCRIPT_DIR}/../../global-settings.json"
 # shellcheck source=scripts/lib/gh-summary.sh
 source "${SCRIPT_DIR}/../lib/gh-summary.sh"
 
 # Duplica tutto l'output (stdout+stderr) anche su file: il Job Summary in fondo ne
-# riusa il contenuto (solo le righe "chiave mancante") senza dover restrutturare
-# check_catalog() per accumulare i dettagli oltre a stamparli.
+# riusa le righe dei problemi.
 I18N_LOG="$(mktemp)"
 trap 'rm -f "$I18N_LOG"' EXIT
 exec > >(tee "$I18N_LOG") 2>&1
@@ -57,121 +57,29 @@ exec > >(tee "$I18N_LOG") 2>&1
 # Unix-style /c/Users/... — li converte in C:/Users/... con cygpath -m.
 if node -e "process.exit(process.platform==='win32'?0:1)" 2>/dev/null && command -v cygpath >/dev/null 2>&1; then
     I18N_DIR="$(cygpath -m "$I18N_DIR")"
-fi
-
-# ─── Leggi le lingue da global-settings.json ───────────────────────────────────────
-# Fonte: global-settings.json (Localization.SupportedLanguages) — unica sorgente di verità.
-# Aggiungere o rimuovere una lingua da global-settings.json cambia automaticamente
-# quali file vengono verificati, senza toccare questo script.
-SETTINGS_JSON="${SCRIPT_DIR}/../../global-settings.json"
-
-# Su Git Bash/Windows, converti il path
-if node -e "process.exit(process.platform==='win32'?0:1)" 2>/dev/null && command -v cygpath >/dev/null 2>&1; then
+    APP_DIR="$(cygpath -m "$APP_DIR")"
     SETTINGS_JSON="$(cygpath -m "$SETTINGS_JSON")"
+    CHECKS="$(cygpath -m "${SCRIPT_DIR}/i18n-checks.mjs")"
+else
+    CHECKS="${SCRIPT_DIR}/i18n-checks.mjs"
 fi
 
-mapfile -t LANGS < <(
-    SETTINGS_JSON="$SETTINGS_JSON" node -e "
-const s = JSON.parse(require('fs').readFileSync(process.env.SETTINGS_JSON, 'utf-8'));
-const rawLangs = s.Localization?.SupportedLanguages;
-// Stessa normalizzazione del runtime (normalizeLangTag): 'pt-BR' carica basic.pt.json.
-const norm = t => { try { return typeof t === 'string' && t.trim() ? new Intl.Locale(t.trim()).language : null; } catch { return null; } };
-const def = norm(s.Localization?.DefaultLanguage) || 'it';
-const langs = [...new Set(((Array.isArray(rawLangs) && rawLangs.length > 0) ? rawLangs : [def]).map(norm).filter(Boolean))];
-(langs.length > 0 ? langs : [def]).forEach(l => process.stdout.write(l + '\n'));
-" 2>/dev/null
-)
-
-if [[ ${#LANGS[@]} -lt 1 ]]; then
-    fail "Nessuna lingua trovata in global-settings.json — impossibile proseguire"
-    exit 1
-fi
-
-if [[ ${#LANGS[@]} -eq 1 ]]; then
-    ok "Una sola lingua configurata (${LANGS[0]}), test superato"
+if node "$CHECKS" "$SETTINGS_JSON" "$I18N_DIR" "$APP_DIR"; then
+    ok "Controllo i18n superato: cataloghi allineati, ogni chiave usata esiste"
     gh_summary_append "### 🌍 Completezza i18n
-✅ Una sola lingua configurata (${LANGS[0]}) — niente da confrontare"
+✅ Cataloghi allineati fra le lingue, ogni chiave usata nel codice esiste"
     exit 0
 fi
 
-info "Lingue rilevate da global-settings.json: ${LANGS[*]}"
-
-# Costruisce un array JSON bash-side: ["it","en"] → passato inline a Node
-langs_json=$(printf '"%s",' "${LANGS[@]}"); langs_json="[${langs_json%,}]"
-
-# ─── Verifica catalogo ───────────────────────────────────────────────────────
-check_catalog() {
-    local catalog="$1"
-
-    # Verifica che tutti i file esistano prima di controllare le chiavi
-    local missing_files=0
-    for lang in "${LANGS[@]}"; do
-        local file="${I18N_DIR}/${catalog}.${lang}.json"
-        if [[ ! -f "$file" ]]; then
-            fail "File mancante: ${catalog}.${lang}.json"
-            missing_files=$((missing_files + 1))
-        fi
-    done
-    [[ $missing_files -gt 0 ]] && return 1
-
-    # Calcola l'unione di tutte le chiavi e segnala quelle mancanti per lingua
-    LANGS_JSON="$langs_json" I18N_DIR="$I18N_DIR" CATALOG="$catalog" node -e "
-const fs   = require('fs');
-const langs = JSON.parse(process.env.LANGS_JSON);
-const dir   = process.env.I18N_DIR;
-const cat   = process.env.CATALOG;
-
-const keysets = new Map(langs.map(l => [
-    l,
-    new Set(Object.keys(JSON.parse(fs.readFileSync(dir + '/' + cat + '.' + l + '.json', 'utf8'))))
-]));
-
-const union = new Set([...keysets.values()].flatMap(s => [...s]));
-let failures = 0;
-
-for (const lang of langs) {
-    for (const key of union) {
-        if (!keysets.get(lang).has(key)) {
-            process.stderr.write('    ' + cat + '.' + lang + '.json — chiave mancante: ' + key + '\n');
-            failures++;
-        }
-    }
-}
-
-process.exit(failures > 0 ? 1 : 0);
-" || return 1
-}
-
-# ─── Esecuzione ──────────────────────────────────────────────────────────────
-FAILURES=0
-
-for catalog in basic addon; do
-    info "Controllo catalogo: ${catalog}"
-    if check_catalog "$catalog"; then
-        ok "${catalog} — tutte le lingue allineate"
-    else
-        fail "${catalog} — chiavi non sincronizzate (vedi sopra)"
-        FAILURES=$((FAILURES + 1))
-    fi
-    echo
-done
-
-if [[ $FAILURES -gt 0 ]]; then
-    fail "${FAILURES} catalogo/i con chiavi non sincronizzate"
-    gh_summary_append "### 🌍 Completezza i18n (${LANGS[*]})
-❌ ${FAILURES} catalogo/i non sincronizzato/i
+fail "Controllo i18n fallito (vedi sopra)"
+gh_summary_append "### 🌍 Completezza i18n
+❌ File mancanti, chiavi non allineate fra le lingue o chiavi usate nel codice ma assenti
 
 <details><summary>Dettaglio</summary>
 
 \`\`\`
-$(grep -E 'chiave mancante|File mancante' "$I18N_LOG" || true)
+$(grep -E 'chiave mancante|File mancante|chiave usata' "$I18N_LOG" || true)
 \`\`\`
 
 </details>"
-    exit 1
-fi
-
-ok "Controllo completezza i18n superato"
-gh_summary_append "### 🌍 Completezza i18n (${LANGS[*]})
-✅ Tutti i cataloghi allineati"
-exit 0
+exit 1

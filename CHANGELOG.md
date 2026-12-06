@@ -2,6 +2,46 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Font come ruoli del design system, login e menu utente dell'Engine, `site.ts` e design system a gruppi
+
+Font
+- Il gruppo `font` del design system ha tre ruoli che prendono il posto dei font di Bootstrap: `principale` (corpo e og:image), `titoli` (`h1`-`h6`, `.display-*`) e `mono` (`code`, `pre`). Gli `aggiuntivi` hanno una chiave del progetto e danno `.font-<chiave>` e `--bs-font-<chiave>`.
+- `font.stile`: come si presenta ogni font (maiuscolo, spaziatura, peso), per ruolo o per chiave di un aggiuntivo. Proprietà CSS coi tipi di `csstype`, applicate dove Bootstrap mette quel font. `bottoni.stile` fa lo stesso sul testo dei bottoni, con le sole proprietà tipografiche.
+- `SystemFont` passa da 11 a 27 voci (sans, serif, monospazio, calligrafici). Nel container entrano solo i font che il design system dichiara: l'elenco dei pacchetti Alpine lo calcola il build dal sito, non più una lista nel Dockerfile. In sviluppo `generate:statics` scarica gli stessi pacchetti dallo stesso ramo di Alpine.
+- Al browser ogni faccia arriva in WOFF2, tagliata in due sottoinsiemi con `unicode-range` (`latin` e `altro`), sia per un `SystemFont` sia per un font della cartella `fonts/`. L'indirizzo diventa `/cdn-cgi/font/:key/:index/:subset`.
+- Le og:image si disegnano con `@napi-rs/canvas`, che apre anche WOFF e WOFF2: spariscono la copia TTF all'avvio (`frontend/fonts-to-ttf.mjs`), le tabelle di metriche e il parser dei font scritti a mano. Il testo si misura sul font che viene disegnato.
+- Nel container un font dichiarato che manca, è rotto o non è la faccia scritta (un grassetto dichiarato regular) ferma l'avvio (`OG_FONTS_STRICT`). In sviluppo resta un avviso.
+
+Login, ruoli, menu utente
+- `EngineAuthService` (Engine): login, logout, `session()`, `hasRole()`, ripristino all'avvio. L'`AuthService` del progetto lo estende in una riga, e `app.config.ts` lo dà come unica istanza a chi chiede quello dell'Engine: un metodo ridefinito nel progetto vale anche per il form di login e per `appLogout`.
+- Direttiva `appLogout`: conferma, modifiche non salvate, logout, guard rivalutati. `injectHasRole(ruolo)` per i componenti.
+- Il menu utente è del progetto e si collega da `site.ts` (`shell.menuUtente`): la navbar non lo importa più per percorso.
+- Nel menu la voce di una pagina `requiresAuth` o `requiresRole` compare solo a chi entrerebbe. `addLink` e `addGroup` accettano `requiresRole`.
+- Backend: `OptionalSessionAsync<T>()` su `EngineApiController`, per un endpoint pubblico che risponde di più a chi è loggato. `Models/Ruoli.cs` e `Ruoli` in `core/dto/session.dto.ts` tengono i nomi dei ruoli; la CI ferma un nome o un valore diverso fra i due (`scripts/test/ruoli-check.sh`).
+
+Shell e design system
+- Pagina d'errore dell'Engine (`ErrorPageComponent`), con `errore.suggerimenti` e `errore.pagina` in `site.ts`.
+- `shell.apertura`: un componente del progetto fra navbar e contenuto, a tutta larghezza (`BaseAperturaComponent`, `app-apertura-immagine`). Con `ruoloPagina.<ruolo>.navbar.sopra` la navbar sta sopra l'immagine, trasparente finché la pagina è in cima. Spenti di serie.
+- `tono.scelta`: selettore chiaro, scuro o come il dispositivo in navbar, con la sua voce nella Cookie Policy. `link.sottolineatura`, `bottoni.forma` e `bottoni.font`, `navbar.marchio.font`, `social.icone`. Spenti o al valore di prima di serie.
+- `appBarraFondo` per una barra fissa in fondo. `withEmbedParams` e il provider `instagram` per `app-embed`.
+- I controlli i18n sono uno solo (`scripts/test/i18n-checks.mjs`): cataloghi presenti, chiavi allineate fra le lingue, chiavi usate nel codice presenti in `basic` o `addon`.
+
+Al merge (breaking)
+- **`site.ts`**, campi spostati: `homePage` e `loginPage` → `slot: { home, login }`; `versionCheckIntervalMs` → `aggiornamento: { intervalloMs }`; `onVersionUpdateAvailable` → `aggiornamento: { quandoDisponibile }`; `prefetchOnIntent` → `shell: { prefetch }`; `resolveBreadcrumb` → `breadcrumb` in `nav.ts`, accanto a `header` e `footer`; `configSEO.resolveBlobImageUrl` → `backend: { blobUrl }`. I nomi vecchi non compilano (`tsc`).
+- **Design system**, campi di radice spostati nei gruppi: `marchio` → `navbar.marchio`; `larghezza` e `densita` → `impaginazione`; `badgeNotifiche` → `navbar.badgeNotifiche`; `iconeSocial` → `colori.social`; `lightboxArrotondato` sparisce, l'immagine ingrandita segue `elevazione.angoli`. La validazione li rifiuta come campi sconosciuti.
+- **Ruoli di pagina** (`ruoloPagina.<ruolo>`), stessi gruppi del design system: `showNav` → `navbar: { show }`; `navbarFissa` → `navbar: { fissa }`; `showBrandIcon` → `navbar: { marchio: { icona } }`; `marchioNome` → `navbar: { marchio: { nome } }`; `showFooter` → `footer: { show }`; `showBreadcrumb` → `breadcrumb: { show }`; `larghezza` → `impaginazione: { larghezza }`; `showPanel` → `pannello`; `showSmoke` → `smoke`; `pageFade` → `fade`.
+- **`font.principale` è obbligatorio**: un design system risolto senza ferma il build. Chi estende un preset del template lo eredita.
+- **`font.aggiuntivi`** da elenco a oggetto con chiave: `aggiuntivi: [x]` → `aggiuntivi: { firma: x }`. Negli stili di progetto `--fontFamily-<key>` diventa `--bs-font-<chiave>`.
+- **Login acceso**: `site.ts` deve avere `shell.menuUtente`, o il build si ferma. `components/shared/user-nav/` è di Dominio e non è più a contratto fisso: quello del template è riscritto con `appLoginLink`, `appLogout` e `injectHasRole`, e chi ne ha una versione propria la tiene collegandola da `shell.menuUtente`.
+- **`core/services/auth.service.ts`** (Dominio a contratto fisso): diventa `export class AuthService extends EngineAuthService<SessionInfo> {}`. I metodi propri (un cambio password) restano; `login`, `logout`, `session`, `isLoggedIn` vengono dalla base. Da `api.service.ts` si toglie `login()`.
+- **`pages/error/`** si cancella: la pagina d'errore è dell'Engine. Un markup proprio va in `errore.pagina`.
+- **`nav.ts`**: `authOnly: true` su una pagina `requiresAuth` non serve più. Una pagina `requiresAuth` che prima compariva a tutti ora si nasconde ai visitatori: `authOnly: false` per mostrarla comunque.
+- **`basic.*.json`**: tolte `passwordCortaErrore` e `logoutAzione`. Chi le usa nel progetto le riscrive in `addon.<lang>.json`.
+- **Ruoli**: chi ha ruoli propri li dichiara in `backend/Models/Ruoli.cs` e in `Ruoli` di `core/dto/session.dto.ts`, con gli stessi nomi e valori.
+- **Font nel container**: un font dichiarato che manca in `fonts/` ora ferma l'avvio, prima l'og:image ripiegava su un font di sistema. `FONTS_TTF_DIR` non esiste più. In sviluppo `fonts/` è quella accanto a `global-settings.json`, senza `FONTS_DIR`.
+- **`package.json`** (condiviso): entrano `@napi-rs/canvas`, `harfbuzzjs`, `wawoff2` e `csstype`. `angular.json`: `externalDependencies: ["@napi-rs/canvas"]`. `.gitignore` e `frontend/.dockerignore`: `fonts-web/`.
+- Dopo il merge: `npm install`, poi `npm run generate:statics`. Un valore scritto alla vecchia maniera lo fermano `tsc` o la validazione del design system, col nome del campo.
+
 ### og:image: il font del sito arriva nell'immagine, e il testo non esce più dal badge
 
 - La libvips inclusa in sharp ha un FreeType che non apre WOFF né WOFF2: un font custom in quei formati non è mai arrivato nell'og:image, che ripiegava su un font di sistema (in genere Noto Sans). Ora il container, a ogni avvio, ne scrive una copia TTF in `/tmp/fonts-ttf` (`frontend/fonts-to-ttf.mjs`, lanciato da `docker-entrypoint.sh`: WOFF2 con `woff2_decompress` del pacchetto Alpine `woff2`, WOFF decompresso in Node), registrata in fontconfig: l'og:image usa il font del sito, e il sito continua a servire il WOFF2. Un font che non si converte resta com'è, con una riga nel log, e l'avvio non si ferma; un WOFF2 con accanto il suo TTF non si duplica. Fuori dal container (sviluppo) non c'è conversione, e l'immagine ripiega come prima.
@@ -382,7 +422,7 @@ Corretti quattro difetti: un clic su «Carica» valeva per l'istanza (cambiando 
 
 `site.colorTema` esce da `global-settings.json` e diventa `colori.brand` del design system. Tutto l'aspetto sta ora in un posto solo: il brand può stare nel campionario come gli altri colori (`brand: c.bordeaux`) ed è validato con loro (hex valido, parte del campionario se dichiarato). Senza `colori.brand` il brand è `#0d6efd`, il blu di serie di Bootstrap, non più un grigio. Dentro il codice non cambia niente: `ContestoSito.config.colorTema`, `--colorTema` e `AppearanceService.colorTema()` restano, letti dal design system. `environment.ts` non porta più il colore; lo schema di `global-settings.json` non ha più `site.colorTema`.
 
-**Al merge**: obbligatorio. Il build si ferma finché `site.colorTema` resta in `global-settings.json`, e il messaggio dice cosa scrivere. Togli la riga dal JSON e nel design system del sito (quello passato a `shell.designSystem` in `site.ts`) aggiungi `colori: { brand: '<lo stesso hex>' }`; con un campionario metti il colore fra i campioni e scrivi `brand: c.<nome>`.
+**Al merge**: un `site.colorTema` rimasto in `global-settings.json` non ha più effetto, e il build non lo segnala: il sito esce col blu di Bootstrap. Togli la riga dal JSON e nel design system del sito (quello passato a `shell.designSystem` in `site.ts`) aggiungi `colori: { brand: '<lo stesso hex>' }`; con un campionario metti il colore fra i campioni e scrivi `brand: c.<nome>`.
 
 ### `colori.palette.primary` per tono: `{ chiaro, scuro }`
 
@@ -411,7 +451,7 @@ Il colore d'identità (`colori.brand`: og:image, QR, superficie `'brand'` di nav
 
 In `ruoloPagina` alcuni campi non sono più interruttori che possono solo spegnere ma default che il ruolo cambia nei due versi: `showBrandIcon` (default `marchio.icona`), e i nuovi `marchioNome` (default `marchio.nome`), `navbarFissa` (default `navbar.fissa`) e `larghezza` (default `larghezza`; sposta insieme contenuto, navbar e footer della rotta). Navbar, footer, pannello, breadcrumb, smoke e fade restano interruttori: un ruolo li spegne e basta.
 
-**Al merge**: un design system con `navbar: { icona: … }` non compila (`tsc`) e la validazione lo ferma con la riga da scrivere: `marchio: { icona: … }`. Il codice che legge `ContestoSito.config.aspetto.navbar.icona` passa a `aspetto.marchio.icona`. Un ruolo con `showBrandIcon: true` ora mostra l'icona anche se il design system la spegne (prima non aveva effetto).
+**Al merge**: un design system con `navbar: { icona: … }` non compila (`tsc`) e la validazione lo ferma come campo sconosciuto: si scrive `marchio: { icona: … }`. Il codice che legge `ContestoSito.config.aspetto.navbar.icona` passa a `aspetto.marchio.icona`. Un ruolo con `showBrandIcon: true` ora mostra l'icona anche se il design system la spegne (prima non aveva effetto).
 
 ### Riepilogo degli errori: punteggiatura dei messaggi e pallino sulla prima riga
 
@@ -825,7 +865,7 @@ Il nome lo calcola ora una funzione sola, `br1_compose_project_name` in `scripts
 - **`elevazione` diventa un gruppo**, `{ ombra, angoli }`. `ombra` (`'piatta'` / `'sospesa'` / `'flottante'`) sono le ombre di prima. `angoli` (`'vivi'` / `'morbidi'` / `'tondi'`) è il raggio d'angolo di tutto il sito, scelto insieme: pannello, dropdown e menu (`--elevazioneRaggio`, che prima veniva dall'ombra) e la scala `$border-radius-*` di Bootstrap per bottoni, campi, card, badge e `.rounded-*`, che prima restava quella di serie. Ombra e angoli ora si combinano liberamente. Default `{ ombra: 'sospesa', angoli: 'morbidi' }`: senza il campo il CSS compilato è identico byte per byte.
 - **`colori.campioni`** e **`campionario()`**: i colori del brand dichiarati una volta e usati per riferimento dagli altri campi (`testo: c.sabbia`, `palette: { info: c.ocra }`), controllati da `tsc` (un nome sbagliato è un errore col suggerimento, un valore senza `#` è rifiutato dal tipo). Non generano classi, solo le variabili `--campione<Nome>`. Dichiarato un campionario, è la sola fonte dei colori: la validazione rifiuta un `sfondo`, `testo`, voce di `palette` o `smoke.color` che non sia uno dei campioni (per valore, quindi anche scritto a mano), e `generate:statics` avvisa se `site.colorTema` non c'è. Senza campionario nessun controllo nuovo.
 
-**Al merge (breaking)**: un design system con `elevazione: '<valore>'` non passa più la validazione, che indica la riga da scrivere. `elevazione: 'sospesa'` → `elevazione: { ombra: 'sospesa' }` (o niente: è il default), identico. `elevazione: 'flottante'` → `{ ombra: 'flottante', angoli: 'tondi' }` per tenere il raggio di 1.25rem del pannello (bottoni e campi diventano anche loro più tondi). `elevazione: 'piatta'` aveva il pannello a 0.35rem, che non ha un equivalente esatto: `{ ombra: 'piatta' }` lo porta a 0.85rem, `{ ombra: 'piatta', angoli: 'vivi' }` a spigolo. Nessuno degli 8 preset del template usava `elevazione`. Ogni colore semantico sostituito pesa sul bundle iniziale come una voce di palette (qualche kB per tono).
+**Al merge (breaking)**: un design system con `elevazione: '<valore>'` non passa più la validazione (`elevazione` deve essere un oggetto). `elevazione: 'sospesa'` → `elevazione: { ombra: 'sospesa' }` (o niente: è il default), identico. `elevazione: 'flottante'` → `{ ombra: 'flottante', angoli: 'tondi' }` per tenere il raggio di 1.25rem del pannello (bottoni e campi diventano anche loro più tondi). `elevazione: 'piatta'` aveva il pannello a 0.35rem, che non ha un equivalente esatto: `{ ombra: 'piatta' }` lo porta a 0.85rem, `{ ombra: 'piatta', angoli: 'vivi' }` a spigolo. Nessuno degli 8 preset del template usava `elevazione`. Ogni colore semantico sostituito pesa sul bundle iniziale come una voce di palette (qualche kB per tono).
 
 ### Design system: colore del testo, scala dei caratteri, icone social del tema; `itemClass` sui gruppi del footer
 

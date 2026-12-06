@@ -69,7 +69,7 @@ La tabella sopra dice in che file cercare; questa dice per argomento, utile a ch
 | **Error reporting** | `IErrorReportingService`: un POST JSON verso un webhook a tua scelta per ogni bug vero o errore ≥500 (le ripetizioni identiche in un minuto arrivano come una, con il conteggio), spento finché non accendi `Features.ErrorReporting`, zero pacchetti NuGet in più | [backend/README.md](backend/README.md) §10 |
 | **DevOps e deploy** | Docker Compose, pipeline CI (lint, i18n, tsc, cicli, a11y, Lighthouse, audit, gitleaks, CodeQL), health check | [DOCKER_README.md](DOCKER_README.md) |
 | **Testing e qualità** | Gate automatici (lint/i18n/tsc/cicli/a11y/Lighthouse) in CI; unit/integration/E2E restano di ogni progetto figlio, per scelta di isolamento. Il metodo per un sito con molti dati (seme anonimo, orologio fisso, test differenziale, test avversari) è la ricetta «Un sito con molti dati» di [AGENTS.md](AGENTS.md) | «🧪 Test Suite Automatica» qui sotto |
-| **Siti grandi (molti URL)** | `/sitemap.xml` diventa da sé un sitemap-index oltre 50.000 URL o 50 MB (`/sitemap-N.xml`, hreflang insieme, `SITEMAP_MAX_URLS`), `ctx.fetchBackendPages` per un catalogo grosso nella `dynamicParams`, precaricamento delle pagine per intento (`prefetchOnIntent`, opt-in), `TimeProvider` per scadenze e revoche deterministiche | [frontend/README.md](frontend/README.md) «sitemap.xml» e «Precaricamento per intento» |
+| **Siti grandi (molti URL)** | `/sitemap.xml` diventa da sé un sitemap-index oltre 50.000 URL o 50 MB (`/sitemap-N.xml`, hreflang insieme, `SITEMAP_MAX_URLS`), `ctx.fetchBackendPages` per un catalogo grosso nella `dynamicParams`, precaricamento delle pagine per intento (`shell.prefetch`, opt-in), `TimeProvider` per scadenze e revoche deterministiche | [frontend/README.md](frontend/README.md) «sitemap.xml» e «Precaricamento per intento» |
 | **Form e contenuti incorporati** | Validatori pronti (`requiredTrimmed`, `integer`, `decimal`, `emailPlausible`, `phone`, `sameAs`…), messaggio sotto il campo (`app-field-error`) e riepilogo degli errori con focus (`app-error-summary`), modifiche non salvate con un solo dialogo (`registerDirty`), scelta fra poche voci (`app-segmented-control`), video e player di terzi con consenso (`app-embed`) | [frontend/README.md](frontend/README.md) «Componenti Condivisi» |
 | **Frontend specifico** | State via Signals nativi (no NgRx), Bootstrap 5 + libreria di componenti propria, SEO/JSON-LD automatico | [frontend/README.md](frontend/README.md) |
 | **Manutenzione** | `npm audit` + vulnerabilità NuGet + gitleaks + CodeQL in CI; performance monitorata tramite gate Lighthouse | «Supply chain» qui sotto |
@@ -172,7 +172,7 @@ Il Node SSR del frontend gestisce, oltre alle pagine Angular, anche alcune route
 | `/api/*` | Reverse proxy verso il backend (inietta l'API key lato server). Il prefisso è `Api.Prefix` di `global-settings.json`, `/api` se assente |
 | `/cdn-cgi/asset` | Image processing con Sharp: resize, conversione formato, orientamento EXIF, cache su disco. Un id di blob malformato non arriva al backend, e uno che il backend non ha resta in memoria come assente per un minuto |
 | `/cdn-cgi/preview` | Generazione og:image dinamica (preview OpenGraph cifrata, AES-GCM) |
-| `/cdn-cgi/font/:key/:index` | I file dei font di sistema del catalogo `SystemFont`, installati nel container |
+| `/cdn-cgi/font/:key/:index/:subset` | I font dichiarati nel gruppo `font` del design system (`SystemFont` e font del progetto), in WOFF2 e tagliati in sottoinsiemi di caratteri (`latin`, `altro`); un font non dichiarato risponde 404 |
 | `/api/blob/:slug` | Serve (via proxy `/api`) i file caricati dall'applicazione dal volume `/app/uploads` del backend |
 | `/assets/legal/*` | Serve i Markdown legali (privacy, cookie, termini) come file statici del build, rivalidati a ogni richiesta |
 | `/assets/files/*` | **Bloccata** (404), anche scritta `/assets//files`, `/assets/%66iles` o in maiuscolo: i file sorgente degli asset si servono soltanto via `/cdn-cgi/asset` |
@@ -230,7 +230,7 @@ Otto controlli di qualità, zero da ricordare a mano: la CI (GitHub Actions) li 
 | Controllo | Cosa verifica |
 | :--- | :--- |
 | `lint-check.sh` | Qualità del codice Angular (ESLint) |
-| `i18n-check.sh` | Chiavi di traduzione presenti in una lingua e assenti nelle altre (simmetria dei cataloghi `basic` e `addon`; l'uso delle chiavi non è controllato) |
+| `i18n-check.sh` | Chiavi di traduzione presenti in una lingua e assenti nelle altre (simmetria dei cataloghi `basic` e `addon`), e chiavi scritte per esteso nel codice (`'chiave' \| translate`, `translate.translate('chiave')`) che non esistono in nessuno dei due; una chiave composta a runtime non si controlla |
 | `tsc-check.sh` | Errori TypeScript (type safety) |
 | `circular-deps-check.sh` | Dipendenze circolari tra moduli |
 | `system-font-check.sh` | Endpoint system-font dal vivo (reachability e adversarial: key/indice invalidi, path traversal) |

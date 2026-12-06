@@ -3,6 +3,12 @@
           [style.background-color]="color()"
           [style.background-image]="url"
           aria-hidden="true"></span>
+} @else if (maskUrl(); as url) {
+    <!-- Sagoma del progetto: il riquadro interno ha il colore del glifo, l'SVG ne ritaglia la forma. -->
+    <span class="icon icon--{{ shape() }} icon--anim-{{ animation() }}"
+          [style.background-color]="color()"
+          [style.color]="effectiveGlyphColor()"
+          aria-hidden="true"><span class="icon__mask" [style.mask-image]="url"></span></span>
 } @else if (isDisc()) {
     <!-- Disco: il glifo porta il colore del brand, il ritaglio (--icon-inner) quello del marchio. -->
     <i [class]="classes()" [style.color]="color()" [style.--icon-inner]="glyphColor()" aria-hidden="true"></i>

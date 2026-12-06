@@ -8,8 +8,8 @@ import { PageType } from './site';
 export const navResolver: ShellNavResolver = {
     header: (h) => {
         h.addPage(PageType.CheFaccio);
-        // authOnly: mostra il link solo a utenti loggati (la pagina è protetta da requiresAuth).
-        h.addPage(PageType.Impostazioni, { authOnly: true });
+        // Pagina con requiresAuth: compare da sé solo a chi è loggato (con requiresRole, solo a chi ha il ruolo).
+        h.addPage(PageType.Impostazioni);
         h.addGroup('menuPolicy', g => {
             g.addPage(PageType.PrivacyPolicy);
             g.addPage(PageType.CookiePolicy);

@@ -1,14 +1,2 @@
-/** Payload di POST /auth/login. */
-export interface LoginRequest {
-    username: string;
-    pwd: string;
-}
-
-/**
- * Risposta di POST /auth/login. Gli errori arrivano come HTTP (ProblemDetails), tradotti per status
- * code in `AuthService.login`.
- */
-export interface LoginResult {
-    valid: boolean;
-    token?: string;
-}
+/** Contratti del login: sono dell'Engine (`core/engine/dto/auth.dto.ts`), riesportati per chi li importa da qui. */
+export type { LoginRequest, LoginResult } from '../engine/dto/auth.dto';

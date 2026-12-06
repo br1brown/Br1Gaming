@@ -8,8 +8,8 @@ import { AppearanceService, siteOverrides, type PaletteTokens } from '../../serv
 import { ImgBuilderService } from '../../services/img-builder.service';
 import { PreviewCrypto } from '../preview-crypto.server';
 import { PreviewBuilder } from '../preview-builder';
-import { choiceKey, SystemFont, type FontChoice } from '../../font-system';
-import { validateOgFontOverride } from '../custom-font-detect';
+import { choiceKey, type FontChoice, type ResolvedFontChoice } from '../../font-system';
+import { validateOgFontOverride } from '../font-paths';
 import { cacheDir } from '../server-paths';
 import { resolveAssetPath } from '../asset-mapping';
 import { AssetHandler } from '../asset-handler';
@@ -38,8 +38,9 @@ function normalizeAndTruncate(text: string, max: number): string {
 }
 
 /** Versione delle anteprime con immagine: entra nella cache key, così un cambio nel modo di comporle
- *  (2: orientamento EXIF applicato; 3: badge misurato sul font davvero disegnato) non riusa le anteprime fatte prima. */
-const IMAGE_PREVIEW_VERSION = 3;
+ *  (2: orientamento EXIF applicato; 3: badge misurato sul font davvero disegnato; 4: badge disegnato dal canvas, coi font
+ *  registrati dai loro file ed emoji a colori) non riusa le anteprime fatte prima. */
+const IMAGE_PREVIEW_VERSION = 4;
 
 /** Nome di file dell'anteprima (`Content-Disposition: inline`): il titolo in forma di indirizzo, o «anteprima». */
 function previewFileName(title: string, ext: string): string {
@@ -61,12 +62,12 @@ function warnMissingSource(ref: PreviewImageRef): void {
     console.warn(`[og-preview] immagine non trovata (${label}): l'og:image della pagina risponde 404.`);
 }
 
-/** Segnala (una volta per valore) un font di `og.testo` né `SystemFont` né custom del catalogo. */
+/** Segnala (una volta per valore) un font di `og.testo` che non è fra quelli del gruppo `font` del design system. */
 function warnInvalidOgFont(font: FontChoice): void {
     const key = typeof font === 'string' ? font : `${font?.key}`;
     if (warnedOgFonts.has(key)) return;
     warnedOgFonts.add(key);
-    console.warn(`[og-preview] og.testo: font "${key}" non valido (né un SystemFont né un font custom del catalogo): uso il font del sito.`);
+    console.warn(`[og-preview] og.testo: font "${key}" non valido: non è fra i font del gruppo font del design system (solo quelli sono installati). Uso il font del sito.`);
 }
 
 /** Endpoint Social Preview: genera al volo l'immagine Open Graph / Twitter Card. */
@@ -95,14 +96,14 @@ export async function ogPreviewHandler(req: Request, res: Response): Promise<voi
 
         // DesignSystemPreset.og.testo — personalizzazione facoltativa di testo/font SOLO per
         // questa immagine (assente = invariato). Il font restituito è validato prima di fidarsene
-        // (un qualunque `SystemFont`, o un font custom del catalogo: `font.principale`/`font.aggiuntivi`):
+        // (uno dei font scritti nel gruppo `font` del design system, `SystemFont` o custom):
         // un valore non valido si ignora, mai un crash — ripiega sul font del sito.
-        let ogTitle = effectiveTitle, ogSubtitle = subtitle, font: FontChoice = PreviewBuilder.fontPrincipale();
+        let ogTitle = effectiveTitle, ogSubtitle = subtitle, font: ResolvedFontChoice = PreviewBuilder.fontPrincipale();
         const transform = ContestoSito.config.aspetto.og.testo;
         if (transform) {
             const result = transform({
                 title: effectiveTitle, subtitle,
-                font: ContestoSito.config.aspetto.font.principale ?? SystemFont.Liberation,
+                font: ContestoSito.config.aspetto.font.principale,
             });
             ogTitle = result.title;
             ogSubtitle = result.subtitle;
@@ -142,9 +143,9 @@ async function resolveFavicon(): Promise<{ path: string | null; fingerprint: str
     return { path, fingerprint: path ? await fileFingerprint(path) : null };
 }
 
-/** Variante testuale: genera l'anteprima in SVG, nel font del sito o in quello di `og.testo`. PNG di serie; JPEG quando
+/** Variante testuale: disegna la card col canvas, nel font del sito o in quello di `og.testo`. PNG di serie; JPEG quando
  *  sostituisce un'anteprima con immagine, perché la pagina ha dichiarato `og:image:type` image/jpeg. */
-async function renderPreviewText(res: Response, title: string, subtitle: string, font: FontChoice, format: 'png' | 'jpg' = 'png'): Promise<void> {
+async function renderPreviewText(res: Response, title: string, subtitle: string, font: ResolvedFontChoice, format: 'png' | 'jpg' = 'png'): Promise<void> {
     const { version } = ContestoSito.config;
     const r = PreviewBuilder.resolvePreviewBuilder({ title, subtitle, bgColor: cardBgColor, font });
     const favicon = await resolveFavicon();
@@ -156,13 +157,11 @@ async function renderPreviewText(res: Response, title: string, subtitle: string,
     const cacheFile = join(cacheDir, cacheKey);
 
     await ensureCachedImage(cacheFile, cacheKey, async (tmpFile) => {
-        let faviconDataUrl = '';
         const faviconPath = favicon.path;
-        if (faviconPath) {
-            faviconDataUrl = `data:image/png;base64,${(await readFile(faviconPath)).toString('base64')}`;
-        }
-        const { svg } = PreviewBuilder.buildPreview({ ...r, faviconDataUrl });
-        const raster = sharp(Buffer.from(svg, 'utf-8'));
+        const card = PreviewBuilder.buildPreview({ ...r, hasFavicon: !!faviconPath });
+        const images = faviconPath && card.favicon ? [{ data: await readFile(faviconPath), ...card.favicon }] : [];
+        const { data, width, height } = await PreviewBuilder.rasterize(card.width, card.height, card.ops, font, images);
+        const raster = sharp(data, { raw: { width, height, channels: 4 } });
         await (format === 'jpg' ? raster.jpeg({ quality: 90, mozjpeg: true }) : raster.png({ compressionLevel: 9 })).toFile(tmpFile);
     });
     // Rivalidata con l'ETag, che è la chiave e quindi contiene anche quell'impronta.
@@ -182,7 +181,7 @@ type PreviewImageRef = { id: string; blobGuid: string };
  *  sulla convenzione di default. `id` resta l'asset statico. */
 async function resolveImageSource(ref: PreviewImageRef): Promise<ImageSource | null> {
     if (ref.blobGuid) {
-        const override = ContestoSito.config.configSEO.resolveBlobImageUrl;
+        const override = ContestoSito.config.blobUrl;
         return { kind: 'blob', url: override?.(ref.blobGuid) ?? defaultBlobUrl(ref.blobGuid), rawUrl: override ? null : defaultBlobUrlRaw(ref.blobGuid) };
     }
     const path = await resolveAssetPath(ref.id);
@@ -201,7 +200,7 @@ class BlobNotFound extends Error { }
 
 /** Variante con immagine: sfondo, favicon e badge titolo, nel font del sito o in quello di `og.testo`. */
 async function renderPreviewWithImage(
-    res: Response, ref: PreviewImageRef, title: string, subtitle: string, plain: boolean, font: FontChoice, clientIp: string | undefined,
+    res: Response, ref: PreviewImageRef, title: string, subtitle: string, plain: boolean, font: ResolvedFontChoice, clientIp: string | undefined,
 ): Promise<void> {
     const source = await resolveImageSource(ref);
     if (!source) { warnMissingSource(ref); res.status(404).send('Asset not found'); return; }
@@ -294,7 +293,7 @@ async function renderPreviewWithImage(
                     composites.push({ input: iconBuffer, left: iconLeft, top: iconTop });
                 }
                 if (normalizedTitle) {
-                    const badgeSvg = PreviewBuilder.buildTitleBadge({
+                    const badgeOps = PreviewBuilder.buildTitleBadge({
                         canvasW: OG_W,
                         canvasH: OG_H,
                         anchorLeft: iconLeft + iconSize + Math.round(iconSize * 0.20),
@@ -306,7 +305,8 @@ async function renderPreviewWithImage(
                         fontSize: 48,
                         font,
                     });
-                    composites.push({ input: Buffer.from(badgeSvg, 'utf-8'), left: 0, top: 0 });
+                    const badge = await PreviewBuilder.rasterize(OG_W, OG_H, badgeOps, font);
+                    composites.push({ input: badge.data, raw: { width: badge.width, height: badge.height, channels: 4 }, left: 0, top: 0 });
                 }
             }
 

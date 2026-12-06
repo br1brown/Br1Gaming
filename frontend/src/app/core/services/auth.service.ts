@@ -1,72 +1,15 @@
-import { computed, inject, Injectable } from '@angular/core';
-import { ApiService } from './api.service';
-import { LoginRequest } from '../dto/auth.dto';
-import { SessionInfo } from '../dto/session.dto';
-import { ApiError } from '../engine/services/base-api.service';
-import { TranslateService } from '../engine/services/translate.service';
-import { TokenService } from '../engine/services/token.service';
-import { SessionLogoutService } from '../engine/services/session-logout.service';
+import { Injectable } from '@angular/core';
+import { EngineAuthService } from '../engine/services/auth.service';
+import type { SessionInfo } from '../dto/session.dto';
 
-/** Facciata dell'autenticazione: coordina le chiamate API e lo stato nel TokenService. */
+/**
+ * Autenticazione del progetto: quella dell'Engine (login, logout, ruoli), con la sessione tipizzata sul
+ * `SessionInfo` di progetto (`auth.session()?.displayName`). Nessun metodo da riscrivere: l'Engine chiama da sé
+ * `POST auth/login`. Le chiamate di account del progetto (un cambio password) si aggiungono qui, e un token nuovo
+ * si salva con `this.tokenService.store(token)` (ricetta «Cambio password» in AGENTS.md). L'Engine non importa
+ * questo file: è `app.config.ts` a dare questa classe a chi chiede `EngineAuthService`, quindi l'istanza è una sola
+ * e un `logout()` ridefinito qui vale anche per `appLogout`.
+ * ⚙️ Contratto: path, nome della classe e `extends EngineAuthService` restano.
+ */
 @Injectable({ providedIn: 'root' })
-export class AuthService {
-    private readonly api = inject(ApiService);
-    private readonly tokenService = inject(TokenService);
-    private readonly translate = inject(TranslateService);
-    private readonly sessionLogout = inject(SessionLogoutService);
-
-    // Proxy verso le proprietà reattive del TokenService
-    readonly isLoggedIn = this.tokenService.isLoggedIn;
-    readonly token = this.tokenService.token;
-
-    /**
-     * Dettagli di sessione decodificati dal token, tipizzati col contratto del progetto.
-     * `null` se non loggati. Reattivo: si aggiorna a login/logout.
-     */
-    readonly session = computed(() => this.tokenService.session<SessionInfo>());
-
-    /**
-     * Login: la chiamata è `silent`, l'errore torna come `ApiError` e `mapLoginError` lo traduce per
-     * il form in base allo stato HTTP. Successo → salva il token e ritorna { valid: true }.
-     */
-    async login(request: LoginRequest): Promise<{ valid: boolean; error?: string }> {
-        try {
-            const result = await this.api.login(request.username, request.pwd);
-
-            // Se lo storage del token fallisce (es. token già scaduto dal server)
-            if (result.valid && result.token && this.tokenService.store(result.token)) {
-                return { valid: true };
-            }
-            return { valid: false, error: this.translate.translate('loginErroreGenerico') };
-        } catch (err) {
-            return { valid: false, error: this.mapLoginError(err) };
-        }
-    }
-
-    /** Traduce un ApiError di login nel messaggio da mostrare inline nel form. */
-    private mapLoginError(err: unknown): string {
-        if (err instanceof ApiError) {
-            switch (err.status) {
-                case 401:
-                    return this.translate.translate('loginErroreGenerico');
-                case 429:
-                    return this.translate.translate('errore429Descrizione');
-                case 503:
-                case 404:
-                case 0:
-                    return this.translate.translate('loginServizioNonDisponibile');
-            }
-        }
-        return this.translate.translate('erroreImprevisto');
-    }
-
-    /** Termina la sessione dell'utente, anche sul server (solo su questo dispositivo). */
-    logout(): void {
-        this.sessionLogout.logout();
-    }
-
-    /** Carica il token salvato precedentemente in localStorage. */
-    restoreSession(): void {
-        this.tokenService.restore();
-    }
-}
+export class AuthService extends EngineAuthService<SessionInfo> { }

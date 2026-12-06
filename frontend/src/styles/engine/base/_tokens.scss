@@ -11,20 +11,8 @@
         src: url(lib.required($face, 'url')) format(lib.required($face, 'format'));
         font-weight: lib.required($face, 'weight');
         font-style: lib.required($face, 'style');
+        unicode-range: #{lib.required($face, 'unicodeRange')};
         font-display: swap;
-    }
-}
-
-/* Fallback metric-matched al font.principale (generate:statics): evita che lo swap fallback→font
-   caricato muova il testo di riga (CLS). Null se non calcolabile: nessuna @font-face in più. */
-@if theme.$theme-font-fallback != null {
-    @font-face {
-        font-family: lib.required(theme.$theme-font-fallback, 'family');
-        src: local(lib.required(theme.$theme-font-fallback, 'localName'));
-        ascent-override: lib.required(theme.$theme-font-fallback, 'ascentOverride');
-        descent-override: lib.required(theme.$theme-font-fallback, 'descentOverride');
-        line-gap-override: lib.required(theme.$theme-font-fallback, 'lineGapOverride');
-        size-adjust: lib.required(theme.$theme-font-fallback, 'sizeAdjust');
     }
 }
 
@@ -33,7 +21,6 @@
     @each $name, $value in theme.$theme-static {
         --#{$name}: #{$value};
     }
-    --bs-body-font-family: var(--fontFamily);
 
     /* Focus tokens (WCAG 2.4.7/2.4.11). Il colore (--focusRingColor) segue il link del tono corrente. */
     --focusRingWidth: 3px;

@@ -8,3 +8,11 @@ export interface SessionInfo {
     displayName: string;
     roles: string[];
 }
+
+/**
+ * I ruoli applicativi, scritti una volta: `requiresRole` delle pagine, `injectHasRole`, le etichette del menu utente.
+ * Specchio di `backend/Models/Ruoli.cs`, da tenere allineato a mano: il confronto è esatto, maiuscole comprese.
+ */
+export const Ruoli = {
+    Admin: 'admin',
+} as const;

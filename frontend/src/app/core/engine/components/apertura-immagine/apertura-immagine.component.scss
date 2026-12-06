@@ -1,0 +1,74 @@
+:host {
+    display: block;
+}
+
+.apertura-immagine {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    background-color: var(--bs-primary);
+    color: #fff;
+    // Dentro, tutto è bianco su un fondo che non scende mai sotto il velo: titoli, testo attenuato, link e focus.
+    --bs-heading-color: #fff;
+    --bs-emphasis-color: #fff;
+    --bs-body-color: #fff;
+    --bs-secondary-color: rgb(255 255 255 / 0.85);
+    --bs-link-color-rgb: 255, 255, 255;
+    --bs-link-hover-color-rgb: 255, 255, 255;
+    --focusRingColor: #fff;
+}
+
+.apertura-immagine--schermo { min-height: 100svh; }
+.apertura-immagine--meta { min-height: 50svh; }
+
+.apertura-immagine__img {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+// Velo pieno: su tutta l'immagine, sotto il testo.
+.apertura-immagine:not(.apertura-immagine--riquadro)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-color: rgb(0 0 0 / 0.6);
+}
+
+.apertura-immagine__corpo {
+    padding-block: var(--space-5);
+}
+
+.apertura-immagine--riquadro .apertura-immagine__testo {
+    display: inline-block;
+    max-width: 100%;
+    padding: var(--space-4);
+    border-radius: var(--elevazioneRaggio);
+    background-color: rgb(0 0 0 / 0.6);
+}
+
+.apertura-immagine__testo :where(a:not(.btn)) {
+    text-decoration: underline;
+}
+
+.apertura-immagine__testo > :last-child {
+    margin-bottom: 0;
+}
+
+// Colori forzati (Windows a contrasto elevato): il browser tiene l'alpha del velo e l'immagine resterebbe dietro il
+// testo. Lì il testo ha un fondo pieno di sistema, qualunque cosa ci sia sotto.
+@media (forced-colors: active) {
+    .apertura-immagine__testo {
+        display: inline-block;
+        max-width: 100%;
+        padding: var(--space-3);
+        background-color: Canvas;
+        color: CanvasText;
+    }
+}

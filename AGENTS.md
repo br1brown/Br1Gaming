@@ -23,7 +23,7 @@ Il confine in pratica, ovvero chi possiede cosa: ecco cosa significano "Engine e
 | Proprietà | Path | Al merge |
 | :--- | :--- | :--- |
 | **Engine** | `backend/Engine/`, `frontend/src/app/core/engine/`, `frontend/src/styles/engine/`, `frontend/src/assets/i18n/basic.*.json`, `frontend/src/app/components/shared/design-systems/engine/` (i preset di design system pronti: si estendono con `extendDesignSystem` o si copiano in un file di progetto, non si modificano) | vince il template |
-| **Scaffold** (infrastruttura e documentazione del template fuori dall'Engine) | `scripts/` (inclusi `deploy.sh`, `deploy-release.sh`, `backup.sh`), `docker-compose*.yml`, `global-settings.local.example.json`, `hosting-info.example.json`, `.github/workflows/`, `.nvmrc`, `global.json`, `setup.mjs`, `global-settings.schema.json`, `security-headers.json`, `CHANGELOG.md`, `QUICKSTART.md`, `RELEASE.md`, `DOCKER_README.md`, `AGENTS.md`, `ENGINE.md`, `backend/README.md`, `frontend/README.md`, `backend/backend.csproj`, i due `Dockerfile`, `frontend/docker-entrypoint.sh`, `frontend/fonts-to-ttf.mjs`, `frontend/.npmrc`, `docker/` (nginx del test pubblico), `.gitleaks.toml`, `frontend/proxy*.cjs`, `frontend/tsconfig.json`, `frontend/eslint.config.mjs`, `main.ts`/`main.server.ts`, `app.config.ts`/`app.config.server.ts`, `app.component.ts`/`app.component.html` (il guscio dell'app: navbar, footer, pannello, banner) | vince il template |
+| **Scaffold** (infrastruttura e documentazione del template fuori dall'Engine) | `scripts/` (inclusi `deploy.sh`, `deploy-release.sh`, `backup.sh`), `docker-compose*.yml`, `global-settings.local.example.json`, `hosting-info.example.json`, `.github/workflows/`, `.nvmrc`, `global.json`, `setup.mjs`, `global-settings.schema.json`, `security-headers.json`, `CHANGELOG.md`, `QUICKSTART.md`, `RELEASE.md`, `DOCKER_README.md`, `AGENTS.md`, `ENGINE.md`, `backend/README.md`, `frontend/README.md`, `backend/backend.csproj`, i due `Dockerfile`, `frontend/docker-entrypoint.sh`, `frontend/.npmrc`, `docker/` (nginx del test pubblico), `.gitleaks.toml`, `frontend/proxy*.cjs`, `frontend/tsconfig.json`, `frontend/eslint.config.mjs`, `main.ts`/`main.server.ts`, `app.config.ts`/`app.config.server.ts`, `app.component.ts`/`app.component.html` (il guscio dell'app: navbar, footer, pannello, banner) | vince il template |
 | **Condivisi con punti di contatto** (il template li evolve; il figlio tocca soltanto i punti indicati) | `backend/Program.cs` (soltanto il blocco "SERVIZI APPLICATIVI"), `frontend/angular.json` (assets/styles del progetto, budget, `allowedCommonJsDependencies`), `frontend/package.json` (dipendenze del progetto), `backend/Resources/*.resx` (chiavi aggiunte), `.gitignore`/`.dockerignore` (righe aggiunte) | si fondono riga per riga |
 | **Dominio** (la demo riusata + il codice del progetto) | `backend/Controllers|Services|Models|Store|Validation|data`, `backend/Properties/launchSettings.json` (porta dev locale), `site.ts`, `nav.ts`, `pages/`, `components/`, `core/services` e `core/dto`, `assets/` (i18n `addon`, legal, files), `styles.scss` + `styles/app/` (gli stili del progetto, non `styles/engine/`), `global-settings.json`, `security-headers.override.json`, la `.sln` rinominata | vince il figlio |
 
@@ -32,10 +32,8 @@ Il confine in pratica, ovvero chi possiede cosa: ecco cosa significano "Engine e
 > Dominio a contratto fisso: alcuni file di Dominio sono importati dall'Engine per path e nome. Il figlio ne cambia liberamente il corpo, ma deve preservarne path, nome dell'export e forma, altrimenti l'Engine non compila. Non sono "campo libero", sono punti di contatto a contratto fisso:
 > - `site.ts` → `ContestoSito` (da `buildSite`), `PageType` (un oggetto `as const`, tipicamente assemblato da file di area sotto `pages/*.pages.ts`, all'Engine basta che `site.ts` lo esporti con questo nome — la forma interna è libera), tipi `SmokeSettings`/`SitePageInput`. È il DSL: l'Engine lo legge ovunque (routing, builder, meta, tema…).
 > - `core/services/api.service.ts` → la classe `ApiService` iniettabile (`PageBaseComponent` espone `this.api`). La estendi con metodi, non la elimini.
-> - `core/services/auth.service.ts` → la classe `AuthService` iniettabile, importata per nome da tre file Engine (`core/engine/components/base/base-login-form.component.ts`, `core/engine/components/footer/footer.component.ts`, `core/engine/route-guards.ts`). `core/dto/auth.dto.ts` (`LoginRequest`) e `core/dto/session.dto.ts` (`SessionInfo`) sono i suoi contratti dati — vanno tenuti allineati ai record C#, ma path ed export non si rinominano.
-> - `components/shared/user-nav/user-nav.component.ts` → `UserNavComponent` (selector `app-user-nav`), importato per path e nome da `core/engine/components/navbar/navbar.component.ts`. A differenza degli altri componenti UI in `components/shared/` (puro riuso di progetto), questo è un punto di contatto: la navbar lo istanzia direttamente, non lo consuma tramite token/DI.
+> - `core/services/auth.service.ts` → la classe `AuthService`, che estende `EngineAuthService`: `app.config.ts` la registra come unica istanza dell'autenticazione. Ci aggiungi o ridefinisci metodi, non la sganci dalla base.
 > - `core/services/cookie-registry.ts` → l'export `COOKIE_MAP` e il tipo `CookieKey`, importati da più file Engine (`cookie-consent.service.ts`, `cookie-utils.ts`, `embed.ts`, `policy.component.ts`…): le voci cambiano liberamente, path e nome dell'export no.
-> - `pages/error/error.component.ts` → `ErrorComponent`, caricato per path da `core/engine/routing.ts` per le rotte 404 ed errore: il corpo è tuo, path e nome no.
 > - `frontend/src/environments/environment.ts` → l'export `environment`, importato per path da molti file Engine (`route-guards.ts`, `legal-pages.ts`, `content.resolver.ts`, `policy.component.ts`…) ed è il seme di bootstrap da cui `generate:statics` parte: resta tracciato, i valori cambiano, path e nome dell'export no.
 
 > Compatibilità: niente semver, un contratto esplicito invece. Il template non pubblica versioni numerate né segue semver, si distribuisce per `git merge`, non come pacchetto. La garanzia reale è duplice. La prima è l'elenco "Dominio a contratto fisso" qui sopra, cioè ciò che l'Engine promette di non rompere silenziosamente: un cambio lì, come rinominare un export o cambiare una firma, è per definizione una modifica che rompe i figli, e va sempre in `CHANGELOG.md`. La seconda è che `CHANGELOG.md` è la superficie da leggere prima di un merge grosso, non dopo un conflitto: registra ogni cambiamento con la sua motivazione, incluse le voci marcate "breaking" con l'azione che tocca al figlio. Se un merge va in conflitto fuori dai path Engine/Scaffold della tabella sopra, è quasi sempre perché il figlio ha toccato un file a contratto fisso: la soluzione è lì, non nella cronologia dei tag.
@@ -47,7 +45,7 @@ Documenti: nel figlio sparisce un file e uno soltanto, questo README, perché è
 - **Frontend:** `cd frontend && npm install && npm run start` — **Backend:** `cd backend && dotnet run` (`/health` anonimo; senza `Security.ApiConfig.Keys` nel `.local`, ogni chiamata risponde `401`). Il template ha `Features.PublicLogin` acceso per la demo, che vuole la `SecretKey` nel `.local`: se il file manca, lo crea con chiavi generate il primo che parte fra `generate:statics` e il backend (solo Development), come `node setup.mjs`.
 - **Tema e file generati:** `start`, `dev`, `build` e `watch` eseguono prima `npm run generate:statics` (e `generate:icons`, le icone dell'app), che compila il tema (`src/styles/engine/generated/_theme.scss`) e l'elenco dei testi legali. `ng serve` lanciato a mano vuole prima `npm run generate:statics`. Il tema si compila all'avvio: dopo aver cambiato design system (colori compresi) o i file in `src/assets/legal/` con il dev server acceso, riavvialo.
 - **Nuovo progetto figlio:** `node setup.mjs "Nome Progetto"`.
-- **Qualità (gate = CI, GitHub Actions):** lint, i18n, tsc, dipendenze circolari, endpoint system-font (`system-font-check.sh`), invarianti SiteBuilder, audit live Pa11y+Lighthouse, **accessibilità live** (`a11y-check.sh`: `axe` in tema chiaro e scuro, contrasto del focus da tastiera ≥ 3:1 e dialoghi con nome, X e Escape), `npm audit`, vulnerabilità NuGet, gitleaks, CodeQL. In locale on-demand: `./scripts/test/run-all.sh`. Niente hook pre-push: non re-introdurlo. I test unitari sono privati di ogni progetto.
+- **Qualità (gate = CI, GitHub Actions):** lint, i18n, tsc, dipendenze circolari, ruoli allineati fra backend e frontend (`ruoli-check.sh`), endpoint system-font (`system-font-check.sh`), invarianti SiteBuilder, audit live Pa11y+Lighthouse, **accessibilità live** (`a11y-check.sh`: `axe` in tema chiaro e scuro, contrasto del focus da tastiera ≥ 3:1 e dialoghi con nome, X e Escape), `npm audit`, vulnerabilità NuGet, gitleaks, CodeQL. In locale on-demand: `./scripts/test/run-all.sh`. Niente hook pre-push: non re-introdurlo. I test unitari sono privati di ogni progetto.
 
 ## Commit
 
@@ -96,7 +94,7 @@ contentLoader: withApi(async (ctx, api) => ({ content: await api.getMioDato() })
 ```
 
 #### Pagine legali (sezione `legal` di `site.ts`)
-Come `homePage`/`loginPage`: uno slot per pagina standard, valorizzato con un `PageType` del progetto (il nome è libero). È lo slot a dare il significato: rotta `/policy/*`, titolo e cartella Markdown li sa l'Engine. Il `PageType` nudo basta; la forma oggetto aggiunge `updated` (data sotto il titolo, mai scritta nel Markdown), `path` (segmento tuo, stringa o `{ lingua: segmento }`) e `markdown`. Slot assente = nessuna pagina.
+Come `slot: { home, login }`: uno slot per pagina standard, valorizzato con un `PageType` del progetto (il nome è libero). È lo slot a dare il significato: rotta `/policy/*`, titolo e cartella Markdown li sa l'Engine. Il `PageType` nudo basta; la forma oggetto aggiunge `updated` (data sotto il titolo, mai scritta nel Markdown), `path` (segmento tuo, stringa o `{ lingua: segmento }`) e `markdown`. Slot assente = nessuna pagina.
 ```typescript
 // site.ts
 legal: {
@@ -133,7 +131,12 @@ Ordine della pagina, slot per slot, controlli e fatti dell'installazione: [front
 // pages/*.pages.ts — un ruolo, o un elenco (basta uno): implica requiresAuth; senza il ruolo → /error/403
 { path: 'admin', pageType: AppPages.Admin, title: 'admin', requiresRole: 'admin', component: () => import('./admin/admin.component').then(m => m.AdminComponent) },
 ```
-Il backend resta il vero controllo (`[Authorize(Roles = "admin")]`); `requiresRole` evita solo la pagina che le sue chiamate rifiuterebbero, e non nasconde la voce di menu (`authOnly`). La pagina di login di Dominio chiude con una riga, e `<a appLoginLink>` (anche la voce «Accedi» della navbar) porta al login chi non è loggato e ci torna:
+Il backend resta il vero controllo (`[Authorize(Roles = Ruoli.Admin)]`); `requiresRole` evita solo la pagina che le sue chiamate rifiuterebbero. Nel menu (`nav.ts`, header e footer) la voce di una pagina `requiresAuth`/`requiresRole` compare solo a chi entrerebbe: niente `authOnly` da ripetere, `authOnly: false` per mostrare comunque una pagina `requiresAuth` (una `requiresRole` resta nascosta a chi non ha il ruolo); `addLink`/`addGroup` prendono `{ authOnly, requiresRole }`. I nomi dei ruoli sono costanti di progetto, una per lato e allineate a mano (`Ruoli` in `core/dto/session.dto.ts` e `backend/Models/Ruoli.cs`; la CI ferma un nome o un valore diverso fra i due): il confronto è esatto, `Admin` ≠ `admin`. Nei componenti:
+```typescript
+protected readonly isAdmin = injectHasRole(Ruoli.Admin);   // core/engine/services/auth.service.ts: false fino all'idratazione, poi segue la sessione
+// in un click o un effetto (già nel browser): this.auth.hasRole(Ruoli.Admin)
+```
+La pagina di login di Dominio chiude con una riga, e `<a appLoginLink>` (anche la voce «Accedi» della navbar) porta al login chi non è loggato e ci torna:
 ```typescript
 protected async onLoggedIn(): Promise<void> {
     await this.router.navigateByUrl(loginReturnTarget(this.route.snapshot.queryParamMap, this.translate.currentLang(), '/home'));
@@ -176,12 +179,12 @@ readonly panelId = injectUniqueId('filtri');                    // services/uniq
 In `utils/` vanno solo funzioni trasversali: niente stato, servizi o componenti, nessun import da `site.ts` o dal Dominio, un file per tema, funzioni esportate (mai una classe `Utils` di metodi statici né un file indice). Ciò che vive per una funzione sola resta accanto a lei. Un helper che scrivi nel progetto e che servirebbe anche a un altro figlio è un candidato per l'Engine: proponilo al template, non copiarlo.
 
 #### Un link con l'icona giusta (social, contatti, rete riconosciuta dall'URL)
-Mai una copia della mappa delle reti nel progetto: `app-social-link` per un profilo (deduce la rete dall'URL), `app-phone-contact`/`app-mail-contact`/… per i contatti, `app-link-badge` per un link qualunque. Se ti servono solo i dati (l'icona o i colori di una rete in un tuo componente), le funzioni pure stanno in `core/engine/components/social-link/social-networks.ts`, senza componenti (legge `site.ts` per `iconeSocial`: in uno script Node va caricato prima `@angular/compiler`, come negli script di build); gli URL dei contatti in `ContactUrl`:
+Mai una copia della mappa delle reti nel progetto: `app-social-link` per un profilo (deduce la rete dall'URL), `app-phone-contact`/`app-mail-contact`/… per i contatti, `app-link-badge` per un link qualunque. Se ti servono solo i dati (l'icona o i colori di una rete in un tuo componente), le funzioni pure stanno in `core/engine/components/social-link/social-networks.ts`, senza componenti (legge `site.ts` per `colori.social`: in uno script Node va caricato prima `@angular/compiler`, come negli script di build); gli URL dei contatti in `ContactUrl`:
 ```typescript
 import { detectSocialKey, socialIcon, brandColors } from '…/components/social-link/social-networks';
 const rete = detectSocialKey(url);                  // 'github', o '' se non la conosce
 const icona = socialIcon(rete) ?? 'fa-solid fa-link';
-const { color, fg, mode } = brandColors(rete);     // già coi colori del tema se `iconeSocial: 'tema'`
+const { color, fg, mode } = brandColors(rete);     // già coi colori del tema se `colori.social: 'tema'`
 ```
 ```html
 <app-link-badge [href]="url" [glyph]="icona" [color]="color" [glyphColor]="fg" [glyphMode]="mode" [text]="nome" [showText]="true" />
@@ -195,7 +198,7 @@ Mai un `<iframe>` scritto a mano né un'`autoload` legata a un booleano: `app-em
 <app-embed [source]="{ provider: 'spreaker', id: 'episode/12345', title: 'Episodio 12', consent: ['spreakerPlayer'] }" />
 <app-embed [source]="{ frame: 'https://mappe.esempio.it/embed?id=42', title: 'Dove siamo', consent: ['mapTiles', 'mapSession'] }" />   <!-- qualunque host https, senza provider -->
 ```
-`consent` è obbligatorio ed è l'elenco delle chiavi di `COOKIE_MAP` che il frame scrive o legge (tipizzate su `CookieKey`), mai una categoria: la categoria la dà ogni voce, e se una voce la cambia la seguono tutti gli embed che la citano; il frame parte da solo quando sono accettate le categorie di tutte le sue voci. `null` = nessun cookie né storage: iframe diretto, subito; il browser contatta comunque il terzo e gli dà IP e intestazioni, quindi `null` lo dichiara chi ha valutato il caso, non chi vuole togliere la facade. Un valore assente, un elenco vuoto o una voce che `COOKIE_MAP` non ha non diventano mai `null` né `Technical`: ricadono sulla categoria tipica del provider, o su `Profiling`. Tre cose restano al progetto: l'host del player in `frame-src` (`security-headers.override.json`: `https://www.youtube-nocookie.com`, `https://widget.spreaker.com`…), le voci in `COOKIE_MAP` che l'embed cita (così compaiono in banner e Cookie Policy e danno la categoria al frame), e il titolo (già tradotto). Provider di serie: `youtube`, `vimeo`, `spotify`, `spreaker`; un altro con `defineEmbedProvider`. Dettagli in [frontend/README.md](frontend/README.md) «Contenuti di terze parti con consenso».
+`consent` è obbligatorio ed è l'elenco delle chiavi di `COOKIE_MAP` che il frame scrive o legge (tipizzate su `CookieKey`), mai una categoria: la categoria la dà ogni voce, e se una voce la cambia la seguono tutti gli embed che la citano; il frame parte da solo quando sono accettate le categorie di tutte le sue voci. `null` = nessun cookie né storage: iframe diretto, subito; il browser contatta comunque il terzo e gli dà IP e intestazioni, quindi `null` lo dichiara chi ha valutato il caso, non chi vuole togliere la facade. Un valore assente, un elenco vuoto o una voce che `COOKIE_MAP` non ha non diventano mai `null` né `Technical`: ricadono sulla categoria tipica del provider, o su `Profiling`. Tre cose restano al progetto: l'host del player in `frame-src` (`security-headers.override.json`: `https://www.youtube-nocookie.com`, `https://widget.spreaker.com`…), le voci in `COOKIE_MAP` che l'embed cita (così compaiono in banner e Cookie Policy e danno la categoria al frame), e il titolo (già tradotto). Provider di serie: `youtube`, `vimeo`, `spotify`, `spreaker`, `instagram`; un altro con `defineEmbedProvider`, gli stessi con un parametro in più (inizio, autoplay) con `withEmbedParams(provider, { start: '30' })`. Dettagli in [frontend/README.md](frontend/README.md) «Contenuti di terze parti con consenso».
 
 #### Scelta fra poche voci, validatori e messaggi d'errore
 Una domanda con 2-6 risposte visibili non è un `<select>` né tre bottoni scritti a mano: `app-segmented-control`, campo di form o `[(value)]`. Il messaggio sotto un campo non è un `@if` per validatore: `app-field-error`.
@@ -227,9 +230,25 @@ const slug = slugify(nome, 60, 'struttura');                          // pozzolo
 ```
 ```typescript
 // site.ts
-loginPage: PageType.Login,
+slot: { home: PageType.Home, login: PageType.Login },
 ```
-Requisito: `Security.Token.SecretKey` nel `.local` (già generata da `setup.mjs`), almeno 32 byte UTF-8, senza spazi o a capo ai bordi (rifiutata, non ripulita) e diversa dal segnaposto dell'esempio. Login acceso con una chiave assente o non valida = il backend non parte e il deploy si ferma; login acceso senza `loginPage` = errore al build; login spento = nessuna pagina di login. La pagina di login sta fuori indice e fuori sitemap di serie, con login riservato o pubblico. Poi sostituisci la verifica demo in `Services/AccountService.cs` (le credenziali demo funzionano nell'ambiente Development e in nessun altro). Stesso schema per `Mail` ed `ErrorReporting`: il flag in `Features`, la configurazione nel `.local`, e configurazione senza flag = funzione spenta. `Forms` è un flag e nient'altro (accende la parte `form` della Privacy Policy).
+Requisito: `Security.Token.SecretKey` nel `.local` (già generata da `setup.mjs`), almeno 32 byte UTF-8, senza spazi o a capo ai bordi (rifiutata, non ripulita) e diversa dal segnaposto dell'esempio. Login acceso con una chiave assente o non valida = il backend non parte e il deploy si ferma; login acceso senza `slot.login` = errore al build; login spento = nessuna pagina di login. La pagina di login sta fuori indice e fuori sitemap di serie, con login riservato o pubblico. Poi sostituisci la verifica demo in `Services/AccountService.cs` (le credenziali demo funzionano nell'ambiente Development e in nessun altro). Stesso schema per `Mail` ed `ErrorReporting`: il flag in `Features`, la configurazione nel `.local`, e configurazione senza flag = funzione spenta. `Forms` è un flag e nient'altro (accende la parte `form` della Privacy Policy).
+
+#### Menu utente e pagina d'errore
+Il menu utente della navbar è **tuo**: `components/shared/user-nav/` (Dominio) col markup e le scelte che vuoi. Lo componi con i pezzi dell'Engine, che restano uguali in ogni sito: le direttive per le azioni. La navbar lo carica nel browser dopo il primo disegno, quindi la sessione si legge direttamente da `AuthService`. `site.ts` lo collega e la navbar lo carica da lì (mai per percorso); con il login acceso è obbligatorio, senza il build si ferma.
+```typescript
+// site.ts
+shell: { menuUtente: () => import('./components/shared/user-nav/user-nav.component').then(m => m.UserNavComponent) },
+errore: { suggerimenti: [PageType.Home, PageType.Contatti] /* , pagina: () => import(…) — un componente qualunque, nessun PageType: riceve l'input errorCode */ },
+// user-nav.component.ts
+protected readonly auth = inject(AuthService);                       // auth.isLoggedIn(), auth.session()?.displayName
+protected readonly isAdmin = injectHasRole(Ruoli.Admin);
+```
+```html
+<button type="button" class="dropdown-item" appLogout>Esci</button>                                          <!-- conferma, logout, guard rivalutati -->
+<a appLoginLink class="nav-link">Accedi</a>                                                                    <!-- con il ritorno alla pagina -->
+```
+Le direttive vanno anche fuori dalla navbar (una pagina «Account»). Le altre voci del menu (un cambio password, un profilo) sono tue come il resto: ricetta «Cambio password» nelle ricette backend. La pagina d'errore di serie basta quasi sempre: aspetto dal ruolo `'error'` del design system, testi riscritti in `addon.<lang>.json` ridefinendo `errore404Titolo`/`errore404Descrizione` e simili (vince su `basic`); `errore.pagina` solo per un markup tuo (estendi `ErrorPageComponent` per tenere testi e «Riprova»). `AuthService` (Dominio) è una riga, `extends EngineAuthService<SessionInfo>`: login, logout, `session()`, `hasRole()` sono dell'Engine. L'istanza è una sola: `app.config.ts` dà la classe di Dominio a chi chiede `EngineAuthService`, quindi un metodo ridefinito lì (un `logout()` che svuota anche il carrello) vale anche per `appLogout` e per il form di login.
 
 #### Aggiungere un endpoint al client
 ```typescript
@@ -293,7 +312,7 @@ Una classe che nomina il tono (`.btn-light`, `.btn-dark`, `.bg-light`, `.bg-dark
 Per un colore di marca: `primary` o un nome di `colori.palette`. Un blocco che deve restare scuro in ogni tono è una scelta del design system (`tono.pannello`), non una classe nella pagina. Eccezione: la pagina dei campioni (`style-guide`) mostra `light`/`dark` perché sono proprio il suo oggetto.
 
 #### Misure, spazi e stati: token e primitive, mai numeri a occhio
-Un componente (Engine o di progetto) non sceglie padding, taglie di testo, altezze o durate "che stanno bene lì": prende il gradino dai token di `styles/engine/base/_tokens.scss` e, per gli stati, le primitive dell'Engine. Tabella completa in [frontend/README.md](frontend/README.md) §«CSS: Bootstrap First».
+Un componente (Engine o di progetto) non sceglie padding, taglie di testo, altezze o durate "che stanno bene lì": prende il gradino dai token dell'Engine (`--space-*` e `--fs-sm` derivati da Bootstrap in `styles/engine/bootstrap.scss`, `--fs-xs` e gli altri in `styles/engine/base/_tokens.scss`, elevazione e movimento dal design system) e, per gli stati, le primitive dell'Engine. Tabella completa in [frontend/README.md](frontend/README.md) §«CSS: Bootstrap First».
 ```scss
 .mio-pannello {
   padding: var(--space-3);                 // --space-1..5 = gradini di .p-1...p-5
@@ -315,7 +334,7 @@ Un componente (Engine o di progetto) non sceglie padding, taglie di testo, altez
 <!-- Layout di pagina: classi Bootstrap (la demo le usa apposta), niente utility parallele -->
 <section class="mb-5"> <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3"> … </div> </section>
 ```
-Modifiche non salvate in un editor: `LeaveGuardService.registerDirty` (ricetta «Modifiche non salvate» sopra). Tempo relativo ("2 ore fa"): `localization.formatter.relativeTime(iso)`. Animazioni JS (canvas, timer): `injectPrefersReducedMotion()` da `core/engine/utils/breakpoints.ts`. Link a una mappa: `ContactUrl.maps(indirizzo)`. Card/tile che si sollevano al passaggio: classe `lift-on-hover`, mai un `:hover { transform }` a mano.
+Modifiche non salvate in un editor: `LeaveGuardService.registerDirty` (ricetta «Modifiche non salvate» sopra). Tempo relativo ("2 ore fa"): `localization.formatter.relativeTime(iso)`. Animazioni JS (canvas, timer): `injectPrefersReducedMotion()` da `core/engine/utils/breakpoints.ts`. Link a una mappa: `ContactUrl.maps(indirizzo)`. Card/tile che si sollevano al passaggio: classe `lift-on-hover`, mai un `:hover { transform }` a mano. Una barra fissa in fondo (carrello, totale, azioni): `<div appBarraFondo>`, mai un `position: fixed; bottom: 0` a mano (la direttiva somma la sua altezza a `--bottomBarOffset`, e FAB e focus le restano sopra). Un testo sopra lo smoke o un'immagine: `<span class="velo-sfondo">`, un velo del fondo del tema dietro al solo testo, mai un `background: rgba(…)` scritto a mano.
 Per un pannello a comparsa tuo (dropdown, popover non-CDK): `injectDismiss({ open, close, returnFocus })` da `core/engine/utils/dismiss.ts` dà Escape "a pila" (chiude solo il più interno) e click fuori, con focus di ritorno al trigger. Aprire un pannello chiude gli altri aperti che non lo contengono (un dropdown della navbar chiude il campanellino, non il menu mobile che lo ospita): il contenitore è l'host del componente, e se lo stesso host ospita due pannelli indipendenti lo stringi con `region: () => this.pannello()?.nativeElement` (l'elemento che tiene pannello e trigger).
 
 #### Caricare file da un form (upload)
@@ -445,7 +464,7 @@ s.Localization?.SupportedLanguages   // tipizzato; `s.Localizaton` non compila
 ```
 
 #### Personalizzare il font
-Catalogo e logica in `core/engine/font-system.ts` (Engine, non si tocca), scelta nel design system attivo (Dominio): è una decisione estetica come colore e pannello, non un file a parte. Un font del catalogo (`SystemFont`, 11 voci installate nel container) basta come valore diretto, nessun file da caricare:
+Come i colori: tre ruoli prendono il posto dei font di Bootstrap, gli aggiuntivi ne seguono le regole con una chiave tua. Catalogo e logica in `core/engine/font-system.ts` (Engine, non si tocca), scelta nel gruppo `font` del design system attivo (Dominio), mai in un file a parte né in una regola scritta a mano su `body` o su tutti i titoli (né `font-family`, né il maiuscolo o la spaziatura che vanno col font: quelli sono `font.stile`):
 ```typescript
 // components/shared/design-systems/mio.design-system.ts
 import { extendDesignSystem } from '../../../core/engine/design-system-presets';
@@ -453,24 +472,39 @@ import { SystemFont } from '../../../core/engine/font-system';
 import { muroDesignSystem } from './engine/muro.design-system';
 
 export const mioDesignSystem = extendDesignSystem(muroDesignSystem, {
-    font: { principale: SystemFont.Roboto },   // sostituisce web E immagini OG, stesso file per entrambi
+    font: {
+        principale: SystemFont.Roboto,          // --bs-body-font-family: il corpo, e le og:image
+        titoli: SystemFont.Merriweather,        // --bs-font-headings: h1-h6, .h1-.h6, .display-*
+        mono: SystemFont.JetBrainsMono,         // --bs-font-monospace: code, pre, .font-monospace
+        aggiuntivi: { firma: { key: 'firma', faces: ['Firma.woff2'] } },   // .font-firma e --bs-font-firma
+        stile: {                                // come si presenta ogni font, dove Bootstrap lo mette: CSS libero, tipi di csstype
+            titoli: { textTransform: 'uppercase', letterSpacing: '0.02em' },   // %heading di Bootstrap + .display-*
+            firma: { fontStyle: 'italic' },     // .font-firma
+        },
+    },
 });
 ```
-Un font del progetto è un `CustomFontDef` **pieno**, scritto qui direttamente, mai una `string` che rimanda altrove (una stringa deve essere una voce vera di `SystemFont`):
-```bash
-mkdir -p fonts && cp MioFont.woff2 fonts/   # accanto a global-settings.json
+```html
+<p class="font-firma">…</p>   <span class="font-emoji">🎉</span>   <!-- .font-emoji c'è sempre: emoji a colori davanti al corpo -->
 ```
-```typescript
-export const mioDesignSystem = extendDesignSystem(muroDesignSystem, {
-    font: { principale: { key: 'brand', family: 'MioFont', faces: [{ file: 'MioFont.woff2', weight: 400, style: 'normal' }] } },
-});
+```scss
+.riquadro:hover { font-family: var(--bs-font-firma); }   // nello SCSS di progetto, dove una classe non basta
 ```
-Un WOFF/WOFF2 vale anche per l'og:image: sharp non li apre, e il container ne scrive una copia TTF a ogni avvio (`frontend/fonts-to-ttf.mjs`); niente da fare nel progetto. In sviluppo, fuori dal container, l'immagine ripiega su un font di sistema (il badge resta misurato giusto). `validateDesignSystemPreset` rifiuta un `CustomFontDef` non valido: `faces[].file` è un nome di file nudo (niente cartelle, `..` o percorsi assoluti) con estensione `.ttf`, `.otf`, `.woff` o `.woff2`; `weight` 400 o 700; `style` `normal` o `italic`; `family` non vuota e senza `" \ ; { } < >` né a capo. Un secondo font raggiungibile da SCSS (`--fontFamily-<key>`) ma non attivo, es. per i titoli, va in `font.aggiuntivi`, mai in un campo a parte; testo e font dell'immagine OG, distinti da quelli del sito, si personalizzano con `og.testo` (es. un font titolazione tutto maiuscolo). Il font si legge all'avvio del server: un file sostituito in `fonts/` vuole un riavvio. Dettagli in [frontend/README.md](frontend/README.md), capitolo «Design system e tema» (Font, og:image), e in [DOCKER_README.md](DOCKER_README.md) §"Font custom".
+- **`SystemFont` o font del progetto**: un `SystemFont` è un font che l'Engine sa installare (27 voci fra sans, serif, monospazio e calligrafici, elenco in [frontend/README.md](frontend/README.md)) e che entra nel container solo se il design system lo dichiara: il Dockerfile ricava i pacchetti dal sito, niente da aggiungere a mano. I preset del template usano solo quelli; un figlio può mettere in qualunque ruolo, `principale` compreso, un font suo nella cartella `fonts/` (punto sotto).
+- **`principale` è obbligatorio**: un design system risolto senza ferma il build, nessun font di default nel codice. Mentre il file si scarica, il browser mostra la famiglia generica dello stack, cioè il font scelto da chi legge. **`mono` o `titoli` assente** = il font di Bootstrap (titoli assenti = il font del corpo). **Chiavi** degli aggiuntivi in camelCase come la palette (`firmaAutore` → `.font-firma-autore`); `sansSerif`, `monospace`, `headings`, `emoji` sono riservate. Estendendo un preset, gli aggiuntivi si fondono chiave per chiave.
+- **Un font del progetto** è un `CustomFontDef` scritto lì dove si usa, mai una `string` che rimanda altrove (una stringa è una voce vera di `SystemFont`). `faces: ['MioFont.woff2']` è la regular; per altre facce `{ file, weight: 400 | 700, style: 'normal' | 'italic' }`, un file per peso e stile. `family` è facoltativa (vale la `key`). `generic` (`'serif'`, `'cursive'`, `'monospace'`, `'sans-serif'`) è la famiglia che si vede mentre il file si scarica: senza, quella del ruolo (`sans-serif`, `monospace` in `mono`), quindi un font con le grazie la dichiara. La stessa `key` in due campi è lo stesso font: definizioni diverse fermano il build. Il file va in `fonts/` accanto a `global-settings.json`; `faces[].file` è un nome nudo `.ttf`/`.otf`/`.woff`/`.woff2`.
+- **`font.stile` invece di una regola sui titoli**: chiavi `principale` (`body`), `mono` (`code`, `kbd`, `samp`, `pre`, `.font-monospace`), `titoli` (il `%heading` di Bootstrap e i `.display-*`: un elemento che Bootstrap aggiunge lo segue da solo) o la chiave di un aggiuntivo (`.font-<chiave>`). Proprietà come lo `style` di un componente (`textTransform`, lunghezze con l'unità, numeri solo dove CSS li ammette), niente `fontFamily`/`font`/`all`, niente `;`, `!`, `url(`. È lo stile di base: media query, `:hover` e un livello solo (solo `h1`) restano nello SCSS di progetto. Non arriva alle og:image (`og.testo`), e un colore qui non ha controllo di contrasto.
+- **Licenza**: `fonts/*` è in `.gitignore`. Un font comprato di norma si usa ma non si ridistribuisce, e un repo lo ridistribuisce: resta fuori da git e si copia sul server come il `.local`. Un font libero (OFL, Apache) si versiona file per file con un'eccezione nel `.gitignore` del progetto, `!/fonts/MioFont.woff2`. Nel dubbio, fuori.
+- **Si serve solo ciò che il gruppo `font` dichiara**: `@font-face`, `/cdn-cgi/font` e og:image non conoscono altri font. Anche il `font` restituito da `og.testo` (testo e font dell'immagine OG distinti da quelli del sito, es. un titolazione tutto maiuscolo) dev'essere uno di quelli: se serve solo lì, lo dichiari fra gli aggiuntivi.
+- **Enum o `fonts/`, stesso trattamento**: al browser ogni faccia arriva in WOFF2, tagliata in due sottoinsiemi con il loro `unicode-range` (`latin`, e `altro` che il browser scarica solo se la pagina ne usa un carattere), come Google Fonts; l'og:image disegna il file intero. Cambia solo quando: un `SystemFont` lo prepara il build dell'immagine, un font del progetto il server all'avvio (in sottofondo, con una copia nella cache). Del taglio restano le funzioni tipografiche che il browser usa da sé, quelle delle proprietà CSS standard (`font-variant-numeric`, `-caps`, `-position`) e quelle chieste da `font.stile` (`fontFeatureSettings: '"ss01" 1'`); un insieme stilistico (`ss01`, `salt`) con `font-feature-settings` scritto solo nello SCSS del progetto no.
+- Ogni formato del progetto (`.ttf`/`.otf`/`.woff`/`.woff2`) vale per sito e og:image; nel container una faccia assente o rotta ferma l'avvio, e un file sostituito in `fonts/` vuole un riavvio. Un file che non è la faccia dichiarata (un grassetto scritto come regular, un corsivo come dritto) è lo stesso errore: lo legge il server dal file. In sviluppo i `SystemFont` arrivano da soli (`generate:statics` scarica gli stessi pacchetti Alpine del container).
+
+Dettagli in [frontend/README.md](frontend/README.md), capitolo «Design system e tema» (Font, og:image), e in [DOCKER_README.md](DOCKER_README.md) §"Font custom".
 
 #### Scegliere o personalizzare un design system (tema, colori, chrome)
-Per scrivere un design system basta sapere QUALI valori impostare, non COME lavora il motore colore (OKLCH, contrasto WCAG). Tutto l'aspetto (il colore del brand, `colori.brand`, che senza vale il blu di Bootstrap; tono chiaro/scuro, contenuto incorniciato in un pannello o a filo sfondo, sfondo di navbar e footer, quali pagine mostrano navbar/footer/breadcrumb, colori aggiuntivi) lo decide un **design system**, che scegli o scrivi in codice, mai nel JSON. Senza design system valgono i default dell'Engine, cioè `aria`: tono dall'OS, pannello chiaro, font di sistema.
+Per scrivere un design system basta sapere QUALI valori impostare, non COME lavora il motore colore (OKLCH, contrasto WCAG). Tutto l'aspetto (il colore del brand, `colori.brand`, che senza vale il blu di Bootstrap; tono chiaro/scuro, contenuto incorniciato in un pannello o a filo sfondo, sfondo di navbar e footer, quali pagine mostrano navbar/footer/breadcrumb, colori aggiuntivi) lo decide un **design system**, che scegli o scrivi in codice, mai nel JSON. Senza design system vale `aria`: tono dall'OS, pannello chiaro, SourceSans. Un design system sceglie sempre `font.principale` (anche per le og:image): senza, il build si ferma.
 
-**Il modo più rapido**: un preset pronto del template, importato da `components/shared/design-systems/engine/` (cartella Engine: la estendi o la copi, non la modifichi). Otto preset: `aria` (i default), `carta` (aria + NotoSerif), `giorno`, `notte`, `lanterna`, `ombra`, `lavagna`, `muro` (sito a superficie unica, tinta del brand); la tabella completa è in [frontend/README.md](frontend/README.md), capitolo «Design system e tema».
+**Il modo più rapido**: un preset pronto del template, importato da `components/shared/design-systems/engine/` (cartella Engine: la estendi o la copi, non la modifichi). Otto preset: `aria` (i default), `carta` (i default di `aria` col Merriweather, codice nel monospazio di Bootstrap), `giorno`, `notte`, `lanterna`, `ombra`, `lavagna`, `muro` (sito a superficie unica, tinta del brand); la tabella completa è in [frontend/README.md](frontend/README.md), capitolo «Design system e tema».
 ```typescript
 // site.ts
 import { muroDesignSystem } from './components/shared/design-systems/engine/muro.design-system';
@@ -496,13 +530,15 @@ Esempio reale, stesso pattern: `components/shared/design-systems/example.design-
 
 Due regole da tenere a mente:
 - **Nomi in `colori.palette`**: camelCase ASCII (`^[a-z][a-zA-Z0-9]*$`, es. `oroChiaro`); le classi escono in kebab-case (`.btn-oro-chiaro`). Nomi che collidono con classi, variabili o token di Bootstrap e dell'Engine (`sm`, `center`, `borderWidth`…) sono rifiutati; `primary`, `secondary`, `info`, `success`, `warning` e `danger` sostituiscono quelli di serie (anche nei colori della validazione dei moduli). `primary` è un hex solo, uguale nei due toni, o `{ chiaro: '#…', scuro: '#…' }` quando il brand vuole un colore diverso per tono (un giallo chiaro: scuro sul pannello bianco, pieno sul fondo nero).
-- **Ruoli di pagina**: sugli interruttori del sito (navbar, footer, pannello, breadcrumb, smoke, fade) un ruolo (`ruoloPagina.<ruolo>`) spegne e basta. Ciò che il design system risolto non accende (breadcrumb assente, smoke spento, `movimento: 'fermo'`, superfici senza pannello) nessuna pagina lo riaccende; `fitViewport` lo decide il ruolo. Icona e nome del marchio, navbar fissa e `larghezza` invece sono default: il ruolo li cambia nei due versi.
+- **Ruoli di pagina**: sugli interruttori del sito (navbar, footer, pannello, breadcrumb, smoke, fade) un ruolo (`ruoloPagina.<ruolo>`) spegne e basta. Ciò che il design system risolto non accende (breadcrumb assente, smoke spento, `movimento: 'fermo'`, superfici senza pannello) nessuna pagina lo riaccende; `fitViewport` lo decide il ruolo. Icona e nome del marchio, navbar fissa e larghezza invece sono default: il ruolo li cambia nei due versi. Un ruolo si scrive con gli stessi gruppi del design system: `{ navbar: { show: false, marchio: { nome: false } }, breadcrumb: { show: false }, impaginazione: { larghezza: 'colonna' }, pannello: false, smoke: false, fade: false, apertura: false }`.
 
 Nessuno spec da scrivere: `validateDesignSystemPreset` gira a ogni resolve del design system attivo (in `buildSite` e in `generate:statics`) e rifiuta, con un messaggio in italiano, valori fuori elenco, campi sconosciuti, nomi di palette e font non validi. Il contrasto WCAG di una palette specifica non si testa qui: è contenuto che cambi a piacere, incluso quello degli 8 preset pronti. Il tema si compila in build: dopo un cambio al design system, riavvia il dev server.
 
 Il motore colore garantisce la leggibilità (≥4.5:1 su ogni superficie) spostando la luminosità dei primi piani; quando la tinta del brand non basta ripiega su nero o bianco, e `generate:statics` lo riassume in una riga di avviso ("N ripieghi di contrasto"). Un colore "duro" (`colori.palette`, `colori.testo`) non si corregge: sotto soglia il build lo nomina, una riga per avviso, e non è un ripiego. C'è un caso in cui rinuncia del tutto: superfici `fusione` (quelle che prendono tutta la lucentezza del brand, o di `colori.sfondo`) con un brand a luminanza media, dove le cinque superfici di un tono collassano su un colore solo e testo, link e bottone primario finirebbero tutti bianchi o tutti neri. Lì il build si ferma con un errore che nomina brand e superfici (`paletteDegenerata` in `core/engine/scripts/build/theme-scss.ts`): non è un difetto del preset, è una combinazione senza soluzione. Si risolve con un brand più chiaro o più scuro, un altro `colori.sfondo`, o superfici diverse da `fusione`.
 
-Un testo in una tinta precisa (es. sabbia su bordeaux, non il quasi bianco calcolato) è `colori.testo`, non un override dei token di testo negli stili di progetto: è un colore "duro" come quelli di palette, e `generate:statics` avvisa se scende sotto 4.5:1 su una superficie. Caratteri più grandi in tutto il sito (un font con l'occhio piccolo) sono `font.scala`, non un `font-size` su `html` scritto a mano. Icone social nei colori del tema invece che in quelli delle reti: `iconeSocial: 'tema'`. Bottoni, campi e pannelli a spigolo vivo (o più tondi): `elevazione.angoli`, non un `border-radius` negli stili di progetto. I colori del brand si dichiarano una volta in `colori.campioni` con `campionario()` e si usano per riferimento (`testo: c.sabbia`), controllati da `tsc`; con un campionario la validazione rifiuta ogni colore del design system che non ne faccia parte, quindi una variante (un ocra scurito) è un campione a sé, non un hex in palette; `colori.palette` solo per i colori che servono come classi Bootstrap, perché ognuno ne genera una famiglia.
+Bottoni a pillola, in maiuscolo o nel font dei titoli: gruppo `bottoni` (`forma`, `font`, `stile`), mai un `.btn { border-radius; text-transform }` negli stili di progetto. Link senza sottolineatura: `link.sottolineatura: 'passaggio'`, mai un `a { text-decoration: none }` a mano (il motore cerca un colore a 3:1 dal testo, e dove non c'è lascia la sottolineatura). Il selettore chiaro/scuro per chi legge è `tono.scelta: true` (incompatibile con `tono.forza`): la voce `tonoScelto` entra nella Cookie Policy da sola, solo se il selettore c'è. Un'apertura (immagine e titolo fra navbar e contenuto) è `shell.apertura` in `site.ts`: un componente di progetto che estende `BaseAperturaComponent` (sa `pagina()`, `ruolo()`, `contenuto()`), di solito con `app-apertura-immagine` dentro; un ruolo la spegne con `apertura: false` (spenta di serie su legali, errori e `naked`, mai con `fitViewport`), mai un hero ripetuto in ogni pagina. Navbar trasparente sopra l'apertura: `ruoloPagina.<ruolo>.navbar.sopra: true`, e la classe `sotto-navbar` sull'elemento che sale sotto la barra (già in `app-apertura-immagine`; il suo contenuto e il resto della pagina restano sotto di lei, mai un `margin-top` negativo a mano).
+
+Un testo in una tinta precisa (es. sabbia su bordeaux, non il quasi bianco calcolato) è `colori.testo`, non un override dei token di testo negli stili di progetto: è un colore "duro" come quelli di palette, e `generate:statics` avvisa se scende sotto 4.5:1 su una superficie. Caratteri più grandi in tutto il sito (un font con l'occhio piccolo) sono `font.scala`, non un `font-size` su `html` scritto a mano. Icone social nei colori del tema invece che in quelli delle reti: `colori.social: 'tema'`; un logo del progetto per una rete (un Instagram disegnato dal grafico): `social: { icone: { instagram: 'assets/social/instagram.svg' } }`, una sagoma che si colora come il glifo. Il nome del sito in navbar in un font a parte (un logotipo): `navbar: { marchio: { font: 'firma' } }`, la chiave di un font di `font.aggiuntivi`. Bottoni, campi e pannelli a spigolo vivo (o più tondi): `elevazione.angoli`, non un `border-radius` negli stili di progetto. I colori del brand si dichiarano una volta in `colori.campioni` con `campionario()` e si usano per riferimento (`testo: c.sabbia`), controllati da `tsc`; con un campionario la validazione rifiuta ogni colore del design system che non ne faccia parte, quindi una variante (un ocra scurito) è un campione a sé, non un hex in palette; `colori.palette` solo per i colori che servono come classi Bootstrap, perché ognuno ne genera una famiglia.
 
 Dettagli, ogni campo disponibile, e la distinzione fra la tinta di sfondo e testo con contrasto sempre garantito (`colori.sfondo`) e i colori "duri" di `colori.palette` e `colori.testo` (l'hex scelto anche se non si stacca dal fondo; come testo i colori di palette usano una variante leggibile) in [frontend/README.md](frontend/README.md), capitolo «Design system e tema».
 
@@ -560,9 +596,9 @@ Se un progetto figlio ha form lunghi o stato che non deve andare perso all'impro
 // core/services/aggiornamento.ts (Dominio): un signal che un tuo componente legge per mostrare «Aggiorna ora»
 export const aggiornamentoPronto = signal<(() => void) | null>(null);
 
-// site.ts — la callback non gira in un injection context: niente inject() qui, si salva `apply` e basta
+// site.ts — la callback non gira in un injection context: niente inject() qui, si salva `applica` e basta
 export const ContestoSito = buildSite({
-    onVersionUpdateAvailable: (apply) => aggiornamentoPronto.set(apply),   // apply() attiva il nuovo SW e ricarica
+    aggiornamento: { quandoDisponibile: (applica) => aggiornamentoPronto.set(applica) },   // applica() attiva il nuovo SW e ricarica
 });
 ```
 Una callback che lancia (anche in modo asincrono) ricade sul dialog di serie.
@@ -723,11 +759,17 @@ if (session is null) throw new UnauthorizedException();
 ```
 Fuori da un controller (es. un servizio) resta `user.GetSession<SessionInfo>()` sul `ClaimsPrincipal` ricevuto: `CurrentSession<T>()` è zucchero sintattico per chi eredita già la base.
 
+Su un endpoint pubblico (`EngineApiController`, solo chiave API) che risponde di più a chi è loggato (una scheda che mostra anche le note interne a un admin), mai un `[Authorize]` né un JWT letto a mano:
+```csharp
+var session = await OptionalSessionAsync<SessionInfo>();   // null per un visitatore, un token scaduto o revocato, o il login spento
+var admin = session?.Roles.Contains(Ruoli.Admin) == true;
+```
+
 #### Ruoli di dominio e `[Authorize]`
-`AuthController.Login` emette già un `ClaimTypes.Role` per ogni voce di `session.Roles`, e così `[Authorize(Roles = "admin")]` funziona nativamente: i ruoli li governi da `SessionInfo.Roles` (in `AccountService`), non toccando il controller. `session.Roles` resta anche leggibile via `User.GetSession<SessionInfo>()` per un enforce puntuale (`session.Roles.Contains("admin")` → `ForbiddenException`). Le due nozioni di "ruolo" sono spiegate in [backend/README.md](backend/README.md) §"Sistema di Login e Sessioni JWT".
+`AuthController.Login` emette già un `ClaimTypes.Role` per ogni voce di `session.Roles`, e così `[Authorize(Roles = Ruoli.Admin)]` funziona nativamente (`Ruoli` in `Models/Ruoli.cs`, gemello di quello del frontend: mai la stringa scritta a mano, il confronto è esatto): i ruoli li governi da `SessionInfo.Roles` (in `AccountService`), non toccando il controller. `session.Roles` resta anche leggibile via `User.GetSession<SessionInfo>()` per un enforce puntuale (`session.Roles.Contains("admin")` → `ForbiddenException`). Le due nozioni di "ruolo" sono spiegate in [backend/README.md](backend/README.md) §"Sistema di Login e Sessioni JWT".
 
 #### Revocare una sessione (logout con effetto sul server)
-Il JWT è stateless, ma l'Engine sa respingere i token emessi prima di un istante. Il logout vale già sul server: `AuthService.logout()` chiama `SessionLogoutService` (`POST /session/logout`), che chiude il login di questo dispositivo e lascia gli altri. `DELETE /me/data` chiude tutte le sessioni dell'utente da sé. Per un cambio password o un «esci dagli altri dispositivi» si chiudono tutte e chi l'ha chiesto riceve un token nuovo:
+Il JWT è stateless, ma l'Engine sa respingere i token emessi prima di un istante. Il logout vale già sul server: `AuthService.logout()` chiama `SessionLogoutService` (`POST /session/logout`), che chiude il login di questo dispositivo e lascia gli altri. `DELETE /me/data` chiude tutte le sessioni dell'utente da sé. Un cambio password del progetto fa lo stesso (ricetta «Cambio password» sotto). Per un «esci dagli altri dispositivi» si chiudono tutte e chi l'ha chiesto riceve un token nuovo:
 ```csharp
 [Route("account")]
 public class AccountController : EngineProtectedController
@@ -736,10 +778,9 @@ public class AccountController : EngineProtectedController
     public AccountController(AuthService auth, ILogger<AccountController> logger)
         : base(logger) => _auth = auth;
 
-    [HttpPost("change-password")]
-    public async Task<IActionResult> ChangePassword(ChangePasswordRequest req, CancellationToken ct)
+    [HttpPost("logout-others")]
+    public async Task<IActionResult> LogoutOthers(CancellationToken ct)
     {
-        /* verifica la password attuale e salva il nuovo hash */
         var token = await _auth.RevokeOtherSessionsAsync(User, ct);   // gli altri token rispondono 401; null = tetto di durata, nuovo login
         return Ok(new { token });                                      // il client lo salva con TokenService.store
     }
@@ -759,6 +800,33 @@ builder.Services.AddSingleton<ISessionRevocation>(sp => sp.GetRequiredService<Ac
 // dopo aver cambiato un account dall'app: await revoca.RevokeAccountAsync(id, ct) (scrive e dimentica) oppure revoca.Forget(id) (solo la cache)
 ```
 Dettagli (garanzie e limiti) in [backend/README.md](backend/README.md) §"Logout e revoca della sessione".
+
+#### Cambio password (se il sito lo prevede)
+Non è dell'Engine: dipende da come sono fatti gli account (un account solo, nessuna mail per il recupero, l'accesso con un provider esterno), e ogni sito lo fa a modo suo. I pezzi che servono invece ci sono: `PasswordHasher` per verificare e salvare, `AuthService.RevokeOtherSessionsAsync` per far uscire gli altri dispositivi, `notify.modal` per una modale uguale alle altre del sito.
+```csharp
+// Controllers/AccountController.cs — in un EngineProtectedController, col limite di richieste del login
+[HttpPost("password"), EnableRateLimiting(SecurityDefaults.LoginRateLimitPolicy)]
+public async Task<IActionResult> CambiaPassword([FromBody] CambioPassword req, CancellationToken ct)
+{
+    var session = CurrentSession<SessionInfo>() ?? throw new UnauthorizedException();
+    var account = await _accounts.GetAsync(session.UserId, ct);
+    if (!PasswordHasher.Verify(req.Attuale ?? "", account?.PasswordHash))
+        throw new ForbiddenException();                                  // 403, mai 401: un 401 fa uscire l'utente
+    // le tue regole sulla nuova (lunghezza, riuso) → un'ApiException 400 col motivo
+    account!.PasswordHash = PasswordHasher.Hash(req.Nuova!);
+    await _accounts.SaveAsync(account, ct);
+    return Ok(new { token = await _auth.RevokeOtherSessionsAsync(User, ct) });   // null = tetto di durata, serve un nuovo login
+}
+```
+```typescript
+// core/services/auth.service.ts (Dominio) — la sottoclasse salva il token nuovo
+async cambiaPassword(attuale: string, nuova: string): Promise<void> {
+    const { token } = await this.api_post<{ token: string | null }>('account/password', { attuale, nuova }, { silent: true });
+    if (!token || !this.tokenService.store(token)) this.tokenService.clear();   // senza token si rientra dal login
+}
+// la modale: this.notify.modal(CambioPasswordComponent, { title, actions: [{ label: 'Salva', variant: 'primary', closes: true, action: () => ref.instance?.invia() }] })
+// un'azione che restituisce false tiene aperta la modale (password attuale sbagliata, errore sotto il campo)
+```
 
 #### Personalizzare il rate limiting
 Soglie in `Security.ApiConfig.RateLimiting` (nel `.local`, come il resto di `Security`): `Global.PermitLimit`/`WindowSeconds` per il limite generale per IP, `Login.PermitLimit`/`WindowSeconds` per `POST /auth/login`, `StreamConnections` per gli stream di notifiche aperti insieme da un IP (20 di serie, oltre 429), `Enabled: false` per disattivarlo del tutto (le policy restano registrate, senza effetto — utile dietro un WAF/reverse proxy che applica già le proprie soglie). Per andare oltre i numeri (partizionare per utente invece che per IP, un algoritmo diverso, policy proprie per un endpoint di dominio), `AddTemplateSecurity` accetta un `Action<RateLimiterOptions>` opzionale invocato per ultimo — vince lui:

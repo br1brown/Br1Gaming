@@ -2,26 +2,26 @@
      componente, non nella shell: l'host resta figlio diretto di app-root, ed è lui ad agganciarsi
      in cima (sticky, vedi `stuck` in navbar.component.ts) scorrendo lungo tutta la pagina. -->
 <header>
-<nav #navEl class="navbar navbar-expand-md theme-bg" [class.navbar-menu-open]="menuOpen()"
+<nav #navEl class="navbar navbar-expand-md theme-bg" [class.navbar-menu-open]="menuOpen()" [class.navbar-velo]="velo()"
      [style.--nav-height.px]="navHeight()"
      [attr.aria-label]="'principaleNav' | translate">
     <!-- .shell-line (_layout.scss): logo e voci partono sulla linea del contenuto, a ogni larghezza. -->
     <div class="shell-line" #containerFluidEl>
-        <!-- Brand solo se c'è una home (slot homePage) e se icona o nome sono accesi: senza home niente brand, non un testo morto; con icona e nome spenti (design system o ruolo) sparisce il marchio intero, link alla home compreso. -->
+        <!-- Brand solo se c'è una home (slot.home) e se icona o nome sono accesi: senza home niente brand, non un testo morto; con icona e nome spenti (design system o ruolo) sparisce il marchio intero, link alla home compreso. -->
         @if (brandVisible() && homePath() !== null) {
         @if (isRouteActive(homePath())) {
         <span #brandEl class="navbar-brand nav-current-link d-flex align-items-center gap-2" aria-current="page">
             @if (brandIconShown(); as icon) {
             <img aria-hidden="true" alt="" [class]="brandIconClass" [appAsset]="icon" [appAssetWidth]="125" [appAssetPriority]="true" (error)="onBrandIconError()" />
             }
-            <span [class.visually-hidden]="!brandNameVisible()">{{ appName }}</span>
+            <span [class]="brandNameClass" [class.visually-hidden]="!brandNameVisible()">{{ appName }}</span>
         </span>
         } @else {
         <a #brandEl class="navbar-brand d-flex align-items-center gap-2" [routerLink]="homePath()">
             @if (brandIconShown(); as icon) {
             <img aria-hidden="true" alt="" [class]="brandIconClass" [appAsset]="icon" [appAssetWidth]="125" [appAssetPriority]="true" (error)="onBrandIconError()" />
             }
-            <span [class.visually-hidden]="!brandNameVisible()">{{ appName }}</span>
+            <span [class]="brandNameClass" [class.visually-hidden]="!brandNameVisible()">{{ appName }}</span>
         </a>
         }
         }
@@ -68,7 +68,7 @@
             }
 
             <div #userNavWrapperEl class="user-nav-wrapper ms-md-auto">
-                <app-user-nav ngSkipHydration (navigationClick)="onNavigationLinkClick()" />
+                @if (userNav(); as menuUtente) { <ng-container *ngComponentOutlet="menuUtente" /> }
             </div>
 
             @if (showNotifications) {
@@ -76,19 +76,26 @@
             }
         </div>
 
-        <!-- Selettore lingua: sempre fuori da #navbar-menu (cambiare lingua non richiede l'hamburger),
-             ma DOPO nel DOM — prima di #navbar-menu (flex-grow:1) finirebbe a sinistra invece che a destra. -->
-        @if (languages().length > 1) {
-        <div #langWrapEl class="ms-auto">
+        <!-- Selettori di tema e lingua: sempre fuori da #navbar-menu (cambiarli non richiede l'hamburger),
+             ma DOPO nel DOM — prima di #navbar-menu (flex-grow:1) finirebbero a sinistra invece che a destra. -->
+        @if (hasPickers) {
+        <div #langWrapEl class="navbar-pickers ms-auto d-flex align-items-center">
+            @if (tonoScelta) {
+            <div #tonoWrapEl>
+                <ng-container [ngTemplateOutlet]="tonoPicker"></ng-container>
+            </div>
+            }
+            @if (languages().length > 1) {
             <ng-container [ngTemplateOutlet]="languagePicker"></ng-container>
+            }
         </div>
         }
 
-        <!-- Toggler: ultimo item della riga; ms-auto solo se il selettore lingua non c'è (altrimenti
-             eredita la spinta a destra dal suo ms-auto). -->
+        <!-- Toggler: ultimo item della riga; ms-auto solo se i selettori non ci sono (altrimenti
+             eredita la spinta a destra dal loro ms-auto). -->
         @if (menuItems().length > 0 || hasAuthPage) {
         <button #togglerEl class="navbar-toggler" type="button" [class.navbar-toggler--bordo]="menuBorder"
-                [class.ms-auto]="languages().length <= 1"
+                [class.ms-auto]="!hasPickers"
                 (click)="toggleMenu()"
                 [attr.aria-controls]="menuOpen() ? 'navbar-menu' : null"
                 [attr.aria-expanded]="menuOpen()"
@@ -144,5 +151,44 @@
                 }
             </ul>
         </div>
+    </div>
+</ng-template>
+
+<!-- Selettore del tema (`tono.scelta`): chiaro, scuro o come il dispositivo. Stesso dropdown del selettore lingua; la voce
+     corrente non è un bottone, come la lingua corrente. -->
+<ng-template #tonoPicker>
+    <div class="dropdown tono-dropdown" [class.show]="tonoOpen()">
+        <button #tonoToggleEl type="button"
+                class="nav-link nav-dropdown-toggle tono-toggle"
+                [attr.aria-label]="('selezionaTemaAzione' | translate) + ', ' + (tonoCorrente().key | translate)"
+                [attr.aria-controls]="tonoOpen() ? 'navbar-tono-menu' : null"
+                [attr.aria-expanded]="tonoOpen()"
+                (click)="toggleTono()">
+            <span class="nav-dropdown-label">
+                <i class="fa-solid" [class]="tonoCorrente().icon" aria-hidden="true"></i>
+            </span>
+            <span class="nav-dropdown-caret" aria-hidden="true"></span>
+        </button>
+        <ul id="navbar-tono-menu" class="dropdown-menu language-dropdown-menu tono-dropdown-menu list-unstyled"
+            [attr.aria-label]="'selezionaTemaAzione' | translate"
+            [class.show]="tonoOpen()">
+            @for (opzione of tonoOpzioni; track opzione.value) {
+            <li>
+                @if (opzione.value === sceltaTono()) {
+                <span class="dropdown-item language-link nav-current-link active d-flex align-items-center gap-2"
+                      aria-current="true">
+                    <i class="fa-solid fa-fw" [class]="opzione.icon" aria-hidden="true"></i>
+                    <span class="flex-grow-1">{{ opzione.key | translate }}</span>
+                    <i class="fa-solid fa-check ms-2" aria-hidden="true"></i>
+                </span>
+                } @else {
+                <button type="button" class="dropdown-item language-link d-flex align-items-center gap-2" (click)="setTono(opzione.value)">
+                    <i class="fa-solid fa-fw" [class]="opzione.icon" aria-hidden="true"></i>
+                    <span>{{ opzione.key | translate }}</span>
+                </button>
+                }
+            </li>
+            }
+        </ul>
     </div>
 </ng-template>

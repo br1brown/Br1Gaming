@@ -69,7 +69,8 @@
     }
 
     /* I margini di pagina del browser bastano: via il gutter dello schermo. */
-    #main-content {
+    #main-content,
+    #main-content > .main-corpo {
         padding: 0 !important;
         max-width: none !important;
     }

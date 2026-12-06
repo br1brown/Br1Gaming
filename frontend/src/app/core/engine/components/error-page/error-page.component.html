@@ -20,5 +20,15 @@
         </a>
         }
     </div>
+    @if (suggerimenti().length > 0) {
+    <nav class="mt-4" [attr.aria-label]="'erroreSuggerimenti' | translate">
+        <p class="text-body-secondary mb-2">{{ 'erroreSuggerimenti' | translate }}</p>
+        <ul class="list-inline mb-0">
+            @for (s of suggerimenti(); track s.type) {
+            <li class="list-inline-item"><a [appPage]="s.type">{{ s.title | translate }}</a></li>
+            }
+        </ul>
+    </nav>
+    }
 </div>
 </div>

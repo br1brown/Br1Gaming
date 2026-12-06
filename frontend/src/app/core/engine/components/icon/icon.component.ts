@@ -65,11 +65,13 @@ export class IconComponent {
      *  versione monocromatica (la "G" di Google è solo a colori). La pastiglia prende `color`. */
     readonly image = input<string | null>(null);
 
+    /** Logo del progetto (SVG) usato come sagoma: si dipinge nel colore del glifo, come un glifo Font Awesome
+     *  (`social.icone` del design system). Vince su `glyph`, cede a `image`. */
+    readonly mask = input<string | null>(null);
+
     protected readonly isDisc = computed(() => this.mode() === 'disc');
-    protected readonly imageUrl = computed(() => {
-        const src = this.image();
-        return src ? `url("${src}")` : null;
-    });
+    protected readonly imageUrl = computed(() => cssUrl(this.image()));
+    protected readonly maskUrl = computed(() => cssUrl(this.mask()));
 
     /** Glifo effettivo: quello del brand se dichiarato; altrimenti nero o bianco, il più contrastato
      *  sulla pastiglia (ripiego per un colore non censito — un giallo non resta con un glifo bianco
@@ -90,6 +92,11 @@ export class IconComponent {
     protected readonly classes = computed(() =>
         `icon icon--${this.shape()} icon--anim-${this.animation()} icon--mode-${this.mode()} ${this.glyph()}`
     );
+}
+
+/** `url("…")` per lo stile, o `null`: le virgolette e i ritorni a capo non escono dalla stringa CSS. */
+function cssUrl(src: string | null): string | null {
+    return src ? `url("${src.replace(/["\\\n\r]/g, encodeURIComponent)}")` : null;
 }
 
 /** `#abc` → `#aabbcc`: i calcoli di contrasto lavorano sulla forma lunga. */

@@ -84,6 +84,35 @@ $form-switch-checked-bg-image:            var(--tone-form-switch-checked-bg-imag
 // Freccia della select: del colore del testo del tono, non del grigio di serie.
 $form-select-indicator-color:             lib.required($_lt, 'body-color');
 
+// ── Font: i tre ruoli del design system nei posti di Bootstrap, come i colori (null = quello di serie) ──
+@function _font-or-null($value) {
+    @return if($value == null, null, string.unquote($value));
+}
+@function _font-stack($key) {
+    @return _font-or-null(map.get($theme-fonts, $key));
+}
+$font-family-base:      _font-stack('base');        // corpo: --bs-body-font-family
+$font-family-monospace: _font-stack('monospace');   // code, pre, kbd, samp, .font-monospace: --bs-font-monospace
+// I titoli seguono sempre --bs-font-headings (definita dopo l'import): il font di `titoli`, o il corpo.
+$headings-font-family:  var(--bs-font-headings);
+$display-font-family:   var(--bs-font-headings);
+
+// ── Bottoni (`bottoni` del design system): forma e font nelle variabili di Bootstrap, in ogni variante e taglia ──
+// (null = nessun override: il !default di Bootstrap tiene il suo valore.)
+$_bottoni-pillola: map.get($theme-bottoni, 'forma') == 'pillola';
+$btn-border-radius:    if($_bottoni-pillola, var(--bs-border-radius-pill), null);
+$btn-border-radius-sm: if($_bottoni-pillola, var(--bs-border-radius-pill), null);
+$btn-border-radius-lg: if($_bottoni-pillola, var(--bs-border-radius-pill), null);
+// Il pulsante del menu mobile prende di serie il raggio dei bottoni: resta un'icona, con gli angoli del sito.
+$navbar-toggler-border-radius: if($_bottoni-pillola, var(--bs-border-radius), null);
+$btn-font-family: _font-or-null(map.get($theme-bottoni, 'font'));
+
+// ── Link senza sottolineatura (`link.sottolineatura: 'passaggio'`): la decorazione la decide ogni tono (--linkDecoration,
+// sotto), perché il colore che la rende superflua può esistere in un tono e non nell'altro. Al passaggio sempre sottolineati;
+// bottoni, voci di menu e paginazione se ne accorgono da soli (Bootstrap toglie loro la sottolineatura del passaggio). ──
+$link-decoration:       if($theme-link-per-tono, var(--linkDecoration), null);
+$link-hover-decoration: if($theme-link-per-tono, underline, null);
+
 // ── Da qui Bootstrap è importato a pezzi, nell'ordine documentato per estenderlo ─────────
 @import 'bootstrap/scss/variables';
 
@@ -291,7 +320,67 @@ $_semantic-text: ();
         ($name: string.unquote('rgba(var(--tone-#{$name}-fg-rgb), var(--#{$prefix}border-opacity))')));
 }
 
+// Font aggiuntivi come i colori nuovi: valori dell'utility font-family di Bootstrap, accanto a monospace
+// (.font-<chiave> come .font-monospace, su --bs-font-<chiave>). Più .font-emoji, l'unica che l'Engine aggiunge.
+$_font-values: (monospace: var(--#{$prefix}font-monospace), emoji: var(--#{$prefix}font-emoji));
+@each $key, $stack in map.get($theme-fonts, 'aggiuntivi') {
+    $_font-values: map.merge($_font-values, ($key: var(--#{$prefix}font-#{$key})));
+}
+$utilities: (
+    'font-family': (property: font-family, class: font, values: $_font-values),
+);
+
 @import 'bootstrap/scss/bootstrap';
+
+// Le variabili dei font che Bootstrap non ha: i titoli, le emoji (davanti al corpo) e gli aggiuntivi.
+:root {
+    --#{$prefix}font-headings: #{if(map.get($theme-fonts, 'headings') == null, var(--#{$prefix}body-font-family), _font-stack('headings'))};
+    --#{$prefix}font-emoji: #{_font-stack('emoji')}, var(--#{$prefix}body-font-family);
+    @each $key, $stack in map.get($theme-fonts, 'aggiuntivi') {
+        --#{$prefix}font-#{$key}: #{string.unquote($stack)};
+    }
+}
+
+// Il codice in linea dell'Engine: grassetto, nel colore del testo attorno. Qui e non in base/: deve stare prima dello stile
+// dei font, che lo può cambiare (`font.stile.mono`).
+code {
+    font-weight: bold;
+    color: inherit;
+    background-color: transparent;
+}
+
+// Lo stile dei font (`font.stile` del design system): proprietà CSS libere, dove Bootstrap mette il font di ogni ruolo.
+// Scritte dopo Bootstrap, vincono sulle sue a parità di selettore (il peso 500 dei titoli, il 300 dei .display-*).
+@mixin _font-stile($dichiarazioni) {
+    @each $prop, $valore in $dichiarazioni {
+        #{$prop}: string.unquote($valore);
+    }
+}
+@if map.has-key($theme-font-stili, 'principale') {
+    body { @include _font-stile(map.get($theme-font-stili, 'principale')); }
+}
+@if map.has-key($theme-font-stili, 'titoli') {
+    // Il segnaposto dei titoli di Bootstrap: h1–h6 e .h1–.h6, e qualunque cosa Bootstrap gli colleghi in futuro.
+    %heading { @include _font-stile(map.get($theme-font-stili, 'titoli')); }
+    // I .display-* prendono $display-font-family fuori da %heading: uno per voce della mappa di Bootstrap.
+    $_display: ();
+    @each $display, $font-size in $display-font-sizes {
+        $_display: list.append($_display, '.display-#{$display}', comma);
+    }
+    #{$_display} { @include _font-stile(map.get($theme-font-stili, 'titoli')); }
+}
+@if map.has-key($theme-font-stili, 'mono') {
+    // Gli elementi a cui il reboot di Bootstrap dà $font-family-code, più la sua utility .font-monospace.
+    pre, code, kbd, samp, .font-monospace { @include _font-stile(map.get($theme-font-stili, 'mono')); }
+}
+@each $key, $dichiarazioni in map.get($theme-font-stili, 'aggiuntivi') {
+    .font-#{$key} { @include _font-stile($dichiarazioni); }
+}
+
+// Lo stile del testo dei bottoni (`bottoni.stile`): su `.btn`, la classe di ogni variante e taglia di Bootstrap.
+@if list.length(map.get($theme-bottoni, 'stile')) > 0 {
+    .btn { @include _font-stile(map.get($theme-bottoni, 'stile')); }
+}
 
 // ── Token dell'Engine (i ruoli che Bootstrap non ha), un blocco per [data-bs-theme] ──
 @mixin engine-tone-tokens($t) {
@@ -305,6 +394,7 @@ $_semantic-text: ();
     --colorSubtleBg:        #{lib.required($t, 'subtle-bg')};
     --colorMutedText:       #{lib.required($t, 'muted-text')};
     --colorLink:            #{lib.required($t, 'link')};
+    --linkDecoration:       #{lib.required($t, 'link-decoration')};
     --focusRingColor:       #{lib.required($t, 'link')};
     // Bootstrap la dichiara solo su :root, dove il var() interno si risolve una volta col link chiaro:
     // ridichiarata per tono, un sottoalbero scuro calcola il suo anello.
@@ -399,10 +489,21 @@ $_semantic-text: ();
     --tone-#{$name}-fg-hover: #{if(color-contrast($fg) == $color-contrast-light, shade-color($fg, $link-shade-percentage), tint-color($fg, $link-shade-percentage))};
 }
 
+// ── La UI che disegna il browser, nei colori del tono ─────────────────────────────────────────────
+// Controlli nativi (checkbox, radio, range e progress senza le classi di Bootstrap) nel primary del tono: il segno
+// dentro lo sceglie il browser, leggibile. Barra di scorrimento: il bordo del tono sul fondo del tono, già ≥ 3:1 su
+// ogni superficie (WCAG 1.4.11, quello che chiede anche Chrome per la barra sul suo binario). Dichiarati per tono
+// e non una volta sola: sono proprietà ereditate, e un sottoalbero di tono diverso (il pannello) ricalcola i suoi.
+@mixin tone-browser-ui {
+    accent-color: var(--#{$prefix}primary);
+    scrollbar-color: var(--colorSurfaceBorder) var(--colorBase);
+}
+
 :root,
 [data-bs-theme="light"] {
     color-scheme: #{$_polarity-lt};
     @include engine-tone-tokens($_lt);
+    @include tone-browser-ui;
     @include tone-form-images($_lt);
     @each $name, $tones in $_tone-colors {
         @include tone-color-vars($name, list.nth(lib.required($tones, 'light'), 1), list.nth(lib.required($tones, 'light'), 2));
@@ -412,6 +513,7 @@ $_semantic-text: ();
 [data-bs-theme="dark"] {
     color-scheme: #{$_polarity-dk};
     @include engine-tone-tokens($_dk);
+    @include tone-browser-ui;
     @include tone-form-images($_dk);
     @each $name, $tones in $_tone-colors {
         @include tone-color-vars($name, list.nth(lib.required($tones, 'dark'), 1), list.nth(lib.required($tones, 'dark'), 2));
@@ -474,4 +576,19 @@ $_semantic-text: ();
             text-decoration-color: color-mix(in srgb, var(--#{$prefix}#{$name}-text-emphasis), var(--#{$prefix}emphasis-color) 30%) if($enable-important-utilities, !important, null);
         }
     }
+}
+
+// Link senza sottolineatura (`link.sottolineatura: 'passaggio'`): WCAG G183 vuole il segnale in più al passaggio E al
+// focus da tastiera, e Bootstrap lo dà solo a `a:hover`. Specificità di `a` (0,0,1), dopo il reboot: vince su `a`,
+// perde con `.btn`, `.nav-link`, `.dropdown-item` e le utility, che restano senza sottolineatura come al passaggio.
+@if $theme-link-per-tono {
+    a:where(:focus-visible) {
+        text-decoration: underline;
+    }
+}
+
+// Testo selezionato: il primary del tono col suo testo leggibile, la stessa coppia del bottone primario.
+::selection {
+    background-color: var(--#{$prefix}primary);
+    color: var(--tone-primary-color);
 }

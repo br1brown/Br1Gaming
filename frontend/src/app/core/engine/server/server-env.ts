@@ -211,15 +211,15 @@ interface SiteEnv {
      *  Impostato da SEO_NOINDEX (1/true/yes). Default `false` (sito indicizzabile).
      *  Pensato per ambienti di staging/anteprima dietro lo stesso reverse proxy della prod. */
     readonly noindex: boolean;
-    /** Cartella del font custom montata da Docker (docker-compose: BR1_FONTS_DIR, default
-     *  `/app/fonts` — coincide col default in produzione perché WORKDIR è `/app`; in dev locale
-     *  risolve a `frontend/fonts/`). Cartella assente o vuota = nessun font custom (vedi
-     *  `custom-font-detect.ts`). Impostato da FONTS_DIR. */
+    /** Cartella dei font del progetto: `fonts/` accanto a global-settings.json. Nel container `/app/fonts`, il volume di
+     *  docker-compose (BR1_FONTS_DIR sull'host); in sviluppo la `fonts/` alla radice del progetto, la stessa che compose
+     *  monta. Cartella assente o vuota = nessun font custom (vedi `font-paths.ts`). Sovrascrivibile con FONTS_DIR. */
     readonly fontsDir: string;
-    /** Cartella delle copie TTF dei font WOFF/WOFF2 di `fontsDir`, scritte a ogni avvio da `fonts-to-ttf.mjs`
-     *  (docker-entrypoint.sh): sharp non apre i formati web, e per le og:image disegna quelle. Vuota fuori dal
-     *  container. Impostato da FONTS_TTF_DIR (Dockerfile: `/tmp/fonts-ttf`). */
-    readonly fontsTtfDir: string;
+    /** Se `true`, un font che le og:image non riescono a registrare (file assente, rotto, formato non letto) ferma
+     *  l'avvio invece di produrre un avviso: è la garanzia che l'og:image disegna il font dichiarato. Acceso nel
+     *  container (Dockerfile), dove i percorsi dei `SystemFont` esistono per costruzione; spento in sviluppo e nella CI
+     *  fuori dal container, dove i font di sistema sono altri. Impostato da OG_FONTS_STRICT (1/true/yes). */
+    readonly ogFontsStrict: boolean;
     /** Qualità WebP (1-100) della variante web-ottimizzata — STESSO `Media.WebOptQuality` letto
      *  lato backend (`MediaOptions`), unica sorgente `global-settings.json`. Le dimensioni
      *  richiedibili per `?webopt=true&size=N` NON sono qui: sono la whitelist fissa dell'Engine
@@ -336,8 +336,10 @@ export const serverEnv: ServerEnv = {
             assetsDir:           process.env['ASSETS_DIR'] ?? '',
             previewCryptoSecret: process.env['PREVIEW_CRYPTO_SECRET'] ?? '',
             noindex:             parseBool(process.env['SEO_NOINDEX']),
-            fontsDir:            process.env['FONTS_DIR'] || resolve(process.cwd(), 'fonts'),
-            fontsTtfDir:         process.env['FONTS_TTF_DIR'] ?? '',
+            // `fonts/` accanto a global-settings.json, come lo monta compose (/app/fonts) e come lo trova lo sviluppo
+            // (la radice del progetto, non la cartella del frontend).
+            fontsDir:            process.env['FONTS_DIR'] || resolve(_settingsPath ? dirname(_settingsPath) : process.cwd(), 'fonts'),
+            ogFontsStrict:       parseBool(process.env['OG_FONTS_STRICT']),
             webOptQuality:       media?.WebOptQuality ?? 85,
         };
     },

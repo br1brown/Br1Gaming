@@ -34,6 +34,8 @@ export class LeaveGuardService {
     private readonly dirtyEntries = new Set<DirtyEntry>();
     /** Il dialogo aperto adesso e le voci che riguarda (`undefined` = tutta la pagina): solo una richiesta per le stesse voci lo condivide. */
     private asking: { only: readonly DirtyEntry[] | undefined; answer: Promise<boolean> } | null = null;
+    /** Vero dentro `withoutAsking`: la domanda è già stata fatta, le navigazioni passano. */
+    private alreadyAsked = false;
 
     constructor() {
         if (!injectIsBrowser()) return;
@@ -65,10 +67,22 @@ export class LeaveGuardService {
     /** `true` se si può lasciare la pagina: nessuna modifica in sospeso, oppure ogni registrato con qualcosa
      *  in sospeso ha avuto la sua risposta (il `confirm()` proprio, o il dialogo unico delle voci `DirtyEntry`). */
     async canLeave(): Promise<boolean> {
+        if (this.alreadyAsked) return true;
         for (const e of this.entries) {
             if (e.dirty() && !(await e.confirm())) return false;
         }
         return this.confirmDiscard();
+    }
+
+    /** Esegue `go` (una o più navigazioni) senza richiedere niente: per chi ha già chiesto con `canLeave()` e fra la
+     *  risposta e la navigazione fa altro (il logout, che dopo non potrebbe più salvare). */
+    async withoutAsking<T>(go: () => Promise<T>): Promise<T> {
+        this.alreadyAsked = true;
+        try {
+            return await go();
+        } finally {
+            this.alreadyAsked = false;
+        }
     }
 
     /** Chiede cosa fare delle voci sporche (tutte, o solo `only`) e risolve `true` se si può procedere: niente da salvare, salvato o scartato.

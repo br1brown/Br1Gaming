@@ -12,7 +12,7 @@
             <dt class="col-sm-4">{{ 'impostazioniRuoli' | translate }}</dt>
             <dd class="col-sm-8">{{ s.roles.length > 0 ? s.roles.join(', ') : ('impostazioniNessunRuolo' | translate) }}</dd>
         </dl>
-        <button type="button" class="btn btn-outline-secondary" (click)="logout()">
+        <button type="button" class="btn btn-outline-secondary" appLogout>
             <i class="fa-solid fa-right-from-bracket me-2" aria-hidden="true"></i>{{ 'logoutNav' | translate }}
         </button>
     </section>

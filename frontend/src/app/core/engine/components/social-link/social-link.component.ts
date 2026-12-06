@@ -2,7 +2,7 @@ import { Component, Signal, computed, input } from '@angular/core';
 import { BaseLinkComponent } from '../base/base-link.component';
 import { LinkBadgeComponent } from '../link-badge/link-badge.component';
 import { ContactUrl } from '../../utils/contact-url';
-import { SOCIAL_MAP, DEFAULT_SOCIAL_CONFIG, brandColors, detectSocialKey, hostnameLabel, socialDisplayName } from './social-networks';
+import { SOCIAL_MAP, DEFAULT_SOCIAL_CONFIG, brandColors, projectSocialIcon, detectSocialKey, hostnameLabel, socialDisplayName } from './social-networks';
 
 @Component({
     selector: 'app-social-link',
@@ -29,6 +29,7 @@ export class SocialLinkComponent extends BaseLinkComponent {
     override readonly glyphColor: Signal<string | null> = computed(() => this.colors().fg);
     override readonly glyphMode: Signal<'glyph' | 'disc'> = computed(() => this.colors().mode);
     override readonly glyphImage: Signal<string | null> = computed(() => this.socialConfig().image ?? null);
+    override readonly glyphMask: Signal<string | null> = computed(() => projectSocialIcon(this.socialKey()));
     readonly content: Signal<string> = computed(() => this.value().trim());
 
     readonly displayLabel: Signal<string> = computed(() =>

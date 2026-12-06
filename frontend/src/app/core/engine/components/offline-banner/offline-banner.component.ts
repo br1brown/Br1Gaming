@@ -1,13 +1,14 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { injectIsBrowser } from '../../utils/platform';
+import { BottomBarsService } from '../../services/bottom-bars.service';
 
 /** Per quanto resta visibile "Connessione ripristinata" prima di sparire da solo. */
 const RIPRISTINO_VISIBILE_MS = 4000;
 
 /** Stato di rete del browser: fascia in fondo quando la rete cade, "Connessione ripristinata" al
  *  ritorno. Distinto dall'errore API — un backend giù e un telefono senza rete sono cose diverse.
- *  Scrive la propria altezza in `--bottomBarOffset` così i FAB non finiscono coperti. */
+ *  Dichiara la propria altezza a `BottomBarsService` (`--bottomBarOffset`) così i FAB non finiscono coperti. */
 @Component({
     selector: 'app-offline-banner',
     imports: [TranslatePipe],
@@ -25,18 +26,18 @@ export class OfflineBannerComponent {
 
     constructor() {
         if (!this.isBrowser) return;
-        // Altezza reale della fascia (il testo può andare a capo) → --bottomBarOffset, tolta quando sparisce.
-        const rootStyle = document.documentElement.style;
+        // Altezza reale della fascia (il testo può andare a capo) → BottomBarsService (--bottomBarOffset), tolta quando sparisce.
+        const bars = inject(BottomBarsService);
         effect((onCleanup) => {
             const el = this.bannerEl()?.nativeElement;
-            if (!el) { rootStyle.removeProperty('--bottomBarOffset'); return; }
-            const write = (): void => rootStyle.setProperty('--bottomBarOffset', `${el.offsetHeight}px`);
+            if (!el) { bars.remove(this); return; }
+            const write = (): void => bars.set(this, el.offsetHeight);
             untracked(write);
             const observer = new ResizeObserver(write);
             observer.observe(el);
             onCleanup(() => observer.disconnect());
         });
-        this.destroyRef.onDestroy(() => rootStyle.removeProperty('--bottomBarOffset'));
+        this.destroyRef.onDestroy(() => bars.remove(this));
         afterNextRender(() => {
             const onOffline = (): void => {
                 this.cancellaTimer();

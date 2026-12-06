@@ -1,10 +1,15 @@
 @use 'lib';
 
-/* z-index: 1 tiene <main> sopra gli effetti smoke e sotto i dropdown della navbar; il padding non è
+/* z-index: 1 tiene <main> sopra gli effetti smoke e sotto i dropdown della navbar. <main> è il landmark a tutta larghezza
+   (l'apertura del sito ci sta dentro, da bordo a bordo); la colonna del contenuto è `.main-corpo`, il cui padding non è
    un valore fisso ma segue superficie/ruolo, così testo e breadcrumb si allineano con o senza pannello. */
 main#main-content {
     position: relative;
     z-index: 1;
+    width: 100%;
+}
+
+#main-content > .main-corpo {
     width: 100%;
     max-width: var(--larghezzaShell);
     margin-inline: auto;
@@ -13,35 +18,35 @@ main#main-content {
 }
 
 @media (min-width: #{lib.$bp-md}) {
-    main#main-content {
+    #main-content > .main-corpo {
         padding-block: calc(2 * var(--densitaRespiroLargo));
         padding-inline: calc(2 * var(--densitaRespiroLargo));
     }
 }
 
-main#main-content:has(> .row > .content-panel) {
+#main-content > .main-corpo:has(> .row > .content-panel) {
     padding-block: var(--densitaRespiro);
     padding-inline: 0;
 }
 
 @media (min-width: #{lib.$bp-md}) {
-    main#main-content:has(> .row > .content-panel) {
+    #main-content > .main-corpo:has(> .row > .content-panel) {
         padding-block: var(--densitaRespiroLargo);
         padding-inline: var(--densitaRespiroLargo);
     }
 }
 
-/* La riga di <main> (breadcrumb + pannello o pagina) senza gutter di Bootstrap: gli scostamenti li
-   decide il padding di <main> qui sopra, non un ±12px di riga e colonne che si sommerebbe. Solo la
+/* La riga del contenuto (breadcrumb + pannello o pagina) senza gutter di Bootstrap: gli scostamenti li
+   decide il padding di `.main-corpo` qui sopra, non un ±12px di riga e colonne che si sommerebbe. Solo la
    riga diretta: le .row dentro le pagine tengono il loro gutter. */
-#main-content > .row {
+#main-content > .main-corpo > .row {
     --bs-gutter-x: 0;
 }
 
 /* Breadcrumb sopra un foglio a filo schermo: rientra come il testo del foglio, invece di toccare il
    bordo. Da md in su, sopra la card, resta allineato al bordo della card. */
 @media (max-width: #{lib.$bp-md - 0.02px}) {
-    main#main-content:has(> .row > .content-panel) > .row > :not(.content-panel) {
+    #main-content > .main-corpo:has(> .row > .content-panel) > .row > :not(.content-panel) {
         padding-inline: var(--densitaRespiro);
     }
 }
@@ -87,6 +92,46 @@ main#main-content:has(> .row > .content-panel) {
     flex: 1 1 auto !important;
     width: 100% !important;   /* senza, una pagina tutta in position:absolute collassa a larghezza 0 */
     min-height: 0;   /* permette al contenuto di rimpicciolirsi sotto il suo min-content */
+}
+
+/* Apertura del sito (`shell.apertura`): primo elemento di <main>, a tutta larghezza, prima di `.main-corpo`. Senza
+   contenuto non ha altezza (nessun padding suo). */
+#main-content > .apertura {
+    position: relative;
+}
+
+/* Navbar sopra l'apertura (ruolo con `navbarSopra`): la navbar si tira sotto il contenuto col margine negativo,
+   ma di serie il contenuto riparte sotto di lei (padding uguale su <main>): niente testo né controlli sotto la barra
+   (WCAG 1.4.3, 2.4.11), qualunque cosa disegni l'apertura. Ci va sotto solo chi lo chiede, `.sotto-navbar` dentro
+   l'apertura: il suo sfondo sale sotto la barra, il suo contenuto resta sotto. Margine e padding si annullano:
+   all'idratazione, quando la navbar misura la sua altezza, niente si sposta. */
+#main-content.navbar-sopra {
+    padding-top: var(--navSopra, 0px);
+}
+#main-content.navbar-sopra > .apertura .sotto-navbar {
+    margin-top: calc(-1 * var(--navSopra, 0px));
+    padding-top: var(--navSopra, 0px);
+}
+
+/* Il velo della navbar, solo se qualcosa sta davvero sotto la barra: un'apertura vuota, o che non sale, lascia la
+   navbar piena. Velo nero al 60% e testo bianco: su qualunque immagine sotto, anche bianca, il fondo resta al massimo
+   #666 e il bianco ci sta sopra a 5.7:1 (WCAG 1.4.3), l'unica garanzia possibile su un'immagine che il build non vede. */
+app-root:has(> #main-content.navbar-sopra > .apertura .sotto-navbar) .navbar.navbar-velo {
+    --colorNavBg: rgb(0 0 0 / 0.6);
+    --colorNavText: #fff;
+    --colorNavBorder: rgb(255 255 255 / 0.35);
+    background-color: var(--colorNavBg);
+    color: var(--colorNavText);
+    box-shadow: none;
+}
+
+/* Colori forzati (Windows a contrasto elevato): il browser sostituisce il colore ma tiene l'alpha, e il velo
+   lascerebbe trasparire ciò che sta sotto. Lì la barra resta piena. */
+@media (forced-colors: active) {
+    app-root:has(> #main-content.navbar-sopra > .apertura .sotto-navbar) .navbar.navbar-velo {
+        --colorNavBg: Canvas;
+        --colorNavText: CanvasText;
+    }
 }
 
 /* Host di pagina block di default (i custom element nascono inline); :where() lo lascia a specificità

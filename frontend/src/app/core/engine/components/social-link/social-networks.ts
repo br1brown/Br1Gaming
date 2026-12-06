@@ -2,7 +2,7 @@ import { ContestoSito } from '../../../../site';
 import { tryParseUrl } from '../../utils/url-parse';
 
 /** Parte pura dei social: nessun componente, solo dati e funzioni. Il riconoscimento di una rete dall'URL, la sua icona e i suoi colori ufficiali stanno qui,
- *  così un componente (contatti, embed, footer) o uno script li usa senza importare un componente. L'unico aggancio esterno è `ContestoSito`, per `iconeSocial`. */
+ *  così un componente (contatti, embed, footer) o uno script li usa senza importare un componente. L'unico aggancio esterno è `ContestoSito`, per `colori.social`. */
 
 function capitalize(s: string): string {
     return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
@@ -99,18 +99,26 @@ export const DEFAULT_SOCIAL_CONFIG: SocialConfig = {
 };
 
 /** Colori della pastiglia di una rete (sfondo e marchio), unica fonte anche per i contatti WhatsApp/Telegram.
- *  Con `iconeSocial: 'tema'` la pastiglia neutra di `.icon` (`null`), come email e telefono; un glifo a
+ *  Con `colori.social: 'tema'` la pastiglia neutra di `.icon` (`null`), come email e telefono; un glifo a
  *  disco prende i colori del tema in negativo. */
 export function brandColors(type: string): { color: string | null; fg: string | null; mode: 'glyph' | 'disc' } {
     const cfg = SOCIAL_MAP[type.trim().toLowerCase()];
     const mode = cfg?.mode ?? 'glyph';
     // Un logo-immagine (la "G" di Google) non si ricolora: il marchio lo vieta, resta la sua pastiglia.
-    if (ContestoSito.config.aspetto.iconeSocial === 'tema' && !cfg?.image) {
+    if (ContestoSito.config.aspetto.colori.social === 'tema' && !cfg?.image) {
         return mode === 'disc'
             ? { color: 'var(--bs-emphasis-color)', fg: 'var(--bs-body-bg)', mode }
             : { color: null, fg: null, mode };
     }
     return { color: cfg?.color ?? null, fg: cfg?.fg ?? null, mode };
+}
+
+/** Il logo che il progetto dà a una rete (`social.icone` del design system), o `null`: si disegna al posto
+ *  del glifo di serie, nel suo colore. Una rete con logo a colori obbligatorio (Google) tiene il suo. */
+export function projectSocialIcon(type: string): string | null {
+    const key = type.trim().toLowerCase();
+    if (!key || SOCIAL_MAP[key]?.image) return null;
+    return ContestoSito.config.aspetto.social.icone[key] ?? null;
 }
 
 /** Icona brand per una rete riconosciuta (`type`/`socialKey`, es. "github"); `undefined` se non nota.

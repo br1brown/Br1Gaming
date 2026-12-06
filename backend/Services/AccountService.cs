@@ -32,25 +32,13 @@ public class AccountService
         // Credenziali demo del template: utente "admin", password "Password1!" salvata come hash PasswordHasher.
         // Il login è opzionale e ogni progetto ha la propria sorgente di identità (IdP, DB...) con cui
         // sostituire questa verifica: un account reale salva PasswordHasher.Hash(password), mai la password.
-        const string validUsername = "admin";
-        const string validPasswordHash = "600000.hU1q9JmnagWHaP+GWEK4OQ==.Ra2iyDqDUKuz8FfrxrGX+Hyot41p7hMLPULe+9XhIfc=";
-
-        // Fail-closed: le credenziali demo del template valgono solo in Development (Staging e ogni altro
-        // ambiente inclusi nel blocco). Se un progetto accende il login (Features.Login/PublicLogin) ma
-        // dimentica di sostituire questa verifica, la porta resta chiusa invece di aprirsi con una password
-        // pubblica nel repo. Quando il figlio cambia l'hash qui sopra, la condizione si spegne da sé
-        // (sono costanti compile-time).
-        if (!_env.IsDevelopment() && validPasswordHash == DemoPasswordHash)
-        {
-            _logger.LogError("Login demo del template attivo fuori da Development ({Environment}): credenziali non sostituite in AccountService. Login rifiutato (fail-closed).", _env.EnvironmentName);
-            throw new UnauthorizedException();
-        }
+        EnsureDemoAllowed();
 
         // Username case-insensitive in tempo costante; la password passa sempre da Verify, anche a username
         // sbagliato, così il tempo di risposta non dice quale dei due non corrisponde.
         // Il validator ha già escluso i campi vuoti: il coalesce copre il nullable del record.
-        var usernameOk = FixedTimeEquals((username ?? "").ToLowerInvariant(), validUsername);
-        var passwordOk = PasswordHasher.Verify(pwd ?? "", validPasswordHash);
+        var usernameOk = FixedTimeEquals((username ?? "").ToLowerInvariant(), ValidUsername);
+        var passwordOk = PasswordHasher.Verify(pwd ?? "", ValidPasswordHash);
 
         if (!usernameOk || !passwordOk)
             return Task.FromResult<SessionInfo?>(null);
@@ -60,9 +48,9 @@ public class AccountService
         // Sostituire i valori demo con quelli reali (id utente, ruoli, ecc.).
         return Task.FromResult<SessionInfo?>(new SessionInfo
         {
-            UserId = validUsername,
+            UserId = ValidUsername,
             DisplayName = "Amministratore",
-            Roles = ["admin"]
+            Roles = [Ruoli.Admin]
         });
     }
 
@@ -77,7 +65,24 @@ public class AccountService
         return Task.CompletedTask;
     }
 
-    /// <summary>Hash della password demo del template ("Password1!"): finché <c>validPasswordHash</c> vale questo, il login fuori da Development è rifiutato.</summary>
+    // Credenziali demo del template: utente "admin", password "Password1!" salvata come hash PasswordHasher. Un progetto
+    // le sostituisce con la sua sorgente di identità (IdP, DB...); la verifica è qui sopra.
+    private const string ValidUsername = "admin";
+    private const string ValidPasswordHash = "600000.hU1q9JmnagWHaP+GWEK4OQ==.Ra2iyDqDUKuz8FfrxrGX+Hyot41p7hMLPULe+9XhIfc=";
+
+    /// <summary>
+    /// Fail-closed: le credenziali demo del template valgono solo in Development (Staging e ogni altro ambiente inclusi nel
+    /// blocco). Se un progetto accende il login ma dimentica di sostituire la verifica, la porta resta chiusa invece di aprirsi
+    /// con una password pubblica nel repo. Cambiato <see cref="ValidPasswordHash"/>, la condizione si spegne da sé.
+    /// </summary>
+    private void EnsureDemoAllowed()
+    {
+        if (_env.IsDevelopment() || ValidPasswordHash != DemoPasswordHash) return;
+        _logger.LogError("Account demo del template attivo fuori da Development ({Environment}): credenziali non sostituite in AccountService. Richiesta rifiutata (fail-closed).", _env.EnvironmentName);
+        throw new UnauthorizedException();
+    }
+
+    /// <summary>Hash della password demo del template ("Password1!"): finché <see cref="ValidPasswordHash"/> vale questo, il login fuori da Development è rifiutato.</summary>
     private const string DemoPasswordHash = "600000.hU1q9JmnagWHaP+GWEK4OQ==.Ra2iyDqDUKuz8FfrxrGX+Hyot41p7hMLPULe+9XhIfc=";
 
     /// <summary>

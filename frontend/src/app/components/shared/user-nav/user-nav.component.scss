@@ -1,3 +1,5 @@
+@use 'engine/base/lib' as lib;
+
 /* ── Logout ────────────────────────────────────────────────────────
    È un'azione (chiama auth.logout()), non una rotta: resta un <button>
    ma lo rendiamo visivamente identico a un nav-link, azzerando lo stile
@@ -8,14 +10,34 @@
     display: contents;
 }
 
-.nav-logout-link {
-    background-color: transparent;
-    border: 0;
-    color: inherit;
-    cursor: pointer;
+/* Il menu utente sta in fondo a destra della navbar: su desktop il pannello si allinea al bordo destro del bottone,
+   così non esce dallo schermo. Su mobile è statico dentro il menu, come gli altri dropdown. */
+@media (min-width: #{lib.$bp-md}) {
+    .user-nav-dropdown .dropdown-menu {
+        inset-inline-end: 0;
+        inset-inline-start: auto;
+        min-width: min(14rem, 90vw);
+    }
 }
 
-.nav-logout-link:hover,
-.nav-logout-link:focus-visible {
+/* Nome della sessione nel bottone: icona e badge allineati al testo. */
+.user-nav-nome {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 600;
+}
+
+/* La sottolineatura di passaggio, focus e menu aperto va sul solo nome: propagata dal bottone prenderebbe
+   anche icona e badge (sono elementi del flex, e la decorazione del padre li attraversa). */
+.user-nav-dropdown .nav-dropdown-toggle {
+    text-decoration: none;
+}
+
+.user-nav-dropdown .nav-dropdown-toggle:hover .user-nav-testo,
+.user-nav-dropdown .nav-dropdown-toggle:focus-visible .user-nav-testo,
+.user-nav-dropdown.show .user-nav-testo {
     text-decoration: underline;
+    text-decoration-thickness: 0.14rem;
+    text-underline-offset: 0.2rem;
 }

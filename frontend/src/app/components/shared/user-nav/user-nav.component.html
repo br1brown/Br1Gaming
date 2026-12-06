@@ -1,29 +1,43 @@
-@if (isLoggedIn()) {
-<!-- Loggato: logout SEMPRE disponibile (se esiste una loginPage), a prescindere da
-     showLoginInHeader. Il link di login può essere nascosto ai visitatori, ma chi è entrato
-     deve poter uscire; e questo bottone lo vede solo l'utente loggato. -->
-@if (hasLoginPage) {
-<ul class="navbar-nav ms-md-auto">
+@if (auth.isLoggedIn()) {
+<ul class="navbar-nav ms-md-auto align-items-md-center">
     <li class="nav-item">
-        <button type="button"
-                class="nav-link nav-logout-link"
-                (click)="onLogout()">
-            {{ 'logoutNav' | translate }}
-        </button>
+        <!-- Un menu a tendina, come gli altri della navbar: il nome (o «Account») apre le azioni dell'utente. -->
+        <div class="dropdown user-nav-dropdown" [class.show]="open()">
+            <button #toggleEl type="button"
+                    class="nav-link nav-dropdown-toggle"
+                    [attr.aria-controls]="open() ? menuId : null"
+                    [attr.aria-expanded]="open()"
+                    (click)="open.set(!open())">
+                <span class="nav-dropdown-label user-nav-nome">
+                    <i class="fa-solid fa-circle-user" aria-hidden="true"></i>
+                    @if (nome(); as n) {
+                    <span class="visually-hidden">{{ 'navUtenteEtichetta' | translate }}</span>
+                    <span class="user-nav-testo">{{ n }}</span>
+                    } @else {
+                    <span class="user-nav-testo">{{ 'navUtenteAccount' | translate }}</span>
+                    }
+                    @if (isAdmin()) { <span class="badge text-bg-secondary">{{ 'navAdmin' | translate }}</span> }
+                </span>
+                <span class="nav-dropdown-caret" aria-hidden="true"></span>
+            </button>
+            <ul class="dropdown-menu list-unstyled" [id]="menuId" [class.show]="open()">
+                <li>
+                    <button type="button" class="dropdown-item" appLogout (click)="open.set(false)">
+                        <i class="fa-solid fa-right-from-bracket me-2" aria-hidden="true"></i>{{ 'logoutNav' | translate }}
+                    </button>
+                </li>
+            </ul>
+        </div>
     </li>
 </ul>
-}
-} @else if (loginLink(); as link) {
-<!-- Sloggato: link di login solo se showLoginInHeader (loginLink lo incapsula già). -->
+} @else if (voceAccedi(); as voce) {
 <ul class="navbar-nav ms-md-auto">
     <li class="nav-item">
         <!-- Porta al login col ritorno alla pagina in cui si è. L'href lo mette appLoginLink: link focalizzabile, Invio incluso. -->
-        <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
         <a appLoginLink #login="appLoginLink"
            class="nav-link"
            [class.nav-current-link]="login.onLoginPage()"
-           [class.active]="login.onLoginPage()"
-           (click)="onNavigationClick()">{{ link.label | translate }}</a>
+           [class.active]="login.onLoginPage()">{{ voce | translate }}</a>
     </li>
 </ul>
 }

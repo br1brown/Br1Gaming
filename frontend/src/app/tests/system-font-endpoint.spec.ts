@@ -1,16 +1,26 @@
 /** Copre `systemFontHandler` DAL VIVO (funzione reale) con `node:fs` mockato — CI-safe fuori da un
  *  container Alpine. `vi.mock` non funziona su import relativi in `ng test` (solo su specificatori
  *  bare come `node:fs`), quindi il ramo custom dell'endpoint non è esercitato qui: solo dal vivo.
- *  Copre comunque l'invariante che conta per il ramo SystemFont: ogni key/indice dichiarato risolve
- *  a un file, ogni altra combinazione (key ignota, indice fuori range, path traversal) mai. */
+ *  Copre l'invariante che conta per il ramo SystemFont: ogni key/indice di un font DICHIARATO dal design
+ *  system attivo risolve a un file, ogni altra combinazione (font del catalogo non dichiarato, key ignota,
+ *  indice fuori range, path traversal) mai. Il font servito si legge dal sito, non si scrive a mano: lo
+ *  spec vale per qualunque design system. Uno che non dichiara nessun SystemFont (solo font del progetto)
+ *  salta i casi sul font servito e verifica che nessuna voce del catalogo esca. */
 import '@angular/compiler'; // site.ts porta con sé librerie Angular compilate in parziale
 import { describe, it, expect, vi } from 'vitest';
+import { ContestoSito } from '../site';
+import { SYSTEM_FONTS, SystemFont } from '../core/engine/font-system';
+import { webFontFile } from '../core/engine/server/system-font-paths';
 
-// Percorso scritto a mano, uguale a `SYSTEM_FONTS[SystemFont.Roboto].faces[0].file` (font-system.ts):
-// se il catalogo cambia percorso, il mock non lo riconosce e il primo test fallisce con 404 invece di
-// passare in silenzio. SystemFont.NotoSerif/0 è deliberatamente ASSENTE da knownFiles, vedi test dedicato.
-const ROBOTO_REGULAR_PATH = '/usr/share/fonts/roboto/Roboto-Regular.ttf';
-const knownFiles = new Set([ROBOTO_REGULAR_PATH]);
+const SERVITO = ContestoSito.config.fonts.systemFonts[0];
+const NON_DICHIARATO = Object.values(SystemFont).find(f => !ContestoSito.config.fonts.systemFonts.includes(f));
+// Solo la faccia 0 del font servito "esiste" su disco: la 1 è dichiarata ma assente, vedi test dedicato.
+// Il browser riceve il WOFF2 tagliato e convertito da generate:statics (fonts-web/), non il file del catalogo.
+const FILE_SERVITO = SERVITO ? webFontFile(SERVITO, 0, 'latin') : '';
+const knownFiles = new Set([
+    FILE_SERVITO, ...(SERVITO ? [webFontFile(SERVITO, 0, 'altro')] : []),
+    ...(NON_DICHIARATO ? [webFontFile(NON_DICHIARATO, 0, 'latin')] : []),
+]);
 
 vi.mock('node:fs', () => {
     const existsSync = (p: string): boolean => knownFiles.has(p);
@@ -30,35 +40,66 @@ function mockRes() {
     return { res, state };
 }
 
-async function callHandler(key: string | string[], index: string) {
+/** I casi sul font servito: saltati, non falliti, se il sito non dichiara nessun SystemFont. */
+const itServito = SERVITO ? it : it.skip;
+
+async function callHandler(key: string | string[], index: string, subset = 'latin') {
     const { systemFontHandler } = await import('../core/engine/server/routes/system-font');
     const { res, state } = mockRes();
-    systemFontHandler({ params: { key, index } } as never, res as never);
+    await systemFontHandler({ params: { key, index, subset } } as never, res as never);
     return state;
 }
 
 describe('systemFontHandler — reachability e adversarial, sulla funzione REALE (non ricopiata)', () => {
-    it('SystemFont valido (Roboto/0): sendFile sul path del catalogo, Content-Type font/ttf, cache immutabile, 200', async () => {
-        const state = await callHandler('Roboto', '0');
-        expect(state.sentFile).toBe(ROBOTO_REGULAR_PATH);
-        expect(state.headers['Content-Type']).toBe('font/ttf');
+    it('nessun SystemFont dichiarato (solo font del progetto): ogni voce del catalogo risponde 404', async () => {
+        if (SERVITO) return;   // il caso col font servito lo coprono i test sotto
+        for (const f of Object.values(SystemFont)) {
+            const state = await callHandler(f, '0');
+            expect(state.sentFile).toBeNull();
+            expect(state.statusCode).toBe(404);
+        }
+    });
+
+    itServito('SystemFont dichiarato (indice 0): sendFile sul suo WOFF2, Content-Type font/woff2, cache immutabile, 200', async () => {
+        const state = await callHandler(SERVITO!, '0');
+        expect(state.sentFile).toBe(FILE_SERVITO);
+        expect(state.headers['Content-Type']).toBe('font/woff2');
         expect(state.headers['Cache-Control']).toContain('immutable');
         expect(state.statusCode).toBe(200);
     });
 
-    it('key sconosciuta (né SystemFont né nel catalogo custom, vuoto in questo sito): 404, nessun sendFile', async () => {
+    itServito('l\'altro sottoinsieme della stessa faccia: il suo file, non quello latino', async () => {
+        expect((await callHandler(SERVITO!, '0', 'altro')).sentFile).toBe(webFontFile(SERVITO!, 0, 'altro'));
+    });
+
+    itServito('sottoinsieme assente, sconosciuto o con un percorso: 404', async () => {
+        for (const subset of ['', 'cyrillic', 'Latin', '../latin', 'latin/../../etc']) {
+            const state = await callHandler(SERVITO!, '0', subset);
+            expect(state.sentFile).toBeNull();
+            expect(state.statusCode).toBe(404);
+        }
+    });
+
+    it('SystemFont del catalogo NON dichiarato dal design system: 404 anche col file presente su disco', async () => {
+        if (!NON_DICHIARATO) return;
+        const state = await callHandler(NON_DICHIARATO, '0');
+        expect(state.sentFile).toBeNull();
+        expect(state.statusCode).toBe(404);
+    });
+
+    it('key sconosciuta (né SystemFont né un font custom del sito): 404, nessun sendFile', async () => {
         const state = await callHandler('nonexistent', '0');
         expect(state.sentFile).toBeNull();
         expect(state.statusCode).toBe(404);
     });
 
-    it('indice fuori range su un SystemFont valido: 404', async () => {
-        expect((await callHandler('Roboto', '99')).statusCode).toBe(404);
+    itServito('indice fuori range su un SystemFont dichiarato: 404', async () => {
+        expect((await callHandler(SERVITO!, '99')).statusCode).toBe(404);
     });
 
-    it('indice negativo, non numerico, o non intero: 404 — guardia PRIMA di qualunque lookup su key valide', async () => {
+    itServito('indice negativo, non numerico, o non intero: 404 — guardia PRIMA di qualunque lookup su key valide', async () => {
         for (const index of ['-1', 'abc', '1.5', '']) {
-            expect((await callHandler('Roboto', index)).statusCode).toBe(404);
+            expect((await callHandler(SERVITO!, index)).statusCode).toBe(404);
         }
     });
 
@@ -66,25 +107,26 @@ describe('systemFontHandler — reachability e adversarial, sulla funzione REALE
         expect((await callHandler('', '0')).statusCode).toBe(404);
     });
 
-    it('path traversal nella key: 404 — non risolve mai a un path fuori da fontsDir/SYSTEM_FONTS (nessun nome di file dall\'esterno, per costruzione)', async () => {
-        for (const key of ['../../../etc/passwd', 'Roboto/../../../etc/passwd', '..%2F..%2Fetc%2Fpasswd']) {
+    it('path traversal nella key: 404 — non risolve mai a un path fuori da fontsDir/fonts-web (nessun nome di file dall\'esterno, per costruzione)', async () => {
+        for (const key of ['../../../etc/passwd', `${SERVITO}/../../../etc/passwd`, '..%2F..%2Fetc%2Fpasswd']) {
             expect((await callHandler(key, '0')).statusCode).toBe(404);
         }
     });
 
-    it('case-mismatch sulla key: 404 — "roboto" non è "Roboto", nessuna normalizzazione implicita', async () => {
-        expect((await callHandler('roboto', '0')).statusCode).toBe(404);
+    itServito('case-mismatch sulla key: 404 — nessuna normalizzazione implicita', async () => {
+        expect((await callHandler(SERVITO!.toLowerCase(), '0')).statusCode).toBe(404);
     });
 
-    it('key come array (Express può darla string[] su alcune configurazioni di routing): prende il primo elemento', async () => {
-        const state = await callHandler(['Roboto', 'Noto'], '0');
-        expect(state.sentFile).toBe(ROBOTO_REGULAR_PATH);
+    itServito('key come array (Express può darla string[] su alcune configurazioni di routing): prende il primo elemento', async () => {
+        const state = await callHandler([SERVITO!, 'Noto'], '0');
+        expect(state.sentFile).toBe(FILE_SERVITO);
     });
 
-    it('file assente su disco anche per una key/indice altrimenti validi: 404 (mai un crash, mai un file inventato)', async () => {
-        // SystemFont.NotoSerif/0 è una key valida del catalogo di sistema ma il suo file NON è fra
-        // quelli noti al mock di existsSync — replica lo scenario reale "immagine Docker mal costruita".
-        const state = await callHandler('NotoSerif', '0');
+    itServito('file assente su disco per una key/indice altrimenti validi: 404 (mai un crash, mai un file inventato)', async () => {
+        // L'indice 1 del font servito è dichiarato ma il suo file NON è fra quelli noti al mock di existsSync:
+        // replica lo scenario reale "immagine Docker mal costruita".
+        if (SYSTEM_FONTS[SERVITO!].faces.length < 2) return;
+        const state = await callHandler(SERVITO!, '1');
         expect(state.sentFile).toBeNull();
         expect(state.statusCode).toBe(404);
     });

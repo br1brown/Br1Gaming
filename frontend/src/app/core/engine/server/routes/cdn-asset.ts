@@ -21,7 +21,7 @@ const SHARP_TIMEOUT = { seconds: 15 };
 const DERIVATIVE_VERSION = 2;
 
 /** Forma di un id di blob prima di chiederlo al backend: con la convenzione di serie lo slug di
- *  `EngineBlobController` (GUID senza trattini, estensione facoltativa); con `resolveBlobImageUrl` un id
+ *  `EngineBlobController` (GUID senza trattini, estensione facoltativa); con `backend.blobUrl` un id
  *  qualunque purché innocuo in un percorso. Un id d'altra forma non esiste, e il backend non lo vede. */
 const DEFAULT_BLOB_SLUG = /^[0-9a-f]{32}(\.[A-Za-z0-9]{1,16})?$/i;
 const SAFE_BLOB_ID = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/;
@@ -48,7 +48,7 @@ function rememberMissing(id: string): void {
 
 /** Indirizzo backend del blob `id`, se ha la forma giusta e non è già noto come assente. */
 function blobUrl(id: string): string | null {
-    const override = ContestoSito.config.configSEO.resolveBlobImageUrl;
+    const override = ContestoSito.config.blobUrl;
     if (!(override ? SAFE_BLOB_ID : DEFAULT_BLOB_SLUG).test(id) || isKnownMissing(id)) return null;
     return override?.(id) ?? defaultBlobUrl(id);
 }
@@ -58,7 +58,7 @@ async function fetchBlobSource(id: string, url: string, clientIp: string | undef
     const optimized = await fetchBackendImage(url, clientIp);
     if (optimized.buffer) return optimized.buffer;
     // Variante originale solo con la convenzione di serie (es. formato che `webopt` non ricodifica).
-    const raw = ContestoSito.config.configSEO.resolveBlobImageUrl ? null : await fetchBackendImage(defaultBlobUrlRaw(id), clientIp);
+    const raw = ContestoSito.config.blobUrl ? null : await fetchBackendImage(defaultBlobUrlRaw(id), clientIp);
     if (raw?.buffer) return raw.buffer;
     if (optimized.missing && (raw === null || raw.missing)) rememberMissing(id);
     return null;
@@ -132,7 +132,7 @@ export async function cdnAssetHandler(req: Request, res: Response): Promise<void
 
         /** Chiave cache basata su ID, dimensione e impronta del sorgente: identifica univocamente la
          *  miniatura generata, e un sorgente cambiato non ritrova la copia di prima. L'id è del client (anche un
-         *  GUID di blob, o ciò che `resolveBlobImageUrl` accetta): nel nome del file entra solo se innocuo,
+         *  GUID di blob, o ciò che `backend.blobUrl` accetta): nel nome del file entra solo se innocuo,
          *  altrimenti il suo hash, come fa og-preview. Un `../` nell'id non deve poter scrivere fuori da cacheDir. */
         const safeId = /^[A-Za-z0-9._-]{1,128}$/.test(id) && !id.startsWith('.') ? id : createHash('sha1').update(id).digest('hex');
         const cacheKey = `${safeId}_v${DERIVATIVE_VERSION}_w${finalWidth}_${fingerprint}.${format}`;

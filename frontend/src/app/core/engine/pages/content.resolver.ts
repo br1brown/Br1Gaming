@@ -172,7 +172,7 @@ export function availabilityErrorPath(status: number, onServer: boolean): string
     return `/error/${status}`;
 }
 
-/** Rotta della pagina "sei offline / server non raggiungibile" (`error/:errorCode` con codice `offline`, ErrorComponent). */
+/** Rotta della pagina "sei offline / server non raggiungibile" (`error/:errorCode` con codice `offline`, ErrorPageComponent). */
 export const OFFLINE_ERROR_PATH = '/error/offline';
 /** Query param, su una pagina di {@link availabilityErrorPath}, con l'URL interno da ritentare. */
 export const RETRY_QUERY_PARAM = 'retry';

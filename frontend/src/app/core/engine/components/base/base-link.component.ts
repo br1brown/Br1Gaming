@@ -46,6 +46,8 @@ export abstract class BaseLinkComponent {
     readonly glyphMode: Signal<'glyph' | 'disc'> = computed(() => 'glyph');
     /** Logo a colori al posto del glifo, per i marchi che vietano il monocromatico. */
     readonly glyphImage: Signal<string | null> = computed(() => null);
+    /** Sagoma SVG del progetto al posto del glifo, dipinta nel suo colore (`IconComponent.mask`). */
+    readonly glyphMask: Signal<string | null> = computed(() => null);
     /** Label tradotta/derivata (es. "PEC"), usata anche come tooltip/aria. */
     abstract readonly displayLabel: Signal<string>;
     /** Contenuto leggibile (es. "xxx@pec.it", "+39…", handle). */

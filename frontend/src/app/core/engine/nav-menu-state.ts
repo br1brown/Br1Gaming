@@ -12,4 +12,14 @@ export class NavMenuState {
     requestCollapse(): void {
         this.collapseTick.update(n => n + 1);
     }
+
+    private readonly closeTick = signal(0);
+    /** Cambia a ogni richiesta di chiudere il menu (mobile compreso): la navbar lo legge in un `effect`. */
+    readonly closeRequests = this.closeTick.asReadonly();
+
+    /** Chiude il menu della navbar: la chiama chi sta dentro la navbar e ha appena portato altrove (menu utente,
+     *  componente del progetto al suo posto), senza un `output` da collegare. */
+    requestClose(): void {
+        this.closeTick.update(n => n + 1);
+    }
 }

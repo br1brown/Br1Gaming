@@ -22,13 +22,10 @@ export type PageType = (typeof PageType)[keyof typeof PageType];
 // tema) vive in global-settings.json; tutta l'estetica (smoke incluso) è il design system attivo.
 export const ContestoSito = buildSite({
 
-    // Redirect degli utenti non autenticati (omessa → /error/401); noindex di default. Se il login
-    // esiste e se è linkato in navbar lo decide Features.Login/PublicLogin (global-settings.json):
-    // la demo ha il login pubblico.
-    loginPage: PageType.Login,
-
-    // Pagina del brand/logo nel navbar.
-    homePage: PageType.Home,
+    // home: il marchio della navbar ci porta, il breadcrumb parte da lei. login: dove vanno gli utenti non
+    // autenticati (assente → /error/401), noindex di default; se esiste e se è linkato in navbar lo decide
+    // Features.Login/PublicLogin (global-settings.json): la demo ha il login pubblico.
+    slot: { home: PageType.Home, login: PageType.Login },
 
     isWebApp: true, // default: false — la demo mostra anche il lato PWA (Service Worker, install offline)
 
@@ -50,10 +47,16 @@ export const ContestoSito = buildSite({
 
     // Comportamento di navbar/footer/header/pannello: il design system attivo decide tutto (navbar
     // fissa/mostrata, breadcrumb, tono, pannello...) — vedi demo.design-system.ts (estende Carta).
-    // Oltre al design system, `shell` ha solo showNotifications (qui al suo default, false).
+    // Oltre al design system, `shell` collega i pezzi del progetto (menuUtente, apertura) e qualche interruttore
+    // (showNotifications, prefetch): l'elenco completo è in SiteShellConfig.
     shell: {
         designSystem: demoDesignSystem,
+        // Menu utente: il componente del progetto (AuthService e le direttive appLoginLink/appLogout), obbligatorio con il login acceso.
+        menuUtente: () => import('./components/shared/user-nav/user-nav.component').then(m => m.UserNavComponent),
     },
+
+    // Pagina d'errore: sotto il messaggio, le pagine da cui ripartire.
+    errore: { suggerimenti: [PageType.CheFaccio] },
 
 
     // Le dichiarazioni pagina vivono nei file di area (pages/*.pages.ts): qui solo gli spread.

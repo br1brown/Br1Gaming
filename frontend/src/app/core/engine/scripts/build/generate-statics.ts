@@ -18,6 +18,7 @@ import { apiPrefixCollisions, readApiPrefixStrict } from '../config/api-prefix';
 import { resolvePagePath } from '../../siteBuilder';
 import { ensureLocalSettings } from '../config/local-settings';
 import { checkLegalFolders, listLegalFiles } from './legal-check';
+import { buildWebFonts, ensureSystemFontSources } from './system-font-files';
 import { activeLegalPartials } from '../../legal/legal-pages';
 import { deepMergeSettings } from '../config/settings-merge';
 import { readSettingsFile } from '../config/settings-file';
@@ -91,20 +92,11 @@ const FEATURES = readFeaturesStrict(_settings as Record<string, unknown>);
 const API_PREFIX = readApiPrefixStrict(_settings as Record<string, unknown>);
 // Login acceso senza una pagina di login: il backend lo attiverebbe, ma nessuno potrebbe usarlo.
 if (FEATURES.login && !ContestoSito.hasLoginPageSlot) {
-    throw new Error('[statics] Features.Login/PublicLogin è acceso ma site.ts non valorizza loginPage.');
+    throw new Error('[statics] Features.Login/PublicLogin è acceso ma site.ts non valorizza slot.login.');
 }
 // Solo la descrizione del sito finisce in environment.ts: aspetto, colori compresi, e comportamento stanno
 // in site.ts (struttura o design system).
 const SITE_CONFIG = _settings.site ?? {};
-// `site.colorTema` è passato nel design system (`colori.brand`): rimasto qui, si dice dove spostarlo.
-const _colorTemaVecchio = (SITE_CONFIG as Record<string, unknown>)['colorTema'];
-if (_colorTemaVecchio !== undefined) {
-    throw new Error(
-        `[statics] site.colorTema in global-settings.json non esiste più: il brand ora è \`colori.brand\` del design ` +
-        `system. Togli la riga da global-settings.json e scrivi nel design system del sito (site.ts → shell.designSystem) ` +
-        `colori: { brand: ${JSON.stringify(_colorTemaVecchio)} } (con un campionario: aggiungilo ai campioni e usalo per riferimento).`
-    );
-}
 
 // Identità dell'app — fonte unica: project.name / project.version.
 const APP_NAME = _fileProject.name || 'App';
@@ -157,6 +149,15 @@ function buildPalette(): PaletteTokens {
     const avvisiTesto = COLOR_OVERRIDES.testo ? AppearanceService.auditTextContrast(_palette, toni) : [];
     for (const message of avvisiTesto) {
         warn(`[statics] Palette: ${message} Lo decide \`colori.testo\` del design system.`);
+    }
+    // `link.sottolineatura: 'passaggio'`: dove nessun colore del link regge 4.5:1 sul fondo e 3:1 sul testo, resta la sottolineatura.
+    if (COLOR_OVERRIDES.linkSenzaSottolineatura) {
+        const sottolineati = (['light', 'dark'] as const).filter(t => (toni ?? ['light', 'dark']).includes(t)
+            && (t === 'light' ? _palette!.linkSottolineatoLt : _palette!.linkSottolineatoDk));
+        for (const tono of sottolineati) {
+            warn(`[statics] Link: nel tono ${tono === 'light' ? 'chiaro' : 'scuro'} nessun colore del link regge insieme 4.5:1 sulle ` +
+                'superfici e 3:1 sul testo (WCAG G183): lì i link restano sottolineati (link.sottolineatura del design system).');
+        }
     }
     return _palette;
 }
@@ -435,13 +436,11 @@ export const environment: AppEnvironment = {
     // Preload della faccia regolare del font principale, per anticipare il FOUT di `font-display: swap`.
     // Riconosciuto da data-statics, senza marker nel file: tolto e rimesso a ogni build.
     html = html.replace(/[ \t]*<link rel="preload" as="font"[^>]*data-statics="font-preload"[^>]*>\n?/g, '');
-    const preloadFace = ContestoSito.config.fonts.fontFaces.find(f => f.weight === 400 && f.style === 'normal');
+    const preloadFace = ContestoSito.config.fonts.fontFaces.find(f => f.weight === 400 && f.style === 'normal' && f.subset === 'latin');
     if (preloadFace) {
-        const FONT_MIME: Record<string, string> = { truetype: 'font/ttf', opentype: 'font/otf', woff: 'font/woff', woff2: 'font/woff2' };
-        const type = FONT_MIME[preloadFace.format];
         // crossorigin anche same-origin: i font si scaricano in modalità CORS, senza l'attributo il
         // preload non combacia con la richiesta del @font-face e il browser lo scarica due volte.
-        const tag = `<link rel="preload" as="font"${type ? ` type="${type}"` : ''} href="${escapeHtml(preloadFace.url)}" crossorigin data-statics="font-preload">`;
+        const tag = `<link rel="preload" as="font" type="font/${preloadFace.format}" href="${escapeHtml(preloadFace.url)}" crossorigin data-statics="font-preload">`;
         html = replaceTag(html, /<\/head>/, `    ${tag}\n</head>`, '</head>');
     }
     writeFileSync(INDEX, html, 'utf8');
@@ -532,6 +531,16 @@ function updateThemeInit(): void {
     document.documentElement.setAttribute('data-bs-theme', '${FORCE_THEME_TONE}');
 }());
 `
+        : ContestoSito.config.aspetto.tono.scelta
+        // `tono.scelta`: prima il tono scelto da chi legge (voce `tonoScelto` di AppearanceService), poi il dispositivo.
+        ? `(function () {
+    var s = null;
+    try { s = window.localStorage.getItem('tonoScelto'); } catch (e) { }
+    var t = s === 'light' || s === 'dark' ? s
+        : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-bs-theme', t);
+}());
+`
         : `(function () {
     var t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     document.documentElement.setAttribute('data-bs-theme', t);
@@ -559,7 +568,17 @@ function updateThemeScss(): void {
 // generata) le nasconde in ng serve con dati vecchi. Si tolgono a ogni build.
 const RUNTIME_ROUTE_FILES = ['sitemap.xml', 'llms.txt', 'security.txt'];
 
-function main(): void {
+/** I file dei `SystemFont` del design system: gli originali anche fuori dal container, e i WOFF2 per il browser
+ *  (`system-font-files.ts`). Prima del tema: il `@font-face` dichiara il WOFF2. */
+async function updateSystemFonts(): Promise<void> {
+    const fonts = ContestoSito.config.fonts.systemFonts;
+    for (const warning of await ensureSystemFontSources(fonts, ROOT)) console.warn(`[statics] font: ${warning}`);
+    const report = await buildWebFonts(fonts, ROOT, ContestoSito.config.fonts.features);
+    const unavailable = report.unavailable.length > 0 ? `, ${report.unavailable.length} senza file d'origine (il browser userà la sua famiglia generica)` : '';
+    console.log(`[statics] font WOFF2: ${report.converted} convertiti, ${report.reused} invariati${unavailable}`);
+}
+
+async function main(): Promise<void> {
     const publicDir = join(ROOT, 'public');
     if (!existsSync(publicDir)) {
         mkdirSync(publicDir, { recursive: true });
@@ -576,8 +595,12 @@ function main(): void {
     updateManifest();
     updateRobots();
 
+    await updateSystemFonts();
     updateThemeInit();
     updateThemeScss();
 }
 
-main();
+main().catch((err: unknown) => {
+    console.error(err instanceof Error ? err.message : err);
+    process.exit(1);
+});

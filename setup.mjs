@@ -216,7 +216,7 @@ export type PageType = (typeof PageType)[keyof typeof PageType];
 // Struttura del sito: pagine e slot. Identità ed estetica stanno in global-settings.json.
 //
 // LOGIN spento (Features in global-settings.json). Per accenderlo: Features.Login (riservato) o
-// PublicLogin (in navbar), poi PageType.Login + la sua pagina in pages e loginPage: PageType.Login.
+// PublicLogin (in navbar), poi PageType.Login + la sua pagina in pages e slot: { login: PageType.Login }.
 //
 // PAGINE LEGALI (\`legal\`): uno slot per pagina, valorizzato con un PageType qui sopra. Privacy
 // obbligatoria; \`cookie\` obbligatorio con cookie o PWA; termsOfService/legalNotice/accessibility a scelta.
@@ -229,12 +229,12 @@ const designSystem = extendDesignSystem(emptyDesignSystem, {
     // Ruolo custom \`senzaNavbar\`: si registra scrivendo la sua chiave qui, nessuna dichiarazione
     // a parte — usalo su una pagina con \`layout: { role: 'senzaNavbar' }\`.
     ruoloPagina: {
-        senzaNavbar: { showNav: false },
+        senzaNavbar: { navbar: { show: false } },
     },
 });
 
 export const ContestoSito = buildSite({
-    homePage: PageType.Home,
+    slot: { home: PageType.Home },
     legal: {
         privacy: PageType.PrivacyPolicy,
     },

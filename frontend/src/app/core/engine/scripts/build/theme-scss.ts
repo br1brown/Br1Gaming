@@ -1,10 +1,10 @@
 import { AppearanceService, type PaletteTokens } from '../../services/appearance.service';
-import { buildFontFallback } from './font-fallback-metrics';
 import {
     ANGOLI_TIERS, CONTENT_WIDTH_OFFSET_LG, CONTENT_WIDTH_SHELL_MAX, DENSITA_TIERS, MOVIMENTO_DURATA, OMBRA_TIERS, PULSAZIONE_TIERS,
     toKebabCaseLabel, toPascalCaseLabel,
 } from '../../design-system-presets';
 import type { SiteConfig } from '../../siteBuilder';
+import { EMOJI_WEB_FAMILIES } from '../../font-system';
 
 /** I campi del sito che finiscono nel tema compilato, oltre alla palette. */
 type ThemeScssConfig = Pick<SiteConfig, 'aspetto' | 'fonts'>;
@@ -35,7 +35,7 @@ function sassString(value: string): string {
 }
 
 function sassMap(entries: [string, string][], indent = '    '): string {
-    return `(\n${entries.map(([k, v]) => `${indent}${sassString(k)}: ${v},`).join('\n')}\n)`;
+    return `(\n${entries.map(([k, v]) => `${indent}${sassString(k)}: ${v},`).join('\n')}\n${indent.slice(4)})`;
 }
 
 /** I colori di un tono, coi nomi che usano bootstrap.scss e _tokens.scss. */
@@ -47,6 +47,7 @@ function toneEntries(p: PaletteTokens, tone: 'light' | 'dark', superficieNav: 'b
         ['primary-fg', lt ? p.colorPrimaryFgLt : p.colorPrimaryFgDk],
         ['secondary', lt ? p.colorSecondaryLt : p.colorSecondaryDk],
         ['link', lt ? p.colorLinkLt : p.colorLinkDk],
+        ['link-decoration', (lt ? p.linkSottolineatoLt : p.linkSottolineatoDk) ? 'underline' : 'none'],
         ['body-bg', lt ? p.colorBaseLt : p.colorBaseDk],
         ['body-color', lt ? p.colorSurfaceTextLt : p.colorSurfaceTextDk],
         ['heading', lt ? p.colorHeadingLt : p.colorHeadingDk],
@@ -71,18 +72,47 @@ export function buildThemeScss(p: PaletteTokens, cfg: ThemeScssConfig): string {
     const elevazione = OMBRA_TIERS[aspetto.elevazione.ombra];
     const { pannello: raggioPannello, ...scalaRaggi } = ANGOLI_TIERS[aspetto.elevazione.angoli];
     const pulsazione = PULSAZIONE_TIERS[aspetto.pulsazione];
-    const densita = DENSITA_TIERS[aspetto.densita];
+    const densita = DENSITA_TIERS[aspetto.impaginazione.densita];
     const fonts = cfg.fonts;
-    // Fallback locale metric-matched per font.principale — vedi font-fallback-metrics.ts. `null` in
-    // ogni ambiente senza i font veri sul disco (dev fuori Docker): fontFamilyValue resta fonts.webStack
-    // tal quale, nessun @font-face di fallback scritto, comportamento identico a prima di questa leva.
-    const fontFallback = buildFontFallback(aspetto.font);
-    // fonts.webStack inizia sempre con `"${targetFamily}"` (resolveFonts lo costruisce da un solo
-    // nome quotato): un replace non globale sulla PRIMA occorrenza inserisce il fallback subito dopo,
-    // prima della famiglia generica — mai ricostruito a mano, per non divergere da stack() se cambia.
-    const fontFamilyValue = fontFallback
-        ? fonts.webStack.replace(`"${fontFallback.targetFamily}"`, `"${fontFallback.targetFamily}", "${fontFallback.fallbackFamily}"`)
-        : fonts.webStack;
+    // I font del design system come li legge bootstrap.scss: i tre ruoli (mono e titoli null = quello di Bootstrap) e gli aggiuntivi
+    // per chiave kebab-case, quella della classe `.font-<chiave>` e della variabile `--bs-font-<chiave>`.
+    const sassStack = (stackCss: string | null): string => stackCss == null ? 'null' : sassString(stackCss);
+    const themeFonts = sassMap([
+        ['base', sassString(fonts.principale)],
+        ['monospace', sassStack(fonts.mono)],
+        ['headings', sassStack(fonts.titoli)],
+        ['emoji', sassString(EMOJI_WEB_FAMILIES)],
+        ['aggiuntivi', Object.keys(fonts.aggiuntivi).length
+            ? sassMap(Object.entries(fonts.aggiuntivi).map(([chiave, stackCss]): [string, string] => [toKebabCaseLabel(chiave), sassString(stackCss)]), '        ')
+            : '()'],
+    ], '    ');
+
+    // `font.stile` come lo legge bootstrap.scss: i tre ruoli per nome, gli aggiuntivi per chiave kebab-case (quella della
+    // loro `.font-<chiave>`). Proprietà e valori sono stringhe: la validazione del design system li ha già ripuliti.
+    const stileMap = (dichiarazioni: Readonly<Record<string, string>>, indent: string): string =>
+        sassMap(Object.entries(dichiarazioni).map(([prop, valore]): [string, string] => [prop, sassString(valore)]), indent);
+    const stiliAggiuntivi = Object.entries(aspetto.font.stile).filter(([chiave]) => !['principale', 'mono', 'titoli'].includes(chiave));
+    const themeFontStili = sassMap([
+        ...(['principale', 'mono', 'titoli'] as const).filter(r => aspetto.font.stile[r]).map((r): [string, string] => [r, stileMap(aspetto.font.stile[r], '        ')]),
+        ['aggiuntivi', stiliAggiuntivi.length
+            ? sassMap(stiliAggiuntivi.map(([chiave, d]): [string, string] => [toKebabCaseLabel(chiave), stileMap(d, '            ')]), '        ')
+            : '()'],
+    ], '    ');
+
+    // I bottoni (`bottoni`): forma, font (la variabile del ruolo o dell'aggiuntivo, null = quello del corpo) e stile.
+    const fontBottoni = ((): string => {
+        switch (aspetto.bottoni.font) {
+            case 'principale': return 'null';
+            case 'titoli': return sassString('var(--bs-font-headings)');
+            case 'mono': return sassString('var(--bs-font-monospace)');
+            default: return sassString(`var(--bs-font-${toKebabCaseLabel(aspetto.bottoni.font)})`);
+        }
+    })();
+    const themeBottoni = sassMap([
+        ['forma', sassString(aspetto.bottoni.forma)],
+        ['font', fontBottoni],
+        ['stile', Object.keys(aspetto.bottoni.stile).length ? stileMap(aspetto.bottoni.stile, '        ') : '()'],
+    ], '    ');
 
     const staticVars: [string, string][] = [
         ['movimentoPagina', movimento.pagina],
@@ -102,30 +132,29 @@ export function buildThemeScss(p: PaletteTokens, cfg: ThemeScssConfig): string {
         ['densitaRespiro', densita.respiro],
         ['densitaRespiroLargo', densita.respiroLargo],
         // Larghezza massima dello shell, da `larghezza`.
-        ['larghezzaShell', CONTENT_WIDTH_SHELL_MAX[aspetto.larghezza]],
+        ['larghezzaShell', CONTENT_WIDTH_SHELL_MAX[aspetto.impaginazione.larghezza]],
         ['pulsazioneNome', pulsazione.nome],
         ['pulsazioneSpread1', pulsazione.spread1],
         ['pulsazioneTrasparenza1', pulsazione.trasparenza1],
         ['pulsazioneSpread2', pulsazione.spread2],
         ['pulsazioneTrasparenza2', pulsazione.trasparenza2],
-        ['lightboxRaggio', aspetto.lightboxArrotondato ? '4px' : '0px'],
+        ['lightboxRaggio', aspetto.elevazione.angoli === 'vivi' ? '0px' : '4px'],
         // Linea del contenuto per navbar e footer (.shell-line in _layout.scss): c'è il pannello
         // (da `superfici`), e di quante colonne su 12 rientra da lg in su (l'offset-lg-N di
         // `larghezza`, sola fonte). Senza pannello `larghezza` non vale: rientro zero.
         ['superficiPannello', aspetto.pannello ? '1' : '0'],
-        ['larghezzaColonne', aspetto.pannello ? String(CONTENT_WIDTH_OFFSET_LG[aspetto.larghezza]) : '0'],
+        ['larghezzaColonne', aspetto.pannello ? String(CONTENT_WIDTH_OFFSET_LG[aspetto.impaginazione.larghezza]) : '0'],
         // Base del rem (`font.scala`): html { font-size } in _base.scss, in percentuale.
         ['fontScala', String(aspetto.font.scala)],
-        ['fontFamily', fontFamilyValue],
         // Campionario del design system (`colori.campioni`): solo variabili, nessuna classe.
         ...Object.entries(aspetto.colori.campioni).map(([nome, hex]): [string, string] => [`campione${toPascalCaseLabel(nome)}`, hex]),
-        ...fonts.customFontVars.map((v): [string, string] => [v.cssVar.replace(/^--/, ''), `"${v.family}"`]),
     ];
 
     const faces = fonts.fontFaces.map(f => sassMap([
         ['family', sassString(f.family)],
         ['url', sassString(f.url)],
         ['format', sassString(f.format)],
+        ['unicodeRange', sassString(f.unicodeRange)],
         ['weight', String(f.weight)],
         ['style', f.style],
     ], '        '));
@@ -166,17 +195,12 @@ export function buildThemeScss(p: PaletteTokens, cfg: ThemeScssConfig): string {
             ['dark', AppearanceService.prefersDarkText(p.colorBaseDk) ? 'light' : 'dark'],
         ])};`,
         `$theme-static: ${sassMap(staticVars.map(([k, v]) => [k, sassString(v)]))};`,
+        `$theme-fonts: ${themeFonts};`,
+        `$theme-font-stili: ${themeFontStili};`,
+        `$theme-bottoni: ${themeBottoni};`,
+        // Link senza sottolineatura in almeno un tono (`link.sottolineatura: 'passaggio'` riuscito): la decorazione diventa per tono.
+        `$theme-link-per-tono: ${p.linkSottolineatoLt && p.linkSottolineatoDk ? 'false' : 'true'};`,
         `$theme-font-faces: (${faces.length ? faces.join(', ') + ',' : ''});`,
-        // family/localName vanno quotati (stringhe CSS), i quattro descrittori NO: sassString() li
-        // renderebbe `"99.36%"`, stringa non valida per una proprietà <percentage> e ignorata in silenzio dal browser.
-        `$theme-font-fallback: ${fontFallback ? sassMap([
-            ['family', sassString(fontFallback.fallbackFamily)],
-            ['localName', sassString(fontFallback.localName)],
-            ['ascentOverride', fontFallback.ascentOverride],
-            ['descentOverride', fontFallback.descentOverride],
-            ['lineGapOverride', fontFallback.lineGapOverride],
-            ['sizeAdjust', fontFallback.sizeAdjust],
-        ], '    ') : 'null'};`,
         '',
     ].join('\n');
 }

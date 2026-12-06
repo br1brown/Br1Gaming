@@ -40,9 +40,11 @@
     "@angular/service-worker": "^22.3.2",
     "@angular/ssr": "^22.3.0",
     "@fortawesome/fontawesome-free": "^7.3.1",
+    "@napi-rs/canvas": "^1.2.1",
     "bootstrap": "~5.3.3",
     "compression": "^1.8.1",
     "express": "^5.2.1",
+    "harfbuzzjs": "^1.6.4",
     "http-proxy-middleware": "^4.2.2",
     "marked": "^18.4.0",
     "mime-types": "^3.0.2",
@@ -51,6 +53,7 @@
     "sharp": "^0.35.3",
     "sweetalert2": "^11.26.25",
     "tslib": "^2.6.0",
+    "wawoff2": "^2.0.1",
     "web-vitals": "^6.2.1"
   },
   "devDependencies": {
@@ -65,6 +68,7 @@
     "@types/mime-types": "^3.0.1",
     "@types/qrcode": "^1.5.6",
     "cross-env": "^10.1.0",
+    "csstype": "^3.2.4",
     "eslint": "^10.1.0",
     "jsdom": "^31.0.1",
     "json-schema-to-typescript": "^16.0.0",

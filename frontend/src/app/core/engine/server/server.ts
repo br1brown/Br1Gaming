@@ -16,7 +16,7 @@ import { readFeaturesLikeBackend } from '../scripts/config/features';
 import { readApiPrefixLikeBackend } from '../scripts/config/api-prefix';
 import { environment } from '../../../../environments/environment';
 import { API_PREFIX } from '../asset-config';
-import { browserDistFolder } from './server-paths';
+import { browserDistFolder, cacheDir } from './server-paths';
 import { pruneImageCache, CACHE_SWEEP_INTERVAL_MS } from './image-cache';
 import { getImageCacheStats } from './image-cache-metrics';
 import { loadAssetMapping } from './asset-mapping';
@@ -30,6 +30,9 @@ import { dynamicSitemapHandler, dynamicSitemapPartHandler, revalidateSitemapHand
 import { legalFactsHandler } from './routes/legal-facts';
 import { securityTxtHandler } from './routes/dynamic-security-txt';
 import { systemFontHandler } from './routes/system-font';
+import { prepareCustomWebFonts } from './custom-web-fonts';
+import { customFontFacePath } from './font-paths';
+import { PreviewBuilder } from './preview-builder';
 import type { SsrRequestContext } from './request-context';
 
 /** Alias sulla sezione server senza requireEnv, valutata al caricamento del modulo */
@@ -64,7 +67,7 @@ const CdnCgiPaths = {
 /** Path del font self-hosted — SOLO server-side (generato da `systemFontFaceUrl()` in
  *  font-system.ts dentro l'HTML/CSS renderizzato, mai costruito da JS client): nessuno specchio
  *  in asset.service.ts, a differenza di `CdnCgiPaths`. */
-const SYSTEM_FONT_PATH = '/cdn-cgi/font/:key/:index';
+const SYSTEM_FONT_PATH = '/cdn-cgi/font/:key/:index/:subset';
 
 /** Formato consentito per X-Request-Id. */
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
@@ -128,7 +131,7 @@ function getSeoStatusForPath(path: string): number | null {
         if (code >= 400 && code <= 599) return code;
     }
     if (normalized === '/error') return 500;
-    // Pagina "sei offline / server non raggiungibile" (ErrorComponent, raggiunta dal browser): se la
+    // Pagina "sei offline / server non raggiungibile" (ErrorPageComponent, raggiunta dal browser): se la
     // chiede il server, l'unica risposta onesta è "adesso no, riprova" (503), non 404: la rotta esiste.
     if (normalized === '/error/offline') return 503;
     return isKnownPagePath(normalized, knownPagePaths) ? null : 404;
@@ -476,6 +479,20 @@ if (isMainModule(import.meta.url)) {
         }
         // `Backup` di global-settings: un valore non valido ferma l'avvio.
         computeLegalFacts();
+        // Font delle og:image: ogni faccia dei SystemFont, del font emoji e dei font custom del design system registrata dal
+        // suo file, e per i font custom il controllo che il file sia la faccia dichiarata. Nel container un problema ferma
+        // l'avvio (l'og:image disegnerebbe un altro font); fuori, un avviso: in sviluppo i SystemFont arrivano dalla cache
+        // che generate:statics riempie dai pacchetti Alpine, e senza rete possono mancare.
+        const fonts = PreviewBuilder.ensureFonts();
+        if (fonts.failures.length > 0) {
+            const detail = fonts.failures.map(line => `  - ${line}`).join('\n');
+            if (serverEnv.site.ogFontsStrict) {
+                throw new Error(`[br1-engine] Font delle og:image non utilizzabili (il file manca, è rotto, non è un font o non è la faccia dichiarata):\n${detail}`);
+            }
+            console.warn(`[frontend] ${fonts.failures.length} facce dei font delle og:image non utilizzabili, le anteprime useranno il ripiego:\n${detail}`);
+        }
+        // I font del progetto al browser in WOFF2, come i SystemFont: conversione in sottofondo, il server parte subito.
+        prepareCustomWebFonts(ContestoSito.config.fonts.customFonts, customFontFacePath, cacheDir, ContestoSito.config.fonts.features);
         if (JSON.stringify(runtimeFeatures) !== JSON.stringify(environment.features)) {
             throw new Error(
                 '[br1-engine] Features del file montato non coincide con quello compilato nel frontend: ' +

@@ -1,4 +1,5 @@
 import { extendDesignSystem, type DesignSystemFactory } from '../../../core/engine/design-system-presets';
+import { SystemFont } from '../../../core/engine/font-system';
 import { muroDesignSystem } from './engine/muro.design-system';
 
 /**
@@ -13,6 +14,8 @@ import { muroDesignSystem } from './engine/muro.design-system';
  * ```
  * Colori sotto = segnaposto. Ogni nome di `colori.palette` (camelCase ASCII) aggiunge `--color<Nome>`/`--color<Nome>Text`
  * e le classi Bootstrap del colore (`.btn-bordeaux`, `.alert-oro`...); `primary`/`secondary`/`info`/`success`/`warning`/`danger` rimpiazzerebbero quelli di serie.
+ * Il font `firma` (aggiuntivo) è il corsivo `Parisienne` del catalogo: `.font-firma` e `--bs-font-firma`. Un font del
+ * progetto, fuori catalogo, è un `CustomFontDef` con i file in `fonts/` (es. `firma: { key: 'firma', faces: ['Firma.woff2'] }`).
  */
 export const exampleDesignSystem: DesignSystemFactory = extendDesignSystem(muroDesignSystem, {
     colori: {
@@ -23,4 +26,5 @@ export const exampleDesignSystem: DesignSystemFactory = extendDesignSystem(muroD
             oro: '#d4af37',
         },
     },
+    font: { aggiuntivi: { firma: SystemFont.Parisienne } },
 });

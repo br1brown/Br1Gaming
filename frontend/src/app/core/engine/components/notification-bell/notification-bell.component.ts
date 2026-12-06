@@ -45,8 +45,8 @@ export class NotificationBellComponent {
 
     /** `'numero'` (default): badge con conteggio. `'puntino'`: solo un indicatore, senza
      *  numero — `bellLabel()` sotto resta comunque accessibile in entrambi i casi (il conteggio
-     *  non sparisce per chi usa uno screen reader). `DesignSystemPreset.badgeNotifiche`. */
-    readonly badgeNumero = ContestoSito.config.aspetto.badgeNotifiche === 'numero';
+     *  non sparisce per chi usa uno screen reader). `navbar.badgeNotifiche` del design system. */
+    readonly badgeNumero = ContestoSito.config.aspetto.navbar.badgeNotifiche === 'numero';
 
     /** Nome accessibile del pulsante: include il numero di non lette per gli screen reader. */
     readonly bellLabel = computed(() => {

@@ -1,13 +1,14 @@
 import type { Request, Response } from 'express';
 import { existsSync } from 'node:fs';
 import { extname } from 'node:path';
-import { isSystemFont, SYSTEM_FONTS } from '../../font-system';
+import { FONT_SUBSETS, isSystemFont, SYSTEM_FONTS, type FontSubset } from '../../font-system';
 import { ContestoSito } from '../../../../site';
-import { customFontFacePath } from '../custom-font-detect';
+import { customWebFont } from '../custom-web-fonts';
+import { customFontFacePath } from '../font-paths';
+import { webFontFile } from '../system-font-paths';
 
-/** MIME per le estensioni font di progetto ammesse (gli 11 di `SYSTEM_FONTS` sono sempre `.ttf`,
- *  noto a priori — questa mappa serve solo ai font custom (`font.principale` o `font.aggiuntivi`), che un
- *  progetto può caricare in qualunque di questi formati). */
+/** MIME del file originale di un font del progetto, servito com'è quando è già WOFF2 o non si è convertito
+ *  (`custom-web-fonts.ts`). */
 const FONT_CONTENT_TYPE: Record<string, string> = {
     '.woff2': 'font/woff2',
     '.woff': 'font/woff',
@@ -15,39 +16,46 @@ const FONT_CONTENT_TYPE: Record<string, string> = {
     '.otf': 'font/otf',
 };
 
-/** Endpoint `/cdn-cgi/font/:key/:index` — serve i file reali di un font, di sistema (`SYSTEM_FONTS`)
- *  o custom di progetto (`customFontsCatalog`, incluse le voci "secondarie" di `font.aggiuntivi`), per
- *  il `@font-face` self-hosted. `:key` prova prima `SystemFont`, poi il catalogo custom; qualunque
- *  altra stringa è 404. `:index` è la posizione nell'array `faces` risolto, mai un nome file
- *  dall'esterno: nessun path traversal per costruzione. Un font di sistema assente è un'immagine
+/** Endpoint `/cdn-cgi/font/:key/:index/:subset` — serve i file dei font scritti nel gruppo `font` del design system, per il
+ *  `@font-face` self-hosted: di un `SystemFont` il WOFF2 che `generate:statics` ha convertito dal file del catalogo
+ *  (`fonts-web/`, `system-font-paths.ts`), di un font custom il WOFF2 che il server ha convertito all'avvio dal file della
+ *  cartella `fonts/` (`custom-web-fonts.ts`), o il file com'è se è già WOFF2 o non si è convertito. `:key` prova prima i `SystemFont` del
+ *  design system, poi i suoi font custom; qualunque altra stringa è 404. `:index` è la posizione nell'array `faces` risolto, mai un nome file
+ *  dall'esterno, e `:subset` una voce di `FONT_SUBSETS`: nessun path traversal per costruzione. Un font di sistema assente è un'immagine
  *  Docker mal costruita (`apk add` a build-time); un font custom assente è normale (volume di
  *  progetto) — in entrambi i casi 404 esplicito invece di un crash. */
-export function systemFontHandler(req: Request, res: Response): void {
+export async function systemFontHandler(req: Request, res: Response): Promise<void> {
     const rawKey = req.params['key'];
     const key = Array.isArray(rawKey) ? rawKey[0] : rawKey;
     const rawIndex = req.params['index'];
     // `Number('')` vale `0`, non `NaN` — un :index vuoto risolverebbe silenziosamente alla faccia 0
     // invece di 404 se si saltasse questo controllo esplicito (Number.isInteger da solo non basta).
     const index = rawIndex ? Number(rawIndex) : NaN;
-    if (!key || !Number.isInteger(index) || index < 0) {
+    const subset = req.params['subset'] as FontSubset | undefined;
+    if (!key || !Number.isInteger(index) || index < 0 || !subset || !FONT_SUBSETS.includes(subset)) {
         res.status(404).end();
         return;
     }
 
+    const { systemFonts, customFonts } = ContestoSito.config.fonts;
     if (isSystemFont(key)) {
-        const faces = SYSTEM_FONTS[key].faces;
-        if (index >= faces.length || !existsSync(faces[index].file)) {
+        if (!systemFonts.includes(key)) {
             res.status(404).end();
             return;
         }
-        res.setHeader('Content-Type', 'font/ttf');
+        const file = webFontFile(key, index, subset);
+        if (index >= SYSTEM_FONTS[key].faces.length || !existsSync(file)) {
+            res.status(404).end();
+            return;
+        }
+        res.setHeader('Content-Type', 'font/woff2');
         // Eterna: stesso file per tutta la vita dell'immagine Docker (mai un aggiornamento a runtime).
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-        res.sendFile(faces[index].file);
+        res.sendFile(file);
         return;
     }
 
-    const custom = ContestoSito.config.customFontsCatalog.find(c => c.key === key);
+    const custom = customFonts.find(c => c.key === key);
     const face = custom?.faces[index];
     if (!face) {
         res.status(404).end();
@@ -58,9 +66,15 @@ export function systemFontHandler(req: Request, res: Response): void {
         res.status(404).end();
         return;
     }
-    res.setHeader('Content-Type', FONT_CONTENT_TYPE[extname(path).toLowerCase()] ?? 'application/octet-stream');
     // Non immutabile: un font custom è un volume di progetto, può essere sostituito senza
-    // rinominare il file (a differenza degli 11 di sistema, fissi per l'intera vita dell'immagine).
+    // rinominare il file (a differenza dei SystemFont, fissi per l'intera vita dell'immagine).
     res.setHeader('Cache-Control', 'public, max-age=3600');
+    const woff2 = await customWebFont(path, subset, face, `${key} (${face.file})`, ContestoSito.config.fonts.features);
+    if (woff2) {
+        res.setHeader('Content-Type', 'font/woff2');
+        res.end(woff2);
+        return;
+    }
+    res.setHeader('Content-Type', FONT_CONTENT_TYPE[extname(path).toLowerCase()] ?? 'application/octet-stream');
     res.sendFile(path);
 }

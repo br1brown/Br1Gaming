@@ -2,12 +2,12 @@ import { CanActivateFn, CanDeactivateFn, Router } from '@angular/router';
 import { inject } from '@angular/core';
 import { ContestoSito } from '../../site';
 import { environment } from '../../../environments/environment';
-import { AuthService } from '../services/auth.service';
 import { NotificationService } from './services/notification.service';
 import { TokenService } from './services/token.service';
 import { TranslateService } from './services/translate.service';
 import { LeaveGuardService } from './services/leave-guard.service';
 import { returnUrlParam } from './login-return';
+import { requiredRoles, sessionRoles } from './utils/session-roles';
 
 /** Prima di lasciare una pagina foglia (link navbar, [appPage], back del browser): chiede a
  *  `LeaveGuardService` se c'è qualcosa di non salvato e cosa farne. Messo su ogni rotta foglia
@@ -19,12 +19,12 @@ export const leaveGuard: CanDeactivateFn<unknown> = () => inject(LeaveGuardServi
  * Se l'utente non è loggato: rediregere al login (se configurato) o mostrare una modale di errore.
  */
 export const authGuard: CanActivateFn = (route, state) => {
-    const authService = inject(AuthService);
+    const tokenService = inject(TokenService);
     const router = inject(Router);
     const notification = inject(NotificationService);
     const translate = inject(TranslateService);
 
-    if (authService.isLoggedIn()) {
+    if (tokenService.isLoggedIn()) {
         return true; // loggato: nessun blocco, il resto della funzione non gira nemmeno.
     }
 
@@ -64,12 +64,10 @@ export const roleGuard: CanActivateFn = (route) => {
     const declared: unknown = route.data['requiresRole'];
     if (declared === undefined) return true; // la rotta non chiede un ruolo
     // Chiuso nel dubbio: un `requiresRole` presente ma senza nemmeno un ruolo valido (dato malformato) non apre la pagina.
-    const required = [declared].flat().filter((r): r is string => typeof r === 'string' && r.trim() !== '');
-    if (required.length === 0) return inject(Router).createUrlTree(['/error/403']);
+    const required = requiredRoles(declared);
+    if (!required) return inject(Router).createUrlTree(['/error/403']);
 
-    // Solo `roles` del payload: il resto di SessionInfo è del progetto e l'Engine non lo conosce.
-    // Un `roles` che non è un array (una stringa: `'superadmin'.includes('admin')` è vero) non vale nessun ruolo.
-    const claimed: unknown = inject(TokenService).session<{ roles?: unknown }>()?.roles;
-    const roles = Array.isArray(claimed) ? claimed : [];
+    // Solo `roles` del payload (utils/session-roles.ts, la stessa regola di menu e `injectHasRole`).
+    const roles = sessionRoles(inject(TokenService).session<unknown>());
     return required.some(r => roles.includes(r)) ? true : inject(Router).createUrlTree(['/error/403']);
 };

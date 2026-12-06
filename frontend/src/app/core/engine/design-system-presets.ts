@@ -1,4 +1,5 @@
-import { type FontChoice, type CustomFontDef, CUSTOM_FONT_KEY_PATTERN, isSystemFont } from './font-system';
+import type { Properties as CssProperties } from 'csstype';
+import { type FontChoice, type CustomFontDef, type CustomFontFace, type ResolvedFontChoice, CUSTOM_FONT_KEY_PATTERN, isSystemFont, resolveFontChoice } from './font-system';
 
 /** Design system: bundle di campi (tono, superfici, chrome per ruolo, palette, font), sempre una funzione (`DesignSystemFactory`), mai un letterale statico. Grammatica: `extendDesignSystem` sotto. */
 
@@ -8,46 +9,104 @@ export type DimensioneIcona = 'media' | 'grande';
 /** Ruolo dichiarato da una pagina (`layout.role`): CHE COSA è, non COME appare (lo decide `ruoloPagina`). 4 di serie + ruoli custom `(string & {})`, validati a runtime da `assertRuoloConosciuto`. */
 export type PageRole = 'default' | 'legal' | 'error' | 'naked' | (string & {});
 
-/** Comportamento di un ruolo, campo per campo. Un campo assente nel ruolo segue il design system.
- *  Due famiglie: gli INTERRUTTORI del sito (`showNav`, `showFooter`, `showPanel`, `showSmoke`,
- *  `showBreadcrumb`, `pageFade`), dove un ruolo può solo spegnere (ciò che il design system risolto,
- *  default compresi, cioè `Aspetto`, lascia spento resta spento anche se il ruolo lo accende), e i
- *  DEFAULT (`showBrandIcon`, `larghezza`, `navbarFissa`, `marchioNome`), dove il design system dà il valore di partenza e il ruolo lo cambia
- *  liberamente. `fitViewport` non ha un campo del design system dietro: lo decide il ruolo. */
+/** Comportamento di un ruolo, scritto con gli stessi gruppi del design system (`navbar`, `footer`, `breadcrumb`,
+ *  `impaginazione`): un campo assente nel ruolo segue il design system. Due famiglie: gli INTERRUTTORI del sito
+ *  (`navbar.show`, `footer.show`, `breadcrumb.show`, `pannello`, `smoke`, `fade`), dove un ruolo può solo spegnere (ciò
+ *  che il design system risolto, default compresi, lascia spento resta spento anche se il ruolo lo accende), e i
+ *  DEFAULT (`navbar.fissa`, `navbar.marchio`, `impaginazione.larghezza`), dove il design system dà il valore di partenza
+ *  e il ruolo lo cambia liberamente. `fitViewport`, `apertura` e `navbar.sopra` non hanno un campo del design system
+ *  dietro: li decide il ruolo. */
 export interface SpecRuoloPagina {
-    /** Navbar su questo ruolo; con `navbar.show: false` resta spenta comunque. */
-    showNav?: boolean;
-    /** Footer su questo ruolo; con `footer.show: false` resta spento comunque. */
-    showFooter?: boolean;
-    /** Pannello contenuti su questo ruolo; con `colori.superfici` 'distinte', 'tenue' o 'fusione' resta spento comunque. */
-    showPanel?: boolean;
-    /** Vista full-bleed senza pannello/container né footer. Default `false`; nessun campo del design system lo vincola. */
+    navbar?: {
+        /** Navbar su questo ruolo; con `navbar.show: false` nel design system resta spenta comunque. */
+        show?: boolean;
+        /** Navbar agganciata in cima. Assente segue `navbar.fissa`. */
+        fissa?: boolean;
+        /** Navbar sopra l'apertura: trasparente, con un velo scuro e il testo bianco che restano leggibili su qualunque
+         *  immagine, e piena come sempre appena si scorre, si apre il menu, o se l'apertura della pagina è vuota. Vuole
+         *  l'apertura accesa nello stesso ruolo. Default `false`. */
+        sopra?: boolean;
+        /** Icona e nome del sito. QUALE icona: `ShellNavResolver.brandIcon`. */
+        marchio?: {
+            /** Icona di brand. Assente segue `navbar.marchio.icona`. */
+            icona?: boolean;
+            /** Nome del sito accanto all'icona. Assente segue `navbar.marchio.nome`. */
+            nome?: boolean;
+        };
+    };
+    footer?: {
+        /** Footer su questo ruolo; con `footer.show: false` nel design system resta spento comunque. */
+        show?: boolean;
+    };
+    breadcrumb?: {
+        /** Breadcrumb su questo ruolo; senza `breadcrumb.show: true` (default `false`) resta spento comunque. */
+        show?: boolean;
+    };
+    impaginazione?: {
+        /** Larghezza del contenuto (colonna del pannello, shell di navbar e footer). Assente segue `impaginazione.larghezza`. */
+        larghezza?: ContentWidth;
+    };
+    /** Pannello contenuti; con `colori.superfici` 'distinte', 'tenue' o 'fusione' resta spento comunque. */
+    pannello?: boolean;
+    /** Effetto smoke; senza `smoke.enable: true` resta spento comunque. Assente: acceso dove c'è il pannello e la vista non è full-bleed. */
+    smoke?: boolean;
+    /** Fade-in d'ingresso pagina; con `movimento: 'fermo'` resta spento comunque. */
+    fade?: boolean;
+    /** L'apertura del sito (`shell.apertura` in `site.ts`). Si accende solo se la shell la dichiara, il ruolo la spegne;
+     *  con `fitViewport` non c'è mai. Di serie spenta in `'legal'`, `'error'` e `'naked'`. */
+    apertura?: boolean;
+    /** Vista full-bleed senza pannello/container né footer. Default `false`. */
     fitViewport?: boolean;
-    /** Effetto smoke su questo ruolo; senza `smoke.enable: true` resta spento comunque. Assente: acceso dove c'è il pannello e la vista non è full-bleed. */
-    showSmoke?: boolean;
-    /** Breadcrumb su questo ruolo; senza `breadcrumb.show: true` (default `false`) resta spento comunque. */
-    showBreadcrumb?: boolean;
-    /** Fade-in d'ingresso pagina su questo ruolo; con `movimento: 'fermo'` resta spento comunque. */
-    pageFade?: boolean;
-    /** Icona di brand in navbar su questo ruolo (QUALE icona: `ShellNavResolver.brandIcon`). Non è un interruttore del sito: assente segue `marchio.icona`, e il ruolo può accenderla o spegnerla. */
-    showBrandIcon?: boolean;
-    /** Larghezza del contenuto su questo ruolo (colonna del pannello, shell di navbar e footer). Assente segue `larghezza`. */
-    larghezza?: ContentWidth;
-    /** Navbar agganciata in cima su questo ruolo. Assente segue `navbar.fissa`. */
-    navbarFissa?: boolean;
-    /** Nome del sito accanto all'icona su questo ruolo. Assente segue `marchio.nome`. */
-    marchioNome?: boolean;
 }
 
-/** Chrome del ruolo `'naked'`: pagina nuda, senza navbar, footer, pannello, breadcrumb né smoke (il
+/** Un ruolo in forma piatta, come lo legge la shell (`RouteChrome`): ottenuto da `SpecRuoloPagina` con
+ *  `appiattisciRuolo`, mai scritto a mano. */
+export interface ChromePiatta {
+    showNav?: boolean;
+    showFooter?: boolean;
+    showPanel?: boolean;
+    fitViewport?: boolean;
+    showSmoke?: boolean;
+    showBreadcrumb?: boolean;
+    pageFade?: boolean;
+    showBrandIcon?: boolean;
+    larghezza?: ContentWidth;
+    navbarFissa?: boolean;
+    marchioNome?: boolean;
+    showApertura?: boolean;
+    navbarSopra?: boolean;
+}
+
+/** `SpecRuoloPagina` (a gruppi, come lo scrive un design system) → `ChromePiatta` (come lo legge la shell). I campi
+ *  assenti restano assenti: un ruolo che non li nomina segue il design system. */
+export function appiattisciRuolo(spec: SpecRuoloPagina | undefined): ChromePiatta {
+    const piatta: ChromePiatta = {
+        showNav: spec?.navbar?.show,
+        showFooter: spec?.footer?.show,
+        showPanel: spec?.pannello,
+        fitViewport: spec?.fitViewport,
+        showSmoke: spec?.smoke,
+        showBreadcrumb: spec?.breadcrumb?.show,
+        pageFade: spec?.fade,
+        showBrandIcon: spec?.navbar?.marchio?.icona,
+        larghezza: spec?.impaginazione?.larghezza,
+        navbarFissa: spec?.navbar?.fissa,
+        marchioNome: spec?.navbar?.marchio?.nome,
+        showApertura: spec?.apertura,
+        navbarSopra: spec?.navbar?.sopra,
+    };
+    return Object.fromEntries(Object.entries(piatta).filter(([, v]) => v !== undefined)) as ChromePiatta;
+}
+
+/** Chrome del ruolo `'naked'`: pagina nuda, senza navbar, footer, pannello, breadcrumb, smoke né apertura (il
  *  fade d'ingresso segue `movimento`). Valore fisso: `ruoloPagina.naked` è un errore di validazione. */
-export const NAKED_CHROME: SpecRuoloPagina = { showNav: false, showFooter: false, showPanel: false, showBreadcrumb: false, showSmoke: false };
+export const NAKED_CHROME: SpecRuoloPagina = { navbar: { show: false }, footer: { show: false }, pannello: false, breadcrumb: { show: false }, smoke: false, apertura: false };
 
-/** Default di Engine per `'error'` — niente pannello, scostabile mappando `ruoloPagina.error`. */
-export const ERROR_CHROME_DEFAULT: SpecRuoloPagina = { showPanel: false };
+/** Default di Engine per `'error'` — niente pannello né apertura, scostabile mappando `ruoloPagina.error`. */
+export const ERROR_CHROME_DEFAULT: SpecRuoloPagina = { pannello: false, apertura: false };
 
-/** Default di Engine per `'legal'` — niente smoke decorativo, scostabile mappando `ruoloPagina.legal.showSmoke`. */
-export const LEGAL_CHROME_DEFAULT: SpecRuoloPagina = { showSmoke: false };
+/** Default di Engine per `'legal'` — niente smoke decorativo né apertura, scostabile mappando `ruoloPagina.legal`. */
+export const LEGAL_CHROME_DEFAULT: SpecRuoloPagina = { smoke: false, apertura: false };
 
 /** Configurazione RISOLTA dell'effetto smoke, quella che `SmokeEffectComponent` consuma. Un design system non la scrive direttamente: scrive `SmokePreset` (`intensita`), `risolviAspetto` la risolve via `SMOKE_INTENSITY`. */
 export interface SmokeSettings {
@@ -204,8 +263,8 @@ export const PULSAZIONE_TIERS: Record<PulsazioneAttiva, { nome: string; spread1:
 export interface OgTextTransformInput {
     title: string;
     subtitle: string;
-    /** Font attivo del sito, già risolto: mai assente (ripiego `SystemFont.Liberation`). */
-    font: FontChoice;
+    /** Font del corpo del sito, già risolto: mai assente (`font.principale` è obbligatorio). */
+    font: ResolvedFontChoice;
 }
 
 /** Esito di `DesignSystemPreset.og.testo` — vedi il campo per il contratto su `font`. */
@@ -251,10 +310,43 @@ export type Superfici = 'foglio' | 'distinte' | 'tenue' | 'tenue-flottante' | 'f
  *  con quello del design system esteso. Ciò che il design system risolto (default compresi) lascia
  *  spento resta spento su tutto il sito: sugli interruttori un ruolo di pagina può solo spegnere; i campi
  *  che sono default (`SpecRuoloPagina`: icona e nome del marchio, navbar fissa, larghezza) li cambia nei due versi. */
+/** Lo stile di un font (`font.stile`): le proprietà CSS standard, coi tipi di `csstype` (gli stessi dello `style` di
+ *  React e Vue). Le lunghezze sono stringhe con l'unità (`'0.02em'`); un numero solo dove CSS lo ammette senza unità
+ *  (`fontWeight: 600`, `lineHeight: 1.1`). Fuori `fontFamily` e `font`: il font lo sceglie il ruolo. */
+export type StileFont = Readonly<Omit<CssProperties<string & {}, string & {}>, 'fontFamily' | 'font' | 'all'>>;
+
+/** `font.stile`: un `StileFont` per ruolo o per chiave di un aggiuntivo. */
+export type StileFontPerRuolo = Readonly<{ principale?: StileFont; mono?: StileFont; titoli?: StileFont } & Record<string, StileFont | undefined>>;
+
+/** Come si presenta il testo dei bottoni (`bottoni.stile`): le proprietà tipografiche di CSS, coi tipi di `csstype`.
+ *  Solo queste: colori, misure e bordi dei bottoni sono di Bootstrap e del tema (varianti, `elevazione.angoli`,
+ *  `bottoni.forma`), e un valore qui li scavalcherebbe senza controllo di contrasto. */
+export type StileBottoni = Readonly<Pick<CssProperties<string & {}, string & {}>,
+    'textTransform' | 'letterSpacing' | 'wordSpacing' | 'fontWeight' | 'fontStyle' | 'fontStretch'
+    | 'fontVariantCaps' | 'fontVariantNumeric' | 'fontFeatureSettings'>>;
+
+/** Le proprietà di `StileBottoni`, per la validazione: il `Record` obbliga a elencarle tutte, e solo quelle. */
+const PROPRIETA_BOTTONI: Record<keyof StileBottoni, 1> = {
+    textTransform: 1, letterSpacing: 1, wordSpacing: 1, fontWeight: 1, fontStyle: 1, fontStretch: 1,
+    fontVariantCaps: 1, fontVariantNumeric: 1, fontFeatureSettings: 1,
+};
+
+/** Forma dei bottoni: `'angoli'` segue `elevazione.angoli` come campi e card, `'pillola'` li arrotonda del tutto. */
+export type FormaBottoni = 'angoli' | 'pillola';
+
+/** I link nel testo: `'sempre'` sottolineati (Bootstrap), `'passaggio'` sottolineati solo al passaggio e al focus. */
+export type SottolineaturaLink = 'sempre' | 'passaggio';
+
+/** Il font dei bottoni: un ruolo del gruppo `font` o la chiave di un aggiuntivo. */
+export type FontBottoni = 'principale' | 'titoli' | 'mono' | (string & {});
+
 export interface DesignSystemPreset {
     tono?: {
         /** Fissa tutto il sito su un tono, ignorando la preferenza OS. Assente: segue l'OS. */
         forza?: 'light' | 'dark';
+        /** Chi legge sceglie il tono dalla navbar (chiaro, scuro o quello del dispositivo) e la scelta resta sul suo
+         *  dispositivo; la voce compare da sola nella Cookie Policy. Solo senza `forza`. Default `false`. */
+        scelta?: boolean;
         /** Tono del pannello contenuti, `'auto'` = quello del sito. Default `'light'` (`'auto'` con `forza`). */
         pannello?: 'light' | 'dark' | 'auto';
     };
@@ -279,6 +371,9 @@ export interface DesignSystemPreset {
          *  quelli di Bootstrap (`primary` è il riempimento di bottoni, spunte e barre, esatto nei due toni: assente è il brand, corretto per tono), ogni altro nome ne aggiunge uno (`.btn-<nome>`, `.text-<nome>`, `--color<Nome>`). Fill esatto, testo
          *  leggibile. Nome in camelCase ASCII (`oro`, `oroChiaro`), fuori dai nomi che Bootstrap usa già. */
         palette?: Palette;
+        /** Colori delle pastiglie di social e contatti di messaggistica: `'marchio'` quelli di ogni rete, `'tema'` quelli
+         *  del sito. Default `'marchio'`. */
+        social?: IconeSocial;
     };
     /** Quanto si muove il sito: durata di transizione fra pagine, fade d'ingresso, aperture e alone dei
      *  toggle attivi. `'fermo'` li spegne ovunque, anche nei ruoli che li chiedono. Default `'svelto'`. */
@@ -286,11 +381,34 @@ export interface DesignSystemPreset {
     elevazione?: {
         /** Ombra di pannello, dropdown, menu contestuale, cookie banner, FAB e delle barre (navbar, footer, fasce in fondo). Default `'sospesa'`. */
         ombra?: Ombra;
-        /** Raggio d'angolo di pannello, dropdown, menu e di bottoni, campi, card e badge (i FAB restano tondi). Default `'morbidi'`. */
+        /** Raggio d'angolo di pannello, dropdown, menu e di bottoni, campi, card, badge e dell'immagine ingrandita (i FAB restano tondi). Default `'morbidi'`. */
         angoli?: Angoli;
     };
-    /** Respiro fra chrome, pannello e contenuto: spazio interno del pannello e distacco da navbar, footer e bordi. Default `'normale'`. */
-    densita?: Densita;
+    /** Come si dispone il contenuto nella pagina. */
+    impaginazione?: {
+        /** Larghezza della colonna del pannello contenuti (e del breadcrumb) e, sugli schermi molto larghi, larghezza
+         *  massima della shell su cui si allineano navbar e footer. Default `'ampio'`; un ruolo la cambia. */
+        larghezza?: ContentWidth;
+        /** Respiro fra chrome, pannello e contenuto: spazio interno del pannello e distacco da navbar, footer e bordi. Default `'normale'`. */
+        densita?: Densita;
+    };
+    /** I bottoni di Bootstrap (`.btn`, ogni variante e taglia): forma, font e stile del testo. I colori restano del tema. */
+    bottoni?: {
+        /** Default `'angoli'`: il raggio di `elevazione.angoli`. `'pillola'`: del tutto arrotondati, in ogni taglia. */
+        forma?: FormaBottoni;
+        /** Il font del testo: `'titoli'`, `'mono'` o la chiave di un font di `font.aggiuntivi`. Default `'principale'`. */
+        font?: FontBottoni;
+        /** Come si presenta il testo (`{ textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }`), su `.btn`. */
+        stile?: StileBottoni;
+    };
+    /** I link nel testo (`<a>`; voci di menu e bottoni hanno il loro aspetto). */
+    link?: {
+        /** Default `'sempre'`. `'passaggio'` toglie la sottolineatura a riposo: il link resta riconoscibile solo per il
+         *  colore, e WCAG lo ammette con un contrasto di almeno 3:1 sul testo attorno (G183). Il build cerca un colore
+         *  del link che lo regga senza perdere il 4.5:1 sul fondo, in ogni tono; dove non esiste, i link restano
+         *  sottolineati e `generate:statics` lo dice. */
+        sottolineatura?: SottolineaturaLink;
+    };
     navbar?: {
         /** `false`: niente navbar su nessuna pagina, qualunque ruolo. Default `true`. */
         show?: boolean;
@@ -302,19 +420,30 @@ export interface DesignSystemPreset {
         etichettaMenu?: boolean;
         /** Bordo attorno al pulsante mobile del menu. Default `false`: solo le tre barre. */
         bordoMenu?: boolean;
-    };
-    /** Marchio nella navbar: icona e nome del sito. Le combinazioni: icona e nome (default), solo icona (`nome: false`), solo nome (`icona: false`); con entrambi `false` il marchio sparisce del tutto, link alla home compreso. QUALE icona: `ShellNavResolver.brandIcon`. */
-    marchio?: {
-        /** Icona di brand; `false` la toglie. Default `true`; un ruolo può cambiarla (`showBrandIcon`). */
-        icona?: boolean;
-        /** Nome del sito accanto all'icona. `false`: resta solo l'icona (il nome rimane per gli screen reader). Torna visibile da solo se l'icona non c'è davvero (ruolo, nessun asset) o non si carica (404). Default `true`. */
-        nome?: boolean;
-        /** Altezza dell'icona: `'media'` (default, quanto il testo) o `'grande'` (più alta, per il logo da solo). */
-        dimensioneIcona?: DimensioneIcona;
+        /** Marchio nella navbar: icona e nome del sito. Le combinazioni: icona e nome (default), solo icona (`nome: false`), solo nome (`icona: false`); con entrambi `false` il marchio sparisce del tutto, link alla home compreso. QUALE icona: `ShellNavResolver.brandIcon`. */
+        marchio?: {
+            /** Icona di brand; `false` la toglie. Default `true`; un ruolo può cambiarla (`navbar.marchio.icona`). */
+            icona?: boolean;
+            /** Nome del sito accanto all'icona. `false`: resta solo l'icona (il nome rimane per gli screen reader). Torna visibile da solo se l'icona non c'è davvero (ruolo, nessun asset) o non si carica (404). Default `true`; un ruolo può cambiarlo. */
+            nome?: boolean;
+            /** Altezza dell'icona: `'media'` (default, quanto il testo) o `'grande'` (più alta, per il logo da solo). */
+            dimensioneIcona?: DimensioneIcona;
+            /** Il nome del sito in un font aggiuntivo (la chiave di `font.aggiuntivi`), con il suo `font.stile`: le voci del menu
+             *  restano nel font del corpo. Default: il font della navbar. */
+            font?: string;
+        };
+        /** Badge delle notifiche non lette sul campanellino. Default `'numero'`. */
+        badgeNotifiche?: BadgeNotifiche;
     };
     footer?: {
         /** `false`: niente footer su nessuna pagina, qualunque ruolo. Default `true`. */
         show?: boolean;
+    };
+    social?: {
+        /** Loghi del sito al posto delle icone di serie: rete (`instagram`, `facebook`… come la riconosce `app-social-link`) →
+         *  un SVG servito dal sito (`assets/social/instagram.svg`). Si disegna nel colore del glifo, come le icone di serie
+         *  (`colori.social` ne decide la pastiglia). Una rete senza voce tiene l'icona di serie. */
+        icone?: Readonly<Record<string, string>>;
     };
     breadcrumb?: {
         /** Breadcrumb sulle pagine (mai sulla home). Default `false`: spento, nessun ruolo lo accende;
@@ -331,21 +460,30 @@ export interface DesignSystemPreset {
         /** Bottone di riapertura del cookie banner. Default `'discreto'`. */
         cookie?: CookieReopenStile;
     };
-    /** Larghezza della colonna del pannello contenuti (e del breadcrumb) e, sugli schermi molto larghi, larghezza massima della shell su cui si allineano navbar e footer. Default `'ampio'`. */
-    larghezza?: ContentWidth;
-    /** Badge delle notifiche non lette. Default `'numero'`. */
-    badgeNotifiche?: BadgeNotifiche;
-    /** Colori delle pastiglie di social e contatti di messaggistica. Default `'marchio'`. */
-    iconeSocial?: IconeSocial;
-    /** Angoli arrotondati sull'immagine ingrandita. Default `true`. */
-    lightboxArrotondato?: boolean;
     /** Effetto smoke; senza `enable` non compare su nessuna pagina, qualunque ruolo. */
     smoke?: Partial<SmokePreset>;
+    /** I font, come i colori: tre ruoli che sostituiscono quelli di Bootstrap, più font aggiuntivi per chiave. Solo i
+     *  font scritti qui sono serviti al browser. */
     font?: {
-        /** Font del sito (web e og:image). Assente: font di sistema. */
+        /** Corpo del sito e og:image (`$font-family-base`: `var(--bs-body-font-family)`). Obbligatorio nel design system
+         *  risolto (preset compreso): è anche il font delle og:image, che il server disegna e non può lasciare al
+         *  browser. Mentre il file si scarica il browser mostra la famiglia generica del font. */
         principale?: FontChoice;
-        /** Font in più, raggiungibili da SCSS con `--fontFamily-<key>`; non diventano attivi. */
-        aggiuntivi?: readonly FontChoice[];
+        /** Codice (`$font-family-monospace`: `code`, `pre`, `kbd`, `samp`, `.font-monospace`, `var(--bs-font-monospace)`).
+         *  Assente: lo stack monospace di Bootstrap. */
+        mono?: FontChoice;
+        /** Titoli (`h1`–`h6`, `.h1`–`.h6`, `.display-*`, `var(--bs-font-headings)`). Assente: seguono il corpo. */
+        titoli?: FontChoice;
+        /** Font aggiuntivi per chiave, come i colori di `colori.palette`: la chiave è camelCase, e diventa la classe
+         *  `.font-<chiave-kebab>` e la variabile `--bs-font-<chiave-kebab>` (`{ firmaAutore: … }` → `.font-firma-autore`). */
+        aggiuntivi?: Readonly<Record<string, FontChoice>>;
+        /** Come si presenta ogni font, oltre al font: proprietà CSS libere per ruolo (`principale`, `mono`, `titoli`) o
+         *  per chiave di un aggiuntivo, scritte come lo `style` di un componente (`{ textTransform: 'uppercase' }`).
+         *  Finiscono dove Bootstrap mette il font di quel ruolo: `titoli` sul suo `%heading` (h1–h6, .h1–.h6) e sui
+         *  `.display-*`, `mono` su `code`, `kbd`, `samp`, `pre` e `.font-monospace`, `principale` su `body`, un
+         *  aggiuntivo sulla sua `.font-<chiave>`. Valgono anche senza il font del ruolo (titoli che seguono il corpo).
+         *  Lo stile di base, non un foglio di stile: media query, `:hover` e annidamenti restano allo SCSS del progetto. */
+        stile?: StileFontPerRuolo;
         /** Moltiplica la base del rem (e con lei testo, titoli, spazi e controlli, in proporzione): per un
          *  font con l'occhio piccolo che a 16px si legge minuto. Fra 0.875 e 1.5, default `1`. In percentuale
          *  sulla dimensione scelta dall'utente nel browser, mai in px. */
@@ -353,7 +491,7 @@ export interface DesignSystemPreset {
     };
     og?: {
         /** Testo/font della sola og:image. Il font ammesso è una voce di `SystemFont` o un font custom
-         *  del catalogo (`principale`/`aggiuntivi`, riconosciuto per `key`); un valore diverso è ignorato
+         *  scritto nel gruppo `font` (riconosciuto per `key`); un valore diverso è ignorato
          *  (resta il font del sito) con un avviso per ogni valore distinto. */
         testo?: (input: OgTextTransformInput) => OgTextTransformResult;
     };
@@ -600,10 +738,10 @@ function valoriDi<T extends string>(valori: Record<T, unknown>): readonly string
 }
 
 /** Regola di un campo: valori ammessi, booleano, funzione, oppure `'a parte'` (validato da codice dedicato). */
-type RegolaCampo = readonly string[] | 'boolean' | 'function' | 'a parte';
+type RegolaCampo = readonly string[] | 'boolean' | 'function' | 'a parte' | { readonly [campo: string]: RegolaCampo };
 
 /** I gruppi del design system: si fondono campo per campo, non si sostituiscono interi. */
-const GRUPPI = ['tono', 'colori', 'elevazione', 'navbar', 'marchio', 'footer', 'breadcrumb', 'fab', 'font', 'og', 'smoke'] as const;
+const GRUPPI = ['tono', 'colori', 'elevazione', 'impaginazione', 'bottoni', 'link', 'navbar', 'footer', 'social', 'breadcrumb', 'fab', 'font', 'og', 'smoke'] as const;
 type Gruppo = typeof GRUPPI[number];
 
 /** Campi di ogni gruppo e loro regola: i tipi obbligano a elencarli tutti, e solo quelli. */
@@ -611,6 +749,7 @@ const REGOLE_GRUPPI: { [G in Gruppo]: Record<keyof NonNullable<DesignSystemPrese
     tono: {
         forza: valoriDi<'light' | 'dark'>({ light: 1, dark: 1 }),
         pannello: valoriDi<'light' | 'dark' | 'auto'>({ light: 1, dark: 1, auto: 1 }),
+        scelta: 'boolean',
     },
     colori: {
         superfici: valoriDi<Superfici>({ foglio: 1, distinte: 1, tenue: 1, 'tenue-flottante': 1, fusione: 1 }),
@@ -619,14 +758,22 @@ const REGOLE_GRUPPI: { [G in Gruppo]: Record<keyof NonNullable<DesignSystemPrese
         sfondo: 'a parte',
         testo: 'a parte',
         palette: 'a parte',
+        social: valoriDi<IconeSocial>({ marchio: 1, tema: 1 }),
     },
     elevazione: { ombra: valoriDi(OMBRA_TIERS), angoli: valoriDi(ANGOLI_TIERS) },
-    navbar: { show: 'boolean', fissa: 'boolean', superficie: valoriDi<'brand' | 'body'>({ brand: 1, body: 1 }), etichettaMenu: 'boolean', bordoMenu: 'boolean' },
-    marchio: { icona: 'boolean', nome: 'boolean', dimensioneIcona: valoriDi<DimensioneIcona>({ media: 1, grande: 1 }) },
+    impaginazione: { larghezza: valoriDi(CONTENT_WIDTH_CLASSES), densita: valoriDi(DENSITA_TIERS) },
+    bottoni: { forma: valoriDi<FormaBottoni>({ angoli: 1, pillola: 1 }), font: 'a parte', stile: 'a parte' },
+    link: { sottolineatura: valoriDi<SottolineaturaLink>({ sempre: 1, passaggio: 1 }) },
+    navbar: {
+        show: 'boolean', fissa: 'boolean', superficie: valoriDi<'brand' | 'body'>({ brand: 1, body: 1 }), etichettaMenu: 'boolean', bordoMenu: 'boolean',
+        marchio: { icona: 'boolean', nome: 'boolean', dimensioneIcona: valoriDi<DimensioneIcona>({ media: 1, grande: 1 }), font: 'a parte' },
+        badgeNotifiche: valoriDi<BadgeNotifiche>({ numero: 1, puntino: 1 }),
+    },
     footer: { show: 'boolean' },
+    social: { icone: 'a parte' },
     breadcrumb: { show: 'boolean', stile: valoriDi(BREADCRUMB_SEPARATORE), maxVoci: 'a parte' },
     fab: { tornaSuSoglia: valoriDi(BACK_TO_TOP_SOGLIA_PX), cookie: valoriDi<CookieReopenStile>({ discreto: 1, standard: 1 }) },
-    font: { principale: 'a parte', aggiuntivi: 'a parte', scala: 'a parte' },
+    font: { principale: 'a parte', mono: 'a parte', titoli: 'a parte', aggiuntivi: 'a parte', stile: 'a parte', scala: 'a parte' },
     og: { testo: 'function' },
     smoke: { enable: 'boolean', color: 'a parte', opacity: 'a parte', intensita: valoriDi(SMOKE_INTENSITY) },
 };
@@ -634,20 +781,16 @@ const REGOLE_GRUPPI: { [G in Gruppo]: Record<keyof NonNullable<DesignSystemPrese
 /** Campi fuori dai gruppi e loro regola. */
 const REGOLE_RADICE: Record<Exclude<keyof DesignSystemPreset, Gruppo>, RegolaCampo> = {
     movimento: valoriDi(MOVIMENTO_DURATA),
-    densita: valoriDi(DENSITA_TIERS),
-    larghezza: valoriDi(CONTENT_WIDTH_CLASSES),
-    badgeNotifiche: valoriDi<BadgeNotifiche>({ numero: 1, puntino: 1 }),
-    iconeSocial: valoriDi<IconeSocial>({ marchio: 1, tema: 1 }),
-    lightboxArrotondato: 'boolean',
     ruoloPagina: 'a parte',
 };
 
 /** Campi di `SpecRuoloPagina` e loro regola: i tipi obbligano a elencarli tutti, e solo quelli. */
 const REGOLE_RUOLO: Record<keyof SpecRuoloPagina, RegolaCampo> = {
-    showNav: 'boolean', showFooter: 'boolean', showPanel: 'boolean', fitViewport: 'boolean',
-    showSmoke: 'boolean', showBreadcrumb: 'boolean', pageFade: 'boolean', showBrandIcon: 'boolean',
-    larghezza: valoriDi(CONTENT_WIDTH_CLASSES),
-    navbarFissa: 'boolean', marchioNome: 'boolean',
+    navbar: { show: 'boolean', fissa: 'boolean', sopra: 'boolean', marchio: { icona: 'boolean', nome: 'boolean' } },
+    footer: { show: 'boolean' },
+    breadcrumb: { show: 'boolean' },
+    impaginazione: { larghezza: valoriDi(CONTENT_WIDTH_CLASSES) },
+    pannello: 'boolean', smoke: 'boolean', fade: 'boolean', apertura: 'boolean', fitViewport: 'boolean',
 };
 
 function isOggetto(value: unknown): value is Record<string, unknown> {
@@ -657,6 +800,13 @@ function isOggetto(value: unknown): value is Record<string, unknown> {
 /** Controlla un campo contro la sua regola; `undefined` vale "non specificato" e passa sempre. */
 function checkCampo(name: string, path: string, value: unknown, regola: RegolaCampo): void {
     if (value === undefined || regola === 'a parte') return;
+    if (typeof regola === 'object' && !Array.isArray(regola)) {
+        if (!isOggetto(value)) throw new Error(`[DesignSystem] "${name}".${path} deve essere un oggetto.`);
+        const sottoregole = regola as { readonly [campo: string]: RegolaCampo };
+        checkCampiNoti(name, `${path}.`, value, Object.keys(sottoregole));
+        for (const [field, sotto] of Object.entries(sottoregole)) checkCampo(name, `${path}.${field}`, value[field], sotto);
+        return;
+    }
     if (regola === 'boolean') {
         if (typeof value !== 'boolean') {
             throw new Error(`[DesignSystem] "${name}".${path}=${JSON.stringify(value)} non valido: atteso true o false.`);
@@ -669,10 +819,11 @@ function checkCampo(name: string, path: string, value: unknown, regola: RegolaCa
         }
         return;
     }
-    if (typeof value !== 'string' || !regola.includes(value)) {
+    const ammessi = regola as readonly string[];
+    if (typeof value !== 'string' || !ammessi.includes(value)) {
         throw new Error(
             `[DesignSystem] "${name}".${path}=${JSON.stringify(value)} non valido: valori ammessi ` +
-            `${regola.map(v => `'${v}'`).join(', ')}.`
+            `${ammessi.map(v => `'${v}'`).join(', ')}.`
         );
     }
 }
@@ -704,10 +855,16 @@ function checkRuoloPagina(name: string, ruoli: unknown): void {
         }
         if (spec === undefined) continue;
         if (!isOggetto(spec)) {
-            throw new Error(`[DesignSystem] "${name}".ruoloPagina.${role} deve essere un oggetto (es. { showNav: false }).`);
+            throw new Error(`[DesignSystem] "${name}".ruoloPagina.${role} deve essere un oggetto (es. { navbar: { show: false } }).`);
         }
-        checkCampiNoti(name, `ruoloPagina.${role}.`, spec, Object.keys(REGOLE_RUOLO));
-        for (const [field, regola] of Object.entries(REGOLE_RUOLO)) checkCampo(name, `ruoloPagina.${role}.${field}`, spec[field], regola);
+        checkCampo(name, `ruoloPagina.${role}`, spec, REGOLE_RUOLO);
+        const s = spec as SpecRuoloPagina;
+        if (s.navbar?.sopra === true && (s.fitViewport === true || s.apertura === false)) {
+            throw new Error(
+                `[DesignSystem] "${name}".ruoloPagina.${role}.navbar.sopra: la navbar sopra l'apertura vuole l'apertura, e in ` +
+                `questo ruolo non c'è (${s.fitViewport === true ? 'fitViewport: true la toglie' : 'apertura: false'}). ` +
+                `Togli navbar.sopra, o lascia l'apertura accesa.`);
+        }
     }
 }
 
@@ -719,23 +876,8 @@ export function validateDesignSystemPreset(name: string, preset: DesignSystemPre
     for (const gruppo of GRUPPI) {
         const valore = raw[gruppo];
         if (valore === undefined) continue;
-        // `elevazione` era una stringa (l'ombra, col suo raggio): ora è un gruppo, e lo si dice con la riga giusta.
-        if (gruppo === 'elevazione' && typeof valore === 'string') {
-            throw new Error(
-                `[DesignSystem] "${name}".elevazione=${JSON.stringify(valore)}: elevazione ora è un gruppo, ` +
-                `{ ombra, angoli }. Scrivi elevazione: { ombra: ${JSON.stringify(valore)} } (il raggio d'angolo è ` +
-                `elevazione.angoli: 'vivi', 'morbidi' o 'tondi').`
-            );
-        }
         if (!isOggetto(valore)) {
             throw new Error(`[DesignSystem] "${name}".${gruppo} deve essere un oggetto.`);
-        }
-        // `navbar.icona` è passato nel gruppo `marchio`, con il nome e la dimensione dell'icona.
-        if (gruppo === 'navbar' && 'icona' in valore) {
-            throw new Error(
-                `[DesignSystem] "${name}".navbar.icona: l'icona di brand ora sta nel gruppo marchio. ` +
-                `Scrivi marchio: { icona: ${JSON.stringify(valore['icona'])} } (accanto: marchio.nome e marchio.dimensioneIcona).`
-            );
         }
         const regole: Record<string, RegolaCampo> = REGOLE_GRUPPI[gruppo];
         checkCampiNoti(name, `${gruppo}.`, valore, Object.keys(regole));
@@ -777,6 +919,20 @@ export function validateDesignSystemPreset(name: string, preset: DesignSystemPre
         && (typeof smoke.opacity !== 'number' || !Number.isFinite(smoke.opacity) || smoke.opacity < 0 || smoke.opacity > 1)) {
         throw new Error(`[DesignSystem] "${name}".smoke.opacity=${String(smoke.opacity)} non valido: atteso un numero fra 0 e 1.`);
     }
+    const icone: unknown = preset.social?.icone;
+    if (icone !== undefined) {
+        if (!isOggetto(icone) || Array.isArray(icone)) throw new Error(`[DesignSystem] "${name}".social.icone: atteso un oggetto rete → file SVG.`);
+        for (const [rete, file] of Object.entries(icone)) {
+            if (!/^[a-z][a-z0-9]*$/.test(rete)) throw new Error(`[DesignSystem] "${name}".social.icone.${rete}: la rete è una chiave minuscola (instagram, facebook…).`);
+            if (typeof file !== 'string' || !/^[A-Za-z0-9_\-/.]+\.svg$/.test(file) || file.includes('..') || file.startsWith('//'))
+                throw new Error(`[DesignSystem] "${name}".social.icone.${rete}=${JSON.stringify(file)}: atteso il percorso di un file .svg del sito (es. "assets/social/${rete}.svg").`);
+        }
+    }
+    const fontMarchio: unknown = preset.navbar?.marchio?.font;
+    if (fontMarchio !== undefined && (typeof fontMarchio !== 'string' || !Object.hasOwn(preset.font?.aggiuntivi ?? {}, fontMarchio))) {
+        throw new Error(`[DesignSystem] "${name}".navbar.marchio.font=${JSON.stringify(fontMarchio)}: dev'essere una chiave di font.aggiuntivi `
+            + `(${Object.keys(preset.font?.aggiuntivi ?? {}).join(', ') || 'nessuna dichiarata'}).`);
+    }
     const maxItems = preset.breadcrumb?.maxVoci;
     if (maxItems !== undefined && maxItems !== 'none' && (!Number.isInteger(maxItems) || maxItems < 3)) {
         throw new Error(
@@ -793,39 +949,43 @@ export function validateDesignSystemPreset(name: string, preset: DesignSystemPre
             `${FONT_SCALA_MAX} (1 = la dimensione scelta dall'utente nel browser, 1.125 = un ottavo più grande).`
         );
     }
-    const principale = preset.font?.principale;
-    if (principale != null) {
-        if (typeof principale === 'string') {
-            if (!isSystemFont(principale)) {
-                throw new Error(`[DesignSystem] "${name}".font.principale: "${principale}" non è una voce di SystemFont valida.`);
-            }
-        } else {
-            checkCustomFontDef(name, 'font.principale', principale);
+    checkFonts(name, preset.font);
+    if (preset.tono?.scelta === true && preset.tono.forza !== undefined) {
+        throw new Error(
+            `[DesignSystem] "${name}".tono.scelta: con tono.forza=${JSON.stringify(preset.tono.forza)} il tono è deciso, non c'è ` +
+            `niente da scegliere. Togli scelta, o parti da un design system senza tono forzato.`);
+    }
+    checkBottoni(name, preset);
+}
+
+/** Valida `bottoni.font` (un ruolo o un aggiuntivo dichiarato) e `bottoni.stile` (solo proprietà tipografiche, valori sicuri). */
+function checkBottoni(name: string, preset: DesignSystemPreset): void {
+    const font: unknown = preset.bottoni?.font;
+    if (font !== undefined) {
+        const ammessi = ['principale', 'titoli', 'mono', ...Object.keys(preset.font?.aggiuntivi ?? {})];
+        if (typeof font !== 'string' || !ammessi.includes(font)) {
+            throw new Error(
+                `[DesignSystem] "${name}".bottoni.font=${JSON.stringify(font)}: atteso un ruolo del gruppo font o la chiave di ` +
+                `un font aggiuntivo (${ammessi.map(a => `"${a}"`).join(', ')}).`);
         }
     }
-    const aggiuntivi: unknown = preset.font?.aggiuntivi ?? [];
-    if (!Array.isArray(aggiuntivi)) {
-        throw new Error(`[DesignSystem] "${name}".font.aggiuntivi deve essere un array di font.`);
+    const stile: unknown = preset.bottoni?.stile;
+    if (stile === undefined) return;
+    if (!isOggetto(stile)) {
+        throw new Error(`[DesignSystem] "${name}".bottoni.stile deve essere un oggetto { proprietà: valore }, come lo style di un componente.`);
     }
-    const seenKeys = new Set<string>();
-    for (const addon of aggiuntivi as readonly FontChoice[]) {
-        // Voce SystemFont: già una voce reale del catalogo (garantito da tsc — vedi FontChoice),
-        // nessun campo da validare. Un guard a runtime resta comunque utile a chi bypassa i tipi.
-        if (typeof addon === 'string') {
-            if (!isSystemFont(addon)) {
-                throw new Error(`[DesignSystem] "${name}".font.aggiuntivi: "${addon}" non è una voce di SystemFont valida.`);
-            }
-            if (seenKeys.has(addon)) {
-                throw new Error(`[DesignSystem] "${name}".font.aggiuntivi: key "${addon}" duplicata.`);
-            }
-            seenKeys.add(addon);
-            continue;
+    for (const [prop, valore] of Object.entries(stile)) {
+        if (!Object.hasOwn(PROPRIETA_BOTTONI, prop)) {
+            throw new Error(
+                `[DesignSystem] "${name}".bottoni.stile.${prop}: non è una proprietà del testo dei bottoni. Ammesse: ` +
+                `${Object.keys(PROPRIETA_BOTTONI).join(', ')}. Colori, misure e bordi sono del tema (varianti, ` +
+                `elevazione.angoli, bottoni.forma); il font è bottoni.font.`);
         }
-        checkCustomFontDef(name, 'font.aggiuntivi', addon);
-        if (seenKeys.has(addon.key)) {
-            throw new Error(`[DesignSystem] "${name}".font.aggiuntivi: key "${addon.key}" duplicata.`);
+        if (valore !== undefined && !valoreStileValido(valore)) {
+            throw new Error(
+                `[DesignSystem] "${name}".bottoni.stile.${prop}=${JSON.stringify(valore)}: atteso un valore CSS, una stringa non ` +
+                `vuota (senza ; { } < > \\ ! url( né commenti, virgolette chiuse) o un numero finito.`);
         }
-        seenKeys.add(addon.key);
     }
 }
 
@@ -840,15 +1000,154 @@ const FONT_FILE_PATTERN = /^[^\\/:*?"<>|\x00-\x1f]+\.(ttf|otf|woff|woff2)$/i;
 /** Caratteri che romperebbero la `font-family` nel CSS generato. */
 const FONT_FAMILY_VIETATI = /["\\;{}<>\r\n]/;
 
-/** Valida un `CustomFontDef`, come `font.principale` o voce di `font.aggiuntivi` (scelte indipendenti). */
+/** Chiavi di `font.aggiuntivi` che non sono libere: le prime due sono le variabili di Bootstrap (`--bs-font-sans-serif`,
+ *  `--bs-font-monospace`, e `.font-monospace`), le altre due quelle che l'Engine aggiunge (`--bs-font-headings` dei titoli,
+ *  `--bs-font-emoji` e `.font-emoji`). */
+const CHIAVI_FONT_RISERVATE = new Set(['sans-serif', 'monospace', 'headings', 'emoji']);
+
+/** Valida il gruppo `font`: i tre ruoli, gli aggiuntivi (chiavi e font) e la coerenza dei font custom fra loro. */
+function checkFonts(name: string, font: DesignSystemPreset['font']): void {
+    const custom = new Map<string, { campo: string; firma: string }>();
+    const checkChoice = (campo: string, choice: unknown): void => {
+        if (typeof choice === 'string') {
+            if (!isSystemFont(choice)) throw new Error(`[DesignSystem] "${name}".${campo}: "${choice}" non è una voce di SystemFont valida.`);
+            return;
+        }
+        checkCustomFontDef(name, campo, choice as CustomFontDef);
+        // La stessa key in due punti: lo stesso font (un URL, un nome nelle og:image), quindi la stessa definizione.
+        const def = choice as CustomFontDef;
+        const firma = JSON.stringify(resolveFontChoice(def));
+        const altro = custom.get(def.key);
+        if (altro && altro.firma !== firma) {
+            throw new Error(
+                `[DesignSystem] "${name}".${campo}: la key "${def.key}" è già usata in ${altro.campo} per un font diverso. ` +
+                `Una key è un font solo: stessa definizione nei due punti, o una key diversa.`);
+        }
+        custom.set(def.key, { campo, firma });
+    };
+    for (const ruolo of ['principale', 'mono', 'titoli'] as const) {
+        if (font?.[ruolo] != null) checkChoice(`font.${ruolo}`, font[ruolo]);
+    }
+    checkAggiuntivi(name, font?.aggiuntivi, checkChoice);
+    checkStili(name, font);
+}
+
+/** Valida `font.aggiuntivi`: chiavi libere ma non riservate, una classe per chiave, e i font. */
+function checkAggiuntivi(name: string, aggiuntivi: unknown, checkChoice: (campo: string, choice: unknown) => void): void {
+    if (aggiuntivi == null) return;
+    if (!isOggetto(aggiuntivi) || Array.isArray(aggiuntivi)) {
+        throw new Error(`[DesignSystem] "${name}".font.aggiuntivi deve essere un oggetto { chiave: font }, come colori.palette.`);
+    }
+    const classi = new Map<string, string>();
+    for (const [chiave, choice] of Object.entries(aggiuntivi)) {
+        const kebab = toKebabCaseLabel(chiave);
+        if (!NOME_COLORE_PATTERN.test(chiave)) {
+            throw new Error(
+                `[DesignSystem] "${name}".font.aggiuntivi["${chiave}"]: una chiave è camelCase ASCII, come i nomi di colori.palette: ` +
+                `inizia con una lettera minuscola, poi solo lettere e cifre (es. "firma", "firmaAutore").`);
+        }
+        if (CHIAVI_FONT_RISERVATE.has(kebab)) {
+            throw new Error(
+                `[DesignSystem] "${name}".font.aggiuntivi["${chiave}"]: --bs-font-${kebab} è già una variabile di Bootstrap o ` +
+                `dell'Engine. Per il codice c'è font.mono, per i titoli font.titoli; scegli un'altra chiave.`);
+        }
+        const altra = classi.get(kebab);
+        if (altra !== undefined) {
+            throw new Error(`[DesignSystem] "${name}".font.aggiuntivi: "${altra}" e "${chiave}" diventano entrambe .font-${kebab}.`);
+        }
+        classi.set(kebab, chiave);
+        checkChoice(`font.aggiuntivi["${chiave}"]`, choice);
+    }
+}
+
+/** I ruoli di `font.stile` oltre alle chiavi degli aggiuntivi. */
+const RUOLI_STILE = ['principale', 'mono', 'titoli'] as const;
+
+/** Proprietà che `font.stile` rifiuta: il font lo sceglie il ruolo (`font` e `all` lo azzererebbero). */
+const PROPRIETA_STILE_VIETATE = new Set(['fontFamily', 'font', 'all']);
+
+/** Nome di una proprietà come in `style` di un componente: camelCase, o con un prefisso di vendor (`WebkitTextStroke`,
+ *  `msHyphens`). Niente variabili CSS: i token si leggono nei valori, `var(--bs-…)`. */
+const PROPRIETA_STILE_PATTERN = /^(?:(?:Webkit|Moz|ms)[A-Z]|[a-z])[A-Za-z]*$/;
+
+/** Ciò che un valore non può contenere: chiuderebbe la dichiarazione o la regola (`;`, `{`, `}`), aprirebbe un
+ *  commento, un'interpolazione Sass o un escape CSS (`\\`), la renderebbe `!important` (lo stile del font si sovrascrive
+ *  dal progetto), caricherebbe una risorsa (`url(`: un'immagine passa dallo SCSS del progetto), o è un carattere di
+ *  controllo. Le virgolette sono ammesse (`fontFeatureSettings: '"ss01" 1'`) ma devono chiudersi. */
+const VALORE_STILE_VIETATO = /[;{}<>\\!\x00-\x1f\x7f]|#\{|\/\*|\*\/|url\s*\(|image-set\s*\(|@import/i;
+
+/** Un valore CSS sicuro da scrivere tale e quale in una dichiarazione. */
+function valoreStileValido(valore: unknown): boolean {
+    if (typeof valore === 'number') return Number.isFinite(valore);
+    if (typeof valore !== 'string' || valore.trim() === '' || VALORE_STILE_VIETATO.test(valore)) return false;
+    return (valore.split('"').length - 1) % 2 === 0 && (valore.split("'").length - 1) % 2 === 0;
+}
+
+/** Valida `font.stile`: chiavi note (un ruolo o un aggiuntivo), proprietà CSS scritte come in `style`, valori sicuri. */
+function checkStili(name: string, font: DesignSystemPreset['font']): void {
+    const stile: unknown = font?.stile;
+    if (stile == null) return;
+    if (!isOggetto(stile) || Array.isArray(stile)) {
+        throw new Error(`[DesignSystem] "${name}".font.stile deve essere un oggetto { ruolo: { proprietà: valore } }.`);
+    }
+    const ammesse = [...RUOLI_STILE, ...Object.keys(font?.aggiuntivi ?? {})];
+    for (const [chiave, proprieta] of Object.entries(stile)) {
+        if (!ammesse.includes(chiave)) {
+            throw new Error(
+                `[DesignSystem] "${name}".font.stile["${chiave}"]: non è un ruolo né un font aggiuntivo. ` +
+                `Ammessi: ${ammesse.map(a => `"${a}"`).join(', ')}.`);
+        }
+        if (proprieta === undefined) continue;
+        if (!isOggetto(proprieta) || Array.isArray(proprieta)) {
+            throw new Error(`[DesignSystem] "${name}".font.stile["${chiave}"] deve essere un oggetto { proprietà: valore }, come lo style di un componente.`);
+        }
+        for (const [prop, valore] of Object.entries(proprieta)) {
+            const campo = `font.stile["${chiave}"].${prop}`;
+            if (PROPRIETA_STILE_VIETATE.has(prop)) {
+                throw new Error(`[DesignSystem] "${name}".${campo}: il font lo sceglie il ruolo (font.${RUOLI_STILE.includes(chiave as never) ? chiave : `aggiuntivi["${chiave}"]`}), non lo stile.`);
+            }
+            if (!PROPRIETA_STILE_PATTERN.test(prop)) {
+                throw new Error(
+                    `[DesignSystem] "${name}".${campo}: una proprietà si scrive in camelCase, come nello style di un componente ` +
+                    `(textTransform, letterSpacing, WebkitTextStroke).`);
+            }
+            if (valore === undefined) continue;
+            if (!valoreStileValido(valore)) {
+                throw new Error(
+                    `[DesignSystem] "${name}".${campo}=${JSON.stringify(valore)}: atteso un valore CSS, una stringa non vuota ` +
+                    `(senza ; { } < > \\ ! url( né commenti, virgolette chiuse) o un numero finito.`);
+            }
+        }
+    }
+}
+
+/** `font.stile` come lo scrive il CSS: proprietà in kebab-case (`WebkitTextStroke` → `-webkit-text-stroke`), valori
+ *  stringa, senza le proprietà `undefined` e senza i ruoli vuoti. Per chiave: il ruolo, o la chiave dell'aggiuntivo. */
+export function stileFontCss(stile: StileFontPerRuolo | undefined): Readonly<Record<string, Readonly<Record<string, string>>>> {
+    const out: Record<string, Readonly<Record<string, string>>> = {};
+    for (const [chiave, proprieta] of Object.entries(stile ?? {})) {
+        const dichiarazioni = stileCss(proprieta);
+        if (Object.keys(dichiarazioni).length) out[chiave] = dichiarazioni;
+    }
+    return out;
+}
+
+/** Un oggetto di stile come lo scrive il CSS: proprietà in kebab-case, valori stringa, senza le `undefined`. */
+export function stileCss(proprieta: Readonly<Record<string, string | number | undefined>> | undefined): Readonly<Record<string, string>> {
+    return Object.fromEntries(Object.entries(proprieta ?? {})
+        .filter(([, v]) => v !== undefined)
+        .map(([p, v]) => [p.replace(/[A-Z]/g, m => `-${m.toLowerCase()}`).replace(/^ms-/, '-ms-'), String(v)]));
+}
+
+/** Valida un `CustomFontDef`, in un ruolo o fra gli aggiuntivi. */
 function checkCustomFontDef(name: string, fieldLabel: string, font: CustomFontDef): void {
     if (!isOggetto(font)) {
-        throw new Error(`[DesignSystem] "${name}".${fieldLabel}: atteso una voce di SystemFont o un oggetto { key, family, faces }.`);
+        throw new Error(`[DesignSystem] "${name}".${fieldLabel}: atteso una voce di SystemFont o un oggetto { key, faces }.`);
     }
     if (typeof font.key !== 'string' || !CUSTOM_FONT_KEY_PATTERN.test(font.key)) {
         throw new Error(
             `[DesignSystem] "${name}".${fieldLabel}: key ${JSON.stringify(font.key)} non valida (atteso ` +
-            `[a-zA-Z0-9_-]+ — finisce in un URL e in una variabile CSS).`
+            `[a-zA-Z0-9_-]+ — finisce in un URL e nel nome del font nelle og:image).`
         );
     }
     if (isSystemFont(font.key)) {
@@ -857,17 +1156,25 @@ function checkCustomFontDef(name: string, fieldLabel: string, font: CustomFontDe
             `SystemFont — scegline un'altra, l'endpoint non potrebbe distinguerle.`
         );
     }
-    if (typeof font.family !== 'string' || font.family.trim() === '' || FONT_FAMILY_VIETATI.test(font.family)) {
+    if (font.family !== undefined && (typeof font.family !== 'string' || font.family.trim() === '' || FONT_FAMILY_VIETATI.test(font.family))) {
         throw new Error(
             `[DesignSystem] "${name}".${fieldLabel}["${font.key}"].family=${JSON.stringify(font.family)} non valida: ` +
             `atteso un nome di font non vuoto, senza virgolette doppie, backslash, ";", "{", "}", "<", ">" né a capo.`
         );
     }
+    if (font.generic !== undefined && !(['sans-serif', 'serif', 'monospace', 'cursive'] as const).includes(font.generic)) {
+        throw new Error(
+            `[DesignSystem] "${name}".${fieldLabel}["${font.key}"].generic=${JSON.stringify(font.generic)} non valida: ` +
+            `valori ammessi 'sans-serif', 'serif', 'monospace', 'cursive'.`
+        );
+    }
     if (!Array.isArray(font.faces) || font.faces.length === 0) {
         throw new Error(`[DesignSystem] "${name}".${fieldLabel}["${font.key}"]: nessuna faccia dichiarata (almeno la regular).`);
     }
-    font.faces.forEach((face, index) => {
+    const faces: CustomFontFace[] = [];
+    font.faces.forEach((raw, index) => {
         const path = `[DesignSystem] "${name}".${fieldLabel}["${font.key}"].faces[${index}]`;
+        const face = (typeof raw === 'string' ? { file: raw, weight: 400, style: 'normal' } : raw) as CustomFontFace;
         if (typeof face?.file !== 'string' || !FONT_FILE_PATTERN.test(face.file) || face.file.includes('..')) {
             throw new Error(
                 `${path}.file=${JSON.stringify(face?.file)} non valido: atteso il solo nome di un file nella cartella ` +
@@ -880,7 +1187,22 @@ function checkCustomFontDef(name: string, fieldLabel: string, font: CustomFontDe
         if (face.style !== 'normal' && face.style !== 'italic') {
             throw new Error(`${path}.style=${JSON.stringify(face.style)} non valido: valori ammessi 'normal', 'italic'.`);
         }
+        faces.push(face);
     });
+    // Due file con lo stesso peso e stile: uno solo verrebbe usato (nel browser l'ultimo, nelle og:image il primo), e
+    // l'altro sparirebbe senza dirlo. Succede copiando i file `latin` e `latin-ext` di Google Fonts: va unito in un file.
+    const seen = new Map<string, string>();
+    for (const face of faces) {
+        const variant = `${face.weight} ${face.style}`;
+        const other = seen.get(variant);
+        if (other !== undefined) {
+            throw new Error(
+                `[DesignSystem] "${name}".${fieldLabel}["${font.key}"]: "${other}" e "${face.file}" sono entrambi peso ${face.weight} ` +
+                `stile ${face.style}. Ogni peso e stile vuole un file solo: se sono due parti dello stesso font (es. latin e latin-ext), unite in un file.`
+            );
+        }
+        seen.set(variant, face.file);
+    }
 }
 
 /** Un design system è una funzione, non un dato — stesso idioma di `pages: () => [...]` in site.ts. */
@@ -890,9 +1212,10 @@ export type DesignSystemFactory = () => DesignSystemPreset;
 export const emptyDesignSystem: DesignSystemFactory = () => ({});
 
 /** Design system con ogni default applicato (= `ContestoSito.config.aspetto`); ogni campo ha un
- *  valore tranne cinque la cui assenza è essa stessa una scelta (`tono.forza`, `colori.sfondo`, `colori.testo`, `font.principale`, `og.testo`). */
+ *  valore tranne quelli la cui assenza è essa stessa una scelta (`tono.forza`, `colori.sfondo`, `colori.testo`, i tre ruoli di
+ *  `font`, `og.testo`). Un font custom è già risolto (`resolveFontChoice`: `family` e facce in forma piena). */
 export interface Aspetto {
-    tono: { forza?: 'light' | 'dark'; pannello: 'light' | 'dark' | 'auto' };
+    tono: { forza?: 'light' | 'dark'; pannello: 'light' | 'dark' | 'auto'; scelta: boolean };
     colori: {
         superfici: Superfici;
         brand: string;
@@ -900,6 +1223,7 @@ export interface Aspetto {
         sfondo?: string;
         testo?: string;
         palette: Palette;
+        social: IconeSocial;
         /** Quanto le superfici prendono la lucentezza del brand (0-1), da `superfici`. */
         vividezza: number;
     };
@@ -911,18 +1235,33 @@ export interface Aspetto {
     /** Alone dei toggle attivi, dal movimento: spento da fermo, più ampio se morbido. */
     pulsazione: PulsazioneAttiva;
     elevazione: { ombra: Ombra; angoli: Angoli };
-    densita: Densita;
-    navbar: { show: boolean; fissa: boolean; superficie: 'brand' | 'body'; etichettaMenu: boolean; bordoMenu: boolean };
-    marchio: { icona: boolean; nome: boolean; dimensioneIcona: DimensioneIcona };
+    impaginazione: { larghezza: ContentWidth; densita: Densita };
+    bottoni: {
+        forma: FormaBottoni;
+        font: FontBottoni;
+        /** `bottoni.stile` già in CSS (`stileCss`). */
+        stile: Readonly<Record<string, string>>;
+    };
+    link: { sottolineatura: SottolineaturaLink };
+    navbar: {
+        show: boolean; fissa: boolean; superficie: 'brand' | 'body'; etichettaMenu: boolean; bordoMenu: boolean;
+        marchio: { icona: boolean; nome: boolean; dimensioneIcona: DimensioneIcona; font: string | undefined };
+        badgeNotifiche: BadgeNotifiche;
+    };
     footer: { show: boolean };
+    social: { icone: Readonly<Record<string, string>> };
     breadcrumb: { show: boolean; stile: BreadcrumbStile; maxVoci: number | 'none' };
     fab: { tornaSuSoglia: BackToTopSoglia; cookie: CookieReopenStile };
-    larghezza: ContentWidth;
-    badgeNotifiche: BadgeNotifiche;
-    iconeSocial: IconeSocial;
-    lightboxArrotondato: boolean;
     smoke: SmokeSettings;
-    font: { principale?: FontChoice; aggiuntivi: readonly FontChoice[]; scala: number };
+    font: {
+        principale: ResolvedFontChoice;
+        mono?: ResolvedFontChoice;
+        titoli?: ResolvedFontChoice;
+        aggiuntivi: Readonly<Record<string, ResolvedFontChoice>>;
+        /** `font.stile` già in CSS (`stileFontCss`). */
+        stile: Readonly<Record<string, Readonly<Record<string, string>>>>;
+        scala: number;
+    };
     og: { testo?: (input: OgTextTransformInput) => OgTextTransformResult };
 }
 
@@ -941,46 +1280,57 @@ export function superficiConPannello(superfici: Superfici | undefined): boolean 
 }
 
 /** Applica i default a un design system risolto (o all'assenza di uno). */
-export function risolviAspetto(preset: DesignSystemPreset | undefined): Aspetto {
-    const p = preset ?? {};
+export function risolviAspetto(p: DesignSystemPreset): Aspetto {
+    if (p.font?.principale == null) {
+        throw new Error('[DesignSystem] font.principale è obbligatorio: il design system sceglie il font del sito e delle og:image. '
+            + 'Dichiaralo nel gruppo `font` (es. `font: { principale: SystemFont.SourceSans }`) o estendi un preset che lo dichiara.');
+    }
     const superfici = p.colori?.superfici ?? 'foglio';
     const movimento = p.movimento ?? 'svelto';
     return {
         // Con un tono forzato il pannello segue il sito, invece di una card chiara che nessuno ha chiesto.
-        tono: { forza: p.tono?.forza, pannello: p.tono?.pannello ?? (p.tono?.forza ? 'auto' : 'light') },
-        colori: { brand: p.colori?.brand ?? BRAND_DEFAULT, superfici, campioni: { ...p.colori?.campioni }, sfondo: p.colori?.sfondo, testo: p.colori?.testo, palette: { ...p.colori?.palette }, vividezza: vividezzaDi(superfici) },
+        tono: { forza: p.tono?.forza, pannello: p.tono?.pannello ?? (p.tono?.forza ? 'auto' : 'light'), scelta: p.tono?.scelta ?? false },
+        colori: { brand: p.colori?.brand ?? BRAND_DEFAULT, superfici, campioni: { ...p.colori?.campioni }, sfondo: p.colori?.sfondo, testo: p.colori?.testo, palette: { ...p.colori?.palette }, social: p.colori?.social ?? 'marchio', vividezza: vividezzaDi(superfici) },
         pannello: superficiConPannello(superfici),
         movimento,
         transizioni: movimento !== 'fermo',
         pulsazione: movimento === 'fermo' ? 'assente' : movimento === 'morbido' ? 'marcata' : 'lieve',
         elevazione: { ombra: p.elevazione?.ombra ?? 'sospesa', angoli: p.elevazione?.angoli ?? 'morbidi' },
-        densita: p.densita ?? 'normale',
+        impaginazione: { larghezza: p.impaginazione?.larghezza ?? 'ampio', densita: p.impaginazione?.densita ?? 'normale' },
+        bottoni: { forma: p.bottoni?.forma ?? 'angoli', font: p.bottoni?.font ?? 'principale', stile: stileCss(p.bottoni?.stile) },
+        link: { sottolineatura: p.link?.sottolineatura ?? 'sempre' },
         navbar: {
             show: p.navbar?.show ?? true,
             fissa: p.navbar?.fissa ?? false,
             superficie: p.navbar?.superficie ?? 'brand',
             etichettaMenu: p.navbar?.etichettaMenu ?? false,
             bordoMenu: p.navbar?.bordoMenu ?? false,
-        },
-        marchio: {
-            icona: p.marchio?.icona ?? true,
-            nome: p.marchio?.nome ?? true,
-            dimensioneIcona: p.marchio?.dimensioneIcona ?? 'media',
+            marchio: {
+                icona: p.navbar?.marchio?.icona ?? true,
+                nome: p.navbar?.marchio?.nome ?? true,
+                dimensioneIcona: p.navbar?.marchio?.dimensioneIcona ?? 'media',
+                font: p.navbar?.marchio?.font,
+            },
+            badgeNotifiche: p.navbar?.badgeNotifiche ?? 'numero',
         },
         footer: { show: p.footer?.show ?? true },
+        social: { icone: { ...p.social?.icone } },
         breadcrumb: { show: p.breadcrumb?.show ?? false, stile: p.breadcrumb?.stile ?? 'traccia', maxVoci: p.breadcrumb?.maxVoci ?? 4 },
         fab: { tornaSuSoglia: p.fab?.tornaSuSoglia ?? 'standard', cookie: p.fab?.cookie ?? 'discreto' },
-        larghezza: p.larghezza ?? 'ampio',
-        badgeNotifiche: p.badgeNotifiche ?? 'numero',
-        iconeSocial: p.iconeSocial ?? 'marchio',
-        lightboxArrotondato: p.lightboxArrotondato ?? true,
         smoke: {
             enable: p.smoke?.enable ?? false,
             color: p.smoke?.color ?? '#ffffff',
             opacity: p.smoke?.opacity ?? 0.5,
             ...SMOKE_INTENSITY[p.smoke?.intensita ?? 'pulviscolo'],
         },
-        font: { principale: p.font?.principale, aggiuntivi: p.font?.aggiuntivi ?? [], scala: p.font?.scala ?? 1 },
+        font: {
+            principale: resolveFontChoice(p.font.principale),
+            mono: p.font?.mono && resolveFontChoice(p.font.mono),
+            titoli: p.font?.titoli && resolveFontChoice(p.font.titoli),
+            aggiuntivi: Object.fromEntries(Object.entries(p.font?.aggiuntivi ?? {}).map(([k, c]) => [k, resolveFontChoice(c)])),
+            stile: stileFontCss(p.font?.stile),
+            scala: p.font?.scala ?? 1,
+        },
         og: { testo: p.og?.testo },
     };
 }
@@ -990,6 +1340,19 @@ function definiti<T extends object>(obj: T | undefined): Partial<T> {
     return Object.fromEntries(Object.entries(obj ?? {}).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
 
+/** Fonde due ruoli gruppo per gruppo, a ogni livello: `{ navbar: { fissa: true } }` sopra `{ navbar: { show: false } }`
+ *  tiene entrambi. Un valore che non è un oggetto passa com'è, e la validazione lo giudica. */
+function fondiRuolo(base: SpecRuoloPagina | undefined, patch: SpecRuoloPagina | undefined): SpecRuoloPagina {
+    const fondi = (a: unknown, b: unknown): unknown => {
+        if (b === undefined) return a;
+        if (!isOggetto(a) || !isOggetto(b)) return b;
+        const out: Record<string, unknown> = { ...a };
+        for (const [k, v] of Object.entries(b)) if (v !== undefined) out[k] = fondi(a[k], v);
+        return out;
+    };
+    return (fondi(base ?? {}, patch ?? {}) ?? {}) as SpecRuoloPagina;
+}
+
 /** `patch` vince campo per campo su `base`; dentro un gruppo, un campo assente o `undefined` lascia quello di `base`. */
 function mergeDesignSystemPreset(base: DesignSystemPreset, patch: Partial<DesignSystemPreset>): DesignSystemPreset {
     const merged: Record<string, unknown> = { ...base, ...definiti(patch) };
@@ -997,8 +1360,33 @@ function mergeDesignSystemPreset(base: DesignSystemPreset, patch: Partial<Design
         if (base[gruppo] || patch[gruppo]) merged[gruppo] = { ...base[gruppo], ...definiti(patch[gruppo]) };
     }
     const result = merged as DesignSystemPreset;
+    if (base.navbar?.marchio || patch.navbar?.marchio) {
+        result.navbar = { ...result.navbar, marchio: { ...base.navbar?.marchio, ...definiti(patch.navbar?.marchio) } };
+    }
     if (base.colori?.palette || patch.colori?.palette) {
         result.colori = { ...result.colori, palette: { ...base.colori?.palette, ...definiti(patch.colori?.palette) } as Palette };
+    }
+    if (base.social?.icone || patch.social?.icone) {
+        result.social = { ...result.social, icone: { ...base.social?.icone, ...definiti(patch.social?.icone) } as Readonly<Record<string, string>> };
+    }
+    if (base.font?.aggiuntivi || patch.font?.aggiuntivi) {
+        result.font = { ...result.font, aggiuntivi: { ...base.font?.aggiuntivi, ...definiti(patch.font?.aggiuntivi) } as Record<string, FontChoice> };
+    }
+    // Lo stile si fonde per ruolo e, dentro un ruolo, proprietà per proprietà: un preset in maiuscolo resta in maiuscolo
+    // quando un figlio gli aggiunge una spaziatura.
+    if (base.font?.stile || patch.font?.stile) {
+        const chiavi = new Set([...Object.keys(base.font?.stile ?? {}), ...Object.keys(patch.font?.stile ?? {})]);
+        result.font = { ...result.font, stile: Object.fromEntries([...chiavi].map(k =>
+            // Un valore che non è un oggetto (null, una stringa) passa com'è, e la validazione lo rifiuta con il suo nome.
+            [k, (isOggetto(patch.font?.stile?.[k]) && !Array.isArray(patch.font?.stile?.[k])) || patch.font?.stile?.[k] === undefined
+                ? { ...base.font?.stile?.[k], ...definiti(patch.font?.stile?.[k]) }
+                : patch.font?.stile?.[k]])) as StileFontPerRuolo };
+    }
+    if (base.bottoni?.stile || patch.bottoni?.stile) {
+        const own = patch.bottoni?.stile;
+        result.bottoni = { ...result.bottoni, stile: (isOggetto(own) || own === undefined
+            ? { ...base.bottoni?.stile, ...definiti(own) }
+            : own) as StileBottoni };
     }
     if (base.colori?.campioni || patch.colori?.campioni) {
         result.colori = { ...result.colori, campioni: { ...base.colori?.campioni, ...definiti(patch.colori?.campioni) } as Record<string, Hex> };
@@ -1010,7 +1398,7 @@ function mergeDesignSystemPreset(base: DesignSystemPreset, patch: Partial<Design
         for (const role of roles) {
             const own = (r: Partial<Record<PageRole, SpecRuoloPagina>> | undefined) =>
                 r && Object.hasOwn(r, role) ? r[role] : undefined;
-            ruoli[role] = { ...own(base.ruoloPagina), ...definiti(own(patch.ruoloPagina)) };
+            ruoli[role] = fondiRuolo(own(base.ruoloPagina), own(patch.ruoloPagina));
         }
         result.ruoloPagina = ruoli;
     }

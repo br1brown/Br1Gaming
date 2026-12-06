@@ -19,12 +19,12 @@ export type FooterItemKind = 'text' | 'code' | 'badge';
 
 /** Foglia risolta dentro un gruppo del footer: link/pagina, valore mappato o libero, orari, social esplicito, o un sottogruppo annidato. Discriminata su `kind` per evitare ambiguità fra varianti con campi opzionali condivisi. */
 export type FooterGroupChild =
-    | { kind: 'link'; label: string; path: string; isExternal: boolean; queryParams?: Record<string, string>; authOnly?: boolean; itemClass?: string }
+    | { kind: 'link'; label: string; path: string; isExternal: boolean; queryParams?: Record<string, string>; authOnly?: boolean; requiresRole?: readonly string[]; itemClass?: string }
     | { kind: 'value'; label: string; value: string; itemKind: FooterItemKind; tone?: BadgeTone; itemClass?: string }
     | { kind: 'hours'; label: string; hours: OpeningHours; itemClass?: string }
-    | { kind: 'social'; url: string; label?: string; itemClass?: string }
-    | { kind: 'custom'; component: Type<unknown>; inputs?: Record<string, unknown>; itemClass?: string; authOnly?: boolean; key?: string }
-    | { kind: 'group'; label: string; authOnly?: boolean; itemClass?: string; children: FooterGroupChild[] };
+    | { kind: 'social'; url: string; label?: string; itemClass?: string; authOnly?: boolean; requiresRole?: readonly string[] }
+    | { kind: 'custom'; component: Type<unknown>; inputs?: Record<string, unknown>; itemClass?: string; authOnly?: boolean; requiresRole?: readonly string[]; key?: string }
+    | { kind: 'group'; label: string; authOnly?: boolean; requiresRole?: readonly string[]; itemClass?: string; children: FooterGroupChild[] };
 
 /** Voce di primo livello del footer: solo link/pagina o gruppo — `addField`/`addText`/`addSocialLink`
  *  esistono solo dentro un `addGroup` (vedi `FooterGroupBuilder`), mai sciolti in cima come i gruppi. */

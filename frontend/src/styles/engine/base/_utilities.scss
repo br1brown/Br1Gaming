@@ -1,11 +1,5 @@
 @use 'lib';
 
-code {
-    font-weight: bold;
-    color: inherit;
-    background-color: transparent;
-}
-
 /* Sotto md. overflow-x: clip, non hidden: hidden renderebbe scrollabile l'asse y e taglierebbe i dropdown. */
 @media only screen and (max-width: #{lib.$bp-md - 0.02px}) {
     .container-fluid,
@@ -207,4 +201,40 @@ img.asset-broken--decorative {
 .swatch-var {
     background-color: var(--swatch-bg);
     color: var(--swatch-fg);
+}
+
+/* Barra fissa in fondo del progetto (direttiva `appBarraFondo`, che ne dichiara l'altezza a BottomBarsService): a tutta
+   larghezza, col fondo della pagina e la zona sicura del telefono. Sotto la fascia offline e i FAB nella scala z (1030, il
+   `fixed` di Bootstrap). Nascosta da un breakpoint (`d-md-none`) conta 0: niente spazio riservato dove non c'è. */
+.barra-fondo {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 1030;
+    padding: var(--space-2) max(var(--space-3), env(safe-area-inset-right, 0px))
+             calc(var(--space-2) + env(safe-area-inset-bottom, 0px))
+             max(var(--space-3), env(safe-area-inset-left, 0px));
+    background-color: var(--bs-body-bg);
+    border-top: var(--bs-border-width) solid var(--bs-border-color);
+    box-shadow: var(--shadowBarUp);
+}
+
+@media print {
+    .barra-fondo { display: none !important; }
+}
+
+/* Testo che sta sopra l'effetto di sfondo (smoke) senza pannello dietro, come un titolo di sezione in una home a filo sfondo:
+   un velo del colore di fondo dietro al solo testo. Dove lo sfondo è uniforme non si vede (fondo su fondo); dove una nuvola
+   chiara o scura passa dietro, la riporta verso il fondo quanto basta a tenere il contrasto calcolato sul fondo. Ombre e
+   sfocature non bastano: il contrasto WCAG non le conta. `--veloSfondo` cambia quanto copre (default 75%). */
+.velo-sfondo {
+    display: inline-block;
+    padding: 0.05em 0.5em;
+    margin-inline-start: -0.5em; /* il padding non sposta l'allineamento del testo */
+    border-radius: var(--elevazioneRaggio, 0.5rem);
+    background-color: color-mix(in srgb, var(--colorBase) var(--veloSfondo, 75%), transparent);
+}
+
+@media (forced-colors: active) {
+    .velo-sfondo { background-color: Canvas; color: CanvasText; }
 }
