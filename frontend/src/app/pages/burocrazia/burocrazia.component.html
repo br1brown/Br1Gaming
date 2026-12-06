@@ -188,8 +188,8 @@
         </button>
         }
         <button type="button" class="buro-action" [class.dim]="actDim()" [class.buro-pulse]="coach()?.pulse === 'act'"
-                [attr.aria-label]="actAria() ? actLabel() + ' — ' + actAria() : actLabel()" [attr.aria-disabled]="actDim() || null" (pointerdown)="doAction($event)">
-            {{ actLabel() }}<kbd class="buro-key" aria-hidden="true">Spazio</kbd>
+                [attr.aria-disabled]="actDim() || null" (pointerdown)="doAction($event)">
+            {{ actLabel() }}@if (actAria()) {<span class="visually-hidden"> — {{ actAria() }}</span>}<kbd class="buro-key" aria-hidden="true">Spazio</kbd>
         </button>
     </div>
 
