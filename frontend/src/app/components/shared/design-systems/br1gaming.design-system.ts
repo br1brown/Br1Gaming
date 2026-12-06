@@ -13,8 +13,8 @@ const c = campionario({
 
 /** Design system di Br1Gaming — «arcade notturno»: parte da `notte` (sito fissato scuro) con sfondo
  *  blu inchiostro e superfici `distinte` (niente pannello salvo il ruolo `storia`), così il brand
- *  azzurro colora gli accenti senza invadere lo sfondo. Noto per leggere, Liberation Mono a
- *  disposizione dello SCSS (`--bs-font-terminale`) per i tocchi da terminale. */
+ *  azzurro colora gli accenti senza invadere lo sfondo. Noto per leggere, Barlow per i titoli, Liberation Mono
+ *  per il codice e per i tocchi da terminale (`.font-terminale`, `--bs-font-terminale`). */
 export const br1gamingDesignSystem: DesignSystemFactory = extendDesignSystem(notteDesignSystem, {
     colori: {
         brand: c.ghiaccio,
@@ -29,12 +29,23 @@ export const br1gamingDesignSystem: DesignSystemFactory = extendDesignSystem(not
     },
     font: {
         principale: SystemFont.Noto,
+        // Titoli in Barlow, stretto e tecnico come un'insegna da sala giochi, serrato e in grassetto.
+        titoli: SystemFont.Barlow,
+        // Liberation Mono due volte: il codice (`mono`) e la voce `terminale`, per il nome del sito e le etichette.
+        mono: SystemFont.LiberationMono,
         aggiuntivi: { terminale: SystemFont.LiberationMono },
+        stile: {
+            titoli: { fontWeight: 700, letterSpacing: '-0.01em' },
+            terminale: { textTransform: 'uppercase', letterSpacing: '0.08em' },
+        },
     },
+    // Bottoni a pillola col testo in grassetto: il gettone, non il modulo.
+    bottoni: { forma: 'pillola', stile: { fontWeight: 600 } },
     elevazione: { angoli: 'tondi', ombra: 'sospesa' },
     movimento: 'morbido',
     impaginazione: { densita: 'ariosa' },
-    navbar: { superficie: 'body', fissa: true },
+    // Il nome del sito in navbar come una riga di terminale.
+    navbar: { superficie: 'body', fissa: true, marchio: { font: 'terminale' } },
     fab: { tornaSuSoglia: 'pronta' },
     smoke: {
         enable: true,
