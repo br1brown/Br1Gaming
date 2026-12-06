@@ -16,6 +16,7 @@
 //   @use 'engine/base/lib' as lib;   →  @media (min-width: lib.$bp-md) { ... }
 // @use 'app/example';
 @use 'app/skeuo';
+@use 'app/navbar-vetro';
 
 :root {
     --shellMaxWidth: 1440px;
@@ -53,14 +54,6 @@ body {
     color: var(--colorPrimaryText);
 }
 
-h1, h2, h3, h4, h5, h6,
-.display-1, .display-2, .display-3, .display-4, .display-5, .display-6 {
-    font-weight: 700;
-    letter-spacing: -0.04em;
-    line-height: 0.98;
-    text-wrap: balance;
-}
-
 p, li, .card-text, .lead {
     text-wrap: pretty;
 }
@@ -79,13 +72,11 @@ main#main-content {
     }
 }
 
+// Forma a pillola, peso e spaziatura del testo dei bottoni li dà il design system (`bottoni`): qui solo le misure.
 .btn {
-    --bs-btn-border-radius: 999px;
     --bs-btn-padding-x: 1rem;
     --bs-btn-padding-y: 0.75rem;
-    --bs-btn-font-weight: 700;
     --bs-btn-box-shadow: none;
-    letter-spacing: 0.01em;
 }
 
 .btn-sm {

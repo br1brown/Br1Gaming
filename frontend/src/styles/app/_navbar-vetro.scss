@@ -1,0 +1,27 @@
+// Navbar di vetro: il colore della barra resta quello del tema, steso al 72% con una sfocatura di ciò che le scorre
+// sotto. Il sito è fissato scuro e il fondo della barra è il blu inchiostro: anche sopra un'immagine bianca il fondo
+// resta abbastanza scuro perché il testo chiaro della barra tenga il contrasto (calcolato nel caso peggiore: 6.5:1).
+.navbar.theme-bg:not(.navbar-velo) {
+    background-color: color-mix(in srgb, var(--colorNavBg) 72%, transparent);
+    -webkit-backdrop-filter: blur(14px) saturate(1.5);
+    backdrop-filter: blur(14px) saturate(1.5);
+}
+
+// Menu mobile aperto: l'elenco delle voci copre la pagina, e si legge meglio su un fondo pieno.
+.navbar.theme-bg.navbar-menu-open:not(.navbar-velo) {
+    background-color: var(--colorNavBg);
+}
+
+// Senza sfocatura il vetro è solo una barra che lascia trasparire il testo sotto: lì resta piena. Lo stesso con i
+// colori forzati (contrasto elevato) e per chi ha chiesto meno trasparenze.
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .navbar.theme-bg:not(.navbar-velo) { background-color: var(--colorNavBg); }
+}
+
+@media (forced-colors: active), (prefers-reduced-transparency: reduce) {
+    .navbar.theme-bg:not(.navbar-velo) {
+        background-color: var(--colorNavBg);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}

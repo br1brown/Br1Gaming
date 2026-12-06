@@ -35,12 +35,12 @@ export const br1gamingDesignSystem: DesignSystemFactory = extendDesignSystem(not
         mono: SystemFont.LiberationMono,
         aggiuntivi: { terminale: SystemFont.LiberationMono },
         stile: {
-            titoli: { fontWeight: 700, letterSpacing: '-0.01em' },
+            titoli: { fontWeight: 700, letterSpacing: '-0.04em', lineHeight: 0.98, textWrap: 'balance' },
             terminale: { textTransform: 'uppercase', letterSpacing: '0.08em' },
         },
     },
     // Bottoni a pillola col testo in grassetto: il gettone, non il modulo.
-    bottoni: { forma: 'pillola', stile: { fontWeight: 600 } },
+    bottoni: { forma: 'pillola', stile: { fontWeight: 700, letterSpacing: '0.01em' } },
     elevazione: { angoli: 'tondi', ombra: 'sospesa' },
     movimento: 'morbido',
     impaginazione: { densita: 'ariosa' },
