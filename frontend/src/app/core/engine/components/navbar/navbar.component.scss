@@ -244,7 +244,7 @@
        senza login `app-user-nav` è vuoto e resterebbe un filo senza motivo sotto l'ultima voce. */
     .user-nav-wrapper:has(.navbar-nav) {
         padding-top: var(--space-3);
-        border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+        border-top: 1px solid color-mix(in srgb, currentColor var(--velaturaForte), transparent);
     }
 
     /* Solo sotto md: fuori da questa media query, lo scoping Angular pareggerebbe la specificità con
@@ -311,9 +311,7 @@
         overflow-y: auto;
         background-color: var(--colorNavBg);
         color: var(--colorNavText);
-        padding: var(--space-4) max(var(--space-3), env(safe-area-inset-right, 0px))
-                 calc(env(safe-area-inset-bottom, 0px) + var(--space-4))
-                 max(var(--space-3), env(safe-area-inset-left, 0px));
+        @include lib.padding-area-sicura(var(--space-4), var(--space-3));
     }
 
     .navbar-nav {

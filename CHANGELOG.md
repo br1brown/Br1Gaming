@@ -2,6 +2,14 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Velature e area sicura in un posto solo
+
+- `--velatura` (10%) e `--velaturaForte` (18%) in `_tokens.scss`: quanto colore del testo velare sul fondo al passaggio di una voce, e per la voce corrente o un filo di separazione. Dropdown della navbar, menu contestuale, orari di apertura, footer e pannello mobile li usano al posto dei loro numeri: il passaggio sul menu contestuale scende da 14% a 10% e quello sugli orari sale da 8% a 10%, il filo del menu contestuale sale da 14% a 18%.
+- Mixin `lib.padding-area-sicura` e `lib.barra-in-fondo` in `_lib.scss`: padding che non finisce sotto il notch o la barra dei gesti, e la barra fissa in fondo. `.barra-fondo`, fascia offline, cookie banner e pannello mobile della navbar li usano al posto dei loro calcoli.
+
+Al merge
+- Un figlio con un `color-mix(in srgb, currentColor N%, transparent)` per il passaggio o i fili può passare ai due token; con un padding scritto a mano su `env(safe-area-inset-*)`, ai mixin.
+
 ### Testo su più righe, ultimo blocco a filo, `<details>` con la freccia, stampa senza pezzi spezzati
 
 - `.ultimo-a-filo` sul contenitore di un contenuto che non si scrive a mano (pipe `markdown`, `ng-content`): l'ultimo blocco non lascia il suo margine sotto. Cookie banner e `app-apertura-immagine` la usano al posto delle loro regole.

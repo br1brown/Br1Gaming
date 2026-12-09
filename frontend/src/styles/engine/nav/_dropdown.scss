@@ -44,14 +44,14 @@
 /* Il tint di sfondo è un feedback in più, non il solo indicatore di focus: da solo (10% su sfondo
    già scuro) è sotto la soglia di percepibilità per molti utenti (WCAG 2.4.7), quindi l'anello globale resta, nessun outline:none. */
 .navbar .dropdown-item:focus-visible {
-    background-color: color-mix(in srgb, currentColor 10%, transparent);
+    background-color: color-mix(in srgb, currentColor var(--velatura), transparent);
     color: inherit;
 }
 
 /* Al passaggio solo dove un puntatore esiste: su touch lo :hover resta appiccicato dopo il tocco (vedi base/_touch.scss). */
 @media (hover: hover) {
     .navbar .dropdown-item:hover {
-        background-color: color-mix(in srgb, currentColor 10%, transparent);
+        background-color: color-mix(in srgb, currentColor var(--velatura), transparent);
         color: inherit;
     }
 }
@@ -60,7 +60,7 @@
    Lo sostituiamo con il nostro stile: bold + sfondo tenue + barra laterale. */
 .navbar .dropdown-item.active,
 .navbar .nav-current-link.dropdown-item {
-    background-color: color-mix(in srgb, currentColor 18%, transparent);
+    background-color: color-mix(in srgb, currentColor var(--velaturaForte), transparent);
     color: inherit;
     font-weight: 700;
     padding-inline-start: calc(var(--space-3) + var(--space-2));

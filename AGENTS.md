@@ -322,6 +322,8 @@ Un componente (Engine o di progetto) non sceglie padding, taglie di testo, altez
   box-shadow: var(--shadowElevated);
   transition: background-color var(--movimentoMicro); // pagina / pannello / micro, da `movimento`
 }
+.mia-voce:hover { background-color: color-mix(in srgb, currentColor var(--velatura), transparent); }   // --velaturaForte per voce corrente e fili
+.mia-barra { @include lib.barra-in-fondo; z-index: var(--z-fab); }   // @use 'engine/base/lib' as lib; padding vicino al notch: lib.padding-area-sicura
 @media (prefers-reduced-motion: reduce) { .mio-pannello { transition: none; } }
 ```
 ```html

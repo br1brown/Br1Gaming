@@ -55,7 +55,7 @@
    dello sfondo si annullerebbe. */
 .context-menu-item:hover:not(.disabled),
 .context-menu-item:focus-visible:not(.disabled) {
-    background-color: color-mix(in srgb, currentColor 14%, transparent);
+    background-color: color-mix(in srgb, currentColor var(--velatura), transparent);
     color: inherit;
 }
 
@@ -72,7 +72,7 @@
 }
 
 .context-menu .dropdown-divider {
-    border-top-color: color-mix(in srgb, currentColor 14%, transparent);
+    border-top-color: color-mix(in srgb, currentColor var(--velaturaForte), transparent);
     opacity: 1;
 }
 

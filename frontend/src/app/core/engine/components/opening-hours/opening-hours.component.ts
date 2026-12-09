@@ -23,7 +23,7 @@ interface DayRow {
     // ridipingerebbero un rettangolo chiaro sul footer navy. th sciolto dai default per farlo ereditare.
     styles: [`
         th { font-weight: inherit; text-align: inherit; }
-        summary:hover { background-color: color-mix(in srgb, currentColor 8%, transparent); }
+        summary:hover { background-color: color-mix(in srgb, currentColor var(--velatura), transparent); }
     `],
 })
 export class OpeningHoursComponent {

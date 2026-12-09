@@ -21,3 +21,23 @@ $bp-xxl: 1400px;
     }
     @return map.get($map, $key);
 }
+
+/// Padding che rispetta l'area sicura dei telefoni (notch, barra dei gesti): ai lati almeno `$x`, oltre la zona
+/// coperta; sotto `$y` più quella zona se l'elemento tocca il fondo dello schermo (`$fondo`), altrimenti `$y`.
+@mixin padding-area-sicura($y, $x, $fondo: true) {
+    $sotto: $y;
+    @if $fondo {
+        $sotto: calc(#{$y} + env(safe-area-inset-bottom, 0px));
+    }
+    padding: $y max(#{$x}, env(safe-area-inset-right, 0px)) $sotto max(#{$x}, env(safe-area-inset-left, 0px));
+}
+
+/// Barra fissa a tutta larghezza in fondo allo schermo (`.barra-fondo`, fascia offline): posizione, area sicura e
+/// ombra verso l'alto. Livello z, fondo e bordo restano a chi la include.
+@mixin barra-in-fondo {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    @include padding-area-sicura(var(--space-2), var(--space-3));
+    box-shadow: var(--shadowBarUp);
+}
