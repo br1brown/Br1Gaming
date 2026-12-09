@@ -1,6 +1,7 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { injectIsBrowser } from '../../utils/platform';
+import { observeHeight } from '../../utils/element-height';
 import { BottomBarsService } from '../../services/bottom-bars.service';
 
 /** Per quanto resta visibile "Connessione ripristinata" prima di sparire da solo. */
@@ -31,11 +32,7 @@ export class OfflineBannerComponent {
         effect((onCleanup) => {
             const el = this.bannerEl()?.nativeElement;
             if (!el) { bars.remove(this); return; }
-            const write = (): void => bars.set(this, el.offsetHeight);
-            untracked(write);
-            const observer = new ResizeObserver(write);
-            observer.observe(el);
-            onCleanup(() => observer.disconnect());
+            onCleanup(untracked(() => observeHeight(el, h => bars.set(this, h))));
         });
         this.destroyRef.onDestroy(() => bars.remove(this));
         afterNextRender(() => {

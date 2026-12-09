@@ -1,13 +1,14 @@
-import { afterRenderEffect, computed, Directive, effect, ElementRef, inject, input, isDevMode, Renderer2 } from '@angular/core';
+import { computed, Directive, effect, inject, input, isDevMode } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ContestoSito, PageType } from '../../../site';
 import { applyPathParams } from '../siteBuilder';
 import { TranslateService } from '../services/translate.service';
+import { injectNewTabHint } from './new-tab.directive';
 
 /** Risolve un `PageType` in un link. Pagina interna: naviga via `RouterLink` (hostDirective), che
  *  calcola anche l'`href` (base href e query comprese). Pagina esterna (`isExternal`): `href` all'URL,
  *  nuova scheda salvo un `target` esplicito, `rel="noopener noreferrer"`; il click lo gestisce il browser. In nuova scheda il link
- *  porta in coda l'avviso nascosto «apre in una nuova scheda», lo stesso di NavLink e LinkBadge (nel browser, dopo il primo disegno). */
+ *  porta in coda l'avviso nascosto «apre in una nuova scheda», lo stesso di `appNuovaScheda`. */
 @Directive({
     selector: '[appPage]',
     hostDirectives: [RouterLink],
@@ -19,10 +20,6 @@ import { TranslateService } from '../services/translate.service';
 export class PageDirective {
     protected readonly routerLink = inject(RouterLink);
     private readonly translate = inject(TranslateService);
-    private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-    private readonly renderer = inject(Renderer2);
-    /** L'avviso di nuova scheda aggiunto in coda al link, finché serve. */
-    private newTabHint: HTMLElement | null = null;
 
     readonly appPage = input.required<PageType>();
     /** Valori per gli eventuali segmenti `:xxx` del path risolto — vedi `NavItemOptions.params`
@@ -63,24 +60,6 @@ export class PageDirective {
             this.routerLink.target = this.target();
         });
 
-        // Dopo il render, fuori dall'idratazione: il nodo in più non è del template e Angular non lo tocca.
-        afterRenderEffect({
-            write: () => {
-                const text = this._external() !== null && (this.target() ?? '_blank') === '_blank'
-                    ? ` (${this.translate.translate('apreNuovaSchedaNav')})`
-                    : null;
-                if (text === null) {
-                    if (this.newTabHint) this.renderer.removeChild(this.host, this.newTabHint);
-                    this.newTabHint = null;
-                    return;
-                }
-                if (!this.newTabHint) {
-                    this.newTabHint = this.renderer.createElement('span') as HTMLElement;
-                    this.renderer.addClass(this.newTabHint, 'visually-hidden');
-                    this.renderer.appendChild(this.host, this.newTabHint);
-                }
-                this.renderer.setProperty(this.newTabHint, 'textContent', text);
-            },
-        });
+        injectNewTabHint(() => this._external() !== null && (this.target() ?? '_blank') === '_blank');
     }
 }

@@ -80,7 +80,7 @@ export class NuovaComponent extends PageBaseComponent<void> { }
 <a [appPage]="PageType.NuovaPagina">Vai</a>   <!-- mai URL grezzi -->
 <a [appPage]="PageType.Articolo" [appPageParams]="{ slug: a.slug }" [appPageQueryParams]="{ g: '1' }">…</a>   <!-- rotta con :param e query -->
 ```
-Su una pagina esterna (`externalUrl`) `[appPage]` apre l'URL in una nuova scheda (`target` per cambiarlo), e aggiunge da sé al link il testo nascosto «(apre in una nuova scheda)»: non scriverlo a mano.
+Su una pagina esterna (`externalUrl`) `[appPage]` apre l'URL in una nuova scheda (`target` per cambiarlo), e aggiunge da sé al link il testo nascosto «(apre in una nuova scheda)»: non scriverlo a mano. Un link esterno che non è una pagina del sito (un URL dal backend, il sito di un fornitore) è `<a [href]="url" appNuovaScheda>`, con gli stessi `target`, `rel` e avviso; `[appNuovaScheda]="cond"` per deciderlo caso per caso. Mai `target="_blank"` scritto a mano.
 `path` accetta anche un segmento diverso per lingua invece della stringa (`path: { it: 'nuova', en: 'new' }`, con più lingue configurate): lo switch lingua e la sitemap/hreflang seguono in automatico, nessun altro punto da toccare. Una lingua senza una propria chiave ricade sul segmento della lingua di default.
 
 #### ContentLoader con ApiService (withApi)
@@ -174,6 +174,7 @@ const elenco = joinList(lang, ['a', 'b', 'c']);                 // utils/list-fo
 behavior: prefersReducedMotion() ? 'auto' : 'smooth'            // utils/breakpoints.ts
 const lingua = normalizeLangTag('en-GB');                       // utils/lang-tag.ts: 'en', o null se il tag non è valido
 private readonly isActive = injectIsPathActive();               // utils/route-active.ts: isActive('/contatti') = pagina corrente
+onCleanup(observeHeight(el, h => …));                           // utils/element-height.ts: altezza subito e a ogni cambio, mai un ResizeObserver a mano
 readonly panelId = injectUniqueId('filtri');                    // services/unique-id.service.ts: 'filtri-0', 'filtri-1'… per aria-controls/for, uguale in SSR e browser
 ```
 In `utils/` vanno solo funzioni trasversali: niente stato, servizi o componenti, nessun import da `site.ts` o dal Dominio, un file per tema, funzioni esportate (mai una classe `Utils` di metodi statici né un file indice). Ciò che vive per una funzione sola resta accanto a lei. Un helper che scrivi nel progetto e che servirebbe anche a un altro figlio è un candidato per l'Engine: proponilo al template, non copiarlo.

@@ -20,10 +20,11 @@ import { environment } from '../../../../../environments/environment';
 import { joinList } from '../../utils/list-format';
 import { languageRegion } from '../../utils/lang-tag';
 import { LEGAL_FACTS, renderInstallationDetails, renderNavigationData, renderNavigationSummary, renderHostingNote, renderRecipients, renderThirdParties, type LegalFacts } from '../../legal/hosting-info';
+import { NuovaSchedaDirective } from '../../directives/new-tab.directive';
 
 @Component({
     selector: 'app-policy',
-    imports: [MarkdownPipe, NgComponentOutlet, NgTemplateOutlet, CookieBannerComponent, AccessibilityStatementComponent],
+    imports: [MarkdownPipe, NgComponentOutlet, NgTemplateOutlet, CookieBannerComponent, AccessibilityStatementComponent, NuovaSchedaDirective],
     templateUrl: './policy.component.html',
     // Gruppi collassabili via <details> nativo (niente JS: il progetto bundle solo il CSS di
     // Bootstrap, non il suo JS — stessa scelta del cookie-banner). Marcatore e freccia sono `.apribile`;

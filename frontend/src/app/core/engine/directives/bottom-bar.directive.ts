@@ -1,5 +1,6 @@
 import { DestroyRef, Directive, ElementRef, afterNextRender, inject } from '@angular/core';
 import { BottomBarsService } from '../services/bottom-bars.service';
+import { observeHeight } from '../utils/element-height';
 
 /**
  * Una barra fissa in fondo allo schermo del progetto («Chiama», «Salva / Annulla»): `<div appBarraFondo>…</div>`. La classe
@@ -15,15 +16,10 @@ export class BarraFondoDirective {
     constructor() {
         const el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
         const bars = inject(BottomBarsService);
-        let observer: ResizeObserver | null = null;
-        afterNextRender(() => {
-            const measure = (): void => bars.set(this, el.offsetHeight);
-            measure();
-            observer = new ResizeObserver(measure);
-            observer.observe(el);
-        });
+        let stop: (() => void) | null = null;
+        afterNextRender(() => { stop = observeHeight(el, h => bars.set(this, h)); });
         inject(DestroyRef).onDestroy(() => {
-            observer?.disconnect();
+            stop?.();
             bars.remove(this);
         });
     }

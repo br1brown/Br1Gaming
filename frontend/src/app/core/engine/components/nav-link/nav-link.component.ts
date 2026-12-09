@@ -3,15 +3,16 @@ import { RouterLink } from '@angular/router';
 import { injectIsPathActive } from '../../utils/route-active';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { NavLink } from '../../shell-nav';
+import { NuovaSchedaDirective } from '../../directives/new-tab.directive';
 
 /** Atomo presentazionale per il singolo link di navigazione, con i tre rami: esterno (`<a href
- *  target="_blank" rel="noopener noreferrer">`), rotta corrente (`<span aria-current="page">`, non
+ *  appNuovaScheda>`), rotta corrente (`<span aria-current="page">`, non
  *  cliccabile), interno (`<a [routerLink]>`) — centralizza l'a11y e la marcatura "rotta attiva" così
  *  i contenitori (footer-nav, navbar) si concentrano solo sul proprio layout. `activeCssClass`
  *  (opzionale) si appende a `cssClass` solo quando la rotta corrisponde. */
 @Component({
     selector: 'app-nav-link',
-    imports: [RouterLink, TranslatePipe],
+    imports: [RouterLink, TranslatePipe, NuovaSchedaDirective],
     templateUrl: './nav-link.component.html',
 })
 export class NavLinkComponent {

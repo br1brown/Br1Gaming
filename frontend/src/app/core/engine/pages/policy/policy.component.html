@@ -52,7 +52,7 @@
                     @for (b of browserLinks(); track b.name) {
                         <li>
                             <a class="text-decoration-none d-inline-flex align-items-center gap-2"
-                               [href]="b.url" target="_blank" rel="noopener noreferrer">
+                               [href]="b.url" appNuovaScheda>
                                 <i class="fa-solid fa-arrow-up-right-from-square small" aria-hidden="true"></i>{{ b.name }}
                             </a>
                         </li>
@@ -127,7 +127,7 @@
                                 <span [attr.aria-label]="providerFieldLabel() + ': ' + cookie.provider">
                                     <i class="fa-solid fa-building me-1" aria-hidden="true"></i>
                                     @if (cookie.providerUrl) {
-                                        <a [href]="cookie.providerUrl" target="_blank" rel="noopener noreferrer">{{ cookie.provider }}</a>
+                                        <a [href]="cookie.providerUrl" appNuovaScheda>{{ cookie.provider }}</a>
                                     } @else {
                                         {{ cookie.provider }}
                                     }

@@ -15,8 +15,7 @@
    [class.mw-100]="truncate()"
    [style.min-width]="truncate() ? 0 : null"
    [href]="href()"
-   [attr.target]="opensNewTab() ? '_blank' : null"
-   [attr.rel]="opensNewTab() ? 'noopener noreferrer' : null"
+   [appNuovaScheda]="opensNewTab()"
    (click)="handleClick($event)"
    [attr.title]="showText() ? (truncate() ? text() : null) : ariaLabel()"
    [attr.aria-label]="showText() ? null : accessibleLabel()">
@@ -30,8 +29,5 @@
               [animation]="variant() === 'badge' ? 'lift' : 'none'" />
     @if (showText()) {
         <span [class.text-break]="!truncate()" [class.text-truncate]="truncate()" [style.min-width]="truncate() ? 0 : null">{{ text() }}</span>
-        @if (opensNewTab()) {
-            <span class="visually-hidden"> ({{ 'apreNuovaSchedaNav' | translate }})</span>
-        }
     }
 </a>

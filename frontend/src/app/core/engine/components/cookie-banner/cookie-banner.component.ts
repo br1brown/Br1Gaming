@@ -8,6 +8,7 @@ import { ContestoSito } from '../../../../site';
 import { MarkdownLitePipe } from '../../pipes/markdown-lite.pipe';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { injectIsBrowser } from '../../utils/platform';
+import { observeHeight } from '../../utils/element-height';
 
 @Component({
     selector: 'app-cookie-banner',
@@ -71,11 +72,7 @@ export class CookieBannerComponent {
             if (this.panelMode()) return;
             const el = this.barEl()?.nativeElement;
             if (!el) { rootStyle.removeProperty('--cookieBarOffset'); return; }
-            const write = (): void => rootStyle.setProperty('--cookieBarOffset', `${el.offsetHeight}px`);
-            untracked(write);
-            const observer = new ResizeObserver(write);
-            observer.observe(el);
-            onCleanup(() => observer.disconnect());
+            onCleanup(untracked(() => observeHeight(el, h => rootStyle.setProperty('--cookieBarOffset', `${h}px`))));
         });
         inject(DestroyRef).onDestroy(() => {
             if (!this.panelMode()) rootStyle.removeProperty('--cookieBarOffset');
