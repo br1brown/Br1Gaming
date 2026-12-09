@@ -91,13 +91,13 @@ main#main-content {
 }
 
 .btn-outline-secondary {
-    border-color: color-mix(in srgb, currentColor 18%, transparent);
+    border-color: color-mix(in srgb, currentColor var(--velaturaForte), transparent);
     color: inherit;
 }
 
 .btn-outline-secondary:hover,
 .btn-outline-secondary:focus-visible {
-    background-color: color-mix(in srgb, currentColor 8%, transparent);
+    background-color: color-mix(in srgb, currentColor var(--velatura), transparent);
     border-color: color-mix(in srgb, currentColor 22%, transparent);
     color: inherit;
 }

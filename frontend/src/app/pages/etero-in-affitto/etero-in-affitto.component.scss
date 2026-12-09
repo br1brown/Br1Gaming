@@ -144,26 +144,8 @@
         justify-content: space-between;
         gap: var(--space-3);
         min-block-size: var(--touchTarget);
-        cursor: pointer;
-        list-style: none;
-        &::-webkit-details-marker { display: none; }
-        // Freccia che ruota all'apertura.
-        &::after {
-            content: '';
-            flex: none;
-            inline-size: 0.5em;
-            block-size: 0.5em;
-            border-inline-end: 2px solid currentColor;
-            border-block-end: 2px solid currentColor;
-            transform: rotate(45deg);
-            transition: transform var(--movimentoMicro);
-        }
     }
-    &[open] summary::after { transform: rotate(-135deg); }
     &[open] { padding-block-end: var(--space-3); }
-}
-@media (prefers-reduced-motion: reduce) {
-    .faq__item summary::after { transition: none; }
 }
 
 // ── Chiusura ──────────────────────────────────────────────────────

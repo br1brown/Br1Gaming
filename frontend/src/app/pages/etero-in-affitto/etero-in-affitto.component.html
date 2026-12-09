@@ -104,8 +104,8 @@
         <h2 [id]="section.id + '-h'" class="h2 fw-bold section-title">{{ section.heading }}</h2>
         <div class="faq">
             @for (item of section.items; track $index) {
-            <details class="faq__item">
-                <summary class="fw-semibold">{{ item.question }}</summary>
+            <details class="faq__item apribile">
+                <summary class="fw-semibold">{{ item.question }}<i class="freccia-apri fa-solid fa-chevron-down fa-xs" aria-hidden="true"></i></summary>
                 <p class="mb-0 mt-2">{{ item.answer }}</p>
             </details>
             }

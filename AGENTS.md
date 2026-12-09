@@ -80,7 +80,7 @@ export class NuovaComponent extends PageBaseComponent<void> { }
 <a [appPage]="PageType.NuovaPagina">Vai</a>   <!-- mai URL grezzi -->
 <a [appPage]="PageType.Articolo" [appPageParams]="{ slug: a.slug }" [appPageQueryParams]="{ g: '1' }">…</a>   <!-- rotta con :param e query -->
 ```
-Su una pagina esterna (`externalUrl`) `[appPage]` apre l'URL in una nuova scheda (`target` per cambiarlo), e aggiunge da sé al link il testo nascosto «(apre in una nuova scheda)»: non scriverlo a mano.
+Su una pagina esterna (`externalUrl`) `[appPage]` apre l'URL in una nuova scheda (`target` per cambiarlo), e aggiunge da sé al link il testo nascosto «(apre in una nuova scheda)»: non scriverlo a mano. Un link esterno che non è una pagina del sito (un URL dal backend, il sito di un fornitore) è `<a [href]="url" appNuovaScheda>`, con gli stessi `target`, `rel` e avviso; `[appNuovaScheda]="cond"` per deciderlo caso per caso. Mai `target="_blank"` scritto a mano.
 `path` accetta anche un segmento diverso per lingua invece della stringa (`path: { it: 'nuova', en: 'new' }`, con più lingue configurate): lo switch lingua e la sitemap/hreflang seguono in automatico, nessun altro punto da toccare. Una lingua senza una propria chiave ricade sul segmento della lingua di default.
 
 #### ContentLoader con ApiService (withApi)
@@ -174,6 +174,7 @@ const elenco = joinList(lang, ['a', 'b', 'c']);                 // utils/list-fo
 behavior: prefersReducedMotion() ? 'auto' : 'smooth'            // utils/breakpoints.ts
 const lingua = normalizeLangTag('en-GB');                       // utils/lang-tag.ts: 'en', o null se il tag non è valido
 private readonly isActive = injectIsPathActive();               // utils/route-active.ts: isActive('/contatti') = pagina corrente
+onCleanup(observeHeight(el, h => …));                           // utils/element-height.ts: altezza subito e a ogni cambio, mai un ResizeObserver a mano
 readonly panelId = injectUniqueId('filtri');                    // services/unique-id.service.ts: 'filtri-0', 'filtri-1'… per aria-controls/for, uguale in SSR e browser
 ```
 In `utils/` vanno solo funzioni trasversali: niente stato, servizi o componenti, nessun import da `site.ts` o dal Dominio, un file per tema, funzioni esportate (mai una classe `Utils` di metodi statici né un file indice). Ciò che vive per una funzione sola resta accanto a lei. Un helper che scrivi nel progetto e che servirebbe anche a un altro figlio è un candidato per l'Engine: proponilo al template, non copiarlo.
@@ -322,6 +323,8 @@ Un componente (Engine o di progetto) non sceglie padding, taglie di testo, altez
   box-shadow: var(--shadowElevated);
   transition: background-color var(--movimentoMicro); // pagina / pannello / micro, da `movimento`
 }
+.mia-voce:hover { background-color: color-mix(in srgb, currentColor var(--velatura), transparent); }   // --velaturaForte per voce corrente e fili
+.mia-barra { @include lib.barra-in-fondo; z-index: var(--z-fab); }   // @use 'engine/base/lib' as lib; padding vicino al notch: lib.padding-area-sicura
 @media (prefers-reduced-motion: reduce) { .mio-pannello { transition: none; } }
 ```
 ```html
@@ -334,7 +337,7 @@ Un componente (Engine o di progetto) non sceglie padding, taglie di testo, altez
 <!-- Layout di pagina: classi Bootstrap (la demo le usa apposta), niente utility parallele -->
 <section class="mb-5"> <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3"> … </div> </section>
 ```
-Modifiche non salvate in un editor: `LeaveGuardService.registerDirty` (ricetta «Modifiche non salvate» sopra). Tempo relativo ("2 ore fa"): `localization.formatter.relativeTime(iso)`. Animazioni JS (canvas, timer): `injectPrefersReducedMotion()` da `core/engine/utils/breakpoints.ts`. Link a una mappa: `ContactUrl.maps(indirizzo)`. Card/tile che si sollevano al passaggio: classe `lift-on-hover`, mai un `:hover { transform }` a mano. Una barra fissa in fondo (carrello, totale, azioni): `<div appBarraFondo>`, mai un `position: fixed; bottom: 0` a mano (la direttiva somma la sua altezza a `--bottomBarOffset`, e FAB e focus le restano sopra). Un testo sopra lo smoke o un'immagine: `<span class="velo-sfondo">`, un velo del fondo del tema dietro al solo testo, mai un `background: rgba(…)` scritto a mano.
+Modifiche non salvate in un editor: `LeaveGuardService.registerDirty` (ricetta «Modifiche non salvate» sopra). Tempo relativo ("2 ore fa"): `localization.formatter.relativeTime(iso)`. Animazioni JS (canvas, timer): `injectPrefersReducedMotion()` da `core/engine/utils/breakpoints.ts`. Link a una mappa: `ContactUrl.maps(indirizzo)`. Card/tile che si sollevano al passaggio: classe `lift-on-hover`, mai un `:hover { transform }` a mano. Un testo scritto dalle persone che deve tenere i suoi a capo: `testo-righe`; un markdown o un `ng-content` in un riquadro che lascia spazio sotto l'ultimo blocco: `ultimo-a-filo` sul contenitore, mai un `> :last-child { margin-bottom: 0 }` a mano. Un `<details>` con la freccia che gira: `apribile` sul `<details>` e `freccia-apri` sul glifo, mai un `summary::-webkit-details-marker` e una rotazione a mano. Una barra fissa in fondo (carrello, totale, azioni): `<div appBarraFondo>`, mai un `position: fixed; bottom: 0` a mano (la direttiva somma la sua altezza a `--bottomBarOffset`, e FAB e focus le restano sopra). Un testo sopra lo smoke o un'immagine: `<span class="velo-sfondo">`, un velo del fondo del tema dietro al solo testo, mai un `background: rgba(…)` scritto a mano.
 Per un pannello a comparsa tuo (dropdown, popover non-CDK): `injectDismiss({ open, close, returnFocus })` da `core/engine/utils/dismiss.ts` dà Escape "a pila" (chiude solo il più interno) e click fuori, con focus di ritorno al trigger. Aprire un pannello chiude gli altri aperti che non lo contengono (un dropdown della navbar chiude il campanellino, non il menu mobile che lo ospita): il contenitore è l'host del componente, e se lo stesso host ospita due pannelli indipendenti lo stringi con `region: () => this.pannello()?.nativeElement` (l'elemento che tiene pannello e trigger).
 
 #### Caricare file da un form (upload)

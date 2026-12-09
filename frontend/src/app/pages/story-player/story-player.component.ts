@@ -23,9 +23,6 @@ import { PageBaseComponent } from '../../core/engine/pages/page-base.component';
     styles: [`
         /* Immagine rotta (AssetDirective la nasconde): via l'intero contenitore, niente banda vuota. */
         .story-cover:has(> img.asset-broken--decorative) { display: none; }
-        details > summary { cursor: pointer; list-style: none; }
-        details > summary::-webkit-details-marker { display: none; }
-        details[open] .story-history-caret { transform: rotate(90deg); }
         .story-scene { animation: scenePop .35s ease-out; }
         @keyframes scenePop { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
         /* Cover intera: sfondo morbido (tone-adaptive Bootstrap) dietro le bande del contain;

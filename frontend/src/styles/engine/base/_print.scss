@@ -75,6 +75,15 @@
         max-width: none !important;
     }
 
+    /* Un riquadro o una voce d'elenco non si spezza fra due fogli, e un titolo non resta solo in fondo a uno. */
+    #main-content .card,
+    #main-content li {
+        break-inside: avoid;
+    }
+    #main-content :is(h1, h2, h3, h4, h5, h6) {
+        break-after: avoid;
+    }
+
     /* Il pannello perde l'aspetto da card e i vincoli di griglia: piena larghezza. */
     .content-panel {
         width: 100% !important;

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, Directive, ElementRef, Injector, Renderer2, REQUEST, afterNextRender, computed, effect, inject, input, isDevMode, signal, viewChild } from '@angular/core';
 import { AssetDirective } from '../../directives/asset.directive';
+import { NuovaSchedaDirective } from '../../directives/new-tab.directive';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { CookieConsentService } from '../../services/cookie-consent.service';
 import { COOKIE_MAP } from '../../../services/cookie-registry';
@@ -49,7 +50,7 @@ export class EmbedFrameDirective {
  *  Un oggetto non valido non disegna niente. L'host del frame va in `frame-src`; in sviluppo un host bloccato dalla CSP, o una categoria che nessuna voce di `COOKIE_MAP` copre, si segnala in console. */
 @Component({
     selector: 'app-embed',
-    imports: [AssetDirective, EmbedFrameDirective, IconComponent, TranslatePipe],
+    imports: [AssetDirective, EmbedFrameDirective, IconComponent, TranslatePipe, NuovaSchedaDirective],
     changeDetection: ChangeDetectionStrategy.OnPush,
     host: { class: 'd-block' },
     template: `
@@ -69,12 +70,12 @@ export class EmbedFrameDirective {
                                 <p class="fw-semibold mb-0 text-break">{{ source().title }}</p>
                                 @if (source().subtitle) { <p class="small text-body-secondary mb-1 text-break">{{ source().subtitle }}</p> }
                                 <p class="small text-body-secondary mb-2">{{ 'embedAvviso' | translate: r.label }}
-                                    @if (r.privacyUrl) { <a [href]="r.privacyUrl" target="_blank" rel="noopener noreferrer">{{ 'embedPrivacy' | translate: r.label }}</a> }</p>
+                                    @if (r.privacyUrl) { <a [href]="r.privacyUrl" appNuovaScheda>{{ 'embedPrivacy' | translate: r.label }}</a> }</p>
                                 <div class="d-flex flex-wrap align-items-center gap-2">
                                     <button type="button" class="btn btn-primary btn-touch" (click)="load()">
                                         <i class="fa-solid fa-circle-play me-1" aria-hidden="true"></i>{{ 'embedCarica' | translate }}
                                     </button>
-                                    <a class="btn btn-link btn-touch" [href]="r.openUrl" target="_blank" rel="noopener noreferrer">{{ 'embedApriSu' | translate: r.label }}</a>
+                                    <a class="btn btn-link btn-touch" [href]="r.openUrl" appNuovaScheda>{{ 'embedApriSu' | translate: r.label }}</a>
                                 </div>
                             </div>
                         </div>
@@ -83,7 +84,7 @@ export class EmbedFrameDirective {
             </div>
             @if (loaded()) {
                 <!-- Un frame che mostra un errore (profilo privato, X-Frame-Options) non lo dice al componente: la via d'uscita resta sempre raggiungibile. -->
-                <p class="small mb-0 mt-1 text-end"><a [href]="r.openUrl" target="_blank" rel="noopener noreferrer">{{ 'embedApriSu' | translate: r.label }}</a></p>
+                <p class="small mb-0 mt-1 text-end"><a [href]="r.openUrl" appNuovaScheda>{{ 'embedApriSu' | translate: r.label }}</a></p>
             }
         }
     `,

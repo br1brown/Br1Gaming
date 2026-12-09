@@ -2,7 +2,7 @@
     @if (accordion()) {
         <!-- Footer: accordion su <details> nativo (niente JS Bootstrap), chiuso di default, header con
              stato Aperto/Chiuso di oggi + chevron che ruota su [open]; il corpo mostra la settimana. -->
-        <details class="opening-hours border rounded overflow-hidden">
+        <details class="opening-hours apribile border rounded overflow-hidden">
             <summary class="d-flex align-items-center gap-2 px-3 py-2 fw-semibold">
                 <i class="fa-solid fa-calendar-days" aria-hidden="true"></i>
                 @if (label()) { <span>{{ label() }}</span> }
@@ -18,7 +18,7 @@
                             }
                         </span>
                     }
-                    <i class="oh-caret fa-solid fa-chevron-down" aria-hidden="true"></i>
+                    <i class="freccia-apri fa-solid fa-chevron-down" aria-hidden="true"></i>
                 </span>
             </summary>
             <div class="px-3 pb-2 pt-1 border-top">

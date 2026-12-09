@@ -28,7 +28,7 @@ export interface ImmagineApertura {
                 <img class="apertura-immagine__img" [src]="img.src" [alt]="img.alt" fetchpriority="high" loading="eager" decoding="async" />
             }
             <div class="apertura-immagine__corpo shell-line">
-                <div class="apertura-immagine__testo">
+                <div class="apertura-immagine__testo ultimo-a-filo">
                     <ng-content />
                 </div>
             </div>

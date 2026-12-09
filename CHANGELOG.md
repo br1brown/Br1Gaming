@@ -2,6 +2,32 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Link in nuova scheda e altezza delle barre in un posto solo
+
+- Direttiva `appNuovaScheda` (Engine, `directives/new-tab.directive.ts`): `<a [href]="url" appNuovaScheda>` mette `target="_blank"`, `rel="noopener noreferrer"` e l'avviso nascosto «(apre in una nuova scheda)». `app-nav-link`, `app-link-badge`, `[appPage]`, l'embed e le pagine legali la usano al posto delle loro versioni. Il link al fornitore di un cookie, quello ai siti dei fornitori nella Cookie Policy e i tre link di `app-embed` prima aprivano una nuova scheda senza l'avviso: adesso l'hanno.
+- `observeHeight(el, cb)` in `utils/element-height.ts`: l'altezza di un elemento subito e a ogni cambio. Cookie banner, fascia offline e `appBarraFondo` la usano al posto dei loro `ResizeObserver`.
+
+Al merge
+- Un link del progetto con `target="_blank"` scritto a mano passa ad `appNuovaScheda`, che aggiunge anche l'avviso per gli screen reader.
+
+### Velature e area sicura in un posto solo
+
+- `--velatura` (10%) e `--velaturaForte` (18%) in `_tokens.scss`: quanto colore del testo velare sul fondo al passaggio di una voce, e per la voce corrente o un filo di separazione. Dropdown della navbar, menu contestuale, orari di apertura, footer e pannello mobile li usano al posto dei loro numeri: il passaggio sul menu contestuale scende da 14% a 10% e quello sugli orari sale da 8% a 10%, il filo del menu contestuale sale da 14% a 18%.
+- Mixin `lib.padding-area-sicura` e `lib.barra-in-fondo` in `_lib.scss`: padding che non finisce sotto il notch o la barra dei gesti, e la barra fissa in fondo. `.barra-fondo`, fascia offline, cookie banner e pannello mobile della navbar li usano al posto dei loro calcoli.
+
+Al merge
+- Un figlio con un `color-mix(in srgb, currentColor N%, transparent)` per il passaggio o i fili può passare ai due token; con un padding scritto a mano su `env(safe-area-inset-*)`, ai mixin.
+
+### Testo su più righe, ultimo blocco a filo, `<details>` con la freccia, stampa senza pezzi spezzati
+
+- `.ultimo-a-filo` sul contenitore di un contenuto che non si scrive a mano (pipe `markdown`, `ng-content`): l'ultimo blocco non lascia il suo margine sotto. Cookie banner e `app-apertura-immagine` la usano al posto delle loro regole.
+- `.testo-righe` (Engine, `styles/engine/base/_utilities.scss`): un testo semplice scritto dalle persone tiene i suoi a capo (`white-space: pre-line`).
+- `.apribile` sul `<details>` e `.freccia-apri` sul glifo del `<summary>`: niente marcatore del browser, freccia che gira all'apertura (in giù si capovolge, verso destra scende), ferma con "meno movimento". Cookie banner, orari di apertura e gruppi della Cookie Policy la usano al posto delle loro tre copie.
+- Stampa (`_print.scss`): una `.card` o una voce d'elenco non si spezza fra due fogli, un titolo non resta solo in fondo a uno.
+
+Al merge
+- Un figlio che aveva una sua classe per `white-space: pre-line`, per il margine sotto l'ultimo blocco di un riquadro, per la freccia di un `<details>` o per le stesse regole di stampa la toglie e usa quella dell'Engine. L'apertura dei `<details>` in stampa c'era già (`AppComponent`): una regola CSS del progetto che fa lo stesso si toglie.
+
 ### Font come ruoli del design system, login e menu utente dell'Engine, `site.ts` e design system a gruppi
 
 Font

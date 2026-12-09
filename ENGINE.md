@@ -281,6 +281,7 @@ Ogni comportamento che prima si riscriveva a mano in più file ha ora un solo mo
 | Sapere se si è nel browser (SSR) | `injectIsBrowser()` (injection context) | `utils/platform.ts` |
 | Sapere se un percorso è la pagina corrente, reattivo alla navigazione | `injectIsPathActive()` (injection context) → `(path) => boolean` | `utils/route-active.ts` |
 | Leggere un URL senza `try` | `tryParseUrl(valore, base?)` → `URL \| null` | `utils/url-parse.ts` |
+| Seguire l'altezza di un elemento (una barra fissa che dichiara quanto spazio occupa) | `observeHeight(el, h => …)` → funzione che smette | `utils/element-height.ts` |
 | Il sottotag lingua di un tag BCP-47 | `normalizeLangTag(tag)` | `utils/lang-tag.ts` |
 | Il locale di `og:locale`, la regione di una lingua | `toOpenGraphLocale(lang)`, `languageRegion(lang)` | `utils/lang-tag.ts` |
 | Mettere testo in HTML o in XML/SVG | `escapeHtml(s)`, `escapeXml(s)` | `utils/html-escape.ts` |

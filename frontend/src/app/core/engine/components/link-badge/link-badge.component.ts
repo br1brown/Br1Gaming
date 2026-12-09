@@ -1,13 +1,13 @@
 import { Component, ChangeDetectionStrategy, computed, inject, input } from '@angular/core';
 import { IconComponent, readableForegroundColor } from '../icon/icon.component';
-import { TranslatePipe } from '../../pipes/translate.pipe';
 import { TranslateService } from '../../services/translate.service';
+import { NuovaSchedaDirective } from '../../directives/new-tab.directive';
 
 /** Presentazionale: unico template del link "a badge" (icona-pastiglia + testo opzionale); nuova
  *  scheda solo per i link web (non mailto/tel). Le famiglie contatti/social passano solo i dati. */
 @Component({
     selector: 'app-link-badge',
-    imports: [IconComponent, TranslatePipe],
+    imports: [IconComponent, NuovaSchedaDirective],
     changeDetection: ChangeDetectionStrategy.OnPush,
     templateUrl: './link-badge.component.html',
     styleUrl: './link-badge.component.scss',
@@ -54,8 +54,8 @@ export class LinkBadgeComponent {
      *  click non naviga affatto — dire "si apre in una nuova scheda" sarebbe falso. */
     protected readonly opensNewTab = computed(() => !this.action() && /^https?:/i.test(this.href()));
 
-    /** Nome accessibile quando il testo non è visibile: l'etichetta più l'avviso di nuova scheda,
-     *  lo stesso che NavLinkComponent dà ai link esterni. */
+    /** Nome accessibile quando il testo non è visibile: l'etichetta più l'avviso di nuova scheda (con un
+     *  `aria-label` il testo aggiunto da `appNuovaScheda` non conta nel nome). */
     protected readonly accessibleLabel = computed(() => {
         const label = this.ariaLabel();
         return this.opensNewTab() ? `${label} (${this.translate.translate('apreNuovaSchedaNav')})` : label;

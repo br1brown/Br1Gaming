@@ -1,12 +1,10 @@
 @if (link().isExternal) {
     <a [class]="cssClass()"
        [href]="link().path"
-       target="_blank"
-       rel="noopener noreferrer"
+       appNuovaScheda
        (click)="onClick()">
         {{ link().label | translate }}
         <i class="fa-solid fa-arrow-up-right-from-square nav-external-icon" aria-hidden="true"></i>
-        <span class="visually-hidden"> ({{ 'apreNuovaSchedaNav' | translate }})</span>
     </a>
 } @else if (isActive()) {
     <span [class]="resolvedClass()" aria-current="page">

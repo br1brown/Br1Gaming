@@ -52,7 +52,7 @@
                     @for (b of browserLinks(); track b.name) {
                         <li>
                             <a class="text-decoration-none d-inline-flex align-items-center gap-2"
-                               [href]="b.url" target="_blank" rel="noopener noreferrer">
+                               [href]="b.url" appNuovaScheda>
                                 <i class="fa-solid fa-arrow-up-right-from-square small" aria-hidden="true"></i>{{ b.name }}
                             </a>
                         </li>
@@ -87,7 +87,7 @@
          nel DOM (trasparenza/SEO), solo nascoste visivamente finché non si espande. -->
     <div class="d-flex flex-column gap-3 my-4">
         @for (group of cookieGroups(); track group.category) {
-            <details class="cookie-group card shadow-sm overflow-hidden">
+            <details class="cookie-group apribile card shadow-sm overflow-hidden">
                 <summary class="card-body d-flex align-items-center gap-3 p-4 user-select-none">
                     <div class="bg-body-tertiary rounded p-3 d-flex align-items-center justify-content-center flex-shrink-0">
                         @switch (group.category) {
@@ -104,7 +104,7 @@
                         }
                     </div>
                     <span class="cookie-group__hint text-body-secondary small d-none d-sm-inline text-nowrap">{{ showListLabel() }}</span>
-                    <i class="cookie-group__caret fa-solid fa-chevron-down text-body-secondary flex-shrink-0" aria-hidden="true"></i>
+                    <i class="freccia-apri fa-solid fa-chevron-down text-body-secondary" aria-hidden="true"></i>
                 </summary>
                 <div class="list-group list-group-flush border-top">
                     @for (cookie of group.cookies; track cookie.name) {
@@ -127,7 +127,7 @@
                                 <span [attr.aria-label]="providerFieldLabel() + ': ' + cookie.provider">
                                     <i class="fa-solid fa-building me-1" aria-hidden="true"></i>
                                     @if (cookie.providerUrl) {
-                                        <a [href]="cookie.providerUrl" target="_blank" rel="noopener noreferrer">{{ cookie.provider }}</a>
+                                        <a [href]="cookie.providerUrl" appNuovaScheda>{{ cookie.provider }}</a>
                                     } @else {
                                         {{ cookie.provider }}
                                     }

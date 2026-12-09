@@ -39,6 +39,12 @@
     /* Maiuscoletto di etichette/intestazioni (voci navbar, titoli colonna footer). */
     --ls-wide: 0.04em;
 
+    /* Velatura del colore del testo su un fondo qualunque, sempre `color-mix(in srgb, currentColor <velatura>, transparent)`:
+       --velatura per il passaggio e il focus di una voce (menu, <summary>), --velaturaForte per la voce corrente e i
+       fili di separazione. Due gradini soli: la stessa interazione ha lo stesso peso in ogni componente. */
+    --velatura: 10%;
+    --velaturaForte: 18%;
+
     /* Target di tocco minimo (WCAG 2.5.5, 44px): ogni controllo cliccabile da solo — bottone icona,
        voce di menu, toggle — non scende sotto. Unica eccezione: toolbar dense .btn-sm (2.5.8, 24px). */
     --touchTarget: 2.75rem;
