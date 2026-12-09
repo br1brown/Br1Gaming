@@ -26,13 +26,9 @@ import { LEGAL_FACTS, renderInstallationDetails, renderNavigationData, renderNav
     imports: [MarkdownPipe, NgComponentOutlet, NgTemplateOutlet, CookieBannerComponent, AccessibilityStatementComponent],
     templateUrl: './policy.component.html',
     // Gruppi collassabili via <details> nativo (niente JS: il progetto bundle solo il CSS di
-    // Bootstrap, non il suo JS — stessa scelta del cookie-banner). Il resto dello stile è tutto
-    // classi Bootstrap; qui restano solo le 3 regole che nessuna utility può esprimere su <details>:
-    // togliere il marker del browser e ruotare/nascondere l'affordance in stato [open].
+    // Bootstrap, non il suo JS — stessa scelta del cookie-banner). Marcatore e freccia sono `.apribile`;
+    // qui resta solo il suggerimento «apri» che sparisce a gruppo aperto.
     styles: [`
-        .cookie-group > summary { cursor: pointer; list-style: none; }
-        .cookie-group > summary::-webkit-details-marker { display: none; }
-        .cookie-group[open] > summary .cookie-group__caret { transform: rotate(180deg); }
         .cookie-group[open] > summary .cookie-group__hint { display: none; }
         /* Nomi cookie: token lunghi senza spazi (es. _ga_ABCDEF…) devono andare a capo,
            altrimenti sforano la riga e vengono tagliati dall'overflow-hidden della card. */

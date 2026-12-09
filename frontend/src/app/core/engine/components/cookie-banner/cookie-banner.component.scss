@@ -99,10 +99,6 @@ app-cookie-banner .cookie-banner-modern .cookie-banner__content {
     max-width: 70ch;
 }
 
-app-cookie-banner .cookie-banner-modern .cookie-banner__text > *:last-child {
-    margin-bottom: 0;
-}
-
 app-cookie-banner .cookie-banner-modern .cookie-banner__shell--detailed {
     grid-template-columns: 1fr;
 }
@@ -127,36 +123,8 @@ app-cookie-banner .cookie-category > *:not(summary) {
     overflow: hidden;
 }
 
-/* Solo proprietà che Bootstrap non copre — list-style/cursor sull'elemento
-   <summary>; layout/gap/user-select sono utility nell'HTML. */
-app-cookie-banner .cookie-category summary {
-    list-style: none;
-    cursor: pointer;
-}
-
-app-cookie-banner .cookie-category summary::-webkit-details-marker {
-    display: none;
-}
-
-app-cookie-banner .cookie-category summary::after {
-    content: '';
-    display: inline-block;
-    width: 0.5rem;
-    height: 0.5rem;
-    border-right: 1.5px solid currentColor;
-    border-bottom: 1.5px solid currentColor;
-    transform: rotate(-45deg);
-    transition: transform var(--movimentoMicro, 0.15s);
-    flex-shrink: 0;
-}
-
-app-cookie-banner .cookie-category[open] summary::after {
-    transform: rotate(45deg);
-}
-
 @media (prefers-reduced-motion: reduce) {
     app-cookie-banner .cookie-category { transition: none; }
-    app-cookie-banner .cookie-category summary::after { transition: none; }
     app-cookie-banner .cookie-banner__shell { animation: none; }
 }
 

@@ -238,3 +238,38 @@ img.asset-broken--decorative {
 @media (forced-colors: active) {
     .velo-sfondo { background-color: Canvas; color: CanvasText; }
 }
+
+/* Testo semplice scritto dalle persone (note, descrizioni, condizioni): gli a capo di chi l'ha scritto restano.
+   Bootstrap ha `text-wrap`/`text-nowrap`, non questo. Per un testo con formattazione c'è la pipe `markdown`. */
+.testo-righe {
+    white-space: pre-line;
+}
+
+/* <details> con una freccia che gira all'apertura, al posto del marcatore del browser: `.apribile` sul <details>,
+   `.freccia-apri` sul glifo dentro il <summary>. Una freccia in giù si capovolge, una verso destra scende. */
+.apribile > summary {
+    list-style: none;
+    cursor: pointer;
+}
+.apribile > summary::-webkit-details-marker {
+    display: none;
+}
+.freccia-apri {
+    flex-shrink: 0;
+    transition: transform var(--movimentoMicro, 0.15s);
+}
+.apribile[open] > summary .freccia-apri {
+    transform: rotate(180deg);
+}
+.apribile[open] > summary .freccia-apri:is(.fa-chevron-right, .fa-angle-right, .fa-caret-right) {
+    transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+    .freccia-apri { transition: none; }
+}
+
+/* Contenuto che non si scrive a mano (pipe `markdown`, `ng-content`) dentro un riquadro: l'ultimo blocco non lascia
+   il suo margine sotto. Come `.card-text:last-child` e `.blockquote > :last-child` di Bootstrap, su qualunque contenitore. */
+.ultimo-a-filo > :last-child {
+    margin-bottom: 0;
+}
