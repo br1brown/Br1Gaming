@@ -591,6 +591,9 @@ public sealed class MbebGenerator : GeneratorBase
     // Il mestiere apre una frase sola: «poliziotto di 26 anni…; poliziotto che ce l'ha con…» sono due
     // presentazioni. Ripeterlo a metà frase («il lavoro da poliziotto l'ha perso…») resta permesso.
     internal static readonly Etichetta MestiereInApertura = Etichetta.InApertura(Professioni.M);
+    // La donna si nomina una volta sola: «tirannico con la commessa conosciuta su Bumble…; ha rotto
+    // con la commessa conosciuta su Bumble…» ripete la stessa presentazione per intero.
+    internal static readonly Etichetta DonnaNominata = Donne;
 
     /// <inheritdoc />
     public override string Slug => "mbeb";
@@ -605,7 +608,7 @@ public sealed class MbebGenerator : GeneratorBase
     public override Frase? Apertura => new($"## {Nome.M},\n");
 
     /// <inheritdoc />
-    public override List<Etichetta>? UniqueLabels { get; } = [Vanta, Definisce, Dice, FrasiTipiche, EtaDichiarata, MestiereInApertura];
+    public override List<Etichetta>? UniqueLabels { get; } = [Vanta, Definisce, Dice, FrasiTipiche, EtaDichiarata, MestiereInApertura, DonnaNominata];
 
     /// <inheritdoc />
     public override List<string>? ExclusiveGroups { get; } = [Gruppi.Identita, FrasiTipiche.Key, Donne.Key];
@@ -669,7 +672,9 @@ public sealed class MbebGenerator : GeneratorBase
         new($"di {Eta.Anziano} anni, {Parente.Anziano.M} incredibilmente {DifettiSociali} e {Vibes}", 3),
         new($"{Professioni.M.Fissato} {DifettiSociali}, un classico", 2),
         new($"ragazzino di {Eta.Minorenne} anni, già {DifettiSociali} nei commenti contro {Hating}", 4),
-        new($"_‘imprenditore’_ (in realtà è un {Professioni.M.Fissato}), già con il mindset da {DifettiSociali}", 8),
+        // «CEO & Founder» e non «imprenditore»: il mestiere pescato può essere proprio imprenditore, e
+        // «‘imprenditore’ (in realtà è un imprenditore)» si smentirebbe da solo.
+        new($"_‘CEO & Founder’_ su LinkedIn (in realtà è un {Professioni.M.Fissato}), già con il mindset da {DifettiSociali}", 8),
         new($"{Professioni.M.Fissato} {DifettiSociali} che nessuno sopporta", 3),
         new($"{Professioni.M.Fissato} che passa le giornate in piazza, {DifettiSociali} {Rincaro}", 4),
         new($"{Professioni.M.Fissato} di {Eta.Anziano} anni, {DifettiSociali} {Rincaro}", 3),

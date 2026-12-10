@@ -412,6 +412,11 @@ public sealed class AnnunciGenerator : GeneratorBase
     };
 
     /// <inheritdoc />
+    // Una moglie per annuncio: chi firma come «titolare (e moglie del titolare)» non avverte poi che
+    // «la moglie del capo passa spesso», perché quella moglie è lei.
+    public override List<Etichetta>? UniqueLabels { get; } = ["moglie del"];
+
+    /// <inheritdoc />
     public override List<Frase> Core { get; } =
     [
         new($"{Azienda}.\n{Requisiti}.\n{Retribuzione}.\n{Extra}"),
