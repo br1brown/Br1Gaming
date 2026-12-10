@@ -20,8 +20,9 @@ import { PageType } from '../../../site';
 export class GeneratorsSectionComponent {
     private readonly api = inject(ApiService);
 
-    /** Classi di colonna passate alla griglia (le sezioni a mezza pagina passano 'col-12'). */
-    readonly itemColClass = input('col-12 col-md-6');
+    /** Colonne della griglia: card con copertina verticale, due per riga su telefono e cinque da
+     *  desktop (dieci generatori = due righe piene). */
+    protected readonly rowClass = 'row-cols-2 row-cols-lg-5';
     /** Mostra la CTA verso i Piaciuti. Default: true (vivono accanto ai generatori). */
     readonly showPiaciutiCta = input(true);
     /** Livello del titolo: 1 nella pagina dedicata, 2 dove la pagina ha già il suo h1 (la home). */
@@ -32,7 +33,7 @@ export class GeneratorsSectionComponent {
     /** Per il link interno nel template (CTA verso i Piaciuti). */
     protected readonly PageType = PageType;
     /** Slot per lo scheletro mostrato durante il caricamento. */
-    protected readonly skeletonSlots = [0, 1, 2, 3];
+    protected readonly skeletonSlots = [0, 1, 2, 3, 4];
 
     /** Catalogo generatori: la sezione se lo carica da sé (reattivo + SSR). */
     private readonly resource = this.api.generatorsResource();

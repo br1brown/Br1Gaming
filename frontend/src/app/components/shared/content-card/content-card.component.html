@@ -1,21 +1,23 @@
-<!-- Copertina fotografica + scrim, stesso trattamento delle card storia in home (dilemma-section):
-     un solo linguaggio visivo per tutte le card di contenuto del sito, non più una riga di lista
-     con miniatura piccola. Tutta la card è il link, la freccia in basso a destra segnala "entra". -->
-<a class="card content-card-cover lift-on-hover overflow-hidden h-100 text-decoration-none"
-   [class.has-image]="imageId()"
+<!-- Copertina in alto, testo sotto: le immagini dei generatori sono quadrate o verticali, e una
+     card larga con il testo sopra la foto ne mostrava solo una striscia. Tutta la card è il link,
+     la freccia in basso a destra segnala "entra". -->
+<a class="card content-card lift-on-hover overflow-hidden h-100 text-decoration-none"
    [appPage]="pageType()" [appPageParams]="params()">
     @if (imageId()) {
-    <!-- File mancante/rotto: AssetDirective mostra il suo segnaposto (l'immagine ha un alt). -->
-    <img [appAsset]="imageId()!"
-         [appAssetSizes]="'(min-width: 768px) 33vw, 50vw'"
-         [alt]="title()"
-         class="content-card-bg"
-         loading="lazy">
-    <span class="content-card-scrim" aria-hidden="true"></span>
+    <div class="content-card-media">
+        <!-- Decorativa: il nome accessibile del link è il titolo, ripeterlo nell'alt lo farebbe leggere due volte. -->
+        <img [appAsset]="imageId()!"
+             [appAssetSizes]="'(min-width: 992px) 20vw, 50vw'"
+             alt=""
+             class="content-card-img"
+             loading="lazy">
+    </div>
     }
-    <h3 class="content-card-title h6 mb-1">{{ title() }}</h3>
-    @if (subtitle()) {
-    <p class="content-card-desc small mb-0">{{ subtitle() }}</p>
-    }
-    <i class="fa-solid fa-chevron-right content-card-arrow" aria-hidden="true"></i>
+    <div class="content-card-body">
+        <h3 class="content-card-title h6 mb-1">{{ title() }}</h3>
+        @if (subtitle()) {
+        <p class="content-card-desc small mb-0">{{ subtitle() }}</p>
+        }
+        <i class="fa-solid fa-chevron-right content-card-arrow" aria-hidden="true"></i>
+    </div>
 </a>

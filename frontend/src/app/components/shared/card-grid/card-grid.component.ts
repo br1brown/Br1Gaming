@@ -34,6 +34,9 @@ export class CardGridComponent {
     /** Classi di colonna di ogni card. Default: 2 per riga da desktop. Le sezioni a mezza pagina
      *  (storie/giochi affiancati) passano 'col-12' per impilare le card in colonna singola. */
     readonly itemColClass = input('col-12 col-md-6');
+    /** Classi in più sulla riga, per le griglie a colonne uguali (es. `row-cols-2 row-cols-lg-5`,
+     *  con `itemColClass` = 'col'). */
+    readonly rowClass = input('');
     /** Sopra questo numero di card compare la barra di ricerca (liste corte non ne hanno bisogno). */
     readonly searchThreshold = input(10);
 

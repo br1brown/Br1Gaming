@@ -410,7 +410,7 @@ public sealed class BucaGenerator : GeneratorBase
     {
         Order = 9,
         Name = "Scuse per dare buca",
-        Description = "Devi disdire? Un colpevole, una disgrazia e una promessa di recuperare: la scusa si scrive da sola.",
+        Description = "Devi disdire? Ecco la scusa giusta per dare buca senza sensi di colpa.",
     };
 
     /// <inheritdoc />
