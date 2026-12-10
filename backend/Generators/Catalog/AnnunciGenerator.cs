@@ -333,7 +333,7 @@ public sealed class AnnunciGenerator : GeneratorBase
         "perditempo", "sognatori", "chi guarda la mezz'ora in più", "prime donne", "chi chiede quanto si guadagna",
         "chi ha già un altro lavoro (o una vita)", "chi pensa che il weekend sia un diritto",
         "ragazze appariscenti", "sognatrici che aspettano il principe azzurro", "principesse",
-        new($"chi ha superato i {27..32} anni"), "chi ha figli, o intende averne", "chi chiede il contratto per iscritto",
+        new($"chi ha superato i {27..32} anni"), "chi ha figli (o intende averne)", "chi chiede il contratto per iscritto",
     };
 
     internal static readonly Tag Invio = new("invio_annunci")
@@ -357,6 +357,10 @@ public sealed class AnnunciGenerator : GeneratorBase
     internal static readonly Tag Mansioni = new("mansioni_annunci")
     {
         new($"Già che c'è, la risorsa si occuperà anche di {Mansione} e {Mansione}"),
+        new($"Tra le mansioni accessorie: {Mansione} e {Mansione}"),
+        new($"Nei tempi morti (pochi), anche {Mansione} e {Mansione}"),
+        new($"Piccoli extra non retribuiti: {Mansione} e {Mansione}"),
+        new($"Completano il ruolo {Mansione} e {Mansione}"),
     };
 
     /// <summary>Le sezioni in più: due per annuncio, nell'ordine dell'annuncio. Poche ma forti, invece di

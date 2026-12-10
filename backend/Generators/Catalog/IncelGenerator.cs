@@ -158,7 +158,7 @@ public sealed class IncelGenerator : GeneratorBase
     public override Frase? Apertura => new($"## {Nome.M},\n");
 
     /// <inheritdoc />
-    public override List<Etichetta>? UniqueLabels { get; } = [Definisce, FaCommenti, Vanta, Fetic];
+    public override List<Etichetta>? UniqueLabels { get; } = [Definisce, FaCommenti, Vanta, Fetic, FrasiTipiche];
 
     /// <inheritdoc />
     public override List<string>? ExclusiveGroups { get; } = [Gruppi.Identita, FrasiTipiche.Key];
@@ -506,14 +506,14 @@ public sealed class IncelGenerator : GeneratorBase
         new($"odia {Hating} oltre che se stesso", 3),
         new($"odia tutto ciò che riguarda {Hating} e lo dice su {Social.Profili} ({CommentiSprezzantiGenerici})", 10),
         new($"sempre e comunque {DifettiSociali}", 2),
-        new($"si autodefinisce {UnaPercezioneCitata} su {Social.Profili} ({CommentiSprezzantiGenerici})", 9),
+        new($"si autodefinisce {UnaPercezioneCitata} su {Social.Profili} ({MbebGenerator.CommentiVanto})", 9),
         new($"si definisce {UnaPercezioneCitata} e su {Social.Profili} continua a dire cose tipo _‘{FrasiTipiche}’_", 6),
         new($"si definisce {UnaPercezioneCitata} ma è solo {Vibes}", 5),
         new($"si dimostra sempre {DifettiSociali} su {Social.Profili}", 4),
         new($"è {UnaPercezioneCitata} di {Eta.Giovane} anni ({CommentiSprezzantiGenerici})", 8),
         new($"si vanta su {Social.Profili} di essere {UnaPercezioneCitata} e ripete _‘{FrasiTipiche}’_", 7),
         new($"ripete a tutti _‘{FrasiTipiche}’_ con un tono da {Vibes}", 7),
-        new($"si vanta su {Social.Profili} di essere {UnaPercezioneCitata} ({CommentiSprezzantiGenerici})", 9),
+        new($"si vanta su {Social.Profili} di essere {UnaPercezioneCitata} ({MbebGenerator.CommentiVanto})", 9),
         new($"{Vibes} di {Eta.Giovane} anni che su {Social.Profili} ripete sempre cose strane tipo _‘{FrasiTipiche}’_", 6),
         new($"{Vibes} di {Eta.Giovane} anni", 2),
         new($"{Professioni.M.Fissato} {DifettiSociali}", 2),

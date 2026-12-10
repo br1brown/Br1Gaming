@@ -481,8 +481,13 @@ public sealed class StartupGenerator : GeneratorBase
         "Dà per scontato", "Parte dal presupposto", "Per lui è ovvio", "Assicura", "Scommette", "È convinto",
     };
 
-    // La chiusa facoltativa: tre volte su quattro niente (vuote ripetute apposta, come in {Dettaglio}).
-    internal static readonly Tag ChiusaNodo = new("chiusa_nodo") { "", "", "", ", e considera la questione chiusa" };
+    // La chiusa facoltativa. Le voci uguali si fondono (dedup per testo), quindi la vuota conta una
+    // volta sola: più varianti, così nessuna formula torna in un testo su tre.
+    internal static readonly Tag ChiusaNodo = new("chiusa_nodo")
+    {
+        "", ", e considera la questione chiusa", ", e per lui il discorso finisce lì",
+        ", ma lo archivia come un dettaglio", ", e passa al punto successivo",
+    };
 
     internal static readonly Tag Nodo = new("nodo")
     {
@@ -502,6 +507,18 @@ public sealed class StartupGenerator : GeneratorBase
         "come si programma", "come si fa un'app", "Python", "come si diventa sviluppatori in trenta giorni",
         "come si lancia un'app senza saper programmare",
     };
+    // "{LatoTecnico} {Competenza}{Rassicura}": la sicurezza di chi ha già risolto tutto.
+    internal static readonly Tag LatoTecnico = new("lato_tecnico")
+    {
+        "Sulla parte tecnica", "Quanto alla tecnica,", "Per la parte tecnica è tranquillo:", "Lato tecnico,",
+        "Sul come realizzarla non ha dubbi:", "Le competenze tecniche non sono un problema:",
+    };
+    internal static readonly Tag Rassicura = new("rassicura")
+    {
+        ", e i dettagli, dice, sono già coperti", ", quindi la parte difficile è fatta", ", e per partire avanza",
+        ", e il resto lo imparerà strada facendo", ", e tanto basta", ", il resto sono dettagli",
+    };
+
     internal static readonly Tag Competenza = new("competenza")
     {
         new($"ha {Studio} su {Materia}"),
@@ -612,12 +629,10 @@ public sealed class StartupGenerator : GeneratorBase
         new($"Il piano è semplice: _‘{Percepito}’_", 4),
         // ── COSA DÀ PER SCONTATO (tecnicamente) e il dettaglio che lo smonta: {Presupposto} + {Ma} + {Intoppo} ──
         new($"{Nodo}", 5),
-        // ── COMPETENZE DICHIARATE contro quelle reali (gruppo "competenza"). Un tag di gruppo esclusivo si
-        // fissa da solo (stesso valore in ogni frase), quindi due Core con {Competenza} finivano nello
-        // stesso testo con la stessa competenza ripetuta. Le due formulazioni condividono la parola
-        // "dettagli", che è una UniqueLabel: il compositore non le ammette mai insieme. ──
-        new($"Sulla parte tecnica {Competenza}, e i dettagli, dice, sono già coperti", 4),
-        new($"Le competenze tecniche non sono un problema: {Competenza}, il resto sono dettagli", 4),
+        // ── COMPETENZE DICHIARATE contro quelle reali (gruppo "competenza"). Un Core solo: il tag di
+        // gruppo esclusivo si fissa da sé, e due Core con {Competenza} ripetevano la stessa competenza.
+        // Apertura e coda variano a parte ({LatoTecnico}, {Rassicura}): fisse, uscivano in un testo su tre. ──
+        new($"{LatoTecnico} {Competenza}{Rassicura}", 4),
         // ── I TEMPI: l'MVP in un weekend (gruppo "tempi") ──
         new($"{Tempi}", 4),
         // ── A CHI SERVIREBBE (gruppo "pubblico") ──

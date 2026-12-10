@@ -91,6 +91,10 @@ public sealed class ExGenerator : GeneratorBase
     {
         ("in macchina con le luci spente «così risparmio la batteria»", 4),
         new($"con la scusa di restituirti {Restituzione}", 5),
+        ("con la colazione che ti piaceva, ancora calda", 4),
+        ("con il cane, che ti riconosce ancora anche se tu fai finta di no", 4),
+        new($"da {2..5} ore, ma tranquilla, ho il termos", 5),
+        ("con la playlist del nostro primo viaggio a tutto volume", 4),
     };
 
     internal static readonly Tag AttesaSottoCasa = new("attesa_sotto_casa_ex")
@@ -398,6 +402,8 @@ public sealed class ExGenerator : GeneratorBase
     // Chi gli fa da megafono: la manipolazione funziona meglio con un pubblico che la convalida.
     // Descrizioni della persona (soggetto), non frasi complete: usate come soggetto di un piccolo
     // complemento ("parlane con {Testimoni}"): mai con "a", le preposizioni articolate non si compongono.
+    // Ogni voce finisce con un inciso, quindi quando {Testimoni} è soggetto il verbo va dopo una virgola
+    // ("{Testimoni}, ha messo like"), che chiude l'inciso.
     internal static readonly Tag Testimoni = new("testimoni_ex")
     {
         ("mia madre, già pronta a sostenere che sei stata tu a rovinare tutto", 5),
@@ -594,25 +600,25 @@ public sealed class ExGenerator : GeneratorBase
         // Con MinPhrases=2, verranno combinate due di queste frasi, creando il classico "muro di testo" delirante,
         // per poi chiudersi sempre con l'invito obbligatorio della Chiusura.
         new($"{Scuse}. {Promesse}", 6),
-        new($"{Rassicurazione}. {Scuse}. Se non mi credi parlane con {Testimoni}", 6),
+        new($"{Rassicurazione}. {Scuse}. Se non mi credi, parlane con {Testimoni}", 6),
         new($"{SegnaliControllo}. {Riparare}. {Scuse}", 6),
         new($"{Promesse}. {Scuse}. {Preghiera}", 6),
         new($"{Rilettura}. {Scuse}. {Promesse}. {Merito}", 5),
-        new($"{Scuse}. {NonChiedo}. {Testimoni} sa che sarà l'ultima volta", 6),
+        new($"{Scuse}. {NonChiedo}. {Testimoni}, sa che sarà l'ultima volta", 6),
         new($"{SegnaliControllo}. {Scuse}. Se non mi credi, parlane con {Testimoni}", 6),
         new($"{Scuse}. {Preghiera}. Ho tempo {Giorni.Any.Fissato}", 5),
         new($"{Eccezione}. {Scuse}. {Promesse}", 6),
         new($"Su {Social.Profili.Fissato} ho visto che {Giorni.Any.Fissato} sei uscita con delle amiche. {Scuse}. Ti ho scritto una lettera di {2..4} pagine che voglio leggerti di persona", 6),
         new($"{Conoscenza}. {Scuse}, lo ammetto. {Promesse}", 5),
         new($"Non dormo da {3..10} giorni pensando a noi. {SegnaliControllo}. {Scuse}", 5),
-        new($"Se non rispondi capirò che {2..7} anni insieme non ti importano più. {Scuse}. {Preghiera}", 5),
-        new($"Se non rispondi capirò che non ti importa più niente di quello che abbiamo passato insieme per {2..7} anni. L'ho scritto anche sotto al tuo ultimo post su {Social.Profili.Fissato}, tanto per sicurezza, e {Testimoni} ha messo like", 5),
-        new($"Ho parlato con uno psicologo (una volta, ma conta): dice che soffrire così tanto è normale. {Scuse}. {Promesse}, e {Testimoni} era in sala d'attesa e conferma", 6),
+        new($"Se stasera resti zitta, vuol dire che {2..7} anni insieme non ti importano più. {Scuse}. {Preghiera}", 5),
+        new($"Se non rispondi capirò che non ti importa più niente di quello che abbiamo passato insieme per {2..7} anni. L'ho scritto anche sotto al tuo ultimo post su {Social.Profili.Fissato}, tanto per sicurezza, e {Testimoni}, ha messo like", 5),
+        new($"Ho parlato con uno psicologo (una volta, ma conta): dice che soffrire così tanto è normale. {Scuse}. {Promesse}, e {Testimoni}, era in sala d'attesa e conferma", 6),
         new($"Ho già prenotato {Luoghi} per dopodomani e ho pure avvisato {Testimoni}, nel caso ti serva un secondo parere. {Promesse}", 6),
-        new($"A {City.Any} c'è un posticino che mi hai detto ti piaceva: {Testimoni} dice che dovrei portarti lì. {Preghiera}", 5),
+        new($"A {City.Any} c'è un posticino che mi hai detto ti piaceva: {Testimoni}, dice che dovrei portarti lì. {Preghiera}", 5),
         new($"{Colpa}. {Scuse}. {Promesse}", 5),
-        new($"{Promesse}. Se non mi credi chiedi pure a {Testimoni}", 6),
-        new($"{Preghiera}. {Promesse}. {Testimoni} può confermartelo", 5),
+        new($"{Promesse}. Se non mi credi, chiedi pure a {Testimoni}", 6),
+        new($"{Preghiera}. {Promesse}. {Testimoni}, può confermartelo", 5),
         new($"{Rassicurazione}. {SegnaliControllo}. {Preghiera}", 5),
     ];
 }

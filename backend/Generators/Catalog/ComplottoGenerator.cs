@@ -449,7 +449,10 @@ public sealed class ComplottoGenerator : GeneratorBase
 
     /// <inheritdoc />
     public override List<Etichetta>? UniqueLabels { get; } =
-    [Personalita, Istituzioni, Aziende, Precedente];
+    // Mezzo e scopo restano fissati (gruppi esclusivi) ma compaiono in UNA frase sola: sono lunghi,
+    // e ripetuti per intero nello stesso testo suonavano come un copia-incolla. A tenere unita la trama
+    // bastano il mandante (fissato, ricorre ovunque) e la sostanza, che è breve e può tornare.
+    [Personalita, Istituzioni, Aziende, Precedente, Vettori, Scopi];
 
     /// <inheritdoc />
     public override List<string>? ExclusiveGroups { get; } =

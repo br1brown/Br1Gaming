@@ -485,6 +485,17 @@ public sealed class MbebGenerator : GeneratorBase
         new($"altro che {HatingConcetti}, si stava meglio quando si stava peggio", 4),
     };
 
+    // Commenti per le frasi di VANTO ("si vanta…", "si autodefinisce…"): "per compensare qualcosa"
+    // regge solo dopo un vanto; fra i generici finiva dopo frasi che non c'entravano ("suo figlio ha
+    // osato chiamarlo…").
+    internal static readonly Tag CommentiVanto = new("commenti_vanto")
+    {
+        ("ed è palesemente per compensare qualcosa", 3),
+        ("e ci crede solo lui", 3),
+        ("e nessuno gliel'ha mai chiesto", 3),
+        ("ma i fatti, purtroppo, dicono altro", 3),
+    };
+
     // Solo commenti DAVVERO generici: appendibili a qualsiasi frase. I parentetici legati a un
     // contesto preciso (cucina/viaggi/palestra/frequenza post) vivono inline nella loro frase d'origine.
     internal static readonly Tag CommentiSprezzantiGenerici = new("commenti_sprezzanti_generici")
@@ -492,7 +503,6 @@ public sealed class MbebGenerator : GeneratorBase
         ("e lo hanno capito tutti", 3),
         ("pace all'anima sua", 3),
         new($"non è mica come {HatingPersone}", 3),
-        ("ed è palesemente per compensare qualcosa", 3),
         ("come volevasi dimostrare", 3),
         ("e ci crede pure", 3),
         ("roba da chiamare un esorcista", 3),
@@ -588,7 +598,7 @@ public sealed class MbebGenerator : GeneratorBase
     public override Frase? Apertura => new($"## {Nome.M},\n");
 
     /// <inheritdoc />
-    public override List<Etichetta>? UniqueLabels { get; } = [Vanta, Definisce, Dice];
+    public override List<Etichetta>? UniqueLabels { get; } = [Vanta, Definisce, Dice, FrasiTipiche];
 
     /// <inheritdoc />
     public override List<string>? ExclusiveGroups { get; } = [Gruppi.Identita, FrasiTipiche.Key, Donne.Key];
@@ -678,7 +688,7 @@ public sealed class MbebGenerator : GeneratorBase
         new($"per lui {Sitcom} è la vera ironia", 20),
         new($"ha deciso di essere {DifettiSociali} perché, dice lui, gli dà carisma", 4),
         new($"sputa sul politicamente corretto, salvo poi essere {DifettiSociali} nei commenti contro {Hating}", 5),
-        new($"ha una collezione di riviste Playboy nel seminterrato perché quelle cose lì lui non le fa mica ({CommentiSprezzantiGenerici})", 7),
+        new($"ha una collezione di riviste Playboy nel seminterrato perché quelle cose lì lui non le fa mica ({CommentiVanto})", 7),
         new($"è convinto che la sua opinione da {DifettiSociali} sia l'unica valida, maturata ascoltando {Idoli}", 9),
         new($"suo figlio ha osato chiamarlo _‘{Vibes}’_ di fronte a tutta la famiglia a Natale ({CommentiSprezzantiGenerici})", 8),
         new($"è in fissa con una cosa: {Ossessioni}", 4),
@@ -732,7 +742,7 @@ public sealed class MbebGenerator : GeneratorBase
         new($"ha sempre da ridire su {Hating}, con commenti da {Vibes}", 4),
         new($"cerca sempre di impressionare con storie di viaggi esotici, ma non ha mai lasciato {City.Any}, tranne nel {2019..2025} a {City.Any}, dove gli hanno rubato il portafoglio", 10),
         new($"si considera un modello per i giovani (oltre che {UnaPercezione}), ma i suoi comportamenti dicono il contrario", 8),
-        new($"si vanta delle sue _‘conquiste’_, ma in realtà se le inventa ({CommentiSprezzantiGenerici})", 10),
+        new($"si vanta delle sue _‘conquiste’_, ma in realtà se le inventa ({CommentiVanto})", 10),
         new($"a {Eta.Anziano} anni passa più tempo a denigrare {Hating} su {Social.Profili} che a vivere la vita che gli resta", 6),
         new($"si autodefinisce _‘{Percezione}: guru, specialità {Ossessioni}’_", 5),
         new($"dice di amare {Hating}, ma ovviamente non è vero ({CommentiSprezzantiGenerici})", 6),

@@ -141,9 +141,20 @@ public static class Composer
         var chosen = Select(rt, rng, soloOpzione);
         var sb = new StringBuilder();
         double total = 0;
+        // Un separatore con parole ("E guarda caso, ") è un raccordo: due volte nello stesso testo si
+        // nota. Quelli di sola punteggiatura possono ripetersi; i raccordi già usati si scartano, finché
+        // ne resta qualcuno.
+        var usati = new HashSet<string>();
         for (int i = 0; i < chosen.Count; i++)
         {
-            if (i > 0) sb.Append(rt.Separators[rng.Next(rt.Separators.Count)]);
+            if (i > 0)
+            {
+                var liberi = rt.Separators.Where(s => !usati.Contains(s)).ToList();
+                if (liberi.Count == 0) liberi = [.. rt.Separators];
+                var sep = liberi[rng.Next(liberi.Count)];
+                if (sep.Any(char.IsLetter)) usati.Add(sep);
+                sb.Append(sep);
+            }
             var (text, score) = EvalPhrase(chosen[i], ctx);
             sb.Append(text);
             total += score;

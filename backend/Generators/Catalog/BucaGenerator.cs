@@ -371,6 +371,16 @@ public sealed class BucaGenerator : GeneratorBase
     };
 
     /// <summary>La rassicurazione in coda.</summary>
+    // "Per {Evento} {ScusaPronta}: {Verita}": la verità annunciata, sempre peggio della scusa.
+    internal static readonly Tag ScusaPronta = new("scusa_pronta_buca")
+    {
+        "avrei anche una scusa pronta, ma ti dico la verità",
+        "potrei inventarmi qualcosa, ma con te non ci riesco",
+        "non ti racconto balle, la verità è questa",
+        "la scusa ce l'avevo, ma te la risparmio",
+        "ti meriti la verità, quindi eccola",
+    };
+
     internal static readonly Tag Giuramento = new("giuramento_buca")
     {
         "giuro", "promesso", "sul serio", "stavolta davvero", "croce sul cuore", "segnatelo",
@@ -383,8 +393,10 @@ public sealed class BucaGenerator : GeneratorBase
         "Ci aggiorniamo, eh",
         "Salutami tutti",
         "Scusa ancora, davvero",
-        "Ti giuro che non è una scusa",
         "Ti giuro che non è una scusa (è una scusa)",
+        "Fammi sapere com'è andata, ma senza foto che poi mi pento",
+        "Offro io la prossima, forse",
+        "Recuperiamo, giuro, appena mi si libera un'agenda che non ho",
         "Comunque divertitevi, tanto senza di me si sta meglio, lo sappiamo",
         "Se ti consola, mi dispiace quasi",
         "Ci aggiorniamo, nel senso che ti scrivo io quando mi va",
@@ -465,7 +477,7 @@ public sealed class BucaGenerator : GeneratorBase
         new($"Ci tenevo tantissimo a {Evento.Fissato}, {Ma} {Colpevole} {Disgrazia}. {Rinvio}.", 2),
         new($"{Intro} {Colpevole} {Disgrazia}. {Rinvio}.", 3),
         new($"{Intro} {Colpevole} {Disgrazia} e poi {Colpevole} {Disgrazia}, {Conseguenza}. {Rinvio}.", 2),
-        new($"Per {Evento.Fissato} avrei anche una scusa pronta, ma ti dico la verità: {Verita}. {Rinvio}.", 2),
+        new($"Per {Evento.Fissato} {ScusaPronta}: {Verita}. {Rinvio}.", 2),
         new($"{Premessa}: {Verita}. {Rinvio}.", 1),
     ];
 }
