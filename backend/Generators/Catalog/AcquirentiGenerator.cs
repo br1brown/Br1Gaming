@@ -83,10 +83,22 @@ public sealed class AcquirentiGenerator : GeneratorBase, IHiddenGenerator
         new($"ha appena smesso di rispondere alle domande {Interroganti}"),
     };
 
-    /// <summary>La domanda che il parente non fa più (dopo "non chiede più").</summary>
+    /// <summary>I parenti che fanno le domande: solo di sangue. Suoceri e cognati (che il <see cref="Parente"/>
+    /// condiviso ha) presuppongono un matrimonio, e «suo suocero non chiede più quando si sposa» si contraddice.</summary>
+    internal static readonly Tag ParenteM = new("acquirenti-parente-m")
+    {
+        "zio", "nonno", "prozio", "bisnonno", "padrino", "zio d'America", "prozio del Molise", "nonno materno", "zio scapolo",
+    };
+
+    internal static readonly Tag ParenteF = new("acquirenti-parente-f")
+    {
+        "zia", "nonna", "prozia", "bisnonna", "madrina", "zia d'America", "prozia del Molise", "nonna materna", "zia zitella",
+    };
+
+    /// <summary>La domanda che il parente non fa più (dopo "non chiede più"), in terza persona come il resto della riga.</summary>
     internal static readonly Tag Domanda = new("acquirenti-domanda")
     {
-        ("se c'è qualcuna", 2), "se c'è qualcuno", "quando ti sposi", "«e la fidanzatina?»", "perché sei ancora single",
+        ("se c'è qualcuna", 2), "se c'è qualcuno", "quando si sposa", "«e la fidanzatina?»", "perché è ancora single",
     };
 
     /// <summary>Il messaggio del parente (con l'articolo indeterminativo).</summary>
@@ -156,8 +168,8 @@ public sealed class AcquirentiGenerator : GeneratorBase, IHiddenGenerator
     public override List<Frase> Core { get; } =
     [
         new($"{Nome.Any} da {City.Any} {Azione}", 5),
-        new($"{Nome.Any} da {City.Any}: suo {Parente.Anziano.M} {EffettoParente}", 3),
-        new($"{Nome.Any} da {City.Any}: sua {Parente.Anziano.F} {EffettoParente}", 3),
+        new($"{Nome.Any} da {City.Any}: suo {ParenteM} {EffettoParente}", 3),
+        new($"{Nome.Any} da {City.Any}: sua {ParenteF} {EffettoParente}", 3),
         new($"Una famiglia di {City.Any} {EffettoFamiglia}", 2),
         new($"Oggi {3..40} persone di {City.Any} hanno scelto il {Piano.Fissato}", 2),
     ];

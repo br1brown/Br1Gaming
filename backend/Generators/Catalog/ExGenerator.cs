@@ -58,8 +58,6 @@ public sealed class ExGenerator : GeneratorBase
         new($"in un bar chiamato «{Genera("locali")}» a {City.Any} dove {PregioBar}", 8),
         new($"nel parco giochi dove andavi da bambina, «ci sono i bambini, cosa vuoi che succeda»", 4),
         ("a casa mia, «tanto i vicini a quest'ora dormono, e c'è il divano nuovo»", 4),
-        ("sotto casa tua, in macchina con le luci spente «così risparmio la batteria»", 4),
-        new($"sotto casa tua, con la scusa di restituirti {Restituzione}", 5),
         new($"{PostoIsolato} di {City.Any}, {Isolamento}", 10),
         new($"nel parcheggio del centro commerciale di {City.Any} dove ci siamo lasciati, ma stavolta alle {TimeSlot.Notte}", 4),
         ("in un posto \"neutro\" che ti dirò solo all'ultimo, per email di sicurezza", 3),
@@ -87,9 +85,23 @@ public sealed class ExGenerator : GeneratorBase
         "vediamoci", "vieni", "ti aspetto", "raggiungimi", "ci vediamo", "fatti trovare", "passa",
     };
 
+    /// <summary>Sotto casa sua ci si aspetta, non ci si dà appuntamento: «vieni sotto casa tua» non regge,
+    /// quindi questi luoghi hanno i loro verbi.</summary>
+    internal static readonly Tag SottoCasaTua = new("sotto_casa_tua_ex")
+    {
+        ("in macchina con le luci spente «così risparmio la batteria»", 4),
+        new($"con la scusa di restituirti {Restituzione}", 5),
+    };
+
+    internal static readonly Tag AttesaSottoCasa = new("attesa_sotto_casa_ex")
+    {
+        "ti aspetto sotto casa tua", "scendi, sono sotto casa tua", "affacciati, sono sotto casa tua",
+    };
+
     internal static readonly Tag Inviti = new("inviti_ex")
     {
         new($"{Supplica}, {Appuntamento} {Luoghi}", 5),
+        new($"{Supplica}, {AttesaSottoCasa}, {SottoCasaTua}", 2),
     };
 
     // I "torti" e le loro "scusanti": due tag che si combinano in {Scuse} ("torto, ma scusante"), il cuore
@@ -321,7 +333,7 @@ public sealed class ExGenerator : GeneratorBase
         new($"Ho chiesto la benedizione di don {Nome.M} apposta per questo messaggio", 5),
         new($"Ti scongiuro sulla tomba di mio {Parente.Anziano.M} (che sta benissimo, l'ho sentito ieri)", 3),
         new($"Ti scongiuro sulla tomba di mia {Parente.Anziano.F} (che sta benissimo, l'ho sentita ieri)", 3),
-        ("Ho fatto una novena di nove giorni solo per trovare il coraggio di scriverti", 4),
+        ("Ho fatto una novena intera solo per trovare il coraggio di scriverti", 4),
         ("Ho acceso un cero per ogni mese di silenzio, ormai in chiesa mi conoscono di vista", 4),
         new($"Ho giurato a Dio che se rispondi {Fioretto}", 4),
         new($"Giuro su {Sacro} che stavolta è diverso, come le altre {3..6} volte", 5),

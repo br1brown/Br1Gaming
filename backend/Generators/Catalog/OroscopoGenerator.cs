@@ -499,7 +499,7 @@ public sealed class OroscopoGenerator : GeneratorBase
         new($"{Previsione}. Nient'altro", 2),                                      // corta, secca
         new($"{Ambito}, {Previsione}", 3),                                          // ex "doppia previsione", spezzata:
         new($"{Previsione}", 3),                                                     // ogni Core ha un solo tag Previsione
-        new($"{Ambito}, una collega di nome {Nome.F} ti metterà in difficoltà, senza accorgersene", 3),
+        new($"In ufficio, una collega di nome {Nome.F} ti metterà in difficoltà, senza accorgersene", 3),
         new($"occhio a un {Professioni.M} conosciuto {DoveConosciuto}. {Previsione}", 3),
         new($"occhio a una {Professioni.F} conosciuta {DoveConosciuto}. {Previsione}", 3),
         new($"ti verrà voglia di una gita verso {City.Any}, ma la rimanderai come tutto il resto", 3),

@@ -672,7 +672,7 @@ public sealed class MbebGenerator : GeneratorBase
         new($"dà la colpa al mondo, ma il problema è lui: {Vibes}", 4),
         new($"appena sente nominare {Hating} comincia a sghignazzare, come solo un {Vibes} sa fare", 10),
         new($"apre {Social.Profili} alle {TimeSlot.Notte} e si ritrova a esaltare {Idoli} con tono da {DifettiSociali}, col telefono a {4..12} centimetri dal naso", 10),
-        new($"i figli si sono trasferiti a {City.Any} pur di stargli lontano", 5),
+        new($"la famiglia si è trasferita a {City.Any} pur di stargli lontano", 5),
         new($"costringe chiunque a guardare, sul suo telefono col vetro crepato, video con protagonista {Ossessioni}", 6),
         new($"è sempre d'accordo con {Idoli}", 4),
         new($"per lui {Sitcom} è la vera ironia", 20),

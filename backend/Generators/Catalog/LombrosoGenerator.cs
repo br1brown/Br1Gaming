@@ -176,7 +176,9 @@ public sealed class LombrosoGenerator : GeneratorBase, IHiddenGenerator
     /// <summary>Una data precisa e inutile: giorno, numero, mese (la coerenza col calendario non interessa a nessuno).</summary>
     internal static readonly Tag Data = new("lombroso-data")
     {
-        new($"{Giorni.Any} {1..28} {Mesi.Any}"),
+        // Niente giorno della settimana: pescato a parte da giorno e mese, dava date impossibili
+        // («giovedì 8 settembre» in un anno in cui è martedì).
+        new($"{1..28} {Mesi.Any}"),
     };
 
     /// <inheritdoc />
@@ -257,7 +259,7 @@ public sealed class LombrosoGenerator : GeneratorBase, IHiddenGenerator
         new($"un {Parente.M} del soggetto produce come prova una foto di {2..15} anni fa, comunque ammissibile", 2),
 
         // ── Giudiziario/burocratico, con città (ExclusiveGroups la limita a una sola comparsa) ──
-        new($"prossima udienza fissata a {City.Any} per {Data}, ma nessuno ha ancora trovato l'aula", 2),
+        new($"prossima udienza fissata a {City.Any} per il giorno {Data}, ma nessuno ha ancora trovato l'aula", 2),
         new($"il verbale, redatto a {City.Any}, riporta {Gergo} sbagliato per errore di trascrizione: il verdetto non cambia", 2),
 
         // ── Eco social/commerciale del verdetto ───────────────────────────────────────────
