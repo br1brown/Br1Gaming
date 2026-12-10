@@ -11,12 +11,12 @@
     </div>
     } @else {
     <!-- Da mobile una colonna sola, come un citofono vero; da desktop la pulsantiera in due colonne. -->
-    <ul class="list-group mb-0 d-md-none">
+    <ul class="list-group mb-0 d-lg-none">
         @for (g of generatori(); track g.slug) {
         <ng-container *ngTemplateOutlet="campanello; context: { $implicit: g }" />
         }
     </ul>
-    <div class="row row-cols-2 g-3 d-none d-md-flex">
+    <div class="row row-cols-2 g-3 d-none d-lg-flex">
         @for (colonna of colonne(); track $index) {
         <div class="col">
             <ul class="list-group mb-0">

@@ -11,24 +11,19 @@
          (BR1-DEV §1 "Layout Engine"). -->
     <div class="bento">
 
-        <!-- 0. I generatori, il cuore del sito: il citofono, un campanello per generatore dal più
-             caustico al più innocuo (l'ordine lo dà il backend, Info.Order). Sopra la piega: niente @defer. -->
-        <section class="bento-cell bento-generatori">
+        <!-- 0. Le televendite: strumenti e app (registro STRUMENTI), in apertura perché sono pochi
+             e d'impatto. Sopra la piega: niente @defer. -->
+        <section class="bento-cell bento-full">
+            <app-televendite />
+        </section>
+
+        <!-- 1. I generatori: il citofono, un campanello per generatore (l'ordine lo dà il backend,
+             Info.Order). -->
+        <section class="bento-cell bento-full">
             <app-citofono />
         </section>
 
-        <!-- A. La sala giochi: un cabinato per gioco (registro GIOCHI). -->
-        <section class="bento-cell bento-full">
-            @defer (hydrate on viewport) {
-            <app-sala-giochi />
-            } @placeholder {
-            <div class="placeholder-glow" aria-hidden="true">
-                <span class="placeholder col-12 d-block rounded-4" style="height: 24rem"></span>
-            </div>
-            }
-        </section>
-
-        <!-- B. Il palinsesto della sera: le storie dal backend. -->
+        <!-- 2. Il palinsesto della sera: le storie dal backend. -->
         <section class="bento-cell bento-full">
             @defer (hydrate on viewport) {
             <app-palinsesto />
@@ -39,10 +34,10 @@
             }
         </section>
 
-        <!-- C. Le televendite della notte: strumenti e app. -->
+        <!-- 3. La sala giochi: un cabinato per gioco (registro GIOCHI). -->
         <section class="bento-cell bento-full">
             @defer (hydrate on viewport) {
-            <app-televendite />
+            <app-sala-giochi />
             } @placeholder {
             <div class="placeholder-glow" aria-hidden="true">
                 <span class="placeholder col-12 d-block rounded-4" style="height: 24rem"></span>
