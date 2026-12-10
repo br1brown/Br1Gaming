@@ -444,7 +444,7 @@ public sealed class StartupGenerator : GeneratorBase
     };
 
     // LA CULTURA AZIENDALE: la pagina «Lavora con noi» scritta in burocratese HR. Il benefit è un diritto
-    // (o meno), la clausola lo svuota; il motto è tossico ma detto con l'entusiasmo di un poster.
+    // (o meno), la clausola lo svuota (invariabile: regge benefit di ogni genere e numero); il motto è tossico ma detto con l'entusiasmo di un poster.
     internal static readonly Tag Benefit = new("benefit")
     {
         "accesso ai servizi igienici mantenuti puliti", "una postazione condivisa con quattro colleghi",
@@ -458,7 +458,7 @@ public sealed class StartupGenerator : GeneratorBase
     {
         "compatibilmente con le esigenze di presidio", "previo allineamento ai KPI",
         "secondo cadenza amministrativa prevista", "in conformità ai requisiti di decoro",
-        "subordinato a concessione del founder", "nel perimetro operativo di riferimento",
+        "previa concessione del founder", "nel perimetro operativo di riferimento",
         "a fronte di compliance comportamentale e assenza di segnalazioni", "su base volontaria obbligatoria",
         "entro finestra autorizzata", "salvo picchi di lavoro, cioè sempre",
     };
