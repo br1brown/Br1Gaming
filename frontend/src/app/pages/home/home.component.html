@@ -17,13 +17,24 @@
             <app-citofono />
         </section>
 
-        <!-- A. La bacheca del condominio: giochi, app, strumenti e storie come avvisi appesi. -->
-        <section class="bento-cell bento-bacheca">
+        <!-- A. Il distributore automatico: giochi (registro GIOCHI) e app. -->
+        <section class="bento-cell bento-full">
             @defer (hydrate on viewport) {
-            <app-bacheca />
+            <app-distributore />
             } @placeholder {
             <div class="placeholder-glow" aria-hidden="true">
                 <span class="placeholder col-12 d-block rounded-4" style="height: 24rem"></span>
+            </div>
+            }
+        </section>
+
+        <!-- B. Il palinsesto della sera: le storie dal backend. -->
+        <section class="bento-cell bento-full">
+            @defer (hydrate on viewport) {
+            <app-palinsesto />
+            } @placeholder {
+            <div class="placeholder-glow" aria-hidden="true">
+                <span class="placeholder col-12 d-block rounded-4" style="height: 18rem"></span>
             </div>
             }
         </section>

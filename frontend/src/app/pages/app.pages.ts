@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
-import type { SitePageInput, ContentLoader, ContentLoaderResult, PageInfo } from '../core/engine/siteBuilder';
+import type { SitePageInput, LeafPageInput, ContentLoader, ContentLoaderResult, PageInfo } from '../core/engine/siteBuilder';
 import { ApiService } from '../core/services/api.service';
 import { ApiError } from '../core/engine/services/base-api.service';
 import { LandingPage } from '../core/dto/landing.dto';
@@ -179,6 +179,74 @@ export const AppPages = {
     Checkout: 'app.checkout',
 } as const;
 
+/**
+ * Un gioco: la sua pagina (una dichiarazione normale, top-level) più quello che serve per mostrarlo
+ * in vetrina (il distributore della home). Un gioco nuovo si aggiunge solo qui: la rotta, la sitemap
+ * e la home lo prendono da questo elenco, nell'ordine in cui è scritto.
+ */
+export type Gioco = LeafPageInput & {
+    /** Chiave i18n del nome mostrato in vetrina. */
+    nome: string;
+    /** Id in `assets/mapping.json` della copertina in vetrina (l'og:image del gioco: stesse proporzioni per tutti). */
+    copertina: string;
+};
+
+export const GIOCHI: readonly Gioco[] = [
+    {
+        path: 'ducenonduce',
+        title: 'ducenonduce',
+        nome: 'ducenonduce',
+        copertina: 'og.ducenonduce',
+        description: 'Indovina se la persona è un duce o non duce',
+        pageType: AppPages.GameDuceNonDuce,
+        layout: { role: 'giochini' },
+        // Anteprima social: OG intera, senza favicon né titolo sopra.
+        otherSEO: { ogImage: { id: 'og.ducenonduce', soloSfondo: true } },
+        component: () => import('./duce-non-duce/duce-non-duce.component')
+            .then(m => m.DuceNonDuceComponent),
+    },
+    {
+        path: 'burocrazia',
+        title: 'burocrazia',
+        nome: 'heroBurocraziaTitolo',
+        copertina: 'og.burocrazia',
+        description: 'Attraversa la città a colpi di passaggi in auto e chiudi la pratica prima che chiudano gli sportelli.',
+        pageType: AppPages.GameBurocrazia,
+        layout: { role: 'giochini' },
+        otherSEO: { ogImage: { id: 'og.burocrazia', soloSfondo: true } },
+        component: () => import('./burocrazia/burocrazia.component')
+            .then(m => m.BurocraziaComponent),
+    },
+    {
+        path: 'umarell',
+        title: 'umarell',
+        nome: 'heroUmarellTitolo',
+        copertina: 'og.umarell',
+        description: 'Contempla il cantiere con le mani dietro la schiena e intervieni al momento giusto.',
+        pageType: AppPages.GameUmarell,
+        // "Il vecchio che guarda i cantieri": naked (niente nav/footer/pannello) + fitViewport.
+        layout: { role: 'cantiere' },
+        otherSEO: { ogImage: { id: 'og.umarell', soloSfondo: true } },
+        component: () => import('./umarell/umarell.component')
+            .then(m => m.UmarellComponent),
+    },
+    {
+        path: 'lombroso',
+        title: 'lombroso',
+        nome: 'lombroso',
+        copertina: 'og.lombroso',
+        description: 'Inquadrati, scatta e scopri il tuo vero archetipo criminale secondo lo scanner antropometrico di Lombroso — scienza vera del 1876.',
+        pageType: AppPages.GameLombroso,
+        // 'NoFooter', non 'giochini': niente fitViewport (bloccherebbe l'altezza al viewport,
+        // sbagliato con un verdetto di lunghezza variabile) — solo il footer sparisce, per il resto
+        // è una pagina normale che scorre da sé (vedi lombroso.component.css).
+        layout: { role: 'NoFooter' },
+        otherSEO: { ogImage: { id: 'og.lombroso', soloSfondo: true } },
+        component: () => import('./lombroso/lombroso.component')
+            .then(m => m.LombrosoComponent),
+    },
+];
+
 /** Dichiarazioni pagina di quest'area, assemblate in site.ts → pages(). */
 export const appPagesDecl: SitePageInput[] = [
     {
@@ -269,58 +337,8 @@ export const appPagesDecl: SitePageInput[] = [
         ],
     },
 
-    // ── Altri giochi (top-level) ─────────────────────────────────
-    {
-        path: `ducenonduce`,
-        title: `ducenonduce`,
-        description: 'Indovina se la persona è un duce o non duce',
-        pageType: AppPages.GameDuceNonDuce,
-        layout: { role: 'giochini' },
-        // Anteprima social: OG intera, senza favicon né titolo sopra.
-        otherSEO: { ogImage: { id: 'og.ducenonduce', soloSfondo: true } },
-        component: () => import('./duce-non-duce/duce-non-duce.component')
-            .then(m => m.DuceNonDuceComponent),
-    },
-
-    {
-        path: `burocrazia`,
-        title: `burocrazia`,
-        description: 'Attraversa la città a colpi di passaggi in auto e chiudi la pratica prima che chiudano gli sportelli.',
-        pageType: AppPages.GameBurocrazia,
-        layout: { role: 'giochini' },
-        // Anteprima social: OG intera, senza favicon né titolo sopra.
-        otherSEO: { ogImage: { id: 'og.burocrazia', soloSfondo: true } },
-        component: () => import('./burocrazia/burocrazia.component')
-            .then(m => m.BurocraziaComponent),
-    },
-
-    {
-        path: `umarell`,
-        title: `umarell`,
-        description: 'Contempla il cantiere con le mani dietro la schiena e intervieni al momento giusto.',
-        pageType: AppPages.GameUmarell,
-        // "Il vecchio che guarda i cantieri": naked (niente nav/footer/pannello) + fitViewport.
-        layout: { role: 'cantiere' },
-        // Anteprima social: OG intera, senza favicon né titolo sopra.
-        otherSEO: { ogImage: { id: 'og.umarell', soloSfondo: true } },
-        component: () => import('./umarell/umarell.component')
-            .then(m => m.UmarellComponent),
-    },
-
-    {
-        path: `lombroso`,
-        title: `lombroso`,
-        description: 'Inquadrati, scatta e scopri il tuo vero archetipo criminale secondo lo scanner antropometrico di Lombroso — scienza vera del 1876.',
-        pageType: AppPages.GameLombroso,
-        // 'NoFooter', non 'giochini': niente fitViewport (bloccherebbe l'altezza al viewport,
-        // sbagliato con un verdetto di lunghezza variabile) — solo il footer sparisce, per il resto
-        // è una pagina normale che scorre da sé (vedi lombroso.component.css).
-        layout: { role: 'NoFooter' },
-        // Anteprima social: OG intera, senza favicon né titolo sopra.
-        otherSEO: { ogImage: { id: 'og.lombroso', soloSfondo: true } },
-        component: () => import('./lombroso/lombroso.component')
-            .then(m => m.LombrosoComponent),
-    },
+    // ── Giochi (top-level): generati dal registro GIOCHI sopra ──
+    ...GIOCHI.map(({ nome: _nome, copertina: _copertina, ...pagina }) => pagina),
 
     // ── Utility sotto /utility ───────────────────────────────────
     // Parent senza component: fa solo da prefisso di path (URL figlio /utility/translator).

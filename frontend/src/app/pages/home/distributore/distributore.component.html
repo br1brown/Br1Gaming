@@ -1,0 +1,56 @@
+<section aria-labelledby="distributore-titolo">
+    <h2 id="distributore-titolo" class="h3 fw-bold mb-3">{{ 'giochi' | translate }}</h2>
+
+    <div class="card border-3 rounded-4 shadow overflow-hidden">
+        <div class="card-header text-bg-danger text-center fw-bold font-monospace text-uppercase py-2">
+            {{ 'distributoreInsegna' | translate }}
+        </div>
+
+        <div class="card-body bg-body-tertiary">
+            <div class="row g-3">
+                <!-- La vetrina: una fila per lettera, un prodotto per molla -->
+                <div class="col-lg-9">
+                    <div class="bg-body border rounded-3 p-3">
+                        @for (fila of file; track fila.lettera; let ultima = $last) {
+                        <ul class="row row-cols-2 row-cols-md-3 row-cols-xl-4 g-3 list-unstyled mb-0 pb-3"
+                            [class.border-bottom]="!ultima" [class.border-3]="!ultima" [class.mb-3]="!ultima">
+                            @for (p of fila.prodotti; track p.pageType; let i = $index) {
+                            <li class="col">
+                                <div class="position-relative lift-on-hover text-center">
+                                    <img [appAsset]="p.copertina" [appAssetWidth]="480" alt="" class="img-fluid rounded border shadow-sm" loading="lazy">
+                                    <div class="small fw-semibold mt-2">
+                                        <a [appPage]="p.pageType" class="stretched-link link-body-emphasis text-decoration-none">{{ p.nome | translate }}</a>
+                                    </div>
+                                    <div class="d-flex flex-wrap justify-content-center align-items-center gap-1 mt-1 font-monospace small">
+                                        <span class="badge text-bg-secondary">{{ fila.lettera }}{{ i + 1 }}</span>
+                                        <span class="text-body-secondary">{{ p.prezzo }}</span>
+                                    </div>
+                                </div>
+                            </li>
+                            }
+                        </ul>
+                        }
+                    </div>
+                </div>
+
+                <!-- La pulsantiera: decorativa, il prodotto si sceglie dalla vetrina -->
+                <div class="col-lg-3 d-none d-lg-flex flex-column gap-3" aria-hidden="true">
+                    <div class="bg-body border rounded-3 p-3 font-monospace text-success text-end fs-5">
+                        {{ 'distributoreDisplay' | translate }}
+                    </div>
+                    <div class="d-flex align-items-center gap-2 small text-body-secondary">
+                        <i class="fa-solid fa-coins fs-4 text-warning"></i>
+                        {{ 'distributoreMonete' | translate }}
+                    </div>
+                    <div class="d-flex align-items-center gap-2 small text-body-secondary">
+                        <i class="fa-solid fa-ban fs-4 text-danger"></i>
+                        {{ 'distributoreResto' | translate }}
+                    </div>
+                    <div class="mt-auto border border-3 rounded-3 py-3 text-center small text-uppercase fw-bold text-body-secondary bg-body">
+                        {{ 'distributoreSpingere' | translate }}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
