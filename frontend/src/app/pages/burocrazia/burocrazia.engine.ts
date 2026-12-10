@@ -143,7 +143,7 @@ interface GNode { ix: number; iy: number; }
 type Dir = Vec;
 interface Car { ix: number; iy: number; dir: Dir; pdir: Dir; tx: number; ty: number; prog: number; pending: Dir | null; color: string; ci: number; ti: number; x: number; y: number; turning: boolean; lane: number; spd: number; }
 interface OfficeGeom { ix: number; iy: number; bx: number; by: number; dx: number; dy: number; }
-interface Building { cx: number; cy: number; s: number; h: number; colIdx: number; lit: boolean; seed: number; typeIdx: number; }
+interface Building { cx: number; cy: number; s: number; sc: number; h: number; colIdx: number; lit: boolean; seed: number; typeIdx: number; }
 interface Prop { kind: 'tree' | 'bed' | 'lamp'; x: number; y: number; seed: number; }
 interface Player { x: number; y: number; riding: Car | null; }
 interface FloatTxt { text: string; color: string; x: number; y: number; born: number; }
@@ -191,8 +191,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         warning: '#FFD23F', info: '#38E1C6', success: '#9CE37D', danger: '#FF6B6B', mutedText: '#9aa6b8', body: '#C9D3E1',
     };
     const BUILDING_COUNT = 10;
-    const BUILDING_SCALE = 0.8;       // riduzione massima dei palazzi (sagoma meno torreggiante in iso)
-    const BUILDING_FOOT_CAP = 25;     // footprint world max dopo la scala: il blocco verde ha semi-larghezza ~32, così resta SEMPRE un margine palazzo↔strada
+    const HOME_SCALE = 1.2;           // casa del giocatore: un filo più grande dello sprite, deve leggersi fra i palazzi (che hanno la scala del proprio riquadro, vedi generateCity)
 
     // Visibilità dei prop di scena (a11y) SENZA sacrificare il "realismo": mantiene tinta e croma
     // (OKLCH H+C) — l'albero resta verde, il lampione ambra — e ritocca SOLO la luminanza finché il
@@ -372,7 +371,8 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
     const eKey = (a: GNode, b: GNode): string => { const A = kk(a.ix, a.iy), B = kk(b.ix, b.iy); return A < B ? A + '|' + B : B + '|' + A; };
 
     let edgeSet!: Set<string>, edgeArr!: [GNode, GNode][], buildings!: Building[], props!: Prop[];
-    let roundabouts = new Set<string>();   // chiavi "ix,iy" dei nodi che sono mini-rotonde
+    let roundabouts = new Set<string>();
+    let parks = new Set<string>();         // isolati a parco ("ix,iy" della cella): prato più verde   // chiavi "ix,iy" dei nodi che sono mini-rotonde
     function generateCity(): void {
         const N = COLS * ROWS, par = [...Array(N).keys()];
         const find = (x: number): number => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
@@ -388,43 +388,50 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
             if (ra !== rb) { par[ra] = rb; edgeSet.add(eKey(a, b)); edgeArr.push([a, b]); }
             else if (Math.random() < 0.5) { edgeSet.add(eKey(a, b)); edgeArr.push([a, b]); }
         }
-        buildings = []; props = []; const skip = new Set<string>();
+        buildings = []; props = []; parks = new Set(); const skip = new Set<string>();
         OFFICES.forEach(o => [[o.ix - 1, o.iy - 1], [o.ix, o.iy - 1], [o.ix - 1, o.iy], [o.ix, o.iy]].forEach(c => skip.add(c[0] + ',' + c[1])));
         [[HOME.ix - 1, HOME.iy - 1], [HOME.ix, HOME.iy - 1], [HOME.ix - 1, HOME.iy], [HOME.ix, HOME.iy]].forEach(c => skip.add(c[0] + ',' + c[1]));
-        const blockHalf = CELL / 2 - ROAD_HALF - 12;          // semilato "edificabile" della cella (lontano dall'asfalto)
-        const treeAt = (cx: number, cy: number, spread: number): void => {   // un albero in un punto random off-road della cella
-            let px = cx, py = cy, ok = false;
-            for (let a = 0; a < 6 && !ok; a++) { px = cx + (Math.random() - 0.5) * spread; py = cy + (Math.random() - 0.5) * spread; ok = !onRoad(px, py); }
-            if (!ok) { px = cx + (Math.random() - 0.5) * 22; py = cy + (Math.random() - 0.5) * 22; }
+        // Isolati: l'interno edificabile è un quadrato di semilato INNER (dal centro cella al marciapiede, con
+        // margine). Ogni isolato sceglie una disposizione; i palazzi hanno ciascuno il proprio riquadro, quindi
+        // non si compenetrano mai e non escono dall'isolato. Gli angoli liberi prendono alberi.
+        const INNER = CELL / 2 - ROAD_HALF - SIDEWALK_W - 4, SLOT = INNER / 2;
+        const addBld = (x: number, y: number, half: number): void => {
+            const typeIdx = randInt(BURO_BUILDINGS.length), foot = BURO_SPRITE_META[BURO_BUILDINGS[typeIdx]].foot;
+            buildings.push({ cx: x, cy: y, s: foot, sc: half / foot, h: 5 + randInt(6), colIdx: typeIdx % BUILDING_COUNT, lit: Math.random() < 0.32, seed: randInt(1 << 20), typeIdx });
+        };
+        const treeIn = (x: number, y: number, j: number): void => {
             const r = Math.random();
-            props.push({ kind: r < 0.78 ? 'tree' : r < 0.92 ? 'bed' : 'lamp', x: px, y: py, seed: randInt(1 << 16) });
+            props.push({ kind: r < 0.85 ? 'tree' : 'bed', x: x + (Math.random() - 0.5) * j, y: y + (Math.random() - 0.5) * j, seed: randInt(1 << 16) });
         };
         for (let i = 0; i < lastX; i++) for (let j = 0; j < lastY; j++) {
             if (skip.has(i + ',' + j)) continue;
             const cx = gx(i) + CELL / 2, cy = gy(j) + CELL / 2;
-            if (Math.random() < 0.6) {
-                // ISOLATO EDIFICATO: un grappolo di palazzi affiancati riempie il blocco grande (look "città"),
-                // disposti su una griglia 2×2 jitterata nello spazio libero della cella — mai sull'asfalto (onRoad).
-                const slots = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
-                for (let s = slots.length - 1; s > 0; s--) { const k = randInt(s + 1); [slots[s], slots[k]] = [slots[k], slots[s]]; }
-                const want = 2 + randInt(3);                  // 2..4 palazzi per isolato
-                const off = Math.min(22, blockHalf * 0.6);    // distanza dei palazzi dal centro cella
-                let placed = 0;
-                for (const [sx, sy] of slots) {
-                    if (placed >= want) break;
-                    const bx = cx + sx * off + (Math.random() - 0.5) * off * 0.6, by = cy + sy * off + (Math.random() - 0.5) * off * 0.6;
-                    if (onRoad(bx, by)) continue;
-                    const typeIdx = randInt(BURO_BUILDINGS.length);
-                    const foot = BURO_SPRITE_META[BURO_BUILDINGS[typeIdx]].foot;
-                    buildings.push({ cx: bx, cy: by, s: foot, h: Math.random() < 0.22 ? 11 + randInt(7) : 5 + randInt(6), colIdx: typeIdx % BUILDING_COUNT, lit: Math.random() < 0.32, seed: randInt(1 << 20), typeIdx });
-                    placed++;
-                }
-                if (!placed) { const typeIdx = randInt(BURO_BUILDINGS.length); const foot = BURO_SPRITE_META[BURO_BUILDINGS[typeIdx]].foot; buildings.push({ cx, cy, s: foot, h: 5 + randInt(6), colIdx: typeIdx % BUILDING_COUNT, lit: Math.random() < 0.32, seed: randInt(1 << 20), typeIdx }); }
-                for (let tt = randInt(3); tt > 0; tt--) treeAt(cx, cy, CELL * 0.62);   // qualche albero a contorno
+            const slots = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sy]) => ({ x: cx + sx * SLOT, y: cy + sy * SLOT }));
+            for (let k = slots.length - 1; k > 0; k--) { const q = randInt(k + 1); [slots[k], slots[q]] = [slots[q], slots[k]]; }
+            const r = Math.random();
+            if (r < 0.2) {
+                // TORRE: un palazzo grande al centro, alberi agli angoli rimasti a vista
+                addBld(cx, cy, INNER * 0.78);
+                if (Math.random() < 0.5) treeIn(slots[0].x + (slots[0].x - cx) * 0.25, slots[0].y + (slots[0].y - cy) * 0.25, 4);
+            } else if (r < 0.62) {
+                // ISOLATO FITTO: 3-4 palazzi, uno per riquadro
+                const n = 3 + randInt(2);
+                slots.forEach((sl, k) => { if (k < n) addBld(sl.x, sl.y, SLOT - 2); else treeIn(sl.x, sl.y, 10); });
+            } else if (r < 0.78) {
+                // MISTO: 2 palazzi e verde
+                slots.forEach((sl, k) => { if (k < 2) addBld(sl.x, sl.y, SLOT - 2); else treeIn(sl.x, sl.y, 14); });
             } else {
-                // ISOLATO VERDE: parco/alberi a riempire il blocco grande (niente prop sull'asfalto).
-                for (let n = 3 + randInt(4); n > 0; n--) treeAt(cx, cy, CELL * 0.62);
+                // PARCO: prato più verde, alberi sparsi e qualche aiuola
+                parks.add(kk(i, j));
+                for (let n = 5 + randInt(4); n > 0; n--) treeIn(cx + (Math.random() - 0.5) * INNER * 1.6, cy + (Math.random() - 0.5) * INNER * 1.6, 0);
             }
+        }
+        // Lampioni sugli angoli dei marciapiedi degli incroci (non più sparsi negli isolati).
+        const corner = ROAD_HALF + SIDEWALK_W / 2;
+        for (let i = 0; i <= lastX; i++) for (let j = 0; j <= lastY; j++) {
+            if (!DIR_LIST.some(d => neighbor(i, j, d)) || Math.random() > 0.45) continue;
+            const sx = Math.random() < 0.5 ? -1 : 1, sy = Math.random() < 0.5 ? -1 : 1;
+            props.push({ kind: 'lamp', x: gx(i) + sx * corner, y: gy(j) + sy * corner, seed: randInt(1 << 16) });
         }
         const place = (ix: number, iy: number): { bx: number; by: number; dx: number; dy: number } => {
             const inB = (x: number, y: number): boolean => x >= 0 && y >= 0 && x <= lastX && y <= lastY;
@@ -446,6 +453,16 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         };
         OFFICES.forEach(o => { const r = place(o.ix, o.iy); o.bx = r.bx; o.by = r.by; o.dx = r.dx; o.dy = r.dy; });
         { const r = place(HOME.ix, HOME.iy); HOME.bx = r.bx; HOME.by = r.by; HOME.dx = r.dx; HOME.dy = r.dy; }
+        // Isolati riservati attorno a casa e uffici: quelli rimasti vuoti diventano giardini (alberi agli angoli),
+        // quello con l'edificio resta sgombro. Gli alberi non bloccano il passo: l'accesso allo sportello non cambia.
+        const occupied = new Set([HOME, ...OFFICES].map(o => kk(Math.floor(o.bx / CELL), Math.floor(o.by / CELL))));
+        skip.forEach(key => {
+            const [i, j] = key.split(',').map(Number);
+            if (occupied.has(key) || i < 0 || j < 0 || i >= lastX || j >= lastY) return;
+            parks.add(key);
+            const cx = gx(i) + CELL / 2, cy = gy(j) + CELL / 2;
+            [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sy]) => { if (Math.random() < 0.75) treeIn(cx + sx * SLOT, cy + sy * SLOT, 12); });
+        });
 
         // Mini-rotonde: scegli alcuni incroci a 4 vie (interni, lontani da uffici/casa), distribuiti uniformemente.
         roundabouts = new Set();
@@ -465,22 +482,6 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         if (nx < 0 || nx > lastX || ny < 0 || ny > lastY) return null;
         return edgeSet.has(eKey({ ix, iy }, { ix: nx, iy: ny })) ? { ix: nx, iy: ny } : null;
     };
-    // Il punto-mondo (x,y) cade su una STRADA (asfalto)? Guarda la linea di griglia più vicina su ciascun
-    // asse e, SOLO se lì esiste davvero un segmento stradale (edgeSet), verifica la distanza dal margine.
-    // Usato in generazione per non piazzare prop (alberi…) in mezzo alla carreggiata.
-    function onRoad(x: number, y: number): boolean {
-        const i = Math.round(x / CELL);
-        if (i >= 0 && i <= lastX && Math.abs(x - i * CELL) < PROP_ROAD_CLEAR) {
-            const jj = clamp(Math.floor(y / CELL), 0, lastY - 1);
-            if (edgeSet.has(eKey({ ix: i, iy: jj }, { ix: i, iy: jj + 1 }))) return true;
-        }
-        const j = Math.round(y / CELL);
-        if (j >= 0 && j <= lastY && Math.abs(y - j * CELL) < PROP_ROAD_CLEAR) {
-            const ii = clamp(Math.floor(x / CELL), 0, lastX - 1);
-            if (edgeSet.has(eKey({ ix: ii, iy: j }, { ix: ii + 1, iy: j }))) return true;
-        }
-        return false;
-    }
 
     const ZOOM_BASE = 0.9, ZOOM_MIN = 0.5, ZOOM_MAX = 1.5;   // 0.9 = zoom a cui sono tarati gli sprite
     // Estensione isometrica del mondo (coord. raw): raw.x = x−y ∈ [−worldH, worldW], raw.y = (x+y)/2 ∈ [0, (worldW+worldH)/2].
@@ -523,7 +524,6 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
     // così le auto stanno sempre sull'asfalto e la carreggiata è larga (città trafficata, edifici secondari).
     const ROAD_HALF = LANE_OFF + (LANES - 1) * LANE_GAP + CAR_HALF;   // semilarghezza asfalto in world
     const SIDEWALK_W = TUNING.sidewalkW;                             // marciapiede per lato (world)
-    const PROP_ROAD_CLEAR = ROAD_HALF + 10;                          // alberi/aiuole/lampioni: vietati entro questo margine dall'asfalto → niente prop in mezzo alla strada
     // Distribuzione del traffico "a campana": la probabilità che un'auto punti verso di te DECADE
     // gaussianamente con la distanza (in passi). Vicino → quasi tutte convergono (flusso costante su
     // cui salire); lontano → la spinta svanisce e le auto vagano libere → la città resta popolata e
@@ -889,17 +889,19 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         }
         return adv || near;
     }
+    // Ufficio: sprite a scala OFFICE_SCALE; il corpo (semilato 19 a scala 1, gradini esclusi) dà la collisione.
+    const OFFICE_SCALE = 1.25, OFFICE_HALF = 19 * OFFICE_SCALE;
     function blocked(x: number, y: number): boolean {
         const pr = 5;
         // raggio = footprint EFFETTIVO (come a schermo: foot · scala-blit), non il foot grezzo: altrimenti
         // la collisione è più larga del palazzo disegnato e, coi grappoli, creerebbe muri invisibili in strada.
-        for (const b of buildings) { const r = b.s * Math.min(BUILDING_SCALE, BUILDING_FOOT_CAP / b.s); if (Math.abs(x - b.cx) < r + pr && Math.abs(y - b.cy) < r + pr) return true; }
-        for (const o of OFFICES) { if (Math.abs(x - o.bx) < 20 + pr && Math.abs(y - o.by) < 20 + pr) return true; }
+        for (const b of buildings) { const r = b.s * b.sc; if (Math.abs(x - b.cx) < r + pr && Math.abs(y - b.cy) < r + pr) return true; }
+        for (const o of OFFICES) { if (Math.abs(x - o.bx) < OFFICE_HALF + pr && Math.abs(y - o.by) < OFFICE_HALF + pr) return true; }
         return false;
     }
     /** Il giocatore (raggio 5) è a contatto con l'edificio di un ufficio o di casa: box di 20 + 5 di raggio + 10 di tolleranza. */
     function touchesBuilding(x: number, y: number, o: { bx: number; by: number }): boolean {
-        const reach = 20 + 5 + 10;
+        const reach = OFFICE_HALF + 5 + 10;   // ingombro + margine di collisione + un passo
         return Math.abs(x - o.bx) < reach && Math.abs(y - o.by) < reach;
     }
     function startJump(fx: number, fy: number, fromBase: number, toBase: number): void { jumpAnim = { fx, fy, fromBase, toBase, born: performance.now(), dur: 0.34 }; }
@@ -1157,6 +1159,11 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         colCache.set(css, out);
         return out;
     }
+    /** Miscela due colori numerici (k = quota del secondo). */
+    const mix = (a: number, b: number, k: number): number => {
+        const ch = (n: number, sh: number): number => (n >> sh) & 255, m = (sh: number): number => Math.round(ch(a, sh) * (1 - k) + ch(b, sh) * k);
+        return (m(16) << 16) | (m(8) << 8) | m(0);
+    };
     const fill = (g: PhaserT.GameObjects.Graphics, css: string, k = 1): void => { const [c, a] = rgb(css); g.fillStyle(c, a * k); };
     const line = (g: PhaserT.GameObjects.Graphics, w: number, css: string, k = 1): void => { const [c, a] = rgb(css); g.lineStyle(w, c, a * k); };
 
@@ -1195,8 +1202,14 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
             return c;
         };
         const RWw = 2 * ROAD_HALF, BANDw = RWw + 2 * SIDEWALK_W;
-        chunks.forEach(c => fill(c.gs[0], pal.ground));
-        for (let i = 0; i < lastX; i++) for (let j = 0; j < lastY; j++) { const x = gx(i) + CELL / 2, y = gy(j) + CELL / 2; diamondR(at(x, y, CELL).gs[0], x, y, CELL / 2 - 44); }
+        // Isolati PIENI (quadrato della cella; strade e marciapiedi ci passano sopra): niente più vuoti scuri
+        // fra prato e strada. I parchi hanno il terreno virato al verde, gli altri il colore del tema.
+        const [gc, ga] = rgb(pal.ground), park = mix(gc, 0x2f7a46, 0.38);
+        for (let i = 0; i < lastX; i++) for (let j = 0; j < lastY; j++) {
+            const x = gx(i) + CELL / 2, y = gy(j) + CELL / 2, g = at(x, y, CELL).gs[0];
+            g.fillStyle(parks.has(kk(i, j)) ? park : gc, ga);
+            g.fillPoints([R(gx(i), gy(j)), R(gx(i + 1), gy(j)), R(gx(i + 1), gy(j + 1)), R(gx(i), gy(j + 1))], true);
+        }
         chunks.forEach(c => { fill(c.gs[1], pal.sidewalk); fill(c.gs[2], pal.road); line(c.gs[3], Math.max(1.4, RWw * 0.028), 'rgba(255,255,255,0.85)'); });
         const nodes = new Set<string>();
         edgeArr.forEach(([a, b]) => {
@@ -1217,9 +1230,8 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
             fill(g, pal.sidewalk); g.fillEllipse(r.x, r.y, RB_ISLAND * 2, RB_ISLAND);
             fill(g, vis('#24502c')); g.fillEllipse(r.x, r.y, RB_ISLAND * 2 * 0.68, RB_ISLAND * 0.68);
         });
-        // Ombre a terra fisse: uffici (procedurali) e lampioni. Palazzi/auto/alberi hanno l'ombra già nello sprite.
-        OFFICES.forEach(o => { const g = at(o.bx, o.by, 60).gs[3]; g.fillStyle(0, 0.35); diamondR(g, o.bx, o.by, 18); });
-        props.forEach(p => { if (p.kind !== 'lamp') return; const g = at(p.x, p.y, 20).gs[3]; g.fillStyle(0, 0.35); diamondR(g, p.x, p.y, 3); });
+        // Ombre a terra fisse: lampioni. Palazzi, uffici, auto e alberi hanno l'ombra già nello sprite.
+                props.forEach(p => { if (p.kind !== 'lamp') return; const g = at(p.x, p.y, 20).gs[3]; g.fillStyle(0, 0.35); diamondR(g, p.x, p.y, 3); });
         staticFor = edgeArr; staticPal = pal;
     }
 
@@ -1273,7 +1285,28 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         poly2(c, [t0, t1, t2, t3], col);
     }
     const ell = (c: CanvasRenderingContext2D, p: Vec, rx: number, ry: number, col: string): void => { c.fillStyle = col; c.beginPath(); c.ellipse(p.x, p.y, rx, ry, 0, 0, 7); c.fill(); };
-    const officeTex = (col: string, h: number): TexInfo | null => bakeVec('off.' + col + '.' + h, 76, h + 40, 38, h + 20, (c, P) => boxR2(c, P, 0, 0, 20, 20, 0, h, col));
+    /** Quad verticale su una faccia visibile del box ±s (face 'y' = +y, 'x' = +x), u lungo la faccia. */
+    function pane2(c: CanvasRenderingContext2D, P: Proj, s: number, face: 'x' | 'y', u0: number, u1: number, z0: number, z1: number, col: string): void {
+        if (face === 'y') poly2(c, [P(u0, s, z1), P(u1, s, z1), P(u1, s, z0), P(u0, s, z0)], col);
+        else poly2(c, [P(s, u0, z1), P(s, u1, z1), P(s, u1, z0), P(s, u0, z0)], col);
+    }
+    // Ufficio pubblico: basamento a gradini, corpo nel colore di stato (corrente/fatto/sportello/altro),
+    // colonne chiare sulle facce, cornicione e asta con stendardo. Riconoscibile fra i palazzi.
+    const officeTex = (col: string, h: number): TexInfo | null => bakeVec('off2.' + col + '.' + h, 84, h + 66, 42, h + 22, (c, P) => {
+        c.globalAlpha = 0.3; ell(c, P(0, 0, 0), 30, 15, '#000'); c.globalAlpha = 1;
+        boxR2(c, P, 0, 0, 23, 23, 0, 2.5, '#8b95a3');            // gradini
+        boxR2(c, P, 0, 0, 21, 21, 2.5, 5, '#a3adba');
+        boxR2(c, P, 0, 0, 19, 19, 5, h - 4, col);                 // corpo
+        for (const face of ['y', 'x'] as const) {
+            for (let k = 0; k < 4; k++) { const u = -15 + k * 10; pane2(c, P, 19, face, u - 1.6, u + 1.6, 5, h - 4, 'rgba(255,255,255,0.32)'); }   // colonne
+            pane2(c, P, 19, face, -5, 5, 5, 15, 'rgba(10,16,26,0.55)');                                                                         // ingresso
+        }
+        boxR2(c, P, 0, 0, 21.5, 21.5, h - 4, h, col);             // cornicione
+        poly2(c, [P(-21.5, -21.5, h), P(21.5, -21.5, h), P(21.5, 21.5, h), P(-21.5, 21.5, h)], 'rgba(255,255,255,0.22)');
+        boxR2(c, P, -14, -14, 0.8, 0.8, h, h + 30, '#d5dbe3');    // asta
+        poly2(c, [P(-14, -14, h + 29), P(-14, -2, h + 27), P(-14, -2, h + 19), P(-14, -14, h + 21)], col);            // stendardo
+        poly2(c, [P(-14, -14, h + 29), P(-14, -2, h + 27), P(-14, -2, h + 19), P(-14, -14, h + 21)], 'rgba(255,255,255,0.25)');
+    });
     const lampTex = (): TexInfo | null => bakeVec('lamp.' + pal.ground, 26, 46, 13, 40, (c, P) => {
         boxR2(c, P, 0, 0, 1.6, 1.6, 0, 30, vis('#39424f'));
         const hp = P(0, 0, 33); c.globalAlpha = 0.22; ell(c, hp, 11, 5.5, '#ffd98a'); c.globalAlpha = 1; ell(c, hp, 4, 2.2, '#ffe7a6');
@@ -1339,7 +1372,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
 
         // ── oggetti ordinati per x+y ──
         const vis2 = (x: number, y: number, m: number): boolean => onScreen(iso(x, y), m);
-        buildings.forEach((b, i) => { const o = bImgs[i]; if (!o) return; const r = R(b.cx, b.cy); put(o, getSprite(buildingSpriteId(b)), r.x, r.y, Math.min(BUILDING_SCALE, BUILDING_FOOT_CAP / b.s), b.cx + b.cy, vis2(b.cx, b.cy, b.s + CELL)); });
+        buildings.forEach((b, i) => { const o = bImgs[i]; if (!o) return; const r = R(b.cx, b.cy); put(o, getSprite(buildingSpriteId(b)), r.x, r.y, b.sc, b.cx + b.cy, vis2(b.cx, b.cy, b.s + CELL)); });
         props.forEach((p, i) => {
             const o = pImgs[i]; if (!o) return;
             const tex = p.kind === 'tree' ? getSprite(treeSpriteId(p.seed)) : p.kind === 'lamp' ? lampTex() : bedTex(p.seed);
@@ -1348,9 +1381,9 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         OFFICES.forEach((o, id) => {
             const im = oImgs[id]; if (!im) return;
             const isCur = id === cur, done = served.has(id), col = isCur ? pal.info : done ? pal.surfaceDone : (id === SPORTELLO ? pal.warning : pal.surfaceOffice);
-            const r = R(o.bx, o.by); put(im, officeTex(col, isCur ? 52 : 34), r.x, r.y, 1, o.bx + o.by, vis2(o.bx, o.by, 120));
+            const r = R(o.bx, o.by); put(im, officeTex(col, isCur ? 64 : 48), r.x, r.y, OFFICE_SCALE, o.bx + o.by, vis2(o.bx, o.by, 120));
         });
-        if (homeImg) { const r = R(HOME.bx, HOME.by); put(homeImg, getSprite(BURO_HOME), r.x, r.y, Math.min(BUILDING_SCALE, BUILDING_FOOT_CAP / (BURO_SPRITE_META[BURO_HOME]?.foot ?? 30)), HOME.bx + HOME.by, vis2(HOME.bx, HOME.by, 140)); }
+        if (homeImg) { const r = R(HOME.bx, HOME.by); put(homeImg, getSprite(BURO_HOME), r.x, r.y, HOME_SCALE, HOME.bx + HOME.by, vis2(HOME.bx, HOME.by, 140)); }
         while (cImgs.length < cars.length) { const o = newImg(); if (!o) break; cImgs.push(o); }
         cImgs.forEach((o, i) => {
             const c = cars[i];
@@ -1371,11 +1404,11 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         const G = gOver; G.clear(); textN = 0;
         OFFICES.forEach((o, id) => {
             if (!onScreen(iso(o.bx, o.by, 0), 80)) return;
-            const isCur = id === cur, done = served.has(id), top = iso(o.bx, o.by, (isCur ? 52 : 34) * sf);
+            const isCur = id === cur, done = served.has(id), top = iso(o.bx, o.by, ((isCur ? 64 : 48) + 32) * OFFICE_SCALE * sf);
             const tcol = isCur ? pal.info : done ? pal.mutedText : (id === SPORTELLO ? pal.warning : pal.mutedText);
             label((done ? '✓ ' : '') + officeShort(id), top.x, top.y - 8, isCur ? 13 : 11, isCur ? 'bold' : '600', tcol);
         });
-        if (onScreen(iso(HOME.bx, HOME.by, 0), 100)) { const ap = iso(HOME.bx, HOME.by, 37 * sf); label(t('buroLabelHome'), ap.x, ap.y - 5, 12, 'bold', pal.warning); }
+        if (onScreen(iso(HOME.bx, HOME.by, 0), 100)) { const ap = iso(HOME.bx, HOME.by, 46 * HOME_SCALE * sf); label(t('buroLabelHome'), ap.x, ap.y - 5, 12, 'bold', pal.warning); }
 
         const tgt = aimTarget;
         if (tgt) {
