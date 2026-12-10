@@ -46,7 +46,7 @@ export const br1gamingDesignSystem: DesignSystemFactory = extendDesignSystem(not
     impaginazione: { densita: 'ariosa' },
     // Il nome del sito in navbar come una riga di terminale.
     navbar: { superficie: 'body', fissa: true, marchio: { font: 'terminale' } },
-    fab: { tornaSuSoglia: 'pronta' },
+    fab: { tornaSuSoglia: 'tardiva' },
     smoke: {
         enable: true,
         color: c.ghiaccio,

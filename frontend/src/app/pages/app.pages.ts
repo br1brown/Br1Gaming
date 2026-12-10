@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
-import type { SitePageInput, ContentLoader, ContentLoaderResult, PageInfo } from '../core/engine/siteBuilder';
+import type { SitePageInput, LeafPageInput, ContentLoader, ContentLoaderResult, PageInfo } from '../core/engine/siteBuilder';
 import { ApiService } from '../core/services/api.service';
 import { ApiError } from '../core/engine/services/base-api.service';
 import { LandingPage } from '../core/dto/landing.dto';
@@ -164,6 +164,10 @@ export const AppPages = {
     GeneratoreCondiviso: 'app.generatore.condiviso',
     // Un solo PageType per tutte le storie (/avventura/:slug), stesso motivo.
     Storia: 'app.avventura.storia',
+    // Pagine indice delle sezioni senza una pagina propria: /avventura, /utility, /app.
+    Storie: 'app.avventura.indice',
+    Utility: 'app.utility.indice',
+    App: 'app.parodia.indice',
     GameDuceNonDuce: 'app.gioco.ducenonduce',
     GameBurocrazia: 'app.gioco.burocrazia',
     GameUmarell: 'app.gioco.umarell',
@@ -176,6 +180,130 @@ export const AppPages = {
     // Checkout condiviso (/checkout?vdc=…): pagina di pagamento finta, riusabile da qualunque parte.
     Checkout: 'app.checkout',
 } as const;
+
+/**
+ * Un gioco: la sua pagina (una dichiarazione normale, top-level) più quello che serve per mostrarlo
+ * in vetrina (la sala giochi della home). Un gioco nuovo si aggiunge solo qui: la rotta, la sitemap
+ * e la home lo prendono da questo elenco, nell'ordine in cui è scritto.
+ */
+export type Gioco = LeafPageInput & {
+    /** Chiave i18n del nome mostrato in vetrina. */
+    nome: string;
+    /** Id in `assets/mapping.json` della copertina in vetrina (l'og:image del gioco: stesse proporzioni per tutti). */
+    copertina: string;
+};
+
+export const GIOCHI: readonly Gioco[] = [
+    {
+        path: 'ducenonduce',
+        title: 'ducenonduce',
+        nome: 'ducenonduce',
+        copertina: 'og.ducenonduce',
+        description: 'Indovina se la persona è un duce o non duce',
+        pageType: AppPages.GameDuceNonDuce,
+        layout: { role: 'giochini' },
+        // Anteprima social: OG intera, senza favicon né titolo sopra.
+        otherSEO: { ogImage: { id: 'og.ducenonduce', soloSfondo: true } },
+        component: () => import('./duce-non-duce/duce-non-duce.component')
+            .then(m => m.DuceNonDuceComponent),
+    },
+    {
+        path: 'burocrazia',
+        title: 'burocrazia',
+        nome: 'heroBurocraziaTitolo',
+        copertina: 'og.burocrazia',
+        description: 'Attraversa la città a colpi di passaggi in auto e chiudi la pratica prima che chiudano gli sportelli.',
+        pageType: AppPages.GameBurocrazia,
+        layout: { role: 'giochini' },
+        otherSEO: { ogImage: { id: 'og.burocrazia', soloSfondo: true } },
+        component: () => import('./burocrazia/burocrazia.component')
+            .then(m => m.BurocraziaComponent),
+    },
+    {
+        path: 'umarell',
+        title: 'umarell',
+        nome: 'heroUmarellTitolo',
+        copertina: 'og.umarell',
+        description: 'Contempla il cantiere con le mani dietro la schiena e intervieni al momento giusto.',
+        pageType: AppPages.GameUmarell,
+        // "Il vecchio che guarda i cantieri": naked (niente nav/footer/pannello) + fitViewport.
+        layout: { role: 'cantiere' },
+        otherSEO: { ogImage: { id: 'og.umarell', soloSfondo: true } },
+        component: () => import('./umarell/umarell.component')
+            .then(m => m.UmarellComponent),
+    },
+    {
+        path: 'lombroso',
+        title: 'lombroso',
+        nome: 'lombroso',
+        copertina: 'og.lombroso',
+        description: 'Inquadrati, scatta e scopri il tuo vero archetipo criminale secondo lo scanner antropometrico di Lombroso — scienza vera del 1876.',
+        pageType: AppPages.GameLombroso,
+        // 'NoFooter', non 'giochini': niente fitViewport (bloccherebbe l'altezza al viewport,
+        // sbagliato con un verdetto di lunghezza variabile) — solo il footer sparisce, per il resto
+        // è una pagina normale che scorre da sé (vedi lombroso.component.css).
+        layout: { role: 'NoFooter' },
+        otherSEO: { ogImage: { id: 'og.lombroso', soloSfondo: true } },
+        component: () => import('./lombroso/lombroso.component')
+            .then(m => m.LombrosoComponent),
+    },
+];
+
+/**
+ * Uno strumento o un'app: la sua pagina (sotto /utility o /app, secondo `categoria`) più quello che
+ * serve alla televendita della home. Uno strumento nuovo si aggiunge solo qui: rotta, sitemap e
+ * home lo prendono da questo elenco, nell'ordine in cui è scritto.
+ */
+export type Strumento = LeafPageInput & {
+    /** Sotto quale prefisso sta la pagina: `utility` (strumenti) o `app` (parodie di app). */
+    categoria: 'utility' | 'app';
+    /** Chiave i18n del nome nella televendita. */
+    nome: string;
+    /** Chiave i18n del nome nel menu, se `nome` è troppo lungo per la barra (di serie `nome`). */
+    nomeMenu?: string;
+    /** Chiave i18n dello slogan della televendita. */
+    slogan: string;
+    /** Id in `assets/mapping.json` della copertina (l'og:image: stesse proporzioni per tutti). */
+    copertina: string;
+};
+
+export const STRUMENTI: readonly Strumento[] = [
+    {
+        categoria: 'utility',
+        path: 'translator',
+        title: 'translator',
+        nome: 'translator',
+        nomeMenu: 'translatorMenu',
+        slogan: 'televenditaTraduttoreSlogan',
+        copertina: 'og.translator',
+        description: 'Traduttore italiano spagnolo, ma giuro che traduce le cose vere, giuste e perfette',
+        pageType: AppPages.UtilityTranslator,
+        // Anteprima social: OG intera, senza favicon né titolo sopra.
+        otherSEO: { ogImage: { id: 'og.translator', soloSfondo: true } },
+        component: () => import('./translator/translator.component')
+            .then(m => m.TranslatorComponent),
+    },
+    {
+        categoria: 'app',
+        path: 'etero-in-affitto',
+        title: 'Etero in Affitto',
+        nome: 'homeAppTitolo',
+        slogan: 'televenditaEteroSlogan',
+        copertina: 'app.eteroinaffitto.og',
+        pageType: AppPages.AppEteroInAffitto,
+        // Pagina di sola lettura, tutta dal backend: il titolo/descrizione vengono dal contentLoader.
+        // Anteprima social: la OG fatta a mano (col testo), intera, senza favicon né titolo sopra.
+        otherSEO: { ogImage: { id: 'app.eteroinaffitto.og', soloSfondo: true } },
+        component: () => import('./etero-in-affitto/etero-in-affitto.component')
+            .then(m => m.EteroInAffittoComponent),
+        contentLoader: eteroInAffittoContentLoader(),
+    },
+];
+
+/** La sola dichiarazione di pagina di uno strumento: via i campi della televendita. */
+function soloPagina({ categoria: _c, nome: _n, slogan: _s, copertina: _k, nomeMenu: _m, ...pagina }: Strumento): LeafPageInput {
+    return pagina;
+}
 
 /** Dichiarazioni pagina di quest'area, assemblate in site.ts → pages(). */
 export const appPagesDecl: SitePageInput[] = [
@@ -250,6 +378,14 @@ export const appPagesDecl: SitePageInput[] = [
         path: 'avventura',
         title: 'avventura',
         children: [
+            // Index del gruppo: `/avventura` rende il palinsesto delle storie, come pagina a sé.
+            {
+                path: '',
+                title: 'storie',
+                description: 'Le avventure interattive a bivi di Br1: scegli tu come va a finire.',
+                pageType: AppPages.Storie,
+                component: () => import('./storie/storie.component').then(m => m.StorieComponent),
+            },
             {
                 path: ':slug',
                 title: 'avventura',
@@ -267,95 +403,38 @@ export const appPagesDecl: SitePageInput[] = [
         ],
     },
 
-    // ── Altri giochi (top-level) ─────────────────────────────────
-    {
-        path: `ducenonduce`,
-        title: `ducenonduce`,
-        description: 'Indovina se la persona è un duce o non duce',
-        pageType: AppPages.GameDuceNonDuce,
-        layout: { role: 'giochini' },
-        // Anteprima social: OG intera, senza favicon né titolo sopra.
-        otherSEO: { ogImage: { id: 'og.ducenonduce', soloSfondo: true } },
-        component: () => import('./duce-non-duce/duce-non-duce.component')
-            .then(m => m.DuceNonDuceComponent),
-    },
+    // ── Giochi (top-level): generati dal registro GIOCHI sopra ──
+    ...GIOCHI.map(({ nome: _nome, copertina: _copertina, ...pagina }) => pagina),
 
-    {
-        path: `burocrazia`,
-        title: `burocrazia`,
-        description: 'Attraversa la città a colpi di passaggi in auto e chiudi la pratica prima che chiudano gli sportelli.',
-        pageType: AppPages.GameBurocrazia,
-        layout: { role: 'giochini' },
-        // Anteprima social: OG intera, senza favicon né titolo sopra.
-        otherSEO: { ogImage: { id: 'og.burocrazia', soloSfondo: true } },
-        component: () => import('./burocrazia/burocrazia.component')
-            .then(m => m.BurocraziaComponent),
-    },
-
-    {
-        path: `umarell`,
-        title: `umarell`,
-        description: 'Contempla il cantiere con le mani dietro la schiena e intervieni al momento giusto.',
-        pageType: AppPages.GameUmarell,
-        // "Il vecchio che guarda i cantieri": naked (niente nav/footer/pannello) + fitViewport.
-        layout: { role: 'cantiere' },
-        // Anteprima social: OG intera, senza favicon né titolo sopra.
-        otherSEO: { ogImage: { id: 'og.umarell', soloSfondo: true } },
-        component: () => import('./umarell/umarell.component')
-            .then(m => m.UmarellComponent),
-    },
-
-    {
-        path: `lombroso`,
-        title: `lombroso`,
-        description: 'Inquadrati, scatta e scopri il tuo vero archetipo criminale secondo lo scanner antropometrico di Lombroso — scienza vera del 1876.',
-        pageType: AppPages.GameLombroso,
-        // 'NoFooter', non 'giochini': niente fitViewport (bloccherebbe l'altezza al viewport,
-        // sbagliato con un verdetto di lunghezza variabile) — solo il footer sparisce, per il resto
-        // è una pagina normale che scorre da sé (vedi lombroso.component.css).
-        layout: { role: 'NoFooter' },
-        // Anteprima social: OG intera, senza favicon né titolo sopra.
-        otherSEO: { ogImage: { id: 'og.lombroso', soloSfondo: true } },
-        component: () => import('./lombroso/lombroso.component')
-            .then(m => m.LombrosoComponent),
-    },
-
-    // ── Utility sotto /utility ───────────────────────────────────
-    // Parent senza component: fa solo da prefisso di path (URL figlio /utility/translator).
+    // ── Strumenti e app: generati dal registro STRUMENTI sopra ──
+    // Ogni categoria ha la sua pagina indice (/utility, /app: le televendite di quella categoria),
+    // poi le pagine degli strumenti (/utility/translator, /app/etero-in-affitto).
     {
         path: 'utility',
         title: 'utility',
         children: [
             {
-                path: 'translator',
-                title: 'translator',
-                description: 'Traduttore italiano spagnolo, ma giuro che traduce le cose vere, giuste e perfette',
-                pageType: AppPages.UtilityTranslator,
-                // Anteprima social: OG intera, senza favicon né titolo sopra.
-                otherSEO: { ogImage: { id: 'og.translator', soloSfondo: true } },
-                component: () => import('./translator/translator.component')
-                    .then(m => m.TranslatorComponent),
+                path: '',
+                title: 'utility',
+                description: 'Gli strumenti di Br1: utili, più o meno.',
+                pageType: AppPages.Utility,
+                component: () => import('./strumenti/strumenti.component').then(m => m.StrumentiComponent),
             },
+            ...STRUMENTI.filter(s => s.categoria === 'utility').map(soloPagina),
         ],
     },
-
-    // ── Parodie sotto /app ───────────────────────────────────────
-    // Parent senza component: solo prefisso di path (URL figlio /app/etero-in-affitto).
     {
         path: 'app',
         title: 'appFinte',
         children: [
             {
-                path: 'etero-in-affitto',
-                title: 'Etero in Affitto',
-                pageType: AppPages.AppEteroInAffitto,
-                // Pagina di sola lettura, tutta dal backend: il titolo/descrizione vengono dal contentLoader.
-                // Anteprima social: la OG fatta a mano (col testo), intera, senza favicon né titolo sopra.
-                otherSEO: { ogImage: { id: 'app.eteroinaffitto.og', soloSfondo: true } },
-                component: () => import('./etero-in-affitto/etero-in-affitto.component')
-                    .then(m => m.EteroInAffittoComponent),
-                contentLoader: eteroInAffittoContentLoader(),
+                path: '',
+                title: 'appFinte',
+                description: 'Le app finte di Br1: parodie delle app nate con un prompt.',
+                pageType: AppPages.App,
+                component: () => import('./strumenti/strumenti.component').then(m => m.StrumentiComponent),
             },
+            ...STRUMENTI.filter(s => s.categoria === 'app').map(soloPagina),
         ],
     },
 

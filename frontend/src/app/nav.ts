@@ -5,6 +5,7 @@ import { TranslateService } from './core/engine/services/translate.service';
 import { ApiService } from './core/services/api.service';
 import type { GeneratorInfo } from './core/dto/generator.dto';
 import type { StorySummary } from './core/dto/story.dto';
+import { GIOCHI, STRUMENTI } from './pages/app.pages';
 
 // Navigazione di header/footer: dato, non struttura del sito (per questo vive qui e non in
 // site.ts — vedi ShellNavResolver in core/engine/shell-nav.ts).
@@ -22,34 +23,34 @@ export const navResolver: ShellNavResolver = {
             api.getStories().catch((): StorySummary[] => []),
         ]);
 
+        // Prima le sezioni della home nel suo ordine, poi gli strumenti (traduttore, app finte): se lo
+        // spazio non basta, l'Engine sposta in «Altro» le ultime voci, e meglio loro che le sezioni.
+        // Le «televendite» restano un vezzo della home: qui gli strumenti si dividono come i loro
+        // indirizzi (/utility, /app). Una categoria con un solo strumento è un link diretto, una
+        // tendina con una voce sola sarebbe un click in più; dal secondo torna una tendina, da sé.
+        // Giochi e strumenti vengono dai registri di app.pages.ts, generatori e storie dal
+        // backend: una voce nuova compare nel menu da sola. Il menu punta ai PageType, non ai path.
         nav.addGroup('generatori', (g) => {
-            // I generatori veri e propri stanno in un sottogruppo annidato, così i Piaciuti
-            // (che raccolgono i loro output) vivono accanto a loro senza sembrare un generatore.
             // Un solo PageType per tutti (playground /generatori/:slug).
-            g.addGroup('tuttiIGeneratori', (gg) => {
-                generators.forEach(gen =>
-                    gg.addPage(PageType.Generatore, { params: { slug: gen.slug }, label: gen.name }));
-            });
+            generators.forEach(gen =>
+                g.addPage(PageType.Generatore, { params: { slug: gen.slug }, label: gen.name }));
+            // In fondo i Piaciuti: le frasi dei generatori salvate col cuoricino.
             g.addPage(PageType.Piaciuti);
         });
+        nav.addGroup('storie', (g) => {
+            stories.forEach(story =>
+                g.addPage(PageType.Storia, { params: { slug: story.slug }, label: story.title }));
+        });
         nav.addGroup('giochi', (g) => {
-            // Le storie (avventure a bivi) in un sottogruppo annidato; gli altri giochi restano fuori.
-            g.addGroup('storie', (gg) => {
-                stories.forEach(story =>
-                    gg.addPage(PageType.Storia, { params: { slug: story.slug }, label: story.title }));
-            });
-            g.addPage(PageType.GameDuceNonDuce);
-            g.addPage(PageType.GameBurocrazia);
-            g.addPage(PageType.GameUmarell);
-            g.addPage(PageType.GameLombroso);
+            GIOCHI.forEach(c => g.addPage(c.pageType, { label: c.nome }));
         });
-        // Utility: strumenti che non sono giochi (traduttore ITA→ESP).
-        nav.addGroup('utility', (g) => {
-            g.addPage(PageType.UtilityTranslator);
-        });
-        // Parodie delle app nate col vibe coding.
-        nav.addGroup('appFinte', (g) => {
-            g.addPage(PageType.AppEteroInAffitto);
+        ([['utility', 'utility'], ['app', 'appFinte']] as const).forEach(([categoria, titolo]) => {
+            const strumenti = STRUMENTI.filter(s => s.categoria === categoria);
+            if (strumenti.length === 1) {
+                nav.addPage(strumenti[0].pageType, { label: strumenti[0].nomeMenu ?? strumenti[0].nome });
+            } else if (strumenti.length > 1) {
+                nav.addGroup(titolo, (g) => strumenti.forEach(s => g.addPage(s.pageType, { label: s.nomeMenu ?? s.nome })));
+            }
         });
     },
 

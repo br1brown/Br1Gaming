@@ -1,0 +1,35 @@
+<section aria-labelledby="palinsesto-titolo">
+    @if (pagina()) {
+    <h1 id="palinsesto-titolo" class="h3 fw-bold mb-3">{{ 'storie' | translate }}</h1>
+    } @else {
+    <h2 id="palinsesto-titolo" class="h3 fw-bold mb-3">{{ 'storie' | translate }}</h2>
+    }
+
+    <div class="card rounded-4 shadow overflow-hidden" [class.border-3]="!pagina()">
+        @if (!pagina()) {
+        <div class="card-header text-bg-primary fw-bold text-uppercase py-2">{{ 'palinsestoTitolo' | translate }}</div>
+        }
+
+        <ol class="list-group list-group-flush list-unstyled mb-0">
+            @for (s of storie(); track s.slug) {
+            <li class="list-group-item list-group-item-action position-relative py-3">
+                <div class="row g-3 align-items-center">
+                    <div class="col-4 col-md-3 col-lg-2">
+                        <img [appAsset]="s.copertina" [appAssetWidth]="320" alt="" class="img-fluid rounded border" loading="lazy">
+                    </div>
+                    <div class="col">
+                        <div class="mb-1">
+                            <a [appPage]="PageType.Storia" [appPageParams]="{ slug: s.slug }" class="stretched-link link-body-emphasis text-decoration-none fw-bold fs-5">{{ s.title }}</a>
+                        </div>
+                        @if (s.description) {
+                        <p class="small text-body-secondary mb-0">{{ s.description }}</p>
+                        }
+                    </div>
+                </div>
+            </li>
+            } @empty {
+            <li class="list-group-item py-4 text-center text-body-secondary">{{ 'palinsestoVuoto' | translate }}</li>
+            }
+        </ol>
+    </div>
+</section>
