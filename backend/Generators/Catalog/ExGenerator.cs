@@ -179,6 +179,11 @@ public sealed class ExGenerator : GeneratorBase
         "Ti ho chiamata con il nome della mia ex",
         new($"Ti ho lasciata sola {Occasione}"),
         new($"Ho rimandato {Rimandato} {2..4} volte"),
+        "Ti ho tradita, ma in una fase di riflessione che sapevo solo io",
+        "Ti ho fatto pagare metà dell'anello di fidanzamento",
+        "Ho chiesto a tua madre se eri sempre stata così pesante",
+        new($"Ho messo una tua foto di quando dormivi su {Social.Any} con scritto «la mia croce»"),
+        "Ho tenuto il tuo spazzolino: non è una minaccia, è un promemoria",
     };
 
     /// <summary>Uno stato d'animo al maschile (dopo "ero"): il soggetto è sempre l'ex.</summary>
@@ -224,6 +229,10 @@ public sealed class ExGenerator : GeneratorBase
         "nessuno mi ascolta mai come vorrei",
         "mi hai fatto perdere la pazienza",
         "ci tenevo troppo a te",
+        "tu mi rendi così",
+        "con le altre non mi era mai successo, quindi il problema sei tu",
+        "mio padre faceva uguale e mia madre non si è mai lamentata",
+        "eri tu che mi avevi chiesto di essere sincero",
     };
 
     // Il connettivo avversativo: solo quelli che reggono qualunque scusante (niente "anche se", "tuttavia").
@@ -326,6 +335,9 @@ public sealed class ExGenerator : GeneratorBase
         ("Ho già scritto la risposta che vorrei da te: devi solo copiarla e mandarla", 5),
         ("Senza di te il mio oroscopo non ha più senso, e io all'oroscopo credo", 4),
         new($"Ho riascoltato la nostra canzone {5..20} volte di fila, {Reazione}", 5),
+        ("Se mi rispondi ti prometto che non ti scrivo più, a parte domani", 5),
+        ("Ho detto alla mia nuova ragazza che sei pazza, ma a te lo dico con affetto", 5),
+        ("Sono disposto a perdonarti per tutto quello che ti ho fatto io", 6),
     };
 
     /// <summary>Un libro di crescita personale, mai finito (con articolo o titolo).</summary>
@@ -365,6 +377,10 @@ public sealed class ExGenerator : GeneratorBase
         ("Ho scritto sul frigo \"sii una persona migliore\" e mi sono ricordato di leggerlo una volta", 5),
         new($"Ho preso una pianta per imparare a prendermi cura di qualcuno: dopo {2..6} giorni era già secca", 5),
         ("Ho tolto il tuo nome dal mio nickname, ora c'è solo la tua iniziale", 4),
+        ("Ho iniziato a lavorare su me stesso: per ora ho capito che il problema eri tu", 5),
+        ("Sono cambiato: adesso quando urlo abbasso prima la musica", 5),
+        ("Ho letto un post sulle red flag e non mi ci sono riconosciuto in nessuna, quindi ci siamo", 5),
+        new($"Ho rinnovato l'abbonamento in palestra, ma per farti vedere che non ho bisogno di te: {2..3} volte in tutto", 4),
     };
 
     // Chi gli fa da megafono: la manipolazione funziona meglio con un pubblico che la convalida.

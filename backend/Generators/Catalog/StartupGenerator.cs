@@ -422,6 +422,22 @@ public sealed class StartupGenerator : GeneratorBase
         ("ci mette una versione a pagamento con più opzioni", 3),
         ("guadagna vendendo lo spazio pubblicitario, non i dati, giura", 3),
         ("ha pensato a un abbonamento annuale scontato del 20%", 3),
+        ("ci mette un abbonamento che si disdice solo con raccomandata a/r", 3),
+        ("guadagna sui dati degli utenti, ma con rispetto, dice", 3),
+        ("prevede una prova gratuita di sette giorni che si rinnova da sola per sempre", 3),
+    };
+
+    // LA SQUADRA: chi la farà davvero, e a che condizioni (sfruttamento detto come un'opportunità).
+    internal static readonly Tag Squadra = new("squadra")
+    {
+        "Il team lo trova con uno stage gratuito, ripagato in visibilità",
+        new($"Cerca un socio tecnico che faccia tutto, in cambio del {1..5}% e di tanta passione"),
+        "Il welfare aziendale c'è già: un ficus e la parola «resilienza»",
+        "Promette un ambiente giovane e dinamico, cioè si urla ma con le felpe",
+        "Gli sviluppatori li prende freelance, così se va male non era un dipendente",
+        "Lo stipendio arriverà con il primo round di investimento, che arriverà con il prodotto, che arriverà con il team",
+        new($"Ha già un dipendente: suo {Parente.Giovane.M}, pagato in pizze"),
+        "In ufficio ci sarà il calcio balilla, al posto degli straordinari pagati",
     };
 
     // ══ IL NODO TECNICO ══ due tag che si combinano in {Nodo} ("dà per scontato X, ma poi ammette Y"), come
@@ -466,6 +482,8 @@ public sealed class StartupGenerator : GeneratorBase
         "la parte più difficile l'ha già assegnata a qualcuno che ancora non lo sa",
         new($"per il resto si affida a {Ai}, che secondo lui saprà come fare"),
         "le regole degli store le guarderà quando l'app sarà già pronta",
+        "il socio che la sa fare lo pagherà in quote e visibilità",
+        "chi ci lavorerà lo scoprirà al momento di chiedere lo stipendio",
     };
 
     // Il connettivo avversativo: solo quelli che reggono qualunque intoppo (clausola finita in terza persona).
@@ -591,7 +609,7 @@ public sealed class StartupGenerator : GeneratorBase
     /// <inheritdoc />
     // Un tema per gruppo: mai due frasi che dicono la stessa cosa nello stesso testo.
     public override List<string>? ExclusiveGroups { get; } =
-        [Pubblico.Key, Meccanismo.Key, Modello.Key, Nodo.Key, Competenza.Key, Tempi.Key];
+        [Pubblico.Key, Meccanismo.Key, Modello.Key, Nodo.Key, Competenza.Key, Tempi.Key, Squadra.Key];
 
     /// <inheritdoc />
     // LA DESCRIZIONE: elabora solo l'IDEA — come pensa di realizzarla ({Percepito}, la sua voce), a chi
@@ -622,5 +640,7 @@ public sealed class StartupGenerator : GeneratorBase
         new($"{Meccanismo}", 5),
         // ── COME CI GUADAGNA (gruppo "modello") ──
         new($"{Modello}", 5),
+        // ── CHI LA FARÀ DAVVERO (gruppo "squadra") ──
+        new($"{Squadra}", 4),
     ];
 }

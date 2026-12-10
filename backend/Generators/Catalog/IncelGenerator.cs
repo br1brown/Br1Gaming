@@ -476,6 +476,12 @@ public sealed class IncelGenerator : GeneratorBase
     public override List<Frase> Core { get; } =
     [
         new($"ha come guida spirituale {Idoli}, e forse ha pure pagato un suo corso", 8),
+        new($"dice che le donne vogliono solo i chad, poi passa {3..9} ore al giorno a fissare chad su {Social.Any}", 7),
+        new($"vuole una donna tradizionale che cucini, e intanto la sua cucina è un vasetto di Nutella e un cucchiaio", 7),
+        new($"ha calcolato che è colpa delle donne se è single; la doccia, invece, non l'ha calcolata", 7),
+        new($"si dice troppo intelligente per le ragazze della sua età, infatti {Eta.Giovane} anni e la maturità ancora da recuperare", 6),
+        new($"si lamenta di essere invisibile, ma su {Social.Any} lo hanno segnalato in {3..14}", 6),
+        new($"ha speso più in corsi di seduzione che in bollette, e non ha mai visto né una ragazza né un bonifico", 6),
         new($"{Professioni.M.Fissato} che odia {Hating}", 2),
         new($"odia solo {MbebGenerator.HatingGruppi}, per il resto ok, tranne {HatingPersone}", 4),
         new($"è convinto di non essere più giovane per la riproduzione, a soli {Eta.Minorenne} anni", 7),

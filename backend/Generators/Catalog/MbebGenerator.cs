@@ -503,6 +503,9 @@ public sealed class MbebGenerator : GeneratorBase
         new($"e lo ripete a {Pubblico}", 3),
         new($"e nemmeno il suo {Professioni.Neutre} lo prende più sul serio", 3),
         ("e pretende pure gli si dia ragione", 3),
+        ("e nessuno ha mai avuto il coraggio di dirglielo", 3),
+        ("e anche il suo terapeuta ha mollato", 3),
+        ("e sua madre gli prepara ancora la merenda", 3),
     };
 
     // Il grosso arriva dai piatti CONDIVISI (concordanza per genere garantita dalle liste);
@@ -609,6 +612,17 @@ public sealed class MbebGenerator : GeneratorBase
     public override List<Frase> Core { get; } =
     [
         new($"{Vibes} di {Eta.Cresciuto} anni", 2),
+        // L'ipocrisia, che fa più male delle fissazioni: la teoria detta forte e la pratica che la smonta.
+        new($"ha {Eta.Adulto} anni e la madre gli fa ancora la lavatrice, ma secondo lui la colpa è del femminismo", 6),
+        new($"paga l'abbonamento al corso da maschio alfa di {Idoli} con la carta di credito del padre", 6),
+        new($"si definisce imprenditore di sé stesso: tradotto, disoccupato con un profilo LinkedIn", 6),
+        new($"difende la famiglia tradizionale dal suo terzo divorzio", 6),
+        new($"dice che le donne guardano solo i soldi, e infatti nessuna lo guarda", 6),
+        new($"ha un'opinione su tutto e un diploma su niente", 5),
+        new($"si sente un leader nato, ma a casa comanda il gatto", 5),
+        new($"posta foto in palestra per mostrare il fisico: si vede soprattutto lo specchio sporco", 5),
+        new($"si lamenta che nessuno lavora più, dal divano dove è dal {2015..2021}", 5),
+        new($"scrive _‘{FrasiTipiche}’_ dall'account che gli ha aperto il nipote", 5),
         new($"il perfetto ritratto di un hater che ce l'ha con {Hating}, {Eta.Cresciuto}enne", 4),
         new($"si sveglia e manco si accorge di essere {DifettiSociali}, nemmeno su {Social.Any}", 6),
         new($"l'hanno bannato da {Social.Any} per hate speech: lui voleva solo dire _‘{FrasiTipiche}’_", 6),

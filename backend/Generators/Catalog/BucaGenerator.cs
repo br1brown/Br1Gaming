@@ -49,6 +49,8 @@ public sealed class BucaGenerator : GeneratorBase
         "Mi sento malissimo", "Non ci crederai mai", "Mi dispiace un sacco", "Avevo già le scarpe ai piedi",
         "Avevo pure fatto la doccia", "Ci tenevo tantissimo", "Stavo per scriverti che arrivavo",
         "Non vorrei passare per chi dà sempre buca",
+        "Non te la prendere", "Con tutto l'affetto possibile", "Te lo dico perché ti voglio bene",
+        "Avevo detto sì solo per educazione",
     };
 
     /// <summary>Il connettivo tra premessa e colpevole.</summary>
@@ -141,6 +143,7 @@ public sealed class BucaGenerator : GeneratorBase
         // voci intere, senza un pezzo da far variare
         "il Papa", "la banda musicale del paese", "un clown triste", "l'amministratore di condominio",
         "un testimone di Geova", "il prete della mia parrocchia", "mia madre",
+        "il mio terapeuta", "il mio istinto di sopravvivenza", "la mia dignità", "il mio divano",
     };
 
     // ══ 3. LA DISGRAZIA = verbo + oggetto (+ dove / + dove l'ha messo) ════════════════════════
@@ -263,7 +266,33 @@ public sealed class BucaGenerator : GeneratorBase
         ("mi ha accoltellato (poco, ma mi ha accoltellato)", 1),
         ("ha tirato le cuoia davanti a me", 1),
         ("ha suonato alla mia porta con una valigia e dice che resta un mese", 1),
+        ("mi ha fatto notare che l'ultima volta, dopo averti visto, ho pianto in macchina", 2),
+        ("mi ha chiesto perché continuo a vederti, e non ho saputo rispondere", 2),
+        ("mi ha mostrato le tue storie di ieri e mi è passata la voglia", 2),
     };
+
+    /// <summary>Cosa batte la serata (dopo "ho trovato di meglio:").</summary>
+    internal static readonly Tag Meglio = new("meglio_buca")
+    {
+        "guardare il soffitto", "riordinare i calzini per colore", "fissare la lavatrice che centrifuga",
+        "il terzo rewatch di The Office", "un bagno caldo coi miei pensieri",
+        "litigare con un bot del servizio clienti",
+    };
+
+    /// <summary>La verità nuda, per chi a un certo punto smette di inventare scuse.</summary>
+    internal static readonly Tag Verita = new("verita_buca")
+    {
+        "ho visto le tue storie di ieri e mi è passata la voglia",
+        "preferisco il divano, e il divano non mi chiede come va il lavoro",
+        "l'ultima volta hai parlato quaranta minuti del tuo mutuo e non mi è ancora passata",
+        "ho fatto due conti e la tua compagnia non vale il parcheggio",
+        "ho detto sì solo perché non sapevo come dire no",
+        "mi ero segnato l'impegno, poi ho riletto con chi era",
+        new($"ho trovato di meglio: {Meglio}"),
+        "ho finito le energie, e tu sei una persona che le finisce",
+        "ho il sospetto che anche tu speravi in una mia buca",
+    };
+
 
     // ══ 4. LA CONSEGUENZA = e adesso devo + dovere, o qualcuno mi ha vietato di + divieto ═════
 
@@ -299,6 +328,7 @@ public sealed class BucaGenerator : GeneratorBase
     {
         "il mio psicologo", "il mio avvocato", "mia madre", "l'oroscopo", "il medico di base",
         new($"mio {Parente.Anziano.M}"), new($"{Vip.Any}, in un sogno"),
+        "il mio terapeuta", "il mio commercialista", "il mio amor proprio",
     };
 
     /// <summary>Il divieto, dopo "mi ha detto di".</summary>
@@ -306,6 +336,8 @@ public sealed class BucaGenerator : GeneratorBase
     {
         "non uscire di casa", "non guidare per 48 ore", "non vedere nessuno fino a lunedì",
         "non fare movimenti bruschi", "stare lontano dalle persone felici", "non parlarne con nessuno",
+        "evitare le persone che parlano solo del loro mutuo", "non fingere interesse per più di un'ora al giorno",
+        "tagliare i rapporti che mi costano più del parcheggio", "smettere di dire sì per senso di colpa",
     };
 
     internal static readonly Tag Conseguenza = new("conseguenza_buca")
@@ -314,6 +346,8 @@ public sealed class BucaGenerator : GeneratorBase
         new($"e {Autorita} mi ha detto di {Divieto}", 3),
         "e ho bisogno di qualche giorno per elaborare",
         "e insomma, capisci anche tu",
+        "e onestamente era la scusa che aspettavo",
+        "e diciamolo, non è che mi sia dispiaciuto tantissimo",
     };
 
     // ══ 5. IL RINVIO = proposta + quando + giuramento, o una chiusura che sta da sola ═════════
@@ -332,7 +366,8 @@ public sealed class BucaGenerator : GeneratorBase
         new($"a {Mesi.Any}", 2),
         new($"a {Mesi.Any} del {2030..2049}", 2),
         "la settimana prossima", "dopo le feste", "quando passa la cometa", "quando si sarà calmato tutto",
-        "in un'altra vita", "appena finisco di sistemare",
+        "in un'altra vita", "appena finisco di sistemare", "quando avrai un argomento nuovo",
+        "quando torni simpatico", "al tuo prossimo compleanno, forse",
     };
 
     /// <summary>La rassicurazione in coda.</summary>
@@ -349,6 +384,10 @@ public sealed class BucaGenerator : GeneratorBase
         "Salutami tutti",
         "Scusa ancora, davvero",
         "Ti giuro che non è una scusa",
+        "Ti giuro che non è una scusa (è una scusa)",
+        "Comunque divertitevi, tanto senza di me si sta meglio, lo sappiamo",
+        "Se ti consola, mi dispiace quasi",
+        "Ci aggiorniamo, nel senso che ti scrivo io quando mi va",
     };
 
     /// <inheritdoc />
@@ -426,5 +465,7 @@ public sealed class BucaGenerator : GeneratorBase
         new($"Ci tenevo tantissimo a {Evento.Fissato}, {Ma} {Colpevole} {Disgrazia}. {Rinvio}.", 2),
         new($"{Intro} {Colpevole} {Disgrazia}. {Rinvio}.", 3),
         new($"{Intro} {Colpevole} {Disgrazia} e poi {Colpevole} {Disgrazia}, {Conseguenza}. {Rinvio}.", 2),
+        new($"Per {Evento.Fissato} avrei anche una scusa pronta, ma ti dico la verità: {Verita}. {Rinvio}.", 2),
+        new($"{Premessa}: {Verita}. {Rinvio}.", 1),
     ];
 }
