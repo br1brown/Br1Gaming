@@ -584,6 +584,10 @@ public sealed class MbebGenerator : GeneratorBase
     internal static readonly Etichetta Vanta = new("vanta");
     internal static readonly Etichetta Definisce = new("definisce");
     private static readonly Etichetta Dice = new("dice");
+    // L'età si dichiara una volta sola: due frasi con una fascia d'età (es. "receptionist di 67 anni, …"
+    // e "receptionist di 67 anni, …") ripeterebbero la stessa presentazione. Il prefisso del token
+    // `[eta-…]` copre tutte le fasce, fissate o no.
+    internal static readonly Etichetta EtaDichiarata = new("[eta-");
 
     /// <inheritdoc />
     public override string Slug => "mbeb";
@@ -598,7 +602,7 @@ public sealed class MbebGenerator : GeneratorBase
     public override Frase? Apertura => new($"## {Nome.M},\n");
 
     /// <inheritdoc />
-    public override List<Etichetta>? UniqueLabels { get; } = [Vanta, Definisce, Dice, FrasiTipiche];
+    public override List<Etichetta>? UniqueLabels { get; } = [Vanta, Definisce, Dice, FrasiTipiche, EtaDichiarata];
 
     /// <inheritdoc />
     public override List<string>? ExclusiveGroups { get; } = [Gruppi.Identita, FrasiTipiche.Key, Donne.Key];

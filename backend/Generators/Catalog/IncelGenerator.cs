@@ -158,7 +158,7 @@ public sealed class IncelGenerator : GeneratorBase
     public override Frase? Apertura => new($"## {Nome.M},\n");
 
     /// <inheritdoc />
-    public override List<Etichetta>? UniqueLabels { get; } = [Definisce, FaCommenti, Vanta, Fetic, FrasiTipiche];
+    public override List<Etichetta>? UniqueLabels { get; } = [Definisce, FaCommenti, Vanta, Fetic, FrasiTipiche, MbebGenerator.EtaDichiarata];
 
     /// <inheritdoc />
     public override List<string>? ExclusiveGroups { get; } = [Gruppi.Identita, FrasiTipiche.Key];
@@ -313,7 +313,7 @@ public sealed class IncelGenerator : GeneratorBase
         new($"sai cosa ha creato una generazione di gente senza valore che merita solo sofferenza eterna? {Hating}!", 4),
         new($"mi hanno trasformato in {UnaPercezione}", 4),
         new($"Diventeranno tutte zitelle depressive con {2..15} gatti e zero rimpianti... toh", 4),
-        new($"Mi hanno rifiutato solo perché non sono egemone e apprezzo {Hating}", 4),
+        new($"Mi hanno rifiutato solo perché non sono un maschio alfa e dico quello che penso su {Hating}", 4),
         new($"L'amore vero non esiste più, è stato ucciso da una cosa: {HatingConcetti}", 4),
         ("essere gentile non serve a niente con le donne", 3),
         ("essere un bravo ragazzo non paga mai", 3),

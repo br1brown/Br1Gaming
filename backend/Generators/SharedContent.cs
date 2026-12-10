@@ -1284,7 +1284,8 @@ public static class SharedContent
             };
     }
 
-    /// <summary>Fascia oraria interpolabile: genera un orario "HH:mm di &lt;fascia&gt;" (es. "03:47 di notte").
+    /// <summary>Fascia oraria interpolabile: genera un orario "HH:mm", con " di &lt;fascia&gt;" solo fra l'1 e le 11
+    /// (es. "03:47 di notte", ma "20:34": a 24 ore la sera si capisce da sé).
     /// Usa così nei generatori: <c>{TimeSlot.Mattina}</c>. <see cref="Locuzione"/> è la parola detta accanto
     /// all'orario. Le fasce PRINCIPALI coprono l'INTERA giornata senza buchi, alla convenzione italiana:
     /// notte 1-4, mattina 5-12, pomeriggio 13-18, sera 19→1 (19:00 fino a mezzanotte inclusa, 00:xx —
@@ -1413,16 +1414,16 @@ public static class SharedContent
     {
         /// <summary>Generazione sotto (nipote, cuginetto…).</summary>
         public static readonly FasciaParente Giovane = new(
-            new("parente-giovane-m") { "nipote", "nipotino", "cuginetto", "figlioccio", "figlio", "figliastro", "pronipote", "bisnipote", "genero", "nipotastro", "cuginetto piccolo", "cuginetto di secondo grado", "nipote acquisito", "figlio di primo letto", "erede designato" },
-            new("parente-giovane-f") { "nipote", "nipotina", "cuginetta", "figlioccia", "figlia", "figliastra", "pronipote", "bisnipote", "nuora", "nipotastra", "cuginetta piccola", "cuginetta di secondo grado", "nipote acquisita", "figlia di primo letto", "erede designata" });
+            new("parente-giovane-m") { "nipote", "nipotino", "cuginetto", "figlioccio", "figlio", "figliastro", "pronipote", "bisnipote", "genero", "nipote alla lontana", "cuginetto piccolo", "cuginetto di secondo grado", "nipote acquisito", "figlio di primo letto", "erede designato" },
+            new("parente-giovane-f") { "nipote", "nipotina", "cuginetta", "figlioccia", "figlia", "figliastra", "pronipote", "bisnipote", "nuora", "nipote alla lontana", "cuginetta piccola", "cuginetta di secondo grado", "nipote acquisita", "figlia di primo letto", "erede designata" });
         /// <summary>Stessa generazione (cugino, fratello, cognato…).</summary>
         public static readonly FasciaParente Pari = new(
             new("parente-pari-m") { "cugino", "fratello", "cognato", "fratellastro", "gemello", "marito", new($"cugino di {2..5}° grado"), "cugino alla lontana", "consuocero", "cugino acquisito", "fratello di latte", "ex cognato", "cugino emigrato in Germania", "quasi-cognato", "cugino di campagna", "cognato juventino" },
             new("parente-pari-f") { "cugina", "sorella", "cognata", "sorellastra", "gemella", "moglie", new($"cugina di {2..5}° grado"), "cugina alla lontana", "consuocera", "cugina acquisita", "sorella di latte", "ex cognata", "cugina emigrata in Germania", "quasi-cognata", "cugina di campagna", "cognata juventina" });
         /// <summary>Generazione sopra (zio, suocero, nonno…).</summary>
         public static readonly FasciaParente Anziano = new(
-            new("parente-anziano-m") { "zio", "suocero", "nonno", "prozio", "bisnonno", "trisnonno", "patrigno", "padrino", "nonnastro", "zio acquisito", "zio d'America", "prozio del Molise", "nonno materno", "suocero in pensione", "zio scapolo" },
-            new("parente-anziano-f") { "zia", "suocera", "nonna", "prozia", "bisnonna", "trisnonna", "matrigna", "madrina", "nonnastra", "zia acquisita", "zia d'America", "prozia del Molise", "nonna materna", "suocera in pensione", "zia zitella" });
+            new("parente-anziano-m") { "zio", "suocero", "nonno", "prozio", "bisnonno", "trisnonno", "patrigno", "padrino", "nonno acquisito", "zio acquisito", "zio d'America", "prozio del Molise", "nonno materno", "suocero in pensione", "zio scapolo" },
+            new("parente-anziano-f") { "zia", "suocera", "nonna", "prozia", "bisnonna", "trisnonna", "matrigna", "madrina", "nonna acquisita", "zia acquisita", "zia d'America", "prozia del Molise", "nonna materna", "suocera in pensione", "zia zitella" });
         /// <summary>Tutte le fasce: la fonte unica da cui si deriva il resto.</summary>
         public static readonly FasciaParente[] Fasce = [Giovane, Pari, Anziano];
 

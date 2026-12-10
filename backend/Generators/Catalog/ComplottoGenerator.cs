@@ -79,7 +79,7 @@ public sealed class ComplottoGenerator : GeneratorBase
     };
 
     /// <summary>"con la CIA dietro le quinte": il mandante e il suo ruolo, la coda più ripetuta del Core.</summary>
-    internal static readonly Tag Regia = new("regia_complotto")
+    internal static readonly Tag Regia = new("cattivi_regia")
     {
         new($"con {Cattivi} {Ombra}"),
     };
@@ -452,7 +452,11 @@ public sealed class ComplottoGenerator : GeneratorBase
     // Mezzo e scopo restano fissati (gruppi esclusivi) ma compaiono in UNA frase sola: sono lunghi,
     // e ripetuti per intero nello stesso testo suonavano come un copia-incolla. A tenere unita la trama
     // bastano il mandante (fissato, ricorre ovunque) e la sostanza, che è breve e può tornare.
-    [Personalita, Istituzioni, Aziende, Precedente, Vettori, Scopi];
+    // Il mandante si nomina in UNA frase sola (più la chiusa, che lo svela): ripetuto in ogni frase,
+    // il colpo di scena finale non c'era più. Il prefisso "[cattivi" copre {Cattivi} e {Regia}.
+    [Personalita, Istituzioni, Aziende, Precedente, Vettori, Scopi, MandanteNominato];
+
+    private static readonly Etichetta MandanteNominato = new("[cattivi");
 
     /// <inheritdoc />
     public override List<string>? ExclusiveGroups { get; } =

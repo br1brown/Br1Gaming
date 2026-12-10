@@ -356,7 +356,7 @@ public sealed class AnnunciGenerator : GeneratorBase
         new($"Candidature solo tramite messaggio vocale su {Social.Chat}, di massimo {20..45} secondi"),
         new($"Candidature solo in DM su {Social.Profili}, con un video di presentazione"),
         new($"Presentarsi direttamente in sede, a {City.Any.Fissato}, di {Giorni.Any} alle {TimeSlot.Mattina}"),
-        new($"Chiedere di {Nome.F}, la moglie del {Capo}, che decide tutto"),
+        new($"Chiedere di {Nome.F}, la suocera del {Capo}, che decide tutto"),
     };
 
     // ══ L'ANNUNCIO, in ordine: azienda, requisiti e paga sempre, poi due sezioni in più ═════════
@@ -403,7 +403,13 @@ public sealed class AnnunciGenerator : GeneratorBase
 
     /// <inheritdoc />
     // Un annuncio per volta, scritto in ordine: è la frase unica del Core a metterlo in fila.
-    public override GenerationSettings? PhraseSettings { get; } = new() { MinPhrases = 1, MaxPhrases = 1, Separators = ["\n"] };
+    public override GenerationSettings? PhraseSettings { get; } = new()
+    {
+        MinPhrases = 1, MaxPhrases = 1, Separators = ["\n"],
+        // Niente conio dei nomi: in un annuncio firmato un nome inventato («Cosca Vitale») suona come un
+        // errore o un soprannome, non come una persona. Qui servono nomi veri, come in un'inserzione vera.
+        MarkovChaos = 0,
+    };
 
     /// <inheritdoc />
     public override List<Frase> Core { get; } =

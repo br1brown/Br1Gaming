@@ -251,7 +251,7 @@ public sealed class StartupGenerator : GeneratorBase
         "con la blockchain, e non sa spiegare perché",
         "con un avatar 3D che ti fa l'occhiolino",
         "con un abbonamento premium a 99 centesimi al mese",
-        new($"con la voce di sua {Parente.F} come assistente"),
+        new($"con la voce della {Parente.F} del fondatore come assistente"),
         "che funziona anche offline, ma serve internet",
         "con un badge da sbloccare tipo Duolingo",
         "in versione gamificata, con le monetine finte",

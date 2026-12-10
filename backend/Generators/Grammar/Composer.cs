@@ -257,15 +257,18 @@ public static class Composer
         return Generate(rt, rng, seed, option.Key).Text;
     }
 
-    /// <summary>Genera "HH:mm di &lt;locuzione&gt;" nella fascia (Lo=ora_min, Hi=ora_max). Il modulo 24
-    /// gestisce il giro di boa della mezzanotte: la sera (19-24) può pescare 24 → reso come 00. Cultura
-    /// it-IT condivisa (<see cref="SharedContent.CulturaIt"/>): output stabile a prescindere dalla locale.</summary>
+    /// <summary>Genera "HH:mm" nella fascia (Lo=ora_min, Hi=ora_max), con " di &lt;locuzione&gt;" solo
+    /// fra l'1 e le 11, dove serve a capire se è notte o mattina ("03:47 di notte"): dalle 12 in poi
+    /// l'ora a 24 ore dice già la fascia, e "20:34 di sera" sarebbe ridondante. Il modulo 24 gestisce
+    /// il giro di boa della mezzanotte: la sera (19-24) può pescare 24 → reso come 00. Cultura it-IT
+    /// condivisa (<see cref="SharedContent.CulturaIt"/>): output stabile a prescindere dalla locale.</summary>
     private static string FormatTimeSlot(string locuzione, int oraMin, int oraMax, Random rng)
     {
         var cult = SharedContent.CulturaIt;
         var ora = rng.Next(oraMin, oraMax + 1) % 24;
         var minuti = rng.Next(0, 60);
-        return $"{ora.ToString("00", cult)}:{minuti.ToString("00", cult)} di {locuzione}";
+        var orario = $"{ora.ToString("00", cult)}:{minuti.ToString("00", cult)}";
+        return ora is >= 1 and <= 11 ? $"{orario} di {locuzione}" : orario;
     }
 
     /// <summary>Ricostruisce il <see cref="SharedContent.DateRangeSlot"/> dalla key codificata da
