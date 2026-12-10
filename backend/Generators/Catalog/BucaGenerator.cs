@@ -3,6 +3,9 @@ using City = Backend.Generators.SharedContent.City;
 using Social = Backend.Generators.SharedContent.Social;
 using Parente = Backend.Generators.SharedContent.Parente;
 using Marketplace = Backend.Generators.SharedContent.Marketplace;
+using Professioni = Backend.Generators.SharedContent.Professioni;
+using Giorni = Backend.Generators.SharedContent.Giorni;
+using TimeSlot = Backend.Generators.SharedContent.TimeSlot;
 
 namespace Backend.Generators.Catalog;
 
@@ -39,6 +42,8 @@ public sealed class BucaGenerator : GeneratorBase
     // ── Colonna 2: il colpevole ───────────────────────────────────────────────────────────────
     // Sempre soggetto, con l'articolo davanti: le azioni sotto usano solo "ha"/"sta"/"non smette",
     // che non si accordano col genere, così il colpevole maschile o femminile regge con tutte.
+    // Dove c'è una lista condivisa si attinge da lì (parenti, mestieri, nomi, città): le voci fisse
+    // restano solo i personaggi che non hanno una lista comune.
     internal static readonly Tag Colpevole = new("colpevole_buca")
     {
         new($"mio {Parente.Giovane.M}"),
@@ -60,8 +65,9 @@ public sealed class BucaGenerator : GeneratorBase
         "l'amministratore di condominio",
         "il gatto del vicino",
         "un piccione con chiari problemi personali",
-        "il mio commercialista",
-        new($"un influencer di {City.Any}"),
+        new($"il mio {Professioni.Neutre}"),
+        new($"la mia {Professioni.Neutre}"),
+        new($"un {Professioni.Neutre} di {City.Any}"),
         "il mio coinquilino",
         "un testimone di Geova",
         "il prete della mia parrocchia",
@@ -190,7 +196,7 @@ public sealed class BucaGenerator : GeneratorBase
     // ── Colonna 4 (nuova): la conseguenza ─────────────────────────────────────────────────────
     internal static readonly Tag Conseguenza = new("conseguenza_buca")
     {
-        "e adesso devo aspettare l'idraulico, che arriva tra le 8 e le 20",
+        new($"e adesso devo aspettare l'idraulico, che arriva tra le {7..10} e le {18..21}"),
         "e adesso devo andare a fare denuncia",
         "e adesso devo fare un test che preferirei non spiegarti",
         "e adesso devo restare a casa a fare compagnia al pesce rosso",
@@ -208,6 +214,8 @@ public sealed class BucaGenerator : GeneratorBase
     internal static readonly Tag Rinvio = new("rinvio_buca")
     {
         "Recuperiamo la settimana prossima, giuro",
+        new($"Recuperiamo {Giorni.Any}, giuro"),
+        new($"Ti richiamo io {Giorni.Any} alle {TimeSlot.Notte}"),
         "Facciamo un'altra volta? Ti scrivo io",
         new($"Ci vediamo nel {2030..2049}, segnatelo"),
         "Ti offro io la prossima, promesso",
