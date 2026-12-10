@@ -40,16 +40,28 @@ public static class RuntimeBuilder
 
         // ── Voci escluse dal generatore (non dai master): tolte dalle liste PRIMA delle unioni, così
         // spariscono anche da queste, e dal Core più sotto. Ognuna deve togliere qualcosa. ──
+        // Il confronto ignora le maiuscole: escludere "moglie" deve togliere anche "Moglie".
         var escluse = target.VociEscluse?.Select(e => e.Testo).ToList() ?? [];
-        bool Escluso(string raw) => escluse.Any(raw.Contains);
+        if (escluse.Any(string.IsNullOrWhiteSpace))
+            throw new GeneratorConfigException(
+                $"Generatore '{target.Slug}': una voce esclusa è vuota, e toglierebbe tutto");
+        bool Escluso(string raw) => escluse.Any(e => raw.Contains(e, StringComparison.OrdinalIgnoreCase));
         var tolte = new HashSet<string>();
+        var svuotate = new List<string>();
         foreach (var key in flat.Keys.ToList())
         {
             foreach (var item in flat[key].Where(item => Escluso(item.Raw))) tolte.Add(item.Raw);
-            flat[key] = flat[key].Where(item => !Escluso(item.Raw)).ToList();
+            var restano = flat[key].Where(item => !Escluso(item.Raw)).ToList();
+            if (restano.Count == 0 && flat[key].Count > 0) svuotate.Add(key);
+            flat[key] = restano;
         }
+        // Una lista svuotata del tutto farebbe crollare la generazione alla prima frase che la cita:
+        // meglio fermarsi al boot, col nome della lista.
+        if (svuotate.Count > 0)
+            throw new GeneratorConfigException(
+                $"Generatore '{target.Slug}': le voci escluse svuotano del tutto le liste {string.Join(", ", svuotate)}");
         foreach (var raw in chain.SelectMany(g => g.Core).Select(c => c.Raw).Where(Escluso)) tolte.Add(raw);
-        var inutili = escluse.Where(e => !tolte.Any(raw => raw.Contains(e))).ToList();
+        var inutili = escluse.Where(e => !tolte.Any(raw => raw.Contains(e, StringComparison.OrdinalIgnoreCase))).ToList();
         if (inutili.Count > 0)
             throw new GeneratorConfigException(
                 $"Generatore '{target.Slug}': voci escluse che non tolgono niente: {string.Join(", ", inutili)}");
@@ -110,6 +122,10 @@ public static class RuntimeBuilder
 
         var globalCore = chain.SelectMany(g => g.Core.Where(c => !Escluso(c.Raw)).Select(c => parser.Parse(c, g.Slug)))
                               .DistinctBy(p => p.Raw).ToList();
+        // Le esclusioni che tolgono TUTTO il Core darebbero testi vuoti, in silenzio: si ferma il boot.
+        if (globalCore.Count == 0 && chain.Any(g => g.Core.Count > 0))
+            throw new GeneratorConfigException(
+                $"Generatore '{target.Slug}': le voci escluse tolgono tutte le frasi del Core");
 
         // ── Required: master se esplicito; altrimenti quota proporzionale per gli ospiti ──
         var requirements = new List<Requirement>();

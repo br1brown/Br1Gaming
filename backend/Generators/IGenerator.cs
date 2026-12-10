@@ -169,7 +169,8 @@ public interface IGenerator
     /// <summary>Voci da TOGLIERE nel runtime di questo generatore, o <c>null</c>: ogni frase del Core e
     /// ogni voce di lista (sue o ereditate dai master) il cui template contiene una di queste etichette
     /// sparisce. Serve a un ospite per scartare ciò che del master lo contraddice (un'età, una moglie).
-    /// Validate al boot: ognuna deve togliere almeno una voce.</summary>
+    /// Il confronto ignora le maiuscole. Validate al boot: ognuna deve togliere almeno una voce, nessuna
+    /// può essere vuota, e nessuna lista può restare senza voci.</summary>
     List<Etichetta>? VociEscluse { get; }
 
     /// <summary>Nomi di gruppi di esclusione reciproca da attivare, o <c>null</c>. Un nome si risolve (in
