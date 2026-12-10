@@ -140,6 +140,9 @@ public static class RuntimeBuilder
         var citate = frasi.SelectMany(p => p.Parts).OfType<Slot>()
             .Where(s => s.Kind == SlotKind.FlatList).Select(s => s.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Una lista che entra in un'unione citata è pescata attraverso di lei: non è morta.
+        foreach (var unione in Condivisi.Unioni.Concat(chain.SelectMany(g => g.Composte)))
+            if (citate.Contains(unione.Key)) citate.UnionWith(unione.Componenti!);
         var inerti = chain.SelectMany(g => g.Liste).Select(t => t.Key).Distinct()
             .Where(key => !citate.Contains(key)).ToList();
         if (inerti.Count > 0)

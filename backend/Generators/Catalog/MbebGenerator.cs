@@ -412,20 +412,54 @@ public sealed class MbebGenerator : GeneratorBase
         ("perennemente incazzato", 3),
     };
 
-    internal static readonly Tag Percezione = new("percezione")
+    // Come si vede lui, diviso per come si comporta in frase: chi scrive l'articolo lo prende da
+    // UnaPercezione (un/una accordato alla voce), chi cita senza articolo pesca dall'unione.
+    internal static readonly Tag PercezioneM = new("percezione_m")
     {
         ("divorziato attempato", 2),
         ("spaccafighe", 2),
-        ("VIRILE (così dice lui... vabbé)", 4),
         new($"{Figura} {Qualita}", 12),
-        ("gentile con tutti (ci tiene a rimarcarlo ogni volta quindi lo dico: sì gentile anche con i neri)", 4),
         ("eremita moderno", 2),
-        ("ombra errante", 2),
-        ("fortezza inespugnabile", 2),
-        ("fenice taciturna", 2),
         ("mistero insondabile", 2),
         ("astro nascente celato", 3),
+        ("lupo che non ha bisogno del branco", 3),
+    };
+
+    internal static readonly Tag PercezioneF = new("percezione_f")
+    {
+        ("fenice taciturna", 2),
+        ("ombra errante", 2),
+        ("fortezza inespugnabile", 2),
+        ("anima antica", 2),
+        ("leggenda vivente", 3),
+        ("mente libera", 2),
+        ("roccia nella tempesta", 3),
+        ("volpe solitaria", 2),
+        ("aquila che vola da sola", 3),
+    };
+
+    /// <summary>Aggettivi e frasi: senza articolo («si professa ‘VIRILE’»), mai dopo «un».</summary>
+    internal static readonly Tag PercezioneAgg = new("percezione_agg")
+    {
+        ("VIRILE (così dice lui... vabbé)", 4),
+        ("gentile con tutti (ci tiene a rimarcarlo ogni volta quindi lo dico: sì gentile anche con i neri)", 4),
         ("solitario come un'isola deserta", 3),
+    };
+
+    internal static readonly Tag Percezione = Tag.Unione("percezione", PercezioneM, PercezioneF, PercezioneAgg);
+
+    /// <summary>La percezione con l'articolo già accordato: «un eremita moderno», «una fenice taciturna».</summary>
+    internal static readonly Tag UnaPercezione = new("una_percezione")
+    {
+        new($"un {PercezioneM}", 3),
+        new($"una {PercezioneF}", 3),
+    };
+
+    /// <summary>Come <see cref="UnaPercezione"/>, con la sola etichetta fra virgolette: «un _‘lupo solitario’_».</summary>
+    internal static readonly Tag UnaPercezioneCitata = new("una_percezione_citata")
+    {
+        new($"un _‘{PercezioneM}’_", 3),
+        new($"una _‘{PercezioneF}’_", 3),
     };
 
     internal static readonly Tag FrasiTipiche = new("frasi_tipiche")
@@ -684,12 +718,12 @@ public sealed class MbebGenerator : GeneratorBase
         new($"di {Eta.Giovane} anni, ma con un'arroganza che ne dimostra il doppio", 4),
         new($"ha sempre da ridire su {Hating}, con commenti da {Vibes}", 4),
         new($"cerca sempre di impressionare con storie di viaggi esotici, ma non ha mai lasciato {City.Any}, tranne nel {2019..2025} a {City.Any}, dove gli hanno rubato il portafoglio", 10),
-        new($"si considera un modello per i giovani (oltre che un {Percezione}), ma i suoi comportamenti dicono il contrario", 8),
+        new($"si considera un modello per i giovani (oltre che {UnaPercezione}), ma i suoi comportamenti dicono il contrario", 8),
         new($"si vanta delle sue _‘conquiste’_, ma in realtà se le inventa ({CommentiSprezzantiGenerici})", 10),
         new($"a {Eta.Anziano} anni passa più tempo a denigrare {Hating} su {Social.Any} che a vivere la vita che gli resta", 6),
         new($"si autodefinisce _‘{Percezione}: guru, specialità {Ossessioni}’_", 5),
         new($"dice di amare {Hating}, ma ovviamente non è vero ({CommentiSprezzantiGenerici})", 6),
-        new($"si definisce un _‘{Percezione}’_, ma ha solo paura del mondo: gli basta {TerroriQuotidiani} per andare nel pallone", 8),
+        new($"si definisce {UnaPercezioneCitata}, ma ha solo paura del mondo: gli basta {TerroriQuotidiani} per andare nel pallone", 8),
         new($"è terrorizzato all'idea di dover prenotare al _‘{Genera("locali").Fissato}’_, il locale più in voga di {City.Any}", 6),
         new($"fa il duro contro {Hating}, ma la sua più grande paura è {TerroriQuotidiani}", 10),
         new($"predica _‘{FrasiTipiche}’_, poi però va nel panico al solo pensiero di {TerroriQuotidiani}", 9),

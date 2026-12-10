@@ -28,6 +28,8 @@ public sealed class IncelGenerator : GeneratorBase
     internal static readonly Tag DifettiSociali = MbebGenerator.DifettiSociali;
     internal static readonly Tag Vibes = MbebGenerator.Vibes;
     internal static readonly Tag Percezione = MbebGenerator.Percezione;
+    internal static readonly Tag UnaPercezione = MbebGenerator.UnaPercezione;
+    internal static readonly Tag UnaPercezioneCitata = MbebGenerator.UnaPercezioneCitata;
     internal static readonly Tag FrasiTipiche = MbebGenerator.FrasiTipiche;
     internal static readonly Tag CommentiSprezzantiGenerici = MbebGenerator.CommentiSprezzantiGenerici;
     internal static readonly Tag TerroriQuotidiani = MbebGenerator.TerroriQuotidiani;
@@ -292,12 +294,12 @@ public sealed class IncelGenerator : GeneratorBase
         new($"se non {Requisito}, {Condanna}", 12),
         new($"sono troppo {Pregio} per loro", 6),
         ("non sono sessista, è biologia", 3),
-        new($"io sono un {Percezione} e il mondo mi ha ridotto a un guscio vuoto", 4),
+        new($"io sono {UnaPercezione} e il mondo mi ha ridotto a un guscio vuoto", 4),
         new($"quando morirò sarà colpa sai di chi? dico solo una cosa: {Hating}", 4),
         ("diventeranno vecchie, rugose e inutili, mentre io riderò dalla mia tomba sapendo che le ho superate tutte", 3),
         new($"l'unica cosa che mi tiene vivo è l'idea di vederle tutte infelici, grasse e abbandonate a {40..80} anni", 4),
         new($"sai cosa ha creato una generazione di gente senza valore che merita solo sofferenza eterna? {Hating}!", 4),
-        new($"mi hanno trasformato in un {Percezione}", 4),
+        new($"mi hanno trasformato in {UnaPercezione}", 4),
         new($"Diventeranno tutte zitelle depressive con {2..15} gatti e zero rimpianti... toh", 4),
         new($"Mi hanno rifiutato solo perché non sono egemone e apprezzo {Hating}", 4),
         new($"L'amore vero non esiste più, è stato ucciso da una cosa: {HatingConcetti}", 4),
@@ -333,7 +335,7 @@ public sealed class IncelGenerator : GeneratorBase
         ("sono tutte troie", 3),
         ("tanto finiscono per essere infelici con quel chad", 3),
         new($"sono diventato così per colpa di una sola cosa: {HatingConcetti}", 4),
-        new($"essere un {Percezione} non lo scegli, ti capita e basta", 4),
+        new($"essere {UnaPercezione} non lo scegli, ti capita e basta", 4),
         new($"tutto quello che provo per {Hating} è solo colpa di quello che mi hanno fatto", 4),
         new($"alle {TimeSlot.Notte} capisco il mondo meglio di chiunque altro", 4),
         new($"nessuno mi ha mai davvero visto, a parte forse {Idoli}", 4),
@@ -386,33 +388,46 @@ public sealed class IncelGenerator : GeneratorBase
         "fuori dal coro", "contro il sistema", "by choice",
     };
 
-    internal static readonly Tag PercezioneIncel = new(Percezione)
+    // Estendono i tre gruppi della percezione dell'mbeb (stessa chiave, il RuntimeBuilder concatena):
+    // l'unione {Percezione} e l'articolo di {UnaPercezione} le seguono da sé.
+    internal static readonly Tag PercezioneIncelM = new(MbebGenerator.PercezioneM)
     {
         ("emarginato dalla società", 3),
         ("unico uomo vero rimasto", 3),
-        ("troppo puro per questo mondo", 3),
-        ("redpillato", 2),
-        ("blackpillato", 2),
-        ("anima tormentata", 2),
         ("vero uomo", 2),
-        ("isolato", 2),
         ("elemento superiore", 2),
-        ("abbandonato", 2),
-        ("non convenzionale", 2),
-        ("immortale", 2),
-        ("ribelle", 2),
         ("solitario estremo", 2),
         ("disperato perenne", 2),
-        ("intoccabile", 2),
-        ("eccentrico", 2),
-        ("eternamente giovane", 2),
-        ("invisibile", 2),
-        ("infallibile", 2),
         ("nemico del sistema", 3),
         ("individuo fuori dal coro", 3),
         ("martire del femminismo", 3),
         ("poveraccio vittima del sistema", 3),
         ("paladino della verità", 3),
+        ("ribelle", 2),
+    };
+
+    internal static readonly Tag PercezioneIncelF = new(MbebGenerator.PercezioneF)
+    {
+        ("anima tormentata", 2),
+        ("vittima del matriarcato", 3),
+        ("mente superiore incompresa", 3),
+        ("specie in via d'estinzione", 3),
+    };
+
+    internal static readonly Tag PercezioneIncelAgg = new(MbebGenerator.PercezioneAgg)
+    {
+        ("troppo puro per questo mondo", 3),
+        ("redpillato", 2),
+        ("blackpillato", 2),
+        ("isolato", 2),
+        ("abbandonato", 2),
+        ("non convenzionale", 2),
+        ("immortale", 2),
+        ("intoccabile", 2),
+        ("eccentrico", 2),
+        ("eternamente giovane", 2),
+        ("invisibile", 2),
+        ("infallibile", 2),
     };
 
     // Estende la lista CONDIVISA sotto la stessa chiave (RuntimeBuilder concatena): la vena
@@ -479,20 +494,20 @@ public sealed class IncelGenerator : GeneratorBase
         new($"la prima cosa sulla sua lista nera è: {HatingConcetti}", 4),
         new($"ha imparato da {Idoli} una cosa sola: _‘{FrasiTipiche}’_ ({CommentiSprezzantiGenerici})", 10),
         new($"non ha mai avuto successo con la {Donne}, e non sorprende: dice sempre _‘{FrasiTipiche}’_", 9),
-        new($"non si è mai fidanzato: è un _‘{Percezione}’_", 6),
+        new($"non si è mai fidanzato: è {UnaPercezioneCitata}", 6),
         new($"nonostante i suoi {Eta.Giovane} anni è ancora {DifettiSociali}", 3),
         new($"nonostante i suoi {Eta.Giovane} anni è sempre {DifettiSociali}, e la sua frase distintiva è _‘{FrasiTipiche}’_", 10),
         new($"odia {Hating} oltre che se stesso", 3),
         new($"odia tutto ciò che riguarda {Hating} e lo dice su {Social.Any} ({CommentiSprezzantiGenerici})", 10),
         new($"sempre e comunque {DifettiSociali}", 2),
-        new($"si autodefinisce un _‘{Percezione}’_ su {Social.Any} ({CommentiSprezzantiGenerici})", 9),
-        new($"si definisce un _‘{Percezione}’_ e su {Social.Any} continua a dire cose tipo _‘{FrasiTipiche}’_", 6),
-        new($"si definisce un _‘{Percezione}’_ ma è solo {Vibes}", 5),
+        new($"si autodefinisce {UnaPercezioneCitata} su {Social.Any} ({CommentiSprezzantiGenerici})", 9),
+        new($"si definisce {UnaPercezioneCitata} e su {Social.Any} continua a dire cose tipo _‘{FrasiTipiche}’_", 6),
+        new($"si definisce {UnaPercezioneCitata} ma è solo {Vibes}", 5),
         new($"si dimostra sempre {DifettiSociali} su {Social.Any}", 4),
-        new($"è un _‘{Percezione}’_ di {Eta.Giovane} anni ({CommentiSprezzantiGenerici})", 8),
-        new($"si vanta su {Social.Any} di essere un _‘{Percezione}’_ e ripete _‘{FrasiTipiche}’_", 7),
+        new($"è {UnaPercezioneCitata} di {Eta.Giovane} anni ({CommentiSprezzantiGenerici})", 8),
+        new($"si vanta su {Social.Any} di essere {UnaPercezioneCitata} e ripete _‘{FrasiTipiche}’_", 7),
         new($"ripete a tutti _‘{FrasiTipiche}’_ con un tono da {Vibes}", 7),
-        new($"si vanta su {Social.Any} di essere un _‘{Percezione}’_ ({CommentiSprezzantiGenerici})", 9),
+        new($"si vanta su {Social.Any} di essere {UnaPercezioneCitata} ({CommentiSprezzantiGenerici})", 9),
         new($"{Vibes} di {Eta.Giovane} anni che su {Social.Any} ripete sempre cose strane tipo _‘{FrasiTipiche}’_", 6),
         new($"{Vibes} di {Eta.Giovane} anni", 2),
         new($"{Professioni.M.Fissato} {DifettiSociali}", 2),
@@ -500,7 +515,7 @@ public sealed class IncelGenerator : GeneratorBase
         new($"con complessi sulle dimensioni del suo pene ({CommentiSprezzantiPene})", 15),
         new($"{Eta.Giovane}enne {Vibes} che si lamenta spesso dicendo cose tipo _‘{FrasiTipiche}’_", 6),
         new($"{Eta.Giovane}enne {Vibes} che su {Social.Any} dice _‘{FrasiTipiche}’_ ogni giorno", 6),
-        new($"{Eta.Minorenne}enne che si definisce un _‘{Percezione} che ha capito come gira il mondo: {FrasiTipiche}’_", 6),
+        new($"{Eta.Minorenne}enne che si definisce _‘{Percezione} che ha capito come gira il mondo: {FrasiTipiche}’_", 6),
         new($"su {Social.Any} ha la bio _‘{Percezione} - {FrasiTipiche}’_", 6),
         new($"su {Social.Any} ha la bio _‘{Percezione}’_, ed è proprio {DifettiSociali}", 6),
         new($"{Eta.Giovane}enne che su {Social.Any} si lamenta con argomenti riassumibili in una frase: _‘{FrasiTipiche}’_", 6),
@@ -515,7 +530,7 @@ public sealed class IncelGenerator : GeneratorBase
         new($"ha comprato delle solette rialzanti da {2..5} cm su {Marketplace.Any} per sembrare più alto", 15),
         new($"si atteggia a _‘{Percezione}’_ con tutti, ma la sua più grande paura è {TerroriQuotidiani}", 12),
         new($"nella sua testa è un alfa intoccabile, nella realtà è terrorizzato da una cosa: {TerroriQuotidiani}", 12),
-        new($"si definisce un _‘{Percezione}’_ su {Social.Any}, eppure va nel panico al solo pensiero di {TerroriQuotidiani}", 9),
+        new($"si definisce {UnaPercezioneCitata} su {Social.Any}, eppure va nel panico al solo pensiero di {TerroriQuotidiani}", 9),
         // NB: DateRangeSlot rende già "dal … al …" per i range → il template NON premette "dal"/"durante".
         new($"è stato mollato dalla {Donne} {DateRangeSlot.Estate}, giusto per rovinargli l'estate", 12),
         new($"alle {TimeSlot.Notte} controlla il cellulare ogni {2..5} minuti cercando messaggi che non arriveranno mai", 12),
