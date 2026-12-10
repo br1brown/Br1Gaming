@@ -124,21 +124,21 @@ public sealed class AnnunciGenerator : GeneratorBase
     {
         "molto apprezzate origini meridionali, meglio se calabresi o siciliane",
         "cerchiamo donne modeste, serie e sposate, perché le rotture si hanno già in famiglia",
-        "no categorico a ragazze appariscenti: la moglie del titolare passa spesso",
+        "no categorico a ragazze appariscenti, perché la moglie del titolare passa spesso",
         new($"preferibilmente italiana e oltre i {30..35} anni, ma con l'energia di una ventenne"),
         "solo ragazze di buona famiglia (la famiglia va allegata al curriculum)",
         "cerchiamo uomini decisi, di poche parole e di prestanza fisica, possibilmente ex culturisti o ex galeotti",
         "no prime donne, no principesse, no persone con esigenze",
         "il curriculum va inviato con foto intera, di fronte e di profilo",
-        new($"niente gravidanze nei prossimi {5..10} anni: si firma all'assunzione, insieme alle dimissioni in bianco"),
-        new($"nati e cresciuti a {City.Any.Fissato} da tre generazioni: chi viene da fuori non capisce come lavoriamo"),
+        new($"niente gravidanze nei prossimi {5..10} anni, da firmare all'assunzione, insieme alle dimissioni in bianco"),
+        new($"nati e cresciuti a {City.Any.Fissato} da tre generazioni, perché chi viene da fuori non capisce come lavoriamo"),
         new($"altezza minima 1,{75..89} m, anche per il centralino"),
-        new($"taglia massima {38..42}: la divisa è una sola, e l'ha già usata la ragazza di prima"),
+        new($"taglia massima {38..42}, perché la divisa è una sola e l'ha già usata la ragazza di prima"),
         "la fede calcistica deve essere quella del titolare, e anche quella religiosa",
         new($"si richiede una foto recente, scattata dopo le {TimeSlot.Dopocena}, in costume"),
         "sposata sì, ma con un marito che non chiami in orario di lavoro",
         "accento del posto obbligatorio, ma senza dialetto davanti ai clienti",
-        new($"preferibilmente sotto i {22..26} anni: con l'età poi si cominciano a chiedere i contributi"),
+        new($"preferibilmente sotto i {22..26} anni, perché con l'età poi si cominciano a chiedere i contributi"),
     };
 
     internal static readonly Tag Requisiti = new("requisiti_annunci")
@@ -258,7 +258,7 @@ public sealed class AnnunciGenerator : GeneratorBase
     internal static readonly Tag Sorveglianza = new("sorveglianza_annunci")
     {
         "In sede sono presenti telecamere, quindi niente furbetti al telefono",
-        "In casa ci sono telecamere e un piccolo megafono: niente furbette che frugano nei cassetti",
+        "In sede ci sono telecamere e un piccolo megafono, quindi niente furbetti che frugano nei cassetti",
         "Il telefono si consegna all'ingresso e si ritira all'uscita",
         new($"Le pause bagno, massimo {2..3} al giorno da {3..5} minuti, vanno segnate sull'apposito registro"),
         new($"Reperibilità richiesta fino alle {TimeSlot.Notte}, anche di {Giorni.Any}"),
