@@ -77,7 +77,7 @@ public sealed class AnnunciGenerator : GeneratorBase
     internal static readonly Tag RuoloBase = new("ruolo_base_annunci")
     {
         "barista", "cameriere/a", "cassiere/a", "aiuto cuoco", "commesso/a", "receptionist", "magazziniere/a",
-        "babysitter", "segretario/a", "addetto/a alle pulizie", "pizzaiolo", "lavapiatti", "grafico/a",
+        "babysitter", "segretario/a", "addetta/o alle pulizie", "pizzaiolo", "lavapiatti", "grafico/a",
         "sviluppatore full stack", "social media manager", "autista", "badante",
     };
 
@@ -156,8 +156,8 @@ public sealed class AnnunciGenerator : GeneratorBase
         new($"residenza entro {2..5} km dalla sede di {City.Any.Fissato}"), "disponibilità immediata, anche da ieri", "bella presenza",
         "capacità di lavorare sotto pressione (tanta)", "mentalità imprenditoriale, ma senza pretese",
         "massima serietà", "partita IVA aperta", "disponibilità nei weekend e nei festivi", "nessuna esigenza personale",
-        "pazienza, calma e niente pretese sulla mezz'ora in più", new($"conoscenza base di {Competenza}, {Competenza}, {Competenza}"),
-        new($"{Attestato}, {Attestato}, {Attestato}"), "voglia di crescere (lo stipendio no)",
+        "pazienza, calma e niente pretese sulla mezz'ora in più", new($"conoscenza base di {Competenza}, {Competenza} e {Competenza}"),
+        new($"{Attestato}, {Attestato} e {Attestato}"), "voglia di crescere (lo stipendio no)",
     };
 
     /// <summary>La selezione per origine, stato civile, aspetto e famiglia, presa dagli annunci veri: frasi
@@ -190,11 +190,11 @@ public sealed class AnnunciGenerator : GeneratorBase
 
     internal static readonly Tag Requisiti = new("requisiti_annunci")
     {
-        new($"Requisiti: {Requisito}, {Requisito} e {Requisito}. Chiariamolo subito: {Discriminazione}", 3),
+        new($"Requisiti: {Requisito}; {Requisito}; {Requisito}. Chiariamolo subito: {Discriminazione}", 3),
         new($"Il profilo ideale ha {Requisito} e {Requisito}. Ci teniamo a precisare: {Discriminazione}", 3),
-        new($"Requisiti: {Requisito}, {Requisito} e {Requisito}", 4),
+        new($"Requisiti: {Requisito}; {Requisito}; {Requisito}", 4),
         new($"Il profilo ideale ha {Requisito}, {Requisito} e, soprattutto, {Requisito}", 3),
-        new($"Indispensabili: {Requisito} e {Requisito}. Titolo preferenziale: {Requisito}", 2),
+        new($"Indispensabili: {Requisito}; {Requisito}. Titolo preferenziale: {Requisito}", 2),
     };
 
     // ══ 4. LA PAGA: cifra mensile tonda, orari pescati dalle fasce, e il conto lasciato a te ════
