@@ -1400,12 +1400,12 @@ public static class SharedContent
     {
         /// <summary>Generazione sotto (nipote, cuginetto…).</summary>
         public static readonly FasciaParente Giovane = new(
-            new("parente-giovane-m") { "nipote", "nipotino", "cuginetto", "figlioccio", "figlio", "figliastro", "pronipote", "bisnipote", "genero", "nipotastro", "cuginetto piccolo", "figlio del cugino", "nipote acquisito", "figlio di primo letto", "erede designato" },
-            new("parente-giovane-f") { "nipote", "nipotina", "cuginetta", "figlioccia", "figlia", "figliastra", "pronipote", "bisnipote", "nuora", "nipotastra", "cuginetta piccola", "figlia del cugino", "nipote acquisita", "figlia di primo letto", "erede designata" });
+            new("parente-giovane-m") { "nipote", "nipotino", "cuginetto", "figlioccio", "figlio", "figliastro", "pronipote", "bisnipote", "genero", "nipotastro", "cuginetto piccolo", "cuginetto di secondo grado", "nipote acquisito", "figlio di primo letto", "erede designato" },
+            new("parente-giovane-f") { "nipote", "nipotina", "cuginetta", "figlioccia", "figlia", "figliastra", "pronipote", "bisnipote", "nuora", "nipotastra", "cuginetta piccola", "cuginetta di secondo grado", "nipote acquisita", "figlia di primo letto", "erede designata" });
         /// <summary>Stessa generazione (cugino, fratello, cognato…).</summary>
         public static readonly FasciaParente Pari = new(
-            new("parente-pari-m") { "cugino", "fratello", "cognato", "fratellastro", "gemello", "marito", new($"cugino di {2..5}° grado"), "cugino alla lontana", "consuocero", "cugino acquisito", "fratello di latte", "cognato del cognato", "cugino emigrato in Germania", "quasi-cognato", "cugino di campagna", "cognato juventino" },
-            new("parente-pari-f") { "cugina", "sorella", "cognata", "sorellastra", "gemella", "moglie", new($"cugina di {2..5}° grado"), "cugina alla lontana", "consuocera", "cugina acquisita", "sorella di latte", "cognata della cognata", "cugina emigrata in Germania", "quasi-cognata", "cugina di campagna", "cognata juventina" });
+            new("parente-pari-m") { "cugino", "fratello", "cognato", "fratellastro", "gemello", "marito", new($"cugino di {2..5}° grado"), "cugino alla lontana", "consuocero", "cugino acquisito", "fratello di latte", "ex cognato", "cugino emigrato in Germania", "quasi-cognato", "cugino di campagna", "cognato juventino" },
+            new("parente-pari-f") { "cugina", "sorella", "cognata", "sorellastra", "gemella", "moglie", new($"cugina di {2..5}° grado"), "cugina alla lontana", "consuocera", "cugina acquisita", "sorella di latte", "ex cognata", "cugina emigrata in Germania", "quasi-cognata", "cugina di campagna", "cognata juventina" });
         /// <summary>Generazione sopra (zio, suocero, nonno…).</summary>
         public static readonly FasciaParente Anziano = new(
             new("parente-anziano-m") { "zio", "suocero", "nonno", "prozio", "bisnonno", "trisnonno", "patrigno", "padrino", "nonnastro", "zio acquisito", "zio d'America", "prozio del Molise", "nonno materno", "suocero in pensione", "zio scapolo" },

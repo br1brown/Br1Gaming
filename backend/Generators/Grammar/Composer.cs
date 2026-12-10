@@ -161,6 +161,7 @@ public static class Composer
         public readonly Runtime Rt;
         public readonly Random Rng;
         public readonly Dictionary<string, HashSet<string>> Used = new(); // unicità per-chiave nel testo
+        public readonly HashSet<string> UsedAny = new(StringComparer.Ordinal); // valori già usati da QUALSIASI lista (es. «Apple» in due tag diversi)
         public readonly Dictionary<string, string> Bound = new();         // variabili `[$chiave]` appuntate (per composizione, anche tra frasi)
         public double Product = 1;                                        // prodotto dei pesi (per frase)
         public int PickCount;
@@ -282,10 +283,14 @@ public static class Composer
             return coined;
 
         if (!ctx.Used.TryGetValue(key, out var used)) ctx.Used[key] = used = [];
-        var available = pool.Where(e => !used.Contains(e.Raw)).ToList();
+        // Prima scelta: un valore mai uscito nel testo, né da questa lista né da un'altra che lo condivide
+        // (due tag che contengono entrambi «Apple»). Se non ce n'è, basta l'unicità per-chiave.
+        var available = pool.Where(e => !used.Contains(e.Raw) && !ctx.UsedAny.Contains(e.Raw)).ToList();
+        if (available.Count == 0) available = pool.Where(e => !used.Contains(e.Raw)).ToList();
         if (available.Count == 0) { used.Clear(); available = [.. pool]; } // pool esaurito → reset
         var pick = available[ctx.Rng.Next(available.Count)];
         used.Add(pick.Raw);
+        ctx.UsedAny.Add(pick.Raw);
 
         ctx.Product *= pick.Score; ctx.PickCount++;
         var sb = new StringBuilder();

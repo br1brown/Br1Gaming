@@ -229,43 +229,46 @@ public sealed class LombrosoGenerator : GeneratorBase, IHiddenGenerator
     /// </summary>
     public override List<Frase> Core { get; } =
     [
+        // Le frasi iniziano in minuscolo: la maiuscola la mette il servizio dopo ". ", mentre dopo "; " resta
+        // minuscola, come vuole l'italiano.
+
         // ── Prova debole (nome+città+professione annidati, vedi ProvaDebole) ──────────────
         new($"{ProvaDebole}", 2),
         new($"{ProvaDebole}, ma tutto crolla appena arriva {Strumento}", 3),
 
         // ── Strumentazione e gergo, variabili a ogni scatto ───────────────────────────────
         new($"{Strumento} assegna un indice di sospettosità di {60..99} su 100", 2),
-        new($"Secondo {Strumento}, {Gergo} è fuori norma di almeno {2..15} punti", 3),
+        new($"secondo {Strumento}, {Gergo} è fuori norma di almeno {2..15} punti", 3),
         new($"{Gergo} risulta borderline: né innocente né colpevole, ma lo scanner non contempla vie di mezzo", 2),
         new($"{Gergo} viene ricontrollato tre volte: il valore cambia ogni volta, il verdetto no", 3),
 
         // ── Il metodo che si conferma da solo ─────────────────────────────────────────────
-        new($"La correlazione fra {Gergo} e il capo d'accusa è stata stabilita su un campione di {5..12} {Campione}", 3),
-        new($"Il rapporto tecnico definisce {Gergo} \"indicativo\", e precisa che \"indicativo\" è un termine tecnico", 3),
+        new($"la correlazione fra {Gergo} e il capo d'accusa è stata stabilita su un campione di {5..12} {Campione}", 3),
+        new($"il rapporto tecnico definisce {Gergo} \"indicativo\", e precisa che \"indicativo\" è un termine tecnico", 3),
         new($"{Strumento} è stato calibrato sul verdetto atteso, per ridurre gli errori di misura", 3),
 
         // ── Precedenti e statistiche pseudo-scientifiche ──────────────────────────────────
-        new($"Secondo l'atlante, chi presenta questa stigmata ha in media {18..70} precedenti, sempre per lo stesso episodio", 2),
-        new($"Età presunta secondo {Strumento}: {Eta.Adulto} anni, ma nelle foto segnaletiche dimostra di meno", 2),
-        new($"Il fascicolo digitale segna {2..9} procedimenti pendenti, tutti aperti di {Giorni.Any}", 2),
+        new($"secondo l'atlante, chi presenta questa stigmata ha in media {18..70} precedenti, sempre per lo stesso episodio", 2),
+        new($"età presunta secondo {Strumento}: {Eta.Adulto} anni, ma nelle foto segnaletiche dimostra di meno", 2),
+        new($"il fascicolo digitale segna {2..9} procedimenti pendenti, tutti aperti di {Giorni.Any}", 2),
 
         // ── Parente/testimoni di famiglia (Parente.M per l'accordo, vedi sopra) ───────────
-        new($"Un {Parente.M} del soggetto conferma di aver sempre avuto dei dubbi, ma solo dopo aver letto il verdetto", 3),
-        new($"Un {Parente.M} del soggetto produce come prova una foto di {2..15} anni fa, comunque ammissibile", 2),
+        new($"un {Parente.M} del soggetto conferma di aver sempre avuto dei dubbi, ma solo dopo aver letto il verdetto", 3),
+        new($"un {Parente.M} del soggetto produce come prova una foto di {2..15} anni fa, comunque ammissibile", 2),
 
         // ── Giudiziario/burocratico, con città (ExclusiveGroups la limita a una sola comparsa) ──
-        new($"Prossima udienza fissata a {City.Any} per {Data}, ma nessuno ha ancora trovato l'aula", 2),
-        new($"Il verbale, redatto a {City.Any}, riporta {Gergo} sbagliato per errore di trascrizione: il verdetto non cambia", 2),
+        new($"prossima udienza fissata a {City.Any} per {Data}, ma nessuno ha ancora trovato l'aula", 2),
+        new($"il verbale, redatto a {City.Any}, riporta {Gergo} sbagliato per errore di trascrizione: il verdetto non cambia", 2),
 
         // ── Eco social/commerciale del verdetto ───────────────────────────────────────────
-        new($"Un annuncio su {Marketplace.Any} venderebbe già la \"vera storia\" del soggetto per {5..40} euro, spese di spedizione escluse", 2),
-        new($"Su {Social.Any} circola già uno screenshot del verdetto, con didascalia \"chiamate un {Professioni.M}\"", 2),
-        new($"Su {Social.Any}, {Nome.Any} ha già commentato \"{Commento}\" senza aver letto il fascicolo", 2),
+        new($"un annuncio su {Marketplace.Any} venderebbe già la \"vera storia\" del soggetto per {5..40} euro, spese di spedizione escluse", 2),
+        new($"su {Social.Any} circola già uno screenshot del verdetto, con didascalia \"chiamate un {Professioni.Neutre}\"", 2),
+        new($"su {Social.Any}, {Nome.Any} ha già commentato \"{Commento}\" senza aver letto il fascicolo", 2),
 
         // ── Esito e prossimi passi ─────────────────────────────────────────────────────────
-        new($"Prossimo controllo di routine: {Data}, salvo imprevisti, e ce ne saranno", 2),
-        new($"Per ora {Esito}", 2),
-        new($"Il collega di turno propone una seconda misurazione con {Strumento}; {Esito}", 3),
+        new($"prossimo controllo di routine: {Data}, salvo imprevisti, e ce ne saranno", 2),
+        new($"per ora {Esito}", 2),
+        new($"il collega di turno propone una seconda misurazione con {Strumento}; {Esito}", 3),
     ];
 
     /// <summary>

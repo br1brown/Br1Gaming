@@ -265,6 +265,42 @@ public class GeneratorService
     // una volta per tutti i generatori, invece che in ogni voce che scrive "a {City}".
     private static readonly Regex RxAdA = new(@"(?<![\p{L}'’])(A|a)([ \t]+)(?=[Aa]\p{L})", RegexOptions.Compiled);
 
+    // Articolo (o preposizione articolata) davanti a un NOME tra virgolette, tipicamente un locale
+    // innestato ("al _‘{locali}’_"): la frase non sa che nome uscirà, quindi l'articolo si accorda qui
+    // con la prima parola del nome. Vocale o h → forma elisa ("all'_‘Osteria…’_"); parola in -a →
+    // femminile ("alla _‘Salumeria Eulalia’_"), salvo prefissi stranieri invariabili (Mega, Extra…);
+    // tutto il resto → maschile. Le regole sopra non lo vedono: tra articolo e nome c'è la virgoletta.
+    private static readonly Dictionary<string, string> RadiceArticolata = new(StringComparer.Ordinal)
+    {
+        ["il"] = "", ["lo"] = "", ["la"] = "", ["l'"] = "", ["l’"] = "",
+        ["al"] = "a", ["allo"] = "a", ["alla"] = "a", ["all'"] = "a", ["all’"] = "a",
+        ["del"] = "de", ["dello"] = "de", ["della"] = "de", ["dell'"] = "de", ["dell’"] = "de",
+        ["nel"] = "ne", ["nello"] = "ne", ["nella"] = "ne", ["nell'"] = "ne", ["nell’"] = "ne",
+        ["sul"] = "su", ["sullo"] = "su", ["sulla"] = "su", ["sull'"] = "su", ["sull’"] = "su",
+        ["dal"] = "da", ["dallo"] = "da", ["dalla"] = "da", ["dall'"] = "da", ["dall’"] = "da",
+    };
+    private static readonly HashSet<string> PrefissiInvariabili = new(StringComparer.OrdinalIgnoreCase) { "mega", "extra", "ultra", "maxi" };
+    private static readonly Regex RxArticoloNome = new(
+        @"(?<![\p{L}'’])(il|lo|la|l['’]|al|allo|alla|all['’]|del|dello|della|dell['’]|nel|nello|nella|nell['’]|sul|sullo|sulla|sull['’]|dal|dallo|dalla|dall['’])[ \t]*(?=_?[‘«""]\p{L})(_?[‘«""])(\p{L}+)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static string AccordaArticoloNome(Match m)
+    {
+        var art = m.Groups[1].Value;
+        var radice = RadiceArticolata[art.ToLowerInvariant()];
+        var parola = m.Groups[3].Value;
+        var iniziale = char.ToLowerInvariant(parola[0]);
+        string forma;
+        // Nome che comincia già con un articolo («Il Padrone»): si accorda a quello, non alla vocale.
+        var lower = parola.ToLowerInvariant();
+        if (lower is "il" or "lo" or "i" or "gli") forma = radice == "" ? "il " : radice + "l ";
+        else if (lower is "la" or "le") forma = radice == "" ? "la " : radice + "lla ";
+        else if (Vocali.Contains(iniziale)) forma = radice == "" ? "l'" : radice + "ll'";
+        else if (parola.EndsWith('a') && !PrefissiInvariabili.Contains(parola)) forma = radice == "" ? "la " : radice + "lla ";
+        else forma = radice == "" ? "il " : radice + "l ";
+        return Cap(forma, char.IsUpper(art[0])) + m.Groups[2].Value + parola;
+    }
+
     private static string Cap(string s, bool upper) => upper ? char.ToUpperInvariant(s[0]) + s[1..] : s;
 
     private static string ContraiPreposizioni(string text)
@@ -283,6 +319,8 @@ public class GeneratorService
         text = RxContractedElide.Replace(text, m => Cap(ContractedElideMap[m.Groups[1].Value.ToLowerInvariant()], char.IsUpper(m.Groups[1].Value[0])));
         // Articolo femminile "una" + vocale → "un'".
         text = RxUnaElide.Replace(text, m => Cap("un'", char.IsUpper(m.Groups[1].Value[0])));
+        // Articolo davanti a un nome tra virgolette: si accorda con la prima parola del nome.
+        text = RxArticoloNome.Replace(text, AccordaArticoloNome);
         // "a" davanti a "a" → "ad".
         text = RxAdA.Replace(text, m => m.Groups[1].Value + "d" + m.Groups[2].Value);
         return text;
