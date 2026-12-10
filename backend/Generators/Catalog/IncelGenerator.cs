@@ -490,7 +490,7 @@ public sealed class IncelGenerator : GeneratorBase
         new($"ha {Eta.Giovane} anni e una tendenza a essere {Vibes}", 4),
         new($"ha un modo distorto di vedere {Hating}: in realtà è solo {DifettiSociali}", 4),
         new($"il perfetto ritratto di un {Eta.Giovane}enne {Vibes}", 3),
-        new($"considera l'uso quotidiano del deodorante un'inutile imposizione, e secondo lui il colpevole è uno solo: {Hating}", 4),
+        new($"considera l'uso quotidiano del deodorante un'inutile imposizione, e secondo lui la colpa è tutta di {Hating}", 4),
         new($"la prima cosa sulla sua lista nera è: {HatingConcetti}", 4),
         new($"ha imparato da {Idoli} una cosa sola: _‘{FrasiTipiche}’_ ({CommentiSprezzantiGenerici})", 10),
         new($"non ha mai avuto successo con la {Donne}, e non sorprende: dice sempre _‘{FrasiTipiche}’_", 9),

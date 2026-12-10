@@ -250,7 +250,7 @@ public sealed class MbebGenerator : GeneratorBase
 
     internal static readonly Tag Donne = new("donne")
     {
-        ("mogl... la sua ex moglie", 4),
+        ("mogl… cioè, ex moglie", 4),
         ("madre", 2),
         new($"sua {RuoloDonna}", 12),
         new($"sua {ConoscenteDonna} {Nome.F}", 9),
@@ -441,7 +441,7 @@ public sealed class MbebGenerator : GeneratorBase
     /// <summary>Aggettivi e frasi: senza articolo («si professa ‘VIRILE’»), mai dopo «un».</summary>
     internal static readonly Tag PercezioneAgg = new("percezione_agg")
     {
-        ("VIRILE (così dice lui... vabbé)", 4),
+        ("VIRILE (così dice lui… vabbé)", 4),
         ("gentile con tutti (ci tiene a rimarcarlo ogni volta quindi lo dico: sì gentile anche con i neri)", 4),
         ("solitario come un'isola deserta", 3),
     };
@@ -669,7 +669,7 @@ public sealed class MbebGenerator : GeneratorBase
         new($"è convinto che la sua opinione da {DifettiSociali} sia l'unica valida, maturata ascoltando {Idoli}", 9),
         new($"suo figlio ha osato chiamarlo _‘{Vibes}’_ di fronte a tutta la famiglia a Natale ({CommentiSprezzantiGenerici})", 8),
         new($"è in fissa con una cosa: {Ossessioni}", 4),
-        new($"quando l'argomento è {Ossessioni}, tutto preso bene ci deve cacciare qualche frase da {DifettiSociali}", 5),
+        new($"quando si parla di {Ossessioni}, tutto preso bene ci deve cacciare qualche frase da {DifettiSociali}", 5),
         new($"le sue battute dal sottotesto {DifettiSociali} fanno sempre imbarazzare tutti", 4),
         new($"l'hanno sbattuto fuori dal _‘{Genera("locali").Fissato}’_, il suo locale preferito, perché è {DifettiSociali}", 4),
         new($"la {Donne} dice che è il più {DifettiSociali} che abbia mai conosciuto", 5),

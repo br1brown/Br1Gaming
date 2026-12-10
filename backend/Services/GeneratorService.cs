@@ -258,7 +258,7 @@ public class GeneratorService
     private static readonly Regex RxContractedElide = new(@"(?<![\p{L}'’])(al|allo|alla|del|dello|della|nel|nello|nella|sul|sullo|sulla|dal|dallo|dalla)[ \t]+(?=[aeiouàèéìòùhAEIOUÀÈÉÌÒÙH])", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     // Articolo indeterminativo femminile "una" + vocale → "un'" (elisione obbligatoria: "una incapace" → "un'incapace").
     // Il maschile "un" davanti a vocale NON si elide ("un amico"), quindi non è toccato.
-    private static readonly Regex RxUnaElide = new(@"(?<![\p{L}'’])(Una|una)[ \t]+(?=[aeiouàèéìòùhAEIOUÀÈÉÌÒÙH])", RegexOptions.Compiled);
+    private static readonly Regex RxUnaElide = new(@"(?<![\p{L}'’])(Una|una)[ \t]+(?=_?[‘«""]?[aeiouàèéìòùhAEIOUÀÈÉÌÒÙH])", RegexOptions.Compiled); // anche davanti a una citazione: «un'‘anima antica’»
 
     // "a" + parola che inizia per "a" → "ad" ("a Assisi" → "ad Assisi", "a Adrano" → "ad Adrano"). Solo la "a"
     // davanti a "a": con le altre vocali "a" resta corretta ("a Ivrea", "a Ozieri"), quindi la regola sta qui,
