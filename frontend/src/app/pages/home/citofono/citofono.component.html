@@ -11,11 +11,10 @@
         } @else {
         @for (g of generatori(); track g.slug; let i = $index) {
         <li>
-            <button #b type="button" class="citofono-campanello" (click)="suona(g, b)">
+            <button #b type="button" class="citofono-campanello lift-on-hover" (click)="suona(g, b)">
                 <span class="citofono-piano" aria-hidden="true">{{ i + 1 }}</span>
                 <img [appAsset]="'generator.' + g.slug" [appAssetWidth]="125" alt="" class="citofono-foto" loading="lazy">
                 <span class="citofono-targhetta">{{ g.name }}</span>
-                <span class="citofono-tasto" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
             </button>
         </li>
         }
