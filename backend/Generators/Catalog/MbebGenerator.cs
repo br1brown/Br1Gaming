@@ -251,15 +251,14 @@ public sealed class MbebGenerator : GeneratorBase
     internal static readonly Tag Donne = new("donne")
     {
         ("mogl… cioè, ex moglie", 4),
-        ("madre", 2),
+        // Niente parenti da soli: le frasi la mettono dove sta una partner («mollato dalla…», «geloso
+        // della…»), e «la prozia» o «la madre» lì diventano un'altra storia. Il parente resta solo come
+        // legame col miglior amico, più sotto.
         new($"sua {RuoloDonna}", 12),
         new($"sua {ConoscenteDonna} {Nome.F}", 9),
-        new($"{Parente.Anziano.F} {Nome.F}", 3),
-        new($"{Parente.Anziano.F}", 2),
-        new($"{Parente.Pari.F}", 2),
         ("_‘sua donna’_", 2),
         new($"ex-moglie del suo miglior amico", 4),
-        new($"{Parente.Pari.F} {Nome.F} del suo miglior amico", 4),
+        new($"{Parente.Pari.F} del suo miglior amico", 4),
         // Mestieri al femminile (Professioni.F): la donna-oggetto ha anche un lavoro, usata come i mestieri
         // maschili del soggetto. Forme profession-neutre (nessun "del bar…") così concordano con qualunque
         // mestiere pescato; l'articolo lo mette il template ("la/dalla {Donne}", elisione dall'armonizzatore).

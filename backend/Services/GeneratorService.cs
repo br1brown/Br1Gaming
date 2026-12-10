@@ -1,3 +1,4 @@
+using System.Text;
 using Backend.Generators;
 using Backend.Generators.Grammar;
 using Backend.Models;
@@ -170,9 +171,42 @@ public class GeneratorService
     /// maiuscole, elisioni) — <c>internal</c> perché <c>LombrosoScanner</c> orchestra la propria
     /// generazione a mano (variante scelta dall'hash, non da <see cref="GeneratorService"/>) ma vuole
     /// lo stesso rifinimento del testo, non una copia duplicata della logica.</summary>
+    /// <summary>Le parentesi annidate le scrive la composizione (una voce con "(o X)" dentro un commento
+    /// fra parentesi), mai una persona: le interne diventano un inciso fra virgole, ", o X,", e la
+    /// punteggiatura doppia che ne esce la sistema l'armonizzazione subito dopo. L'emoticon ":-)" non conta.</summary>
+    private static string AppiattisciParentesi(string text)
+    {
+        if (text.IndexOf('(') < 0) return text;
+        var sb = new StringBuilder(text.Length);
+        var aperte = new Stack<bool>(); // true = parentesi interna, da appiattire
+        for (int i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (c == '(')
+            {
+                var interna = aperte.Count > 0;
+                aperte.Push(interna);
+                if (!interna) { sb.Append(c); continue; }
+                while (sb.Length > 0 && sb[^1] == ' ') sb.Length--;
+                sb.Append(", ");
+            }
+            else if (c == ')' && aperte.Count > 0 && !(i >= 2 && text[i - 1] == '-' && text[i - 2] == ':'))
+            {
+                if (aperte.Pop()) sb.Append(',');
+                else sb.Append(c);
+            }
+            else sb.Append(c);
+        }
+        // ",)" e ",." residui: la virgola di chiusura dell'inciso non serve davanti a un'altra chiusura.
+        return Regex.Replace(sb.ToString(), @",(?=\s*[).;:!?])", string.Empty);
+    }
+
     internal static string ArmonizzaTesto(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return text;
+
+        // Parentesi dentro parentesi ("(… su Twitter (o X))"): quelle interne diventano un inciso fra virgole.
+        text = AppiattisciParentesi(text);
 
         // Armonizza la punteggiatura multipla tenendo i segni semanticamente più forti
         text = Regex.Replace(text, @"([.,:;!?](?:\s*[.,:;!?])+)", m =>

@@ -238,6 +238,7 @@ public sealed class StartupGenerator : GeneratorBase
 
     // Il twist iper-specifico: qui ogni tanto spunta la città. Tutte le voci sono invariabili (nessun
     // aggettivo da accordare), così reggono dopo qualunque {Piattaforma}, maschile o femminile.
+    // Niente parentesi dentro le voci: {Dettaglio} a volte le mette già intorno, e uscirebbero annidate.
     internal static readonly Tag DettaglioSpecifico = new("dettaglio_specifico")
     {
         new($"con {Ai} che {AiFa}"),
@@ -247,11 +248,11 @@ public sealed class StartupGenerator : GeneratorBase
         new($"nel dialetto di {City.Any}"),
         "ma senza pubblicità, quindi gratis per sempre",
         "con un sistema di punti che non serve a niente",
-        "con la blockchain (non sa spiegare perché)",
+        "con la blockchain, e non sa spiegare perché",
         "con un avatar 3D che ti fa l'occhiolino",
         "con un abbonamento premium a 99 centesimi al mese",
         new($"con la voce di sua {Parente.F} come assistente"),
-        "che funziona anche offline (ma serve internet)",
+        "che funziona anche offline, ma serve internet",
         "con un badge da sbloccare tipo Duolingo",
         "in versione gamificata, con le monetine finte",
     };
