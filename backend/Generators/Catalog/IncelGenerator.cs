@@ -164,6 +164,12 @@ public sealed class IncelGenerator : GeneratorBase
     public override List<string>? ExclusiveGroups { get; } = [Gruppi.Identita, FrasiTipiche.Key];
 
     /// <inheritdoc />
+    // Ciò che del Maschio Basico contraddice un incel: le età da adulto e da anziano (un incel di 70
+    // anni), la moglie o ex moglie, i divorzi e i figli. Le età giovani e "cresciuto" restano.
+    public override List<Etichetta>? VociEscluse { get; } =
+        [Eta.Adulto.Tag, Eta.Anziano.Tag, "ex moglie", "divorzi", "suo figlio"];
+
+    /// <inheritdoc />
     // Quota propria: senza, da ospite del Maschio Basico riceveva 2 frasi qualsiasi dal suo Core, e il
     // resto dal Core globale, dove le frasi del mbeb sono il doppio: sembrava un mbeb più giovane. Ora
     // 2 frasi per testo vengono sempre dalla manosfera; il resto (incel + mbeb) resta il sapore di fondo.

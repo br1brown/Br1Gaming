@@ -83,6 +83,9 @@ public abstract class GeneratorBase : IGenerator
     public virtual List<Etichetta>? UniqueLabels => null;
 
     /// <inheritdoc />
+    public virtual List<Etichetta>? VociEscluse => null;
+
+    /// <inheritdoc />
     public virtual List<string>? ExclusiveGroups => null;
 
     /// <inheritdoc />

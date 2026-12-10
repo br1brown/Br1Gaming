@@ -38,6 +38,22 @@ public static class RuntimeBuilder
                     ? existing.Concat(lista.Voci).DistinctBy(item => item.Raw).ToList()
                     : [.. lista.Voci];
 
+        // ── Voci escluse dal generatore (non dai master): tolte dalle liste PRIMA delle unioni, così
+        // spariscono anche da queste, e dal Core più sotto. Ognuna deve togliere qualcosa. ──
+        var escluse = target.VociEscluse?.Select(e => e.Testo).ToList() ?? [];
+        bool Escluso(string raw) => escluse.Any(raw.Contains);
+        var tolte = new HashSet<string>();
+        foreach (var key in flat.Keys.ToList())
+        {
+            foreach (var item in flat[key].Where(item => Escluso(item.Raw))) tolte.Add(item.Raw);
+            flat[key] = flat[key].Where(item => !Escluso(item.Raw)).ToList();
+        }
+        foreach (var raw in chain.SelectMany(g => g.Core).Select(c => c.Raw).Where(Escluso)) tolte.Add(raw);
+        var inutili = escluse.Where(e => !tolte.Any(raw => raw.Contains(e))).ToList();
+        if (inutili.Count > 0)
+            throw new GeneratorConfigException(
+                $"Generatore '{target.Slug}': voci escluse che non tolgono niente: {string.Join(", ", inutili)}");
+
         // ── UNIONI (Tag.Unione), condivise + della catena: flat[unione] = (eventuale estensione diretta)
         // ∪ delle sottochiavi. DOPO il merge, così le estensioni ai sotto-tag (anche lungo la catena
         // ComposeWith) rifluiscono. Le unioni compongono da liste OWNING, non da altre unioni → un passo. ──
@@ -92,7 +108,7 @@ public static class RuntimeBuilder
                 .Select(item => new FlatEntry(parser.Parse(item, "flat"), item.Score, item.Raw))
                 .ToList());
 
-        var globalCore = chain.SelectMany(g => g.Core.Select(c => parser.Parse(c, g.Slug)))
+        var globalCore = chain.SelectMany(g => g.Core.Where(c => !Escluso(c.Raw)).Select(c => parser.Parse(c, g.Slug)))
                               .DistinctBy(p => p.Raw).ToList();
 
         // ── Required: master se esplicito; altrimenti quota proporzionale per gli ospiti ──
@@ -113,12 +129,12 @@ public static class RuntimeBuilder
                     // dal suo Core: senza, il resto del testo veniva tutto dal Core globale, dove il master
                     // ha di solito più frasi, e l'ospite tornava a somigliargli.
                     requirements.Add(ParseRequirement(guestReq, instance.Slug, parser));
-                    var proprie = instance.Core.Select(c => parser.Parse(c, instance.Slug)).ToList();
+                    var proprie = instance.Core.Where(c => !Escluso(c.Raw)).Select(c => parser.Parse(c, instance.Slug)).ToList();
                     requirements.Add(new Requirement(1, Math.Max(1, max - guestReq.Min), proprie));
                 }
                 else
                 {
-                    var phrases = instance.Core.Select(c => parser.Parse(c, instance.Slug)).ToList();
+                    var phrases = instance.Core.Where(c => !Escluso(c.Raw)).Select(c => parser.Parse(c, instance.Slug)).ToList();
                     requirements.Add(new Requirement(Math.Max(1, (min + 1) / 2), max / 2, phrases));
                 }
             }
