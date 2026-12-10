@@ -41,7 +41,13 @@ public record StorySnapshot(
 /// <param name="Slug">Slug univoco della storia.</param>
 /// <param name="Title">Titolo della storia.</param>
 /// <param name="Description">Descrizione breve, o null.</param>
-public sealed record StorySummaryDto(string Slug, string Title, string? Description);
+/// <param name="Endings">Finali della storia, nell'ordine in cui sono scritti.</param>
+public sealed record StorySummaryDto(string Slug, string Title, string? Description, IReadOnlyList<StoryEndingDto> Endings);
+
+/// <summary>Un finale di una storia: il client lo segna come visto quando ci arriva.</summary>
+/// <param name="Id">ID della scena finale (lo stesso <c>sceneId</c> dello snapshot).</param>
+/// <param name="Title">Titolo del finale.</param>
+public sealed record StoryEndingDto(string Id, string Title);
 
 /// <summary>
 /// Body del play: tutti i campi opzionali — nessuno = start, solo SceneId = resume,

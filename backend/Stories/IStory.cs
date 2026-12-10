@@ -24,6 +24,9 @@ public interface IStory
     /// <summary>Stato di gioco iniziale (copiato a ogni nuova partita).</summary>
     Dictionary<string, object> InitialState { get; }
 
+    /// <summary>ID di tutte le scene della storia (da qui il catalogo ricava l'elenco dei finali).</summary>
+    IEnumerable<string> SceneIds { get; }
+
     /// <summary>Verifica se la scena esiste nella storia.</summary>
     bool HasScene(string id);
 

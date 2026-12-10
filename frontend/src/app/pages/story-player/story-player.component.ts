@@ -10,31 +10,40 @@ import { TranslatePipe } from '../../core/engine/pipes/translate.pipe';
 import { MarkdownPipe } from '../../core/engine/pipes/markdown.pipe';
 import { AssetDirective } from '../../core/engine/directives/asset.directive';
 import { PageBaseComponent } from '../../core/engine/pages/page-base.component';
+import { prefersReducedMotion } from '../../core/engine/utils/breakpoints';
+import { ShareService, shareResultNotice } from '../../core/engine/services/share.service';
 
 @Component({
     selector: 'app-story-player',
-    imports: [LoadingComponent, 
+    imports: [LoadingComponent,
         TranslatePipe,
         MarkdownPipe,
         AssetDirective,
         NgTemplateOutlet,
     ],
     templateUrl: './story-player.component.html',
+    host: { '(document:keydown)': 'onKey($event)' },
     styles: [`
         /* Immagine rotta (AssetDirective la nasconde): via l'intero contenitore, niente banda vuota. */
         .story-cover:has(> img.asset-broken--decorative) { display: none; }
-        .story-scene { animation: scenePop .35s ease-out; }
-        @keyframes scenePop { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+        /* Ogni paragrafo rivelato entra con una dissolvenza breve; ferma con prefers-reduced-motion. */
+        .story-par { animation: storyPar .35s ease-out; }
+        @keyframes storyPar { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+        @media (prefers-reduced-motion: reduce) { .story-par { animation: none; } }
         /* Cover intera: sfondo morbido (tone-adaptive Bootstrap) dietro le bande del contain;
            altezza cappata in base alla viewport così le immagini strane si vedono tutte senza dominare. */
         .story-cover { background: var(--bs-tertiary-bg); }
         .story-cover img { display: block; max-height: clamp(220px, 38vh, 420px); }
+        /* Palco: fermo accanto al testo, sotto la navbar fissa; l'immagine sta tutta nella finestra. */
+        .story-palco { position: sticky; top: calc(var(--navOffset, 0px) + 1rem); }
+        .story-palco img { max-height: calc(100vh - var(--navOffset, 0px) - 2rem); }
     `],
 })
 export class StoryPlayerComponent extends PageBaseComponent<StorySummary> {
     private readonly router = inject(Router);
     private readonly document = inject(DOCUMENT);
     readonly facade = inject(StoryPlayerFacade);
+    private readonly share = inject(ShareService);
 
     readonly storyInfo = computed(() => this.pageContent());
 
@@ -55,13 +64,50 @@ export class StoryPlayerComponent extends PageBaseComponent<StorySummary> {
         const slug = this.facade.snapshot()?.storySlug;
         return slug ? `story.${slug}` : null;
     });
+    /** Immagine del palco (da lg): l'immagine del finale quando ce n'è una, altrimenti la copertina. */
+    readonly palco = computed(() => {
+        const snap = this.facade.snapshot();
+        return (snap?.isEnding && snap.endingImageId) || this.coverAssetId();
+    });
+
+    // ── Lettore a paragrafi ───────────────────────────────────────────
+    // La scena (o il finale) corrente si legge un paragrafo alla volta: «Continua» ne mostra
+    // un altro, «Mostra tutto» li apre tutti, e le scelte compaiono solo dopo l'ultimo. I
+    // paragrafi sono quelli del Markdown della scena (righe vuote). Una partita ripresa o una
+    // scena già passata si vedono per intero: il ritmo vale solo per ciò che si legge adesso.
+
+    /** Paragrafi della scena/finale corrente (ultimo elemento della timeline). */
+    readonly paragrafi = computed(() => {
+        const last = this.facade.timeline().at(-1);
+        if (!last || (last.type !== 'scene' && last.type !== 'ending')) return [];
+        return last.text.split(/\n\s*\n/).map(p => p.trim()).filter(p => p.length > 0);
+    });
+    /** Quanti paragrafi della scena corrente sono visibili (Infinity = tutti). */
+    readonly rivelati = signal(Number.POSITIVE_INFINITY);
+    readonly tuttoRivelato = computed(() => this.rivelati() >= this.paragrafi().length);
+    readonly paragrafiVisibili = computed(() => this.paragrafi().slice(0, this.rivelati()));
+
+    // ── Titoli di coda ────────────────────────────────────────────────
+    // A fine partita: quanti finali hai scoperto su quanti ce ne sono, quelli visti col titolo e gli
+    // altri coperti, e da lì «Rigioca» e «Condividi». L'elenco arriva dal backend (StorySummary.endings).
+
+    /** Finali della storia con lo stato visto/corrente, nell'ordine in cui sono scritti. */
+    readonly finali = computed(() => {
+        const visti = new Set(this.facade.finaliVisti());
+        const corrente = this.facade.snapshot()?.isEnding ? this.facade.snapshot()!.sceneId : null;
+        return (this.storyInfo()?.endings ?? []).map(e => ({ ...e, visto: visti.has(e.id), corrente: e.id === corrente }));
+    });
+    readonly finaliScoperti = computed(() => this.finali().filter(f => f.visto).length);
 
     constructor() {
         super();
         afterNextRender(() => {
             const slug = this.storyInfo()?.slug;
             if (!slug) return; // pageContent() non ancora arrivato: niente da avviare.
-            void this.facade.init(slug).catch(error => {
+            void this.facade.init(slug).then(() => {
+                // Partita nuova (solo la prima scena): si legge a paragrafi. Ripresa: tutto aperto.
+                if (this.facade.timeline().length <= 1) this.rivelati.set(1);
+            }).catch(error => {
                 if (error instanceof ApiError && error.status === 404) {
                     void this.router.navigateByUrl('/error/404');
                 }
@@ -70,8 +116,28 @@ export class StoryPlayerComponent extends PageBaseComponent<StorySummary> {
     }
 
     async choose(choiceId: string): Promise<void> {
+        if (this.facade.loading()) return;
         await this.facade.choose(choiceId);
-        this.scrollToLatest();
+        this.rivelati.set(1);
+        this.afterRender(() => {
+            const steps = this.document.querySelectorAll('[data-step]');
+            this.scrollTo(steps[steps.length - 1] as HTMLElement | undefined, 'start');
+            this.focusContinua();
+        });
+    }
+
+    continua(): void {
+        this.rivelati.update(n => n + 1);
+        this.afterRender(() => {
+            const pars = this.document.querySelectorAll('.story-par');
+            this.scrollTo(pars[pars.length - 1] as HTMLElement | undefined, 'nearest');
+            if (this.tuttoRivelato()) this.focusPrimaScelta();
+        });
+    }
+
+    mostraTutto(): void {
+        this.rivelati.set(Number.POSITIVE_INFINITY);
+        this.afterRender(() => this.focusPrimaScelta());
     }
 
     async restart(): Promise<void> {
@@ -84,20 +150,56 @@ export class StoryPlayerComponent extends PageBaseComponent<StorySummary> {
             { icon: 'warning' }
         );
         if (!confirmed) return;
-        this.facade.restart();
+        await this.facade.restart();
+        this.rivelati.set(1);
         this.document.defaultView?.scrollTo(0, 0);
     }
 
-    // Dopo una scelta porta in vista l'ultimo blocco aggiunto (la scelta → conseguenza → nuova scena),
-    // così su mobile non resta fuori schermo sotto la piega.
-    private scrollToLatest(): void {
-        const win = this.document.defaultView;
-        win?.requestAnimationFrame(() => {
-            const steps = this.document.querySelectorAll('[data-step]');
-            (steps[steps.length - 1] as HTMLElement | undefined)
-                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        });
+    /** Nuova partita dal finale: niente conferma, non c'è niente da perdere. */
+    async rigioca(): Promise<void> {
+        await this.facade.restart();
+        this.rivelati.set(1);
+        this.document.defaultView?.scrollTo(0, 0);
     }
 
+    /** Condivide il finale trovato con il link alla storia (Web Share API, o appunti). */
+    async condividi(): Promise<void> {
+        const finale = this.finali().find(f => f.corrente);
+        const storia = this.facade.title() || this.storyInfo()?.title || '';
+        const testo = this.translate.translate('storiaCondividiTesto', finale?.title ?? '', storia, this.finaliScoperti(), this.finali().length);
+        const url = this.document.location.href.split(/[?#]/)[0];
+        const notice = shareResultNotice(await this.share.shareText(storia, `${testo}\n${url}`));
+        if (notice) this.notify.toast(this.translate.translate(notice.key), notice.type);
+    }
 
+    /** Tasti 1–9 = scelta corrispondente, quando le scelte sono visibili e non si scrive in un campo. */
+    onKey(event: KeyboardEvent): void {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        const target = event.target as HTMLElement | null;
+        if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+        const n = Number.parseInt(event.key, 10);
+        const snap = this.facade.snapshot();
+        if (!snap || snap.isEnding || !this.tuttoRivelato() || this.facade.loading()) return;
+        const choice = Number.isInteger(n) && n >= 1 ? snap.choices[n - 1] : undefined;
+        if (!choice) return;
+        event.preventDefault();
+        void this.choose(choice.id);
+    }
+
+    private afterRender(fn: () => void): void {
+        this.document.defaultView?.requestAnimationFrame(fn);
+    }
+
+    private scrollTo(el: HTMLElement | undefined, block: ScrollLogicalPosition): void {
+        el?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block });
+    }
+
+    private focusContinua(): void {
+        const el = this.document.querySelector<HTMLElement>('[data-continua]') ?? this.document.querySelector<HTMLElement>('[data-scelta]');
+        el?.focus({ preventScroll: true });
+    }
+
+    private focusPrimaScelta(): void {
+        this.document.querySelector<HTMLElement>('[data-scelta]')?.focus({ preventScroll: true });
+    }
 }

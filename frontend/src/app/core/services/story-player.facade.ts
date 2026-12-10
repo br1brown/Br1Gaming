@@ -31,6 +31,8 @@ export class StoryPlayerFacade {
     readonly title = signal<string>('');
     readonly loading = signal(false);
     readonly error = signal<string | null>(null);
+    /** Finali già visti della storia corrente (sceneId), da `storieFinaliVisti`. */
+    readonly finaliVisti = signal<string[]>([]);
 
     private playFn!: PlayFn;
     private currentSlug = '';
@@ -105,6 +107,7 @@ export class StoryPlayerFacade {
 
         this.snapshot.set(null);
         this.timeline.set([]);
+        this.finaliVisti.set(this.readFinali()[slug] ?? []);
         this.loading.set(true);
         this.error.set(null);
 
@@ -150,6 +153,7 @@ export class StoryPlayerFacade {
 
     private applySnapshot(snap: StorySnapshotDto): void {
         this.snapshot.set(snap);
+        if (snap.isEnding) this.segnaFinale(snap.sceneId);
         if (snap.storyTitle) this.title.set(snap.storyTitle);
         const state = this.getStoryState(this.currentSlug);
         this.saveStoryState(this.currentSlug, snap.sceneId, snap.stats ?? {}, state.timeline);
@@ -202,6 +206,24 @@ export class StoryPlayerFacade {
             }
         }
         this.writeTimeline(slug, null);
+    }
+
+    // ── Finali visti (Web Storage, stesso gate tecnico) ──────────────
+    // { slug: [sceneId…] }: piccolo, ma è un archivio permanente e non serve al server → Web Storage.
+    // Senza consenso tecnico la scrittura è un no-op: il signal vale comunque per la visita corrente.
+
+    private segnaFinale(sceneId: string): void {
+        const visti = this.finaliVisti();
+        if (visti.includes(sceneId)) return;
+        const aggiornati = [...visti, sceneId];
+        this.finaliVisti.set(aggiornati);
+        const all = this.readFinali();
+        all[this.currentSlug] = aggiornati;
+        this.cookies.set('storieFinaliVisti', all);
+    }
+
+    private readFinali(): Record<string, string[]> {
+        return (this.cookies.get('storieFinaliVisti') as Record<string, string[]> | null) ?? {};
     }
 
     // ── Timeline via API unificata del consenso (gated GDPR + in policy, SSR-safe) ──
