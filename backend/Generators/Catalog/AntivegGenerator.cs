@@ -1,6 +1,8 @@
 
 // Alias tipizzati per i contenuti condivisi: niente stringhe magiche nei segnaposto.
+using City = Backend.Generators.SharedContent.City;
 using Eta = Backend.Generators.SharedContent.Eta;
+using Marketplace = Backend.Generators.SharedContent.Marketplace;
 using Nome = Backend.Generators.SharedContent.Nome;
 using Parente = Backend.Generators.SharedContent.Parente;
 using Piatti = Backend.Generators.SharedContent.Piatti;
@@ -13,17 +15,41 @@ namespace Backend.Generators.Catalog;
 public sealed class AntivegGenerator : GeneratorBase
 {
     // Segnaposto LOCALI tipizzati: la chiave vive qui, liste e frasi referenziano il simbolo.
+    // I tag sono dichiarati dal più piccolo al più grande: gli inizializzatori statici girano
+    // nell'ordine del file, e un tag citato prima della sua dichiarazione sarebbe nullo.
+
+    /// <summary>Il fanatico, al maschile plurale: il cibo della sua fede lo segue.</summary>
+    internal static readonly Tag Fanatico = new("fanatico_antiveg")
+    {
+        "estremisti", "fanatici", "integralisti", "talebani", "predicatori", "crociati",
+        "ultras", "evangelisti", "influencer", "sacerdoti laici",
+    };
+
+    /// <summary>Il cibo della fede, con la preposizione articolata già dentro. Solo cibi "innocenti":
+    /// i doppi sensi stanno nelle voci intere di <see cref="Vegani"/>, non qui.</summary>
+    internal static readonly Tag CiboVegano = new("cibo_vegano_antiveg")
+    {
+        "del tofu", "del seitan", "della quinoa", "dell'insalata", "del broccolo", "dei semi",
+        "del cavolo nero", "del latte d'avena", "dell'hummus", "della lenticchia", "del tempeh",
+    };
+
+    /// <summary>Il nemico giurato del vegano, con la preposizione articolata ("nemici della bistecca").</summary>
+    internal static readonly Tag Bersaglio = new("bersaglio_antiveg")
+    {
+        "della bistecca", "del salame", "della porchetta", "del cotechino", "della carbonara",
+        "del prosciutto crudo",
+    };
+
     // Registro vario apposta (non solo "fanatico religioso" ripetuto in venti salse): epiteti diversi
     // per angolazione — diretti, da meme reale, da sottocultura, da attivismo — tutti maschile plurale
     // o invarianti, per concordare con "questi {Vegani}" nel Core.
     internal static readonly Tag Vegani = new("vegani")
     {
+        new($"{Fanatico} {CiboVegano}", 10),
+        new($"nemici {Bersaglio}", 4),
         ("mangiaerba", 2),
         ("brucaerba", 2),
         ("conigli con la partita IVA", 3),
-        ("estremisti del tofu", 3),
-        ("nemici della bistecca", 3),
-        ("fanatici dei semi", 3),
         ("salutisti da tastiera", 3),
         ("hipster col seitan", 3),
         ("erbivori mancati", 2),
@@ -31,15 +57,12 @@ public sealed class AntivegGenerator : GeneratorBase
         ("figli dei fiori", 3),
         ("soyboy", 2),
         ("professionisti dell'outrage", 4),
-        ("influencer del broccolo", 3),
-        ("taliban del seitan", 3),
-        ("predicatori dell'insalata", 2),
         ("attivisti da bar", 3),
         ("eternamente offesi", 3),
         ("broccoli con le gambe", 3),
-        ("integralisti della quinoa", 3),
         // Il doppio senso resta apposta: fa ridere di più proprio perché ci casca lui, il paladino
         // della carne — un'ansia da caserma verso le verdure falliche, mai dichiarata (vedi Pregiudizi).
+        // Voci intere: il "sacerdote" e la verdura vanno insieme, smontate perderebbero la battuta.
         ("sacerdoti del pisello", 3),
         ("adoratori del cetriolo", 3),
         ("devoti della zucchina", 3),
@@ -54,23 +77,77 @@ public sealed class AntivegGenerator : GeneratorBase
         "broccoli", "legumi", "semi di lino", "verdure a foglia verde", "tuberi",
     };
 
+    /// <summary>Quello che manca al vegano, senza articolo ("carenti di ferro", "integrare B12").</summary>
+    internal static readonly Tag Nutriente = new("nutriente_antiveg")
+    {
+        "ferro", "B12", "creatina", "vitamina D", "zinco", "omega-3", "proteine", "testosterone",
+    };
+
+    /// <summary>Il pallore, al maschile plurale: il paragone lo segue ("pallidi come ...").</summary>
+    internal static readonly Tag Pallore = new("pallore_antiveg")
+    {
+        "pallidi", "smunti", "gialli", "trasparenti", "grigi", "bianchi",
+    };
+
+    /// <summary>Il termine di paragone del pallore, con l'articolo.</summary>
+    internal static readonly Tag Paragone = new("paragone_antiveg")
+    {
+        "un cero pasquale", "una mozzarella", "un lenzuolo steso", "un vampiro in ferie",
+        "un ghiacciolo al limone", "il muro della cucina",
+    };
+
+    /// <summary>Frutta esotica d'importazione, maschile plurale ("spediti dall'altro capo del mondo").</summary>
+    internal static readonly Tag Esotico = new("esotico_antiveg")
+    {
+        "avocado", "mango", "anacardi", "semi di chia", "datteri", "frutti della passione", "lime",
+    };
+
+    /// <summary>Il santo per cui si scambiano.</summary>
+    internal static readonly Tag Santone = new("santone_antiveg")
+    {
+        "Gandhi", "san Francesco", "il Dalai Lama", "Madre Teresa", "Buddha", "Greta Thunberg",
+    };
+
+    /// <summary>Il gesto minuscolo di virtù, terza persona plurale.</summary>
+    internal static readonly Tag Gesto = new("gesto_antiveg")
+    {
+        "masticano un'insalata", "rosicchiano una carota", "bevono il latte d'avena",
+        "ordinano il poke senza salmone", "sbucciano un mandarino", "girano con la borraccia di bambù",
+        "comprano il seitan al discount",
+    };
+
+    /// <summary>La predica, terza persona plurale: l'incoerenza arriva dopo "e poi".</summary>
+    internal static readonly Tag Predica = new("predica_antiveg")
+    {
+        "predicano dal divano", "fanno la morale a tutti", "firmano petizioni online",
+        new($"scrivono trattati su {Social.Any} tra un integratore e l'altro", 2),
+        "ti guardano dall'alto in basso", "parlano di etica a ogni cena",
+    };
+
+    /// <summary>L'incoerenza, terza persona plurale (dopo "e poi").</summary>
+    internal static readonly Tag Incoerenza = new("incoerenza_antiveg")
+    {
+        "ordinano il sushi", "girano in SUV", new($"si fanno spedire tutto da {Marketplace.Any}"),
+        new($"prendono l'aereo per un weekend a {City.Any}"), "hanno le scarpe di pelle",
+        "danno al gatto le crocchette di manzo", "hanno il telefono pieno di plastica",
+        new($"comprano {Esotico} spediti dall'altro capo del mondo"),
+    };
+
     internal static readonly Tag Pregiudizi = new("pregiudizi")
     {
+        new($"{Predica} e poi {Incoerenza}", 8),
+        new($"devono integrare {Nutriente} con le pasticche, naturalissimo eh", 3),
+        new($"sono {Pallore} come {Paragone}", 4),
+        new($"si credono {Santone} perché {Gesto}", 4),
+        new($"{Gesto} e si sentono in pace col mondo", 3),
+        new($"comprano {Esotico} spediti dall'altro capo del mondo", 2),
+        new ($"lo dicono a tutti nei primi {2..7} minuti", 3),
         ("non sanno nemmeno da dove prendere le proteine", 3),
-        ("devono integrare la B12 con le pasticche, naturalissimo eh", 3),
         ("piangono per una mucca ma nella mietitura ne muoiono a migliaia", 3),
         ("col latte di mandorla prosciugano mezza California", 3),
-        ("comprano avocado spediti dall'altro capo del mondo", 3),
         ("mangiano roba ultraprocessata uscita da un laboratorio", 3),
-        ("sono pallidi come un cero pasquale", 3),
-        new ($"lo dicono a tutti nei primi {2..7} minuti", 3),
-        ("si credono Gandhi perché masticano un'insalata", 3),
         ("stanno con la PETA, che ne ammazza più di un macello", 3),
         ("vogliono salvare mucche che senza di noi manco esisterebbero", 3),
-        ("predicano dal divano e poi ordinano il sushi", 3),
-        ("rosicchiano una carota e si sentono in pace col mondo", 3),
-        new($"scrivono trattati su {Social.Any} tra un integratore e l'altro", 4),
-        ("fanno la morale col telefono pieno di plastica", 3),
         ("vogliono imporre a tutti il loro credo", 3),
         ("guardano lo spot ma non la filiera completa", 3),
         ("si bevono i numeri gonfiati dei documentari", 3),
@@ -79,22 +156,29 @@ public sealed class AntivegGenerator : GeneratorBase
         ("col pisello in tavola diventano stranamente allegri, chissà perché", 3),
     };
 
+    /// <summary>Il nome della dottrina, maschile singolare (regge "il tuo ...", "'sto ...").</summary>
+    internal static readonly Tag Ismo = new("ismo_antiveg")
+    {
+        "veganesimo", "veganismo", "vegetarianismo", "crudismo", "fruttarianismo", "macrobiotismo",
+        "fruttarianesimo",
+    };
+
+    /// <summary>La qualifica della dottrina, al maschile singolare.</summary>
+    internal static readonly Tag Qualificativo = new("qualificativo_antiveg")
+    {
+        "etico", "militante", "da salotto", "integralista", "da Instagram", "a chilometro zero",
+        "duro e puro", "radical chic", "della domenica",
+    };
+
     internal static readonly Tag Concetto = new("concetto")
     {
-        ("veganesimo", 2),
-        ("veganismo", 2),
-        ("vegetarianismo", 2),
-        ("crudismo", 2),
-        ("fruttarianismo", 2),
+        new($"{Ismo}", 6),
+        new($"{Ismo} {Qualificativo}", 6),
         ("crudismo vegetale", 2),
-        ("macrobiotismo", 2),
-        ("fruttarianesimo", 2),
         ("regime a base vegetale", 3),
         ("regime a zero impatto", 3),
         ("movimento plant-based", 2),
         ("credo vegano", 2),
-        ("veganismo etico", 3),
-        ("crudismo militante", 3),
         ("modo di vivere cruelty-free", 3),
         ("menù a impatto zero", 3),
     };
@@ -117,6 +201,7 @@ public sealed class AntivegGenerator : GeneratorBase
     internal static readonly Tag Piatto = new("piatto-antiveg")
     {
         new($"un bel {Piatti.M} di {Parente.Anziano.Any}", 3),
+        new($"una {Piatti.F} di {Parente.Anziano.Any}", 2),
         new($"una {Piatti.F} come Dio comanda", 3),
         new($"un {Piatti.M} della domenica", 3),
         new($"un bel {Piatti.M}", 3),
@@ -133,21 +218,25 @@ public sealed class AntivegGenerator : GeneratorBase
         ("delle costine glassate al barbecue", 4),
     };
 
+    /// <summary>La carne nuda: tutto FEMMINILE singolare, così la qualità ("allevata", "genuina") concorda.</summary>
+    internal static readonly Tag BaseCarne = new("base_carne_antiveg")
+    {
+        "carne", "carne rossa", "ciccia", "proteina animale", "carne vera", "proteina nobile",
+    };
+
+    /// <summary>La qualità della carne, al femminile singolare o invariabile.</summary>
+    internal static readonly Tag Qualita = new("qualita_antiveg")
+    {
+        "al sangue", "del macellaio di fiducia", "di manzo piemontese", "allevata al pascolo",
+        "genuina", "come si deve", "di prima scelta", new($"frollata {20..60} giorni"),
+        "di vitellone bianco", "della bassa padana",
+    };
+
     internal static readonly Tag Carne = new("carne")
     {
-        ("carne", 2),
-        ("carne rossa", 2),
-        ("carne al sangue", 3),
-        ("proteina animale", 2),
-        ("proteina nobile", 2),
-        ("ciccia", 2),
-        ("carne vera", 2),
-        ("carne del macellaio di fiducia", 3),
-        ("una bella tagliata", 3),
-        ("proteina come si deve", 2),
-        ("ciccia genuina", 2),
-        ("carne allevata a terra", 3),
-        ("carne di manzo piemontese", 3),
+        new($"{BaseCarne}", 8),
+        new($"{BaseCarne} {Qualita}", 10),
+        ("una bella tagliata", 2),
         ("bistecca di frisona", 3),
         ("roba con dentro il ferro", 2),
     };
@@ -159,16 +248,38 @@ public sealed class AntivegGenerator : GeneratorBase
         ("anemici", 2),
         ("pallidi", 2),
         ("smunti", 2),
-        ("carenti di ferro", 3),
+        new($"carenti di {Nutriente}", 6),
         ("tristi", 2),
         ("illusi", 2),
-        ("carenti di B12", 3),
         ("mosci", 2),
         ("spenti", 2),
         ("esangui", 2),
         ("gracili", 2),
-        ("carenti di creatina", 3),
         ("con l'aria da martiri", 3),
+    };
+
+    /// <summary>Il grasso della longevità, dopo "a suon di".</summary>
+    internal static readonly Tag Grasso = new("grasso_antiveg")
+    {
+        "lardo", "strutto", "ciccioli", "guanciale", "salsiccia", "burro",
+    };
+
+    /// <summary>Lo sport del cugino, dopo "fa".</summary>
+    internal static readonly Tag Palestra = new("palestra_antiveg")
+    {
+        "crossfit", "powerlifting", "kickboxing", "MMA", "rugby", "sollevamento tronchi",
+    };
+
+    /// <summary>L'atleta di internet, maschile singolare dopo "un".</summary>
+    internal static readonly Tag Atleta = new("atleta_antiveg")
+    {
+        "bodybuilder", "powerlifter", "lottatore", "boscaiolo", "strongman", "pugile",
+    };
+
+    /// <summary>Da dove viene l'atleta: aggettivo maschile singolare.</summary>
+    internal static readonly Tag Paese = new("paese_antiveg")
+    {
+        "ucraino", "norvegese", "islandese", "georgiano", "texano", "bergamasco",
     };
 
     internal static readonly Tag Idoli = new("idoli")
@@ -180,11 +291,11 @@ public sealed class AntivegGenerator : GeneratorBase
         ("il mio personal trainer", 3),
         ("i veri uomini di una volta", 3),
         ("il macellaio di fiducia", 3),
-        ("mio nonno che è arrivato a novantacinque anni a suon di lardo", 4),
-        ("un bodybuilder ucraino su YouTube", 3),
+        new($"mio {Parente.Anziano.M} che è arrivato a {90..104} anni a suon di {Grasso}", 5),
+        new($"un {Atleta} {Paese} su {Social.Any}", 4),
+        new($"un {Atleta} {Paese}", 2),
         ("il dottore che dice quello che voglio sentire", 4),
-        ("un powerlifter norvegese", 3),
-        ("il cugino che fa crossfit", 3),
+        new($"il cugino che fa {Palestra}", 3),
         ("Bear Grylls che mangia crudo", 3),
         ("un tizio su Reddit con la dieta ancestrale", 4),
         ("il pastore abruzzese che campa di formaggio e salsiccia", 4),
@@ -198,23 +309,37 @@ public sealed class AntivegGenerator : GeneratorBase
         "Paramount+", "Crunchyroll", "Pluto TV", "un canale Telegram del cugino", "un gruppo Facebook di complottisti",
     };
 
+    /// <summary>Il participio del lavaggio del cervello, maschile plurale: la fonte segue dopo "da".</summary>
+    internal static readonly Tag Plagiati = new("plagiati_antiveg")
+    {
+        "indottrinati", "convinti", "plagiati", "convertiti", "catechizzati", "persuasi",
+        "radicalizzati", "fulminati",
+    };
+
+    /// <summary>La fonte del plagio, con l'articolo (dopo "da": "da il" diventa "dal" da sé).</summary>
+    internal static readonly Tag Fonte = new("fonte_antiveg")
+    {
+        new($"un documentario su {Streaming}", 2), new($"un reel su {Social.Any}", 2),
+        "quattro influencer", new($"un tiktoker su {Social.Any}"), "una tesina universitaria",
+        new($"un podcast su {Streaming}", 2), "un'infografica su Instagram", "una nutrizionista influencer",
+        "la ragazza del liceo artistico", "un TED talk di quindici minuti", "un docu-film",
+        new($"il loro {Professioni.Neutre} di fiducia", 2),
+    };
+
     internal static readonly Tag Indottrina = new("indottrina")
     {
-        new($"indottrinati da un documentario su {Streaming}", 3),
-        new($"convinti da un reel su {Social.Any}", 3),
-        ("plagiati da quattro influencer", 3),
+        new($"{Plagiati} da {Fonte}", 12),
         ("cresciuti a propaganda catastrofista", 3),
         ("col cervello lavato da un docu-film", 3),
-        new($"convertiti da un tiktoker su {Social.Any}", 3),
-        ("plagiati da una tesina universitaria", 3),
-        new($"catechizzati da un podcast su {Streaming}", 3),
-        ("convinti da un'infografica su Instagram", 3),
-        ("cresciuti a suon di documentari Netflix", 3),
+        new($"cresciuti a suon di documentari su {Streaming}", 3),
         ("radicalizzati in un forum vegano", 3),
-        ("persuasi da una nutrizionista influencer", 3),
-        ("plagiati dalla ragazza del liceo artistico", 4),
         ("convertiti dopo un weekend in un ritiro yoga", 4),
-        ("indottrinati da un TED talk di quindici minuti", 3),
+    };
+
+    /// <summary>Il surrogato della carne, maschile singolare dopo "col".</summary>
+    internal static readonly Tag Surrogato = new("surrogato_antiveg")
+    {
+        "seitan", "tempeh", "jackfruit", "lupino", "muscolo di grano",
     };
 
     // Chiosa da rant in coda ai tormentoni "fissi": aggiunge una minima variazione senza cambiarne il
@@ -289,7 +414,7 @@ public sealed class AntivegGenerator : GeneratorBase
         new($"è una mia scelta, non venire a impormi il tuo {Concetto}", 5),
         new($"mangi seitan e tofu, roba uscita da una provetta, e ti senti pure superiore, {Rincaro}", 20),
         new($"una bella fiorentina al sangue e ti passano tutte 'ste fisime, {Rincaro}", 20),
-        new($"il ragù di {Parente.Anziano.Any} lo rifai col seitan? è un insulto bello e buono", 8),
+        new($"il ragù di {Parente.Anziano.Any} lo rifai col {Surrogato}? è un insulto bello e buono", 8),
         new($"siamo onnivori, lo dice la biologia, non un documentario su Netflix, {Rincaro}", 20),
         new($"i tuoi avocado arrivano dall'altra parte del mondo, bell'ambientalista, {Rincaro}", 20),
         new($"spotted the vegan, ci mette sempre il becco in ogni discorso, {Rincaro}", 20),
@@ -309,6 +434,7 @@ public sealed class AntivegGenerator : GeneratorBase
         new($"questi {Vegani} {Pregiudizi}, e poi la morale la fanno a noi", 4),
         new($"il {Concetto} è una moda da {Social.Any}, tra sei mesi non se lo fila più nessuno", 6),
         new($"noi {Aggettivo}? ma sono questi {Vegani} che {Pregiudizi}", 5),
+        new($"{Pallore} come {Paragone}, e vorresti insegnare a me come si mangia?", 4),
         new($"mezzo chilo di {Carne} e ti torna il sorriso, provare per credere", 5),
         new($"non sono contro l'ambiente, ma guarda la filiera: l'agricoltura vegetale inquina più degli allevamenti, {Rincaro}", 20),
         new($"informati sui dati veri: per un chilo di tofu serve più acqua che per una bistecca, {Rincaro}", 20),
