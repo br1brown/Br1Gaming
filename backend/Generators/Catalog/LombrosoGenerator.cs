@@ -6,6 +6,7 @@ using Eta = Backend.Generators.SharedContent.Eta;
 using Giorni = Backend.Generators.SharedContent.Giorni;
 using Social = Backend.Generators.SharedContent.Social;
 using Marketplace = Backend.Generators.SharedContent.Marketplace;
+using Mesi = Backend.Generators.SharedContent.Mesi;
 
 namespace Backend.Generators.Catalog;
 
@@ -33,16 +34,39 @@ public sealed class LombrosoGenerator : GeneratorBase, IHiddenGenerator
     internal static readonly Tag Indizio = new("lombroso-indizio") { "Nessuna stigmata rilevata." };
 
     /// <summary>Strumenti (parodia) del gabinetto lombrosiano — alcuni veri (antropometro, estesiometro,
-    /// ergografo, craniometro di Broca), altri assurdi per estensione: prima era un solo strumento
-    /// fisso citato sempre uguale nel Core, ora un Tag come gli altri, varietà a ogni generazione.</summary>
-    internal static readonly Tag Strumento = new("lombroso-strumento")
+    /// ergografo, craniometro di Broca), altri assurdi per estensione. Tutti MASCHILI e con l'articolo:
+    /// lo <see cref="StatoStrumento"/> che li segue ha i participi al maschile.</summary>
+    internal static readonly Tag StrumentoBase = new("lombroso-strumento-base")
     {
         "l'antropometro di legno",
         "l'estesiometro per la soglia del dolore",
         "l'ergografo per la fatica muscolare",
-        "il craniometro di Broca, requisito al museo",
-        "un calibro da falegname riadattato",
-        "il dinamometro a molla, tarato l'ultima volta nel secolo scorso",
+        "il craniometro di Broca",
+        "un calibro da falegname",
+        "il dinamometro a molla",
+        "il goniometro facciale",
+        "un metro da sarta",
+        "il compasso di spessore",
+    };
+
+    /// <summary>In che condizioni è lo strumento: segue il nome senza virgola, così regge anche come
+    /// soggetto ("il dinamometro a molla tarato nel secolo scorso assegna…"). Participi al maschile.</summary>
+    internal static readonly Tag StatoStrumento = new("lombroso-stato-strumento")
+    {
+        "requisito al museo",
+        "riadattato alla meglio",
+        "tarato l'ultima volta nel secolo scorso",
+        "prestato dal reparto di ortopedia",
+        "ancora col cartellino del prezzo",
+        new($"comprato su {Marketplace.Any}"),
+        "con le tacche ripassate a penna",
+    };
+
+    /// <summary>Lo strumento citato nel Core: nudo o con il suo stato, varietà a ogni generazione.</summary>
+    internal static readonly Tag Strumento = new("lombroso-strumento")
+    {
+        new($"{StrumentoBase}", 3),
+        new($"{StrumentoBase} {StatoStrumento}", 4),
     };
 
     /// <summary>Gergo misto: i termini VERI di Lombroso (indice cefalico, angolo facciale, bernoccolo
@@ -53,6 +77,8 @@ public sealed class LombrosoGenerator : GeneratorBase, IHiddenGenerator
     {
         "l'indice cefalico", "l'angolo facciale", "il bernoccolo dell'onestà",
         "il canthal tilt", "il gonial angle", "il midface ratio", "lo sguardo da hunter eyes",
+        // aggiunte: sempre MASCHILI, il Core li accorda al maschile ("viene ricontrollato")
+        "il prognatismo", "l'indice nasale", "il jawline score", "lo zigomo sinistro",
     };
 
     /// <summary>Come si chiude (per ora) il fascicolo — varietà sull'esito, mai una vera conseguenza:
@@ -64,19 +90,93 @@ public sealed class LombrosoGenerator : GeneratorBase, IHiddenGenerator
         "la pratica viene archiviata per stanchezza del funzionario, salvo essere riaperta per abitudine",
         "il verdetto finisce affisso in bacheca, giusto per la cronaca",
         "la commissione si riserva di misurare di nuovo, finché il risultato coincide col verdetto",
+        "il ricorso è ammesso, purché presentato in triplice copia e a mano",
+        new($"il fascicolo viene spedito a {City.Any} per un secondo parere, identico al primo"),
+    };
+
+    /// <summary>Chi testimonia: soggetto senza virgole interne, il verbo che segue non si accorda.</summary>
+    internal static readonly Tag Testimone = new("lombroso-testimone")
+    {
+        new($"un testimone di nome {Nome.Any} residente a {City.Any}", 3),
+        new($"la portinaia {Nome.F}", 2),
+        new($"un passante di {City.Any}", 2),
+        new($"{Nome.M}, compagno di banco alle elementari,", 1),
+        new($"{Nome.F}, compagna di banco alle elementari,", 1),
+        "il barista sotto casa",
+        "una vicina che preferisce restare anonima",
+    };
+
+    /// <summary>Il verbo della testimonianza: terza persona, invariabile.</summary>
+    internal static readonly Tag Giura = new("lombroso-giura")
+    {
+        "giura", "sostiene", "dichiara a verbale", "afferma sotto giuramento", "ricorda",
+    };
+
+    /// <summary>Cosa dichiara (dopo il verbo, con il "di" dentro): "lo" è il soggetto scansionato.</summary>
+    internal static readonly Tag Dichiarazione = new("lombroso-dichiarazione")
+    {
+        "di aver riconosciuto il soggetto sul luogo dei fatti, dopo averlo visto in foto una sola volta",
+        "di averlo visto aggirarsi con fare sospetto, al buio e senza occhiali",
+        "di averlo sempre trovato strano, fin dall'asilo",
+        "di averlo riconosciuto dalla nuca, a cinquanta metri",
+        new($"di averlo incrociato {Giorni.Any} al mercato, il giorno in cui il soggetto era ricoverato"),
+        "di aver notato qualcosa nello sguardo, senza saper dire cosa",
+    };
+
+    /// <summary>L'esperto citato in fascicolo: tutti MASCHILI (segue "pagato", "interpellato").</summary>
+    internal static readonly Tag Esperto = new("lombroso-esperto")
+    {
+        new($"un {Professioni.M} di {City.Any}", 3),
+        new($"un luminare di {City.Any}", 2),
+        "un frenologo in pensione",
+        new($"un esperto conosciuto su {Social.Any}", 2),
+        "il cugino del magistrato",
+    };
+
+    /// <summary>Il trattamento del consulente, al maschile come l'<see cref="Esperto"/>.</summary>
+    internal static readonly Tag Parcella = new("lombroso-parcella")
+    {
+        "pagato ma mai interpellato", "interpellato ma mai pagato", "mai visto di persona",
+        "pagato in buoni pasto", "ascoltato solo quando era d'accordo",
+    };
+
+    /// <summary>Chi ha segnalato il soggetto, in anonimo.</summary>
+    internal static readonly Tag Segnalatore = new("lombroso-segnalatore")
+    {
+        new($"un {Professioni.M} anonimo", 2), "un vicino di casa anonimo",
+        new($"un account anonimo su {Social.Any}"), "il corvo del quartiere",
     };
 
     /// <summary>
-    /// Prova debole, COMBINATA: nome + città + professione in un'unica frase riusabile — stesso
+    /// Prova debole, COMBINATA: testimone + verbo + dichiarazione, esperto + parcella, segnalatore — stesso
     /// principio di annidamento di Incel/Complotto (una voce di Tag che è essa stessa un'interpolazione
     /// con altri Tag dentro, non solo testo fisso). Va dichiarata DOPO i Tag che cita (Nome/City/
     /// Professioni sono condivisi, sempre pronti; l'ordine conta solo per i campi di QUESTA classe).
     /// </summary>
     internal static readonly Tag ProvaDebole = new("lombroso-prova-debole")
     {
-        new($"un testimone di nome {Nome.Any}, residente a {City.Any}, giura di aver riconosciuto il soggetto sul luogo dei fatti, dopo averlo visto in foto una sola volta", 2),
-        new($"il fascicolo cita un {Professioni.M} di {City.Any} come consulente, pagato ma mai interpellato", 2),
-        new($"un {Professioni.M} anonimo ha segnalato tutto da {City.Any}, salvo ritrattare {Giorni.Any}", 2),
+        new($"{Testimone} {Giura} {Dichiarazione}", 3),
+        new($"il fascicolo cita {Esperto} come consulente, {Parcella}", 2),
+        new($"{Segnalatore} ha segnalato tutto da {City.Any}, salvo ritrattare {Giorni.Any}", 2),
+    };
+
+    /// <summary>Su chi è stata "validata" la correlazione (dopo "un campione di N").</summary>
+    internal static readonly Tag Campione = new("lombroso-campione")
+    {
+        "persone, tutte già sospettate in partenza", "detenuti dello stesso carcere", "cugini del ricercatore",
+        "volontari pagati in caffè", "soldati di leva del 1876", "crani senza nome di provenienza ignota",
+    };
+
+    /// <summary>Il commento social a caldo, tra virgolette.</summary>
+    internal static readonly Tag Commento = new("lombroso-commento")
+    {
+        "lo sapevo", "si vedeva", "eppure salutava sempre", "condivido", "ma infatti", "l'ho sempre detto",
+    };
+
+    /// <summary>Una data precisa e inutile: giorno, numero, mese (la coerenza col calendario non interessa a nessuno).</summary>
+    internal static readonly Tag Data = new("lombroso-data")
+    {
+        new($"{Giorni.Any} {1..28} {Mesi.Any}"),
     };
 
     /// <inheritdoc />
@@ -140,13 +240,13 @@ public sealed class LombrosoGenerator : GeneratorBase, IHiddenGenerator
         new($"{Gergo} viene ricontrollato tre volte: il valore cambia ogni volta, il verdetto no", 3),
 
         // ── Il metodo che si conferma da solo ─────────────────────────────────────────────
-        new($"La correlazione fra {Gergo} e il capo d'accusa è stata stabilita su un campione di {5..12} persone, tutte già sospettate in partenza", 3),
+        new($"La correlazione fra {Gergo} e il capo d'accusa è stata stabilita su un campione di {5..12} {Campione}", 3),
         new($"Il rapporto tecnico definisce {Gergo} \"indicativo\", e precisa che \"indicativo\" è un termine tecnico", 3),
         new($"{Strumento} è stato calibrato sul verdetto atteso, per ridurre gli errori di misura", 3),
 
         // ── Precedenti e statistiche pseudo-scientifiche ──────────────────────────────────
         new($"Secondo l'atlante, chi presenta questa stigmata ha in media {18..70} precedenti, sempre per lo stesso episodio", 2),
-        new($"Età presunta secondo l'ergografo: {Eta.Adulto} anni, ma nelle foto segnaletiche dimostra di meno", 2),
+        new($"Età presunta secondo {Strumento}: {Eta.Adulto} anni, ma nelle foto segnaletiche dimostra di meno", 2),
         new($"Il fascicolo digitale segna {2..9} procedimenti pendenti, tutti aperti di {Giorni.Any}", 2),
 
         // ── Parente/testimoni di famiglia (Parente.M per l'accordo, vedi sopra) ───────────
@@ -154,16 +254,16 @@ public sealed class LombrosoGenerator : GeneratorBase, IHiddenGenerator
         new($"Un {Parente.M} del soggetto produce come prova una foto di {2..15} anni fa, comunque ammissibile", 2),
 
         // ── Giudiziario/burocratico, con città (ExclusiveGroups la limita a una sola comparsa) ──
-        new($"Prossima udienza fissata a {City.Any}, ma nessuno ha ancora trovato l'aula", 2),
+        new($"Prossima udienza fissata a {City.Any} per {Data}, ma nessuno ha ancora trovato l'aula", 2),
         new($"Il verbale, redatto a {City.Any}, riporta {Gergo} sbagliato per errore di trascrizione: il verdetto non cambia", 2),
 
         // ── Eco social/commerciale del verdetto ───────────────────────────────────────────
         new($"Un annuncio su {Marketplace.Any} venderebbe già la \"vera storia\" del soggetto per {5..40} euro, spese di spedizione escluse", 2),
         new($"Su {Social.Any} circola già uno screenshot del verdetto, con didascalia \"chiamate un {Professioni.M}\"", 2),
-        new($"Su {Social.Any}, {Nome.Any} ha già commentato \"lo sapevo\" senza aver letto il fascicolo", 2),
+        new($"Su {Social.Any}, {Nome.Any} ha già commentato \"{Commento}\" senza aver letto il fascicolo", 2),
 
         // ── Esito e prossimi passi ─────────────────────────────────────────────────────────
-        new($"Prossimo controllo di routine: {Giorni.Any}, salvo imprevisti, e ce ne saranno", 2),
+        new($"Prossimo controllo di routine: {Data}, salvo imprevisti, e ce ne saranno", 2),
         new($"Per ora {Esito}", 2),
         new($"Il collega di turno propone una seconda misurazione con {Strumento}; {Esito}", 3),
     ];
