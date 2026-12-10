@@ -180,10 +180,6 @@ public class BaseController : EngineApiController
     public IActionResult GetShares([FromQuery] int limit = 50, [FromQuery] string? slug = null)
         => Ok(_shares.GetRecent(Math.Clamp(limit, 1, 200), slug));
 
-    /// <summary>Conteggio delle generazioni condivise per generatore (slug → totale), per la panoramica.</summary>
-    [HttpGet("shares/counts")]
-    public IActionResult GetSharesCounts() => Ok(_shares.Counts());
-
     private static GeneratorInfoDto ToInfoDto(IGenerator item)
         => new(item.Slug, item.Info?.Name ?? item.Slug, item.Info?.Description, ToVariantDto(item.Variant));
 

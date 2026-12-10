@@ -21,7 +21,6 @@ const API = {
     saveGeneration: (slug: string) => `generators/${encodeURIComponent(slug)}/save`,
     generation: (id: string) => `g/${encodeURIComponent(id)}`,
     shares: 'shares',
-    sharesCounts: 'shares/counts',
     translate: 'translate',
     lombrosoVerdict: 'lombroso/verdict',
     landingEteroInAffitto: 'landing/etero-in-affitto',
@@ -137,11 +136,6 @@ export class ApiService extends BaseApiService {
         let params = new HttpParams().set('limit', limit);
         if (slug) params = params.set('slug', slug);
         return this.api_get<ShareEntry[]>(API.shares, params);
-    }
-
-    /** Conteggio delle generazioni condivise per generatore (slug → totale), per la panoramica. */
-    getSharesCounts(): Promise<Record<string, number>> {
-        return this.api_get<Record<string, number>>(API.sharesCounts);
     }
 
     /** Traduce un testo italiano nel "finto spagnolo" (logica lato backend). Errori silenziosi: il chiamante degrada.

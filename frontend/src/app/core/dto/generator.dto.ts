@@ -83,8 +83,6 @@ export interface GeneratorPageContent {
 export interface PiaciutiPageContent {
     shares: ShareEntry[];
     generators: GeneratorInfo[];
-    /** Conteggi per generatore (slug → totale): servono solo alla panoramica, vuoto in modalità filtrata. */
-    counts: Record<string, number>;
     /** Slug del generatore filtrato al momento della risoluzione (`?gen=`), o `null` in panoramica. */
     filterSlug: string | null;
 }

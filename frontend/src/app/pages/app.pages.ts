@@ -138,13 +138,11 @@ function piaciutiContentLoader(): ContentLoader {
         return (async (): Promise<ContentLoaderResult> => {
             const tree = router.getCurrentNavigation()?.finalUrl ?? router.parseUrl(router.url);
             const filterSlug = tree.queryParamMap.get('gen');
-            const [shares, generators, counts] = await Promise.all([
+            const [shares, generators] = await Promise.all([
                 api.getShares(200, filterSlug ?? undefined).catch((): ShareEntry[] => []),
                 api.getGenerators().catch((): GeneratorInfo[] => []),
-                // I conteggi servono solo alla panoramica (link "Vedi tutte"); in modalità filtrata si saltano.
-                filterSlug ? Promise.resolve<Record<string, number>>({}) : api.getSharesCounts().catch((): Record<string, number> => ({})),
             ]);
-            const content: PiaciutiPageContent = { shares, generators, counts, filterSlug };
+            const content: PiaciutiPageContent = { shares, generators, filterSlug };
             return { content };
         })();
     };
