@@ -3,6 +3,7 @@
 using static Backend.Generators.SharedContent;
 using City = Backend.Generators.SharedContent.City;
 using Giorni = Backend.Generators.SharedContent.Giorni;
+using Mesi = Backend.Generators.SharedContent.Mesi;
 using Nome = Backend.Generators.SharedContent.Nome;
 using Parente = Backend.Generators.SharedContent.Parente;
 using Professioni = Backend.Generators.SharedContent.Professioni;
@@ -80,117 +81,179 @@ public sealed class StartupGenerator : GeneratorBase
         "un'IA che ha visto in un reel", "Alexa", "quel robot di ChatGPT",
     };
 
+    // ── I PEZZI DELLA FUNZIONE ── (dichiarati prima di {Funzione}, che li ricompone)
+    // Cosa si cerca "in zona": oggetto di "trovare", articolo (o niente, per i plurali) già dentro.
+    internal static readonly Tag Cercato = new("cercato")
+    {
+        "persone con le tue stesse passioni", "lavoro", "chi porta a spasso il cane", "babysitter disponibili",
+        "chi può dare ripetizioni", new($"qualcuno che ti presta {Attrezzo}"), "compagni per andare in palestra",
+        "persone con cui studiare la stessa materia", "persone con cui condividere un ufficio",
+        "campi sportivi liberi da prenotare", "gente per il calcetto del giovedì", "il quarto per il burraco",
+        "chi ti aiuta a montare un armadio", "qualcuno che ti annaffi le piante",
+    };
+
+    // Dove si cerca: la preposizione sta nella voce.
+    internal static readonly Tag Zona = new("zona")
+    {
+        new($"nella zona di {City.Any}"), new($"a {City.Any} e dintorni"), "sotto casa", "nel tuo quartiere",
+        "nel tuo condominio", "a dieci minuti a piedi da te",
+    };
+
+    // Cosa si è perso, dopo "dove hai": participio + oggetto.
+    internal static readonly Tag Smarrito = new("smarrito")
+    {
+        "parcheggiato", new($"parcheggiato la bici nella zona di {City.Any}"), "nascosto i regali di Natale",
+        "lasciato l'ombrello l'ultima volta", "salvato quel PDF importantissimo", new($"messo {Attrezzo}"),
+        "messo la garanzia della lavatrice", "lasciato le chiavi della cantina", "infilato il libretto della caldaia",
+        "messo il telecomando del condizionatore",
+    };
+
+    // Cosa gira in prestito, dopo "chi ti ha prestato" / "a chi hai prestato".
+    internal static readonly Tag Prestito = new("prestito")
+    {
+        "quel libro", new($"{Attrezzo}"), "la tenda da campeggio", "il Tupperware buono", "i DVD di Fantozzi",
+        "la teglia delle lasagne", "il caricabatterie del portatile",
+    };
+
+    // Le cose già fatte (o no), dopo "se hai già": participio + complemento.
+    internal static readonly Tag GiaFatto = new("gia_fatto")
+    {
+        "visto quel film", new($"chiamato tua {Parente.F} questa settimana"), new($"chiamato tuo {Parente.M} questo mese"),
+        new($"annaffiato la pianta {Giorni.Any}"), "pagato il bollo della macchina", "preso la pastiglia stamattina",
+        "risposto a quella mail", "spento il gas", "letto quel libro",
+    };
+
+    // Dove c'è fila, dopo "quanta fila c'è".
+    internal static readonly Tag Fila = new("fila")
+    {
+        "al supermercato", "al pronto soccorso", "alla posta", "all'anagrafe", "dal medico di base",
+        "in quel locale", "al casello",
+    };
+
+    // Il momento dell'avviso, dopo "quando": una clausola col suo verbo.
+    internal static readonly Tag Avviso = new("avviso")
+    {
+        "un prodotto torna disponibile", "piove dove sei", "un volo scende sotto il tuo budget",
+        "il bucato è asciutto", "passa il camion della differenziata", "scade il parcheggio",
+        "il vicino parcheggia davanti al tuo passo carrabile",
+    };
+
     // Funzioni generiche: versioni "da bar" di app che esistono già a bizzeffe. Nessun nome di brand.
     // Due registri: (1) plausibili-ma-esistono-già; (2) iper-banali mono-scopo (l'app per la cosa
-    // talmente minima che non ti serve un'app). Più voci = meno ripetizione, quindi meno noia.
+    // talmente minima che non ti serve un'app). Più voci = meno ripetizione, quindi meno noia. Le
+    // famiglie che si ripetevano ("trovare … nella zona di", "ricordarti dove hai …", "dirti se hai già …")
+    // sono smontate nei pezzi qui sopra; le voci che fanno ridere per il dettaglio intero restano intere.
     internal static readonly Tag Funzione = new("funzione")
     {
-        new($"trovare persone con le tue stesse passioni nella zona di {City.Any}"),
+        // ── Composte dai pezzi ──
+        new($"trovare {Cercato} {Zona}"),
+        new($"trovare al volo {Cercato} {Zona}"),
+        new($"trovare in due minuti {Cercato} {Zona}"),
+        new($"trovare {Mestiere} disponibile entro un'ora"),
+        new($"ricordarti dove hai {Smarrito}"),
+        new($"farti ricordare dove hai {Smarrito}"),
+        new($"ricordarti chi ti ha prestato {Prestito}"),
+        new($"ricordarti a chi hai prestato {Prestito}"),
+        new($"dirti se hai già {GiaFatto}"),
+        new($"capire se hai già {GiaFatto}"),
+        new($"sapere quanta fila c'è {Fila}"),
+        new($"ricevere un avviso quando {Avviso}"),
+        new($"farti suonare il telefono quando {Avviso}"),
+        // ── Intere ──
         "dirti cosa cucinare con quello che hai nel frigo",
         "riconoscere una pianta da una foto",
         "dirti se un prodotto del supermercato fa male",
-        new($"trovare lavoro nella zona di {City.Any}"),
         "dividere le spese tra amici",
         "prenotare dal barbiere senza telefonare",
         new($"trovare un parcheggio libero vicino a _‘{Genera("locali")}’_"),
         "sapere a che ora passa davvero l'autobus",
         "vendere le cose che non usi più",
         "condividere la macchina con chi fa la tua strada",
-        "trovarti compagni per andare in palestra",
         "ricordarti di bere l'acqua",
         "organizzarti le vacanze col budget che hai",
         "farti portare la spesa a casa",
         // ── Plausibili, ma esistono già a bizzeffe ──
-        "sapere quale fila è più corta al supermercato",
-        new($"trovare qualcuno che ti presta {Attrezzo} nella zona di {City.Any}"),
         "ricordarti quando scadono documenti e bollette",
         "confrontare automaticamente i prezzi dei supermercati vicini",
         "sapere se un negozio è davvero aperto in questo momento",
-        new($"trovare {Mestiere} disponibile entro un'ora"),
         new($"scoprire gli eventi gratuiti nella zona di {City.Any} questo weekend"),
         "condividere gli avanzi di cibo invece di buttarli",
-        "trovare persone con cui studiare la stessa materia",
         "calcolare quanto spendi davvero ogni mese",
         "trovare il distributore di benzina più conveniente lungo il percorso",
-        "ricordarti dove hai parcheggiato",
-        "ricevere un avviso quando un prodotto torna disponibile",
         "organizzare automaticamente i turni di una squadra",
-        new($"trovare chi porta a spasso il cane nella zona di {City.Any}"),
         "sapere quanto vale un oggetto fotografandolo",
-        "ricevere un avviso quando piove dove sei",
         "trovare un tavolo libero nei locali senza telefonare",
         "condividere l'abbonamento della palestra con un amico",
         "trovare il percorso più sicuro per tornare a casa",
         "sapere se una recensione online è probabilmente falsa",
         "ricordarti tutte le garanzie dei prodotti acquistati",
         "ricevere offerte solo sui prodotti che compri davvero",
-        new($"trovare babysitter disponibili nella zona di {City.Any}"),
         "organizzare automaticamente una lista della spesa per la settimana",
-        "sapere quanta fila c'è al pronto soccorso",
-        "trovare campi sportivi liberi da prenotare",
         "riconoscere automaticamente un problema dell'auto dal rumore",
         "conservare tutti gli scontrini in automatico",
         "trovare il regalo perfetto in base alla persona e al budget",
         "sapere se una casa è un buon affare prima di visitarla",
-        "trovare persone con cui condividere un ufficio",
         "calcolare il momento migliore per partire evitando il traffico",
-        new($"trovare chi può dare ripetizioni nella zona di {City.Any}"),
         "ricordarti quando cambiare pneumatici, filtri e manutenzione",
         "sapere se un prezzo è davvero conveniente rispetto allo storico",
         "organizzare automaticamente i documenti importanti",
         "trovare fotografi, musicisti o professionisti disponibili per un evento",
-        "ricevere un avviso quando un volo scende sotto il tuo budget",
         "trasformare automaticamente appunti scritti a mano in testo ordinato",
         // ── Iper-banali ma PLAUSIBILI: la cosa minima, ma è l'idea che qualcuno la pensa davvero ──
         "sapere quale telecomando controlla quel dispositivo",
-        "ricordarti dove hai nascosto i regali di Natale",
-        new($"dirti se {Alimento} è ancora buono senza aprirlo"),
+        // "si può ancora mangiare" e non "è ancora buono": regge anche con gli alimenti femminili.
+        new($"dirti se {Alimento} si può ancora mangiare, senza nemmeno aprire il frigo"),
         "capire quale chiave apre quella serratura",
-        new($"farti ricordare dove hai messo {Attrezzo}"),
         "calcolare se hai abbastanza avanzi per evitare di cucinare",
-        "dirti se vale la pena fare la fila in quel locale",
         "ricordarti l'ultima volta che hai cambiato le lenzuola",
         "scegliere quale maglietta mettere in base a quelle che non usi da tempo",
-        "ricordarti chi ti ha prestato quel libro",
-        "ricordarti a chi hai prestato quel libro",
-        "dirti se hai già visto quel film",
         "ricordarti quale vino era quello che ti era piaciuto",
         new($"capire se hai già trovato il {Piatti.M} al supermercato"),
         new($"capire se hai già trovato la {Piatti.F} al supermercato"),
-        new($"dirti se {Giorni.Any} hai già annaffiato la pianta"),
         new($"ricordarti quale filtro comprare per {Elettrodomestico}"),
-        new($"ricordarti dove hai parcheggiato la bici nella zona di {City.Any}"),
         "dirti quale vite serve per quel mobile IKEA",
         new($"ricordarti in quale scatolone hai messo {Elettrodomestico} durante il trasloco"),
         "ricordarti quale password hai cambiato sul televisore",
-        new($"dirti se hai già chiamato tua {Parente.F} questa settimana"),
         "dirti quale finestra hai lasciato aperta",
         "calcolare se hai abbastanza batteria per arrivare a casa",
-        "ricordarti dove hai lasciato l'ombrello l'ultima volta",
-        "ricordarti dove hai salvato quel PDF importantissimo",
         new($"trovare un kebab ancora aperto a {City.Any} alle {TimeSlot.Notte}"),
         "sapere se conviene aspettare i saldi o comprarlo adesso",
         new($"dirti se tuo {Parente.M} ti sta chiamando per soldi prima ancora di rispondere"),
     };
 
-    // Il twist iper-specifico tra parentesi: qui ogni tanto spunta la città.
+    // ── I PEZZI DEL TWIST ──
+    // Cosa fa l'IA del twist, dopo "che": terza persona, sempre rivolta a "te".
+    internal static readonly Tag AiFa = new("ai_fa")
+    {
+        "ti capisce l'umore", "ti dà del lei", "ti fa i complimenti", "ti risponde in rima",
+        "ti sgrida se sparisci per un giorno", "ti augura il buongiorno", "ti chiama per nome",
+    };
+
+    // La restrizione, dopo "ma solo".
+    internal static readonly Tag Restrizione = new("restrizione")
+    {
+        new($"per gente di {City.Any}"), new($"in dialetto stretto di {City.Any}"), "il martedì",
+        "su invito", "per chi ha il telefono nuovo", "nei giorni feriali",
+    };
+
+    // Il twist iper-specifico: qui ogni tanto spunta la città. Tutte le voci sono invariabili (nessun
+    // aggettivo da accordare), così reggono dopo qualunque {Piattaforma}, maschile o femminile.
     internal static readonly Tag DettaglioSpecifico = new("dettaglio_specifico")
     {
-        new($"con {Ai} che ti capisce l'umore"),
+        new($"con {Ai} che {AiFa}"),
         new($"nel range di {2..8} km da {City.Any}"),
-        new($"ma solo per gente di {City.Any}"),
+        new($"ma solo {Restrizione}"),
         "con le notifiche push",
         new($"nel dialetto di {City.Any}"),
         "ma senza pubblicità, quindi gratis per sempre",
         "con un sistema di punti che non serve a niente",
         "con la blockchain (non sa spiegare perché)",
         "con un avatar 3D che ti fa l'occhiolino",
-        new($"ma solo in dialetto stretto di {City.Any}"),
         "con un abbonamento premium a 99 centesimi al mese",
         new($"con la voce di sua {Parente.F} come assistente"),
         "che funziona anche offline (ma serve internet)",
         "con un badge da sbloccare tipo Duolingo",
-        "gamificata, con le monetine finte",
+        "in versione gamificata, con le monetine finte",
     };
 
     // Il twist NON è vincolato alla parentesi: spesso il titolo resta pulito, quando c'è di solito scorre
@@ -208,88 +271,157 @@ public sealed class StartupGenerator : GeneratorBase
     };
 
     // ══ CENTRO ══ (pesati: entrano nel punteggio)
+    // ── I PEZZI DEL PIANO ── (non pesati: il punteggio lo porta la voce di {Percepito} che li compone)
+    // Chi si prende il lavoro: i parenti condivisi tipizzati, col possessivo concordato.
+    internal static readonly Tag Aiutante = new("aiutante")
+    {
+        new($"mio {Parente.Pari.M}"), new($"mia {Parente.Pari.F}"),
+        new($"mio {Parente.Giovane.M}"), new($"mia {Parente.Giovane.F}"),
+    };
+
+    // Il verbo della delega, prima dell'aiutante.
+    internal static readonly Tag Delega = new("delega") { "ci pensa", "se ne occupa", "me lo fa", "me lo sistema", "lo programma" };
+
+    // Il titolo che lo qualifica: relativa invariabile, regge con ogni parente (niente età).
+    internal static readonly Tag Credenziale = new("credenziale")
+    {
+        "che smanetta, due sere", "che studia informatica", "che ha fatto un corso online",
+        "che ha già fatto il sito della pizzeria, sarà uguale", "che si è montato il computer da solo",
+        "che ripara i telefoni al mercato", "che passa le giornate al computer", "che ha fatto il volantino della sagra",
+    };
+
+    // Il fai-da-te con l'IA: cosa ne fa, e in quanto (tempo o soldi).
+    internal static readonly Tag FareAi = new("fare_ai") { "lo faccio", "lo genero tutto", "lo scrivo", "lo metto in piedi", "lo tiro su" };
+    internal static readonly Tag Quanto = new("quanto")
+    {
+        "in un weekend", "in una sera", "tra un caffè e l'altro", "in pausa pranzo", "senza spendere un euro",
+        "a costo zero",
+    };
+
+    // Il fai-da-te col codice altrui: dove lo prende, e il ritocco ("e" dentro, così regge "e via").
+    internal static readonly Tag Recupero = new("recupero")
+    {
+        new($"copio il codice da un tutorial su {Social.Any.Fissato}"), "scarico un template", "prendo un tema di WordPress",
+        "scarico il codice da un forum", "copio due righe da un video", "parto da un modello già fatto",
+    };
+    internal static readonly Tag Ritocco = new("ritocco")
+    {
+        "e cambio il logo", "e poi lo adatto", "e via", "e ci metto i miei colori", "e cambio due scritte", "e cambio solo il nome",
+    };
+
     // Come lo liquida ("il sito del cugino"): pesca i parenti condivisi tipizzati.
     internal static readonly Tag Percepito = new("percepito")
     {
-        new($"se ne occupa mio {Parente.Pari.M} che smanetta, due sere", 2),
-        new($"mio {Parente.Giovane.M} ci mette due click", 2),
-        new($"lo faccio con {Ai} in un weekend", 2),
+        new($"{Delega} {Aiutante} {Credenziale}", 2),
+        new($"{Aiutante} ci mette due click", 2),
+        new($"ci smanetta {Aiutante} nel weekend", 2),
+        new($"{FareAi} con {Ai} {Quanto}", 2),
         new($"{Ai} ormai fa tutto, io ci metto l'idea", 2),
         new($"tanto mi ha detto mio {Parente.Anziano.M} che è una figata", 2),
         ("ci vuole niente, è solo questione di mettersi lì", 2),
         ("basta un programmatore e siamo a posto", 2),
-        new($"ci pensa mia {Parente.Pari.F} che studia informatica", 2),
-        new($"ci smanetta mio {Parente.Giovane.M} nel weekend", 2),
-        new($"ci pensa mio {Parente.Pari.M} che ha fatto un corso online", 2),
-        new($"copio il codice da un tutorial su {Social.Any.Fissato}", 2),
-        ("scarico un template e cambio il logo", 2),
-        new($"lo genero tutto con {Ai}, gratis", 2),
-        ("prendo un tema di WordPress e via", 2),
+        new($"{Recupero} {Ritocco}", 2),
         new($"ci pensa mio {Parente.Giovane.M}, ha tredici anni ma se la cava col computer", 2),
-        new($"mio {Parente.Pari.M} ha già fatto il sito della pizzeria, sarà uguale", 2),
         ("faccio prima un MVP e poi, se funziona, assumo qualcuno", 2),
         ("il difficile è l'idea, il resto è manovalanza", 2),
         new($"il logo e la parte tecnica li ordino su {Marketplace.Any.Fissato}, costa poco", 2),
-        ("il codice lo scarico da un forum e poi lo adatto", 2),
     };
 
     // A CHI SERVIREBBE: iper-specifico apposta, ma abbastanza generico da valere per qualunque idea
     // (mai legato al dominio della {Funzione} pescata in apertura). Voce del narratore, non sua.
+    // Participio femminile: il soggetto sottinteso è l'IDEA ("È pensata per chi…").
+    internal static readonly Tag Pensata = new("pensata") { "pensata", "fatta", "fatta apposta", "studiata", "nata" };
+    // L'abitudine, dopo "per chi": terza persona singolare.
+    internal static readonly Tag Abitudine = new("abitudine")
+    {
+        "si scorda sempre l'ombrello quando piove", "arriva sempre tardi agli appuntamenti",
+        "non trova mai le chiavi la mattina", "rimanda la spesa fino all'ultimo momento",
+        "si addormenta con la TV accesa", "cambia idea sul da farsi ogni due minuti",
+        "ha sempre il telefono scarico al momento sbagliato", "non ricorda mai le password",
+        "rimanda le cose importanti a domani", "controlla le notifiche in continuazione",
+        "non chiede mai indicazioni a nessuno", "si lamenta sempre ma non cambia mai abitudini",
+        "perde sempre lo scontrino", "non legge mai le istruzioni", "ha sempre da ridire ma non cambia mai nulla",
+        "non risponde mai ai vocali", "apre il frigo ogni dieci minuti", new($"tiene {40..300} schede aperte nel browser"),
+        "dice sempre che da lunedì cambia tutto", "si perde anche col navigatore",
+    };
     internal static readonly Tag Pubblico = new("pubblico")
     {
-        ("pensata per chi si scorda sempre l'ombrello quando piove", 3),
-        ("fatta apposta per chi arriva sempre tardi agli appuntamenti", 3),
-        ("pensata per chi non trova mai le chiavi la mattina", 3),
-        ("fatta per chi rimanda la spesa fino all'ultimo momento", 3),
-        ("pensata per chi si addormenta con la TV accesa", 3),
-        ("fatta apposta per chi cambia idea sul da farsi ogni due minuti", 3),
-        ("pensata per chi ha sempre il telefono scarico al momento sbagliato", 3),
-        ("fatta per chi non ricorda mai le password", 3),
-        ("pensata per chi rimanda le cose importanti a domani", 3),
-        ("fatta apposta per chi controlla le notifiche in continuazione", 3),
-        ("pensata per chi non chiede mai indicazioni a nessuno", 3),
-        ("fatta per chi si lamenta sempre ma non cambia mai abitudini", 3),
-        ("pensata per chi perde sempre lo scontrino", 3),
-        ("fatta apposta per chi non legge mai le istruzioni", 3),
-        ("pensata per chi ha sempre da ridire ma non cambia mai nulla", 3),
+        new($"{Pensata} per chi {Abitudine}", 3),
     };
 
     // COME "FUNZIONA": spiegazione semplicistica e generica, mai gergo tecnico — deve restare chiara
-    // anche a chi non programma. Frasi complete (soggetto sottinteso: l'idea).
+    // anche a chi non programma. Frasi complete (soggetto sottinteso: l'idea), smontate in tre formule.
+    // "funziona con {Trovata}, {CodaMecc}"
+    internal static readonly Tag Trovata = new("trovata")
+    {
+        "un pulsante", "un sistema di voti tra gli utenti", "la geolocalizzazione", "un questionario di due minuti",
+        "un codice QR", "il Bluetooth", "una mappa con le puntine colorate", "un calendario condiviso",
+    };
+    internal static readonly Tag CodaMecc = new("coda_meccanismo")
+    {
+        "tanto basta quello", "anche se non se ne capisce il motivo", "dice", "e il resto vien da sé",
+        "come tutte le cose geniali", "almeno sulla carta",
+    };
+    // "ci pensa {Automatismo}"
+    internal static readonly Tag Automatismo = new("automatismo")
+    {
+        "un algoritmo, anche se lui non sa spiegare come funzioni", "una chat automatica, sempre sveglia",
+        "una lista che si aggiorna da sola", "una community di persone che si aiutano tra loro",
+        "un sistema che impara da solo, dice",
+    };
+    // "basta {Gesto} e {Esito}"
+    internal static readonly Tag Gesto = new("gesto")
+    {
+        "una notifica", "una foto", "un abbonamento", "fare una domanda", "un click", "scuotere il telefono", "un vocale",
+    };
+    internal static readonly Tag Esito = new("esito")
+    {
+        "si sa già tutto", "il resto lo fa l'app", "si sblocca tutto", "la risposta arriva subito",
+        "il problema sparisce", "si sistema tutto da sé",
+    };
     internal static readonly Tag Meccanismo = new("meccanismo")
     {
-        ("funziona con un pulsante, tanto basta quello", 3),
-        ("basta una notifica e si sa già tutto", 3),
-        ("ci pensa un algoritmo, anche se lui non sa spiegare come funzioni", 3),
-        ("basta fare una domanda e la risposta arriva subito", 3),
+        new($"funziona con {Trovata}, {CodaMecc}", 3),
+        new($"ci pensa {Automatismo}", 3),
+        new($"basta {Gesto} e {Esito}", 3),
         ("funziona da sola una volta aperta, dice", 3),
-        ("funziona con un sistema di voti tra gli utenti", 3),
-        ("ci pensa una chat automatica, sempre sveglia", 3),
         ("funziona semplicemente mettendo in contatto le persone", 3),
-        ("basta un abbonamento e si sblocca tutto", 3),
-        ("ci pensa una lista che si aggiorna da sola", 3),
-        ("funziona con la geolocalizzazione, anche se non se ne capisce il motivo", 3),
-        ("basta una foto e il resto lo fa l'app", 3),
         ("funziona mandando un avviso al momento giusto", 3),
-        ("ci pensa una community di persone che si aiutano tra loro", 3),
-        ("funziona con un questionario di due minuti", 3),
     };
 
-    // IL MODELLO DI GUADAGNO: ingenuo e sicuro di sé quanto il resto. Frasi complete.
+    // IL MODELLO DI GUADAGNO: ingenuo e sicuro di sé quanto il resto. Frasi complete, smontate in formule.
+    internal static readonly Tag Prezzo = new("prezzo")
+    {
+        "due euro al mese", "99 centesimi a settimana", new($"{2..9} euro l'anno"), "un caffè al mese",
+    };
+    // Dopo "è gratis,".
+    internal static readonly Tag GratisCoda = new("gratis_coda")
+    {
+        "poi si vedrà", "tanto poi si ripaga in altro modo", "ma solo per i primi mille iscritti",
+        "per sempre, poi si vedrà", "il guadagno arriva dopo, da qualche parte",
+    };
+    // Dopo "ha già pensato al tasto".
+    internal static readonly Tag Tasto = new("tasto")
+    {
+        "per togliere la pubblicità, ovviamente a pagamento", "dona, per chi proprio ci tiene",
+        "«offrimi un caffè»", "premium dorato, che non fa niente ma è dorato",
+    };
+    // Dopo "guadagna con".
+    internal static readonly Tag Fonte = new("fonte")
+    {
+        "la pubblicità di un'attività del quartiere", "una piccola commissione che, dice, nessuno noterà",
+        "gli sponsor della sagra del paese", "i volantini del negozio sotto casa, ma in digitale",
+    };
     internal static readonly Tag Modello = new("modello")
     {
-        ("guadagna con la pubblicità di un'attività del quartiere", 3),
-        ("ci mette un abbonamento a due euro al mese, tanto lo pagano tutti", 3),
-        ("è gratis per sempre, poi si vedrà", 3),
-        ("ha già pensato al tasto per togliere la pubblicità, ovviamente a pagamento", 3),
-        ("guadagna con una piccola commissione che, dice, nessuno noterà", 3),
-        ("ha in mente un abbonamento premium per chi ha davvero fretta", 3),
-        ("è gratis, tanto poi si ripaga in altro modo", 3),
-        ("ha già pensato al tasto dona, per chi proprio ci tiene", 3),
+        new($"guadagna con {Fonte}", 3),
+        new($"ci mette un abbonamento a {Prezzo}, tanto lo pagano tutti", 3),
+        new($"ha in mente un abbonamento premium a {Prezzo} per chi ha davvero fretta", 3),
+        new($"è gratis, {GratisCoda}", 3),
+        new($"ha già pensato al tasto {Tasto}", 3),
         ("ci mette una versione a pagamento con più opzioni", 3),
         ("guadagna vendendo lo spazio pubblicitario, non i dati, giura", 3),
         ("ha pensato a un abbonamento annuale scontato del 20%", 3),
-        ("è gratis, ma solo per i primi mille iscritti", 3),
     };
 
     // ══ IL NODO TECNICO ══ due tag che si combinano in {Nodo} ("dà per scontato X, ma poi ammette Y"), come
@@ -339,22 +471,37 @@ public sealed class StartupGenerator : GeneratorBase
     // Il connettivo avversativo: solo quelli che reggono qualunque intoppo (clausola finita in terza persona).
     internal static readonly Tag Ma = new("ma_startup") { "ma", "però", "solo che", "ma poi ammette che" };
 
+    // Il verbo che introduce il presupposto (regge "che …").
+    internal static readonly Tag DaPerScontato = new("da_per_scontato")
+    {
+        "Dà per scontato", "Parte dal presupposto", "Per lui è ovvio", "Assicura", "Scommette", "È convinto",
+    };
+
+    // La chiusa facoltativa: tre volte su quattro niente (vuote ripetute apposta, come in {Dettaglio}).
+    internal static readonly Tag ChiusaNodo = new("chiusa_nodo") { "", "", "", ", e per lui la questione è chiusa" };
+
     internal static readonly Tag Nodo = new("nodo")
     {
-        new($"Dà per scontato {Presupposto}, {Ma} {Intoppo}"),
-        new($"Parte dal presupposto {Presupposto}, {Ma} {Intoppo}"),
-        new($"Per lui è ovvio {Presupposto}, {Ma} {Intoppo}"),
-        new($"Assicura {Presupposto}, {Ma} {Intoppo}"),
-        new($"Dà per scontato {Presupposto}, {Ma} {Intoppo}, e per lui la questione è chiusa"),
+        new($"{DaPerScontato} {Presupposto}, {Ma} {Intoppo}{ChiusaNodo}"),
     };
 
     // COMPETENZE DICHIARATE contro quelle reali: predicati in terza persona ("ha ..."), il dettaglio che
     // fa il resto è sempre piccolo e vero. Niente giudizio del narratore.
+    // "ha {Studio} su {Materia}"
+    internal static readonly Tag Studio = new("studio")
+    {
+        new($"fatto un corso online da {2..6} ore"), new($"visto {3..9} video"), "letto mezzo libro",
+        "seguito una diretta di due ore", "salvato una ventina di reel",
+    };
+    internal static readonly Tag Materia = new("materia")
+    {
+        "come si programma", "come si fa un'app", "Python", "come si diventa sviluppatori in trenta giorni",
+        "come si lancia un'app senza saper programmare",
+    };
     internal static readonly Tag Competenza = new("competenza")
     {
-        new($"ha fatto un corso online da {2..6} ore"),
+        new($"ha {Studio} su {Materia}"),
         "ha installato WordPress una volta",
-        new($"ha visto {3..9} video su come si programma"),
         "sa usare bene Excel",
         "ha una laurea in tutt'altro, ma è portato",
         "ha aggiornato il telefono da solo, senza chiedere aiuto",
@@ -366,10 +513,17 @@ public sealed class StartupGenerator : GeneratorBase
     };
 
     // I TEMPI: il "MVP in un weekend" e i suoi cugini. Frasi complete, terza persona.
+    // "Vuole {Traguardo} pronto entro {Scadenza}, {CodaTempi}": traguardi tutti maschili, per "pronto".
+    internal static readonly Tag Traguardo = new("traguardo") { "il primo prototipo", "l'MVP", "il sito", "il prototipo", "tutto quanto" };
+    internal static readonly Tag Scadenza = new("scadenza") { new($"{Giorni.Any}"), "fine mese", new($"{Mesi.Any}"), "Natale", "la settimana prossima" };
+    internal static readonly Tag CodaTempi = new("coda_tempi")
+    {
+        "poi si vede", "il logo l'ha già fatto fare", "manca solo il codice", "i test li farà chi lo scarica", "tanto il nome ce l'ha già",
+    };
     internal static readonly Tag Tempi = new("tempi")
     {
+        new($"Vuole {Traguardo} pronto entro {Scadenza}, {CodaTempi}"),
         "Il primo prototipo lo vuole pronto in un weekend",
-        new($"Vuole l'MVP pronto entro {Giorni.Any}, poi si vede"),
         new($"Per la versione completa ha previsto {2..5} giorni, i test li farà chi la scarica"),
         new($"Il lancio è fissato tra {3..6} settimane, il logo è già pronto"),
         "Ha già il nome, il dominio e la data di uscita: manca solo il codice",
@@ -379,22 +533,28 @@ public sealed class StartupGenerator : GeneratorBase
     // Il QUANDO/DOVE: frammenti (scorrono in "…{nome}, {professione}, {genesi}."). Il "dove" pesca il
     // social condiviso. Momenti passivi/qualunque apposta: chi ha l'idea non ci ha "lavorato sopra",
     // gli è capitata — non prendiamoci gioco della persona, solo dell'idea (vedi Funzione).
+    // Smontati in {Momento} (quando/dove era) + {Attivita} (cosa stava facendo, senza fare niente).
+    internal static readonly Tag Momento = new("momento")
+    {
+        "una sera sul divano", new($"alle {TimeSlot.Notte}"), "in pausa pranzo", "in bagno", "in coda alla posta",
+        "in sala d'attesa dal dentista", "in treno", "in tangenziale, imbottigliato nel traffico",
+    };
+    internal static readonly Tag Attivita = new("attivita")
+    {
+        new($"scrollando {Social.Any.Fissato}"), new($"leggendo i commenti di un video su {Social.Any.Fissato}"),
+        new($"sotto il reel di un motivatore su {Social.Any.Fissato}"), "fissando il vuoto",
+        "col telefono in mano da mezz'ora", "davanti all'ennesimo tutorial per diventare ricchi",
+        "guardando un documentario sui miliardari",
+    };
     internal static readonly Tag Genesi = new("genesi")
     {
+        new($"{Momento}, {Attivita}"),
+        new($"{Attivita}, {Momento}"),
         "al terzo spritz",
         new($"dopo l'ennesima ora su {Social.Any.Fissato}"),
-        new($"una sera sul divano, scrollando {Social.Any.Fissato}"),
         new($"al _‘{Genera("locali")}’_, verso il terzo giro"),
-        "davanti all'ennesimo tutorial per diventare ricchi",
-        "in coda da qualche parte, per ammazzare il tempo",
-        new($"sotto un reel di un motivatore, alle {TimeSlot.Notte} su {Social.Any.Fissato}"),
-        "dopo un documentario sui miliardari",
         "tornando a casa dall'aperitivo",
-        new($"leggendo i commenti di un video su {Social.Any.Fissato}"),
-        "in pausa pranzo, fissando il vuoto",
         new($"alle {TimeSlot.Notte}, aspettando il sonno"),
-        "in bagno, col telefono in mano da mezz'ora",
-        "in tangenziale, imbottigliato nel traffico",
         new($"al matrimonio di suo {Parente.Pari.M}, annoiato a morte", 2),
     };
 
@@ -422,6 +582,8 @@ public sealed class StartupGenerator : GeneratorBase
     public override List<Etichetta>? UniqueLabels { get; } =
         [LblDettaglio, "weekend", "gratis", "abbonamento", "pubblicit", "MVP", "dati", "blockchain", "notific",
          "foto", "server", "privacy", "lancio",
+         // ricorrenti fra i pezzi smontati (piano, meccanismo, competenze, genesi, tempi)
+         "WordPress", "click", "corso online", "reel", "tutorial", "vocal", "caffè", "Natale", "computer",
          "Instagram", "TikTok", "Facebook", "Twitter", "LinkedIn", "YouTube", "WhatsApp", "Telegram", "Snapchat",
          "Reddit", "Twitch", "Pinterest"];
 
