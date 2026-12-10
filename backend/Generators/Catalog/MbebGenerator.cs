@@ -589,7 +589,7 @@ public sealed class MbebGenerator : GeneratorBase
     public override string Slug => "mbeb";
 
     /// <inheritdoc />
-    public override GeneratorInfo Info { get; } = new() { Order = 2, Name = "Maschio Bianco Etero Basico", Description = "Che uomini incontrerai uscito di casa?" };
+    public override GeneratorInfo Info { get; } = new() { Order = 2, Name = "Maschio Bianco Etero Basico", Description = "Che uomo incontrerai sotto casa?" };
 
     /// <inheritdoc />
     public override GenerationSettings? PhraseSettings { get; } = new() { MinPhrases = 2, MaxPhrases = 4, MinScore = 24, Separators = [". ", "; "] };

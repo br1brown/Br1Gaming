@@ -573,7 +573,7 @@ public sealed class ExGenerator : GeneratorBase
     {
         Order = 4,
         Name = "Il ritorno dell'ex",
-        Description = "Messaggi di ex tossici che sono romantici. circa.",
+        Description = "Messaggio dell'ex che ti vogliono rivedere",
     };
 
     /// <inheritdoc />

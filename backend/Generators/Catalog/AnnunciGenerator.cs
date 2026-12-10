@@ -392,7 +392,7 @@ public sealed class AnnunciGenerator : GeneratorBase
     {
         Order = 3,
         Name = "Annunci di lavoro all'italiana",
-        Description = "Cerchi lavoro? Ecco l'offerta che fa per te: ambiente giovane e dinamico, 1,60 € l'ora.",
+        Description = "Ecco l'offerta che fa per te, tutta italiana",
     };
 
     /// <inheritdoc />
