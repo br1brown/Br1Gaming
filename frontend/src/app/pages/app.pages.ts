@@ -255,6 +255,8 @@ export type Strumento = LeafPageInput & {
     categoria: 'utility' | 'app';
     /** Chiave i18n del nome nella televendita. */
     nome: string;
+    /** Chiave i18n del nome nel menu, se `nome` è troppo lungo per la barra (di serie `nome`). */
+    nomeMenu?: string;
     /** Chiave i18n dello slogan della televendita. */
     slogan: string;
     /** Id in `assets/mapping.json` della copertina (l'og:image: stesse proporzioni per tutti). */
@@ -267,6 +269,7 @@ export const STRUMENTI: readonly Strumento[] = [
         path: 'translator',
         title: 'translator',
         nome: 'translator',
+        nomeMenu: 'translatorMenu',
         slogan: 'televenditaTraduttoreSlogan',
         copertina: 'og.translator',
         description: 'Traduttore italiano spagnolo, ma giuro che traduce le cose vere, giuste e perfette',
@@ -294,7 +297,7 @@ export const STRUMENTI: readonly Strumento[] = [
 ];
 
 /** La sola dichiarazione di pagina di uno strumento: via i campi della televendita. */
-function soloPagina({ categoria: _c, nome: _n, slogan: _s, copertina: _k, ...pagina }: Strumento): LeafPageInput {
+function soloPagina({ categoria: _c, nome: _n, slogan: _s, copertina: _k, nomeMenu: _m, ...pagina }: Strumento): LeafPageInput {
     return pagina;
 }
 

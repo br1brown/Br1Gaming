@@ -56,6 +56,7 @@
   "checkoutErroreCodice": "Inserisci le 3 o 4 cifre sul retro della carta.",
   "checkoutErrorePin": "Inserisci il PIN: da 4 a 6 cifre.",
   "translator": "Translator ITA → ESP",
+  "translatorMenu": "Translator",
   "translatorItaliano": "Italiano",
   "translatorSpagnolo": "Spagnolo",
   "translatorPlaceholder": "Scrivi qui in italiano… es. «Ciao, come stai? Andiamo in montagna a mangiare!»",

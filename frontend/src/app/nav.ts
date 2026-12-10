@@ -47,9 +47,9 @@ export const navResolver: ShellNavResolver = {
         ([['utility', 'utility'], ['app', 'appFinte']] as const).forEach(([categoria, titolo]) => {
             const strumenti = STRUMENTI.filter(s => s.categoria === categoria);
             if (strumenti.length === 1) {
-                nav.addPage(strumenti[0].pageType, { label: strumenti[0].nome });
+                nav.addPage(strumenti[0].pageType, { label: strumenti[0].nomeMenu ?? strumenti[0].nome });
             } else if (strumenti.length > 1) {
-                nav.addGroup(titolo, (g) => strumenti.forEach(s => g.addPage(s.pageType, { label: s.nome })));
+                nav.addGroup(titolo, (g) => strumenti.forEach(s => g.addPage(s.pageType, { label: s.nomeMenu ?? s.nome })));
             }
         });
     },
