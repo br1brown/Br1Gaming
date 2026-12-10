@@ -23,11 +23,13 @@ export const navResolver: ShellNavResolver = {
             api.getStories().catch((): StorySummary[] => []),
         ]);
 
-        // Le sezioni della home, ma senza il suo vezzo: le «televendite» restano un artificio della
-        // home, qui gli strumenti si dividono come i loro indirizzi (/utility, /app). Gli indirizzi
-        // restano quelli di sempre: il menu punta ai PageType, non ai path.
+        // Prima le sezioni della home nel suo ordine, poi gli strumenti (traduttore, app finte): se lo
+        // spazio non basta, l'Engine sposta in «Altro» le ultime voci, e meglio loro che le sezioni.
+        // Le «televendite» restano un vezzo della home: qui gli strumenti si dividono come i loro
+        // indirizzi (/utility, /app). Una categoria con un solo strumento è un link diretto, una
+        // tendina con una voce sola sarebbe un click in più; dal secondo torna una tendina, da sé.
         // Giochi e strumenti vengono dai registri di app.pages.ts, generatori e storie dal
-        // backend: una voce nuova compare nel menu da sola.
+        // backend: una voce nuova compare nel menu da sola. Il menu punta ai PageType, non ai path.
         nav.addGroup('generatori', (g) => {
             // Un solo PageType per tutti (playground /generatori/:slug).
             generators.forEach(gen =>
@@ -42,11 +44,13 @@ export const navResolver: ShellNavResolver = {
         nav.addGroup('giochi', (g) => {
             GIOCHI.forEach(c => g.addPage(c.pageType, { label: c.nome }));
         });
-        nav.addGroup('utility', (g) => {
-            STRUMENTI.filter(s => s.categoria === 'utility').forEach(s => g.addPage(s.pageType, { label: s.nome }));
-        });
-        nav.addGroup('appFinte', (g) => {
-            STRUMENTI.filter(s => s.categoria === 'app').forEach(s => g.addPage(s.pageType, { label: s.nome }));
+        ([['utility', 'utility'], ['app', 'appFinte']] as const).forEach(([categoria, titolo]) => {
+            const strumenti = STRUMENTI.filter(s => s.categoria === categoria);
+            if (strumenti.length === 1) {
+                nav.addPage(strumenti[0].pageType, { label: strumenti[0].nome });
+            } else if (strumenti.length > 1) {
+                nav.addGroup(titolo, (g) => strumenti.forEach(s => g.addPage(s.pageType, { label: s.nome })));
+            }
         });
     },
 
