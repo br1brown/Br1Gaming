@@ -23,18 +23,17 @@ export const navResolver: ShellNavResolver = {
             api.getStories().catch((): StorySummary[] => []),
         ]);
 
-        // Stesse sezioni della home, con lo stesso nome e nello stesso ordine: chi le vede lì le
-        // ritrova qui. Gli indirizzi restano quelli di sempre (/utility, /app, /avventura, giochi
-        // alla radice): il menu punta ai PageType, non ai path.
-        // Televendite e giochi vengono dai registri di app.pages.ts, generatori e storie dal
+        // Le sezioni della home, ma senza il suo vezzo: le «televendite» restano un artificio della
+        // home, qui gli strumenti si dividono come i loro indirizzi (/utility, /app). Gli indirizzi
+        // restano quelli di sempre: il menu punta ai PageType, non ai path.
+        // Giochi e strumenti vengono dai registri di app.pages.ts, generatori e storie dal
         // backend: una voce nuova compare nel menu da sola.
-        nav.addGroup('televenditeTitolo', (g) => {
-            STRUMENTI.forEach(s => g.addPage(s.pageType, { label: s.nome }));
-        });
         nav.addGroup('generatori', (g) => {
             // Un solo PageType per tutti (playground /generatori/:slug).
             generators.forEach(gen =>
                 g.addPage(PageType.Generatore, { params: { slug: gen.slug }, label: gen.name }));
+            // In fondo i Piaciuti: le frasi dei generatori salvate col cuoricino.
+            g.addPage(PageType.Piaciuti);
         });
         nav.addGroup('storie', (g) => {
             stories.forEach(story =>
@@ -43,8 +42,12 @@ export const navResolver: ShellNavResolver = {
         nav.addGroup('giochi', (g) => {
             GIOCHI.forEach(c => g.addPage(c.pageType, { label: c.nome }));
         });
-        // I Piaciuti raccolgono l'output di tutti i generatori: voce a sé, non dentro un gruppo.
-        nav.addPage(PageType.Piaciuti);
+        nav.addGroup('utility', (g) => {
+            STRUMENTI.filter(s => s.categoria === 'utility').forEach(s => g.addPage(s.pageType, { label: s.nome }));
+        });
+        nav.addGroup('appFinte', (g) => {
+            STRUMENTI.filter(s => s.categoria === 'app').forEach(s => g.addPage(s.pageType, { label: s.nome }));
+        });
     },
 
     // Le pagine legali sono gestite automaticamente da `footer.component` in una fascia
