@@ -156,8 +156,8 @@ public sealed class AnnunciGenerator : GeneratorBase
         new($"residenza entro {2..5} km dalla sede di {City.Any.Fissato}"), "disponibilità immediata, anche da ieri", "bella presenza",
         "capacità di lavorare sotto pressione (tanta)", "mentalità imprenditoriale, ma senza pretese",
         "massima serietà", "partita IVA aperta", "disponibilità nei weekend e nei festivi", "nessuna esigenza personale",
-        "pazienza, calma e niente pretese sulla mezz'ora in più", new($"conoscenza base di {Competenza}, {Competenza} e {Competenza}"),
-        new($"{Attestato}, {Attestato} e {Attestato}"), "voglia di crescere (lo stipendio no)",
+        "pazienza, calma e niente pretese sulla mezz'ora in più", new($"conoscenza base di {Competenza}, {Competenza}, {Competenza}"),
+        new($"{Attestato}, {Attestato}, {Attestato}"), "voglia di crescere (lo stipendio no)",
     };
 
     /// <summary>La selezione per origine, stato civile, aspetto e famiglia, presa dagli annunci veri: frasi
