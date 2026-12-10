@@ -428,64 +428,6 @@ public sealed class StartupGenerator : GeneratorBase
         ("prevede una prova gratuita di sette giorni che si rinnova da sola per sempre", 3),
     };
 
-    // LA SQUADRA: chi la farà davvero, e a che condizioni (sfruttamento detto come un'opportunità).
-    internal static readonly Tag Squadra = new("squadra")
-    {
-        "Il team lo trova con uno stage gratuito, ripagato in visibilità",
-        new($"Cerca un socio tecnico che faccia tutto, in cambio del {1..5}% e di tanta passione"),
-        "Il welfare aziendale c'è già: un ficus e la parola «resilienza»",
-        "Promette un ambiente giovane e dinamico, cioè si urla ma con le felpe",
-        "Gli sviluppatori li prende freelance, così se va male non era un dipendente",
-        "Lo stipendio arriverà con il primo round di investimento, che arriverà con il prodotto, che arriverà con il team",
-        new($"Ha già un dipendente: suo {Parente.Giovane.M}, pagato in pizze"),
-        "In ufficio ci sarà il calcio balilla, al posto degli straordinari pagati",
-        "Il socio che la sa fare lo pagherà in quote e visibilità",
-        "Chi ci lavorerà lo scoprirà al momento di chiedere lo stipendio",
-    };
-
-    // LA CULTURA AZIENDALE: la pagina «Lavora con noi» scritta in burocratese HR. Il benefit è un diritto
-    // (o meno), la clausola lo svuota (invariabile: regge benefit di ogni genere e numero); il motto è tossico ma detto con l'entusiasmo di un poster.
-    internal static readonly Tag Benefit = new("benefit")
-    {
-        "accesso ai servizi igienici mantenuti puliti", "una postazione condivisa con quattro colleghi",
-        "il riscaldamento", "la pausa pranzo, da 15 a 45 minuti", "i giorni di malattia",
-        "lo stipendio puntuale nella valuta corrente", "la macchinetta del caffè gratuita, cialde escluse",
-        "un PC aziendale con Windows XP", "internet fino a 500 MB al giorno", "lo smart working",
-        "i buoni pasto, esclusi i giorni in smart working", "una sedia con tutte e cinque le rotelle",
-        "le ferie, da concordare con il founder", "la luce naturale, dalla finestra del bagno",
-    };
-    internal static readonly Tag Clausola = new("clausola")
-    {
-        "compatibilmente con le esigenze di presidio", "previo allineamento ai KPI",
-        "secondo cadenza amministrativa prevista", "in conformità ai requisiti di decoro",
-        "previa concessione del founder", "nel perimetro operativo di riferimento",
-        "a fronte di compliance comportamentale e assenza di segnalazioni", "su base volontaria obbligatoria",
-        "entro finestra autorizzata", "salvo picchi di lavoro, cioè sempre",
-    };
-    internal static readonly Tag Motto = new("motto")
-    {
-        "siamo una grande famiglia", "qui nessuno guarda l'orologio", "il weekend è uno stato mentale",
-        "non cerchiamo dipendenti, cerchiamo persone che vivono il progetto",
-        "la flessibilità è il nostro valore (la tua)", "da noi ogni errore è un'occasione di straordinario",
-        "lavoriamo per obiettivi, e l'obiettivo è tutto", "il lunedì lo amiamo, anche di domenica",
-        "pretendiamo il massimo perché crediamo in te", "le persone sono il nostro asset più rinnovabile",
-    };
-    internal static readonly Tag Orario = new("orario")
-    {
-        "Orario di lavoro contenuto entro un massimo di 12 ore, con un minimo di 10, quale baseline di presidio",
-        "Orario flessibile: si entra quando si vuole, purché alle 8, e si esce quando si è finito",
-        "Turni equamente distribuiti: tutti fanno la notte, a rotazione, tutte le notti",
-    };
-    internal static readonly Tag Cultura = new("cultura")
-    {
-        new($"Sulla pagina «Lavora con noi» c'è già scritto _‘{Motto}’_", 4),
-        new($"Nel pacchetto benefit ha messo {Benefit}, {Clausola}", 4),
-        new($"Il pacchetto benefit è pronto: {Benefit}, {Clausola}; e {Benefit}, {Clausola}", 3),
-        new($"Ha già scritto la cultura aziendale: _‘{Motto}’_; tra i benefit, {Benefit}, {Clausola}", 3),
-        new($"Il bonus «Bisestile» è già previsto: un giorno di paga in più ogni quattro anni, {Clausola}", 2),
-        new($"{Orario}", 2),
-    };
-
     // ══ IL NODO TECNICO ══ due tag che si combinano in {Nodo} ("dà per scontato X, ma poi ammette Y"), come
     // Torti+Scusanti dell'Ex. {Presupposto} è la cosa tecnica che dà per scontata (una clausola che parte
     // da "che", così regge dopo qualunque verbo); {Intoppo} è il dettaglio che la smonta, detto da lui senza
@@ -653,7 +595,7 @@ public sealed class StartupGenerator : GeneratorBase
     /// <inheritdoc />
     // Un tema per gruppo: mai due frasi che dicono la stessa cosa nello stesso testo.
     public override List<string>? ExclusiveGroups { get; } =
-        [Pubblico.Key, Meccanismo.Key, Modello.Key, Nodo.Key, Competenza.Key, Tempi.Key, Squadra.Key, Cultura.Key];
+        [Pubblico.Key, Meccanismo.Key, Modello.Key, Nodo.Key, Competenza.Key, Tempi.Key];
 
     /// <inheritdoc />
     // LA DESCRIZIONE: elabora solo l'IDEA — come pensa di realizzarla ({Percepito}, la sua voce), a chi
@@ -684,9 +626,5 @@ public sealed class StartupGenerator : GeneratorBase
         new($"{Meccanismo}", 5),
         // ── COME CI GUADAGNA (gruppo "modello") ──
         new($"{Modello}", 5),
-        // ── CHI LA FARÀ DAVVERO (gruppo "squadra") ──
-        new($"{Squadra}", 4),
-        // ── LA CULTURA AZIENDALE (gruppo "cultura") ──
-        new($"{Cultura}", 4),
     ];
 }
