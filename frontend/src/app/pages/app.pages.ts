@@ -247,6 +247,67 @@ export const GIOCHI: readonly Gioco[] = [
     },
 ];
 
+/**
+ * Uno strumento o un'app: la sua pagina (sotto /utility o /app, secondo `categoria`) più quello che
+ * serve alla televendita della home. Uno strumento nuovo si aggiunge solo qui: rotta, sitemap e
+ * home lo prendono da questo elenco, nell'ordine in cui è scritto.
+ */
+export type Strumento = LeafPageInput & {
+    /** Sotto quale prefisso sta la pagina: `utility` (strumenti) o `app` (parodie di app). */
+    categoria: 'utility' | 'app';
+    /** Chiave i18n del nome nella televendita. */
+    nome: string;
+    /** Chiave i18n dello slogan della televendita. */
+    slogan: string;
+    /** Id in `assets/mapping.json` della copertina (l'og:image: stesse proporzioni per tutti). */
+    copertina: string;
+    /** Prezzo «di listino», barrato. */
+    prezzoPrima: string;
+    /** Chiave i18n del prezzo dell'offerta, quello grande. */
+    prezzoOra: string;
+};
+
+export const STRUMENTI: readonly Strumento[] = [
+    {
+        categoria: 'utility',
+        path: 'translator',
+        title: 'translator',
+        nome: 'translator',
+        slogan: 'televenditaTraduttoreSlogan',
+        copertina: 'og.translator',
+        prezzoPrima: '99,99 €',
+        prezzoOra: 'televenditaGratis',
+        description: 'Traduttore italiano spagnolo, ma giuro che traduce le cose vere, giuste e perfette',
+        pageType: AppPages.UtilityTranslator,
+        // Anteprima social: OG intera, senza favicon né titolo sopra.
+        otherSEO: { ogImage: { id: 'og.translator', soloSfondo: true } },
+        component: () => import('./translator/translator.component')
+            .then(m => m.TranslatorComponent),
+    },
+    {
+        categoria: 'app',
+        path: 'etero-in-affitto',
+        title: 'Etero in Affitto',
+        nome: 'homeAppTitolo',
+        slogan: 'televenditaEteroSlogan',
+        copertina: 'app.eteroinaffitto.og',
+        prezzoPrima: '199,99 €',
+        prezzoOra: 'televenditaEteroPrezzo',
+        pageType: AppPages.AppEteroInAffitto,
+        // Pagina di sola lettura, tutta dal backend: il titolo/descrizione vengono dal contentLoader.
+        // Anteprima social: la OG fatta a mano (col testo), intera, senza favicon né titolo sopra.
+        otherSEO: { ogImage: { id: 'app.eteroinaffitto.og', soloSfondo: true } },
+        component: () => import('./etero-in-affitto/etero-in-affitto.component')
+            .then(m => m.EteroInAffittoComponent),
+        contentLoader: eteroInAffittoContentLoader(),
+    },
+];
+
+/** La sola dichiarazione di pagina di uno strumento: via i campi della televendita. */
+function soloPagina({ categoria: _c, nome: _n, slogan: _s, copertina: _k, prezzoPrima: _p, prezzoOra: _o, ...pagina }: Strumento): LeafPageInput {
+    return pagina;
+}
+
 /** Dichiarazioni pagina di quest'area, assemblate in site.ts → pages(). */
 export const appPagesDecl: SitePageInput[] = [
     {
@@ -340,43 +401,17 @@ export const appPagesDecl: SitePageInput[] = [
     // ── Giochi (top-level): generati dal registro GIOCHI sopra ──
     ...GIOCHI.map(({ nome: _nome, copertina: _copertina, ...pagina }) => pagina),
 
-    // ── Utility sotto /utility ───────────────────────────────────
-    // Parent senza component: fa solo da prefisso di path (URL figlio /utility/translator).
+    // ── Strumenti e app: generati dal registro STRUMENTI sopra ──
+    // Parent senza component: fanno solo da prefisso di path (/utility/translator, /app/etero-in-affitto).
     {
         path: 'utility',
         title: 'utility',
-        children: [
-            {
-                path: 'translator',
-                title: 'translator',
-                description: 'Traduttore italiano spagnolo, ma giuro che traduce le cose vere, giuste e perfette',
-                pageType: AppPages.UtilityTranslator,
-                // Anteprima social: OG intera, senza favicon né titolo sopra.
-                otherSEO: { ogImage: { id: 'og.translator', soloSfondo: true } },
-                component: () => import('./translator/translator.component')
-                    .then(m => m.TranslatorComponent),
-            },
-        ],
+        children: STRUMENTI.filter(s => s.categoria === 'utility').map(soloPagina),
     },
-
-    // ── Parodie sotto /app ───────────────────────────────────────
-    // Parent senza component: solo prefisso di path (URL figlio /app/etero-in-affitto).
     {
         path: 'app',
         title: 'appFinte',
-        children: [
-            {
-                path: 'etero-in-affitto',
-                title: 'Etero in Affitto',
-                pageType: AppPages.AppEteroInAffitto,
-                // Pagina di sola lettura, tutta dal backend: il titolo/descrizione vengono dal contentLoader.
-                // Anteprima social: la OG fatta a mano (col testo), intera, senza favicon né titolo sopra.
-                otherSEO: { ogImage: { id: 'app.eteroinaffitto.og', soloSfondo: true } },
-                component: () => import('./etero-in-affitto/etero-in-affitto.component')
-                    .then(m => m.EteroInAffittoComponent),
-                contentLoader: eteroInAffittoContentLoader(),
-            },
-        ],
+        children: STRUMENTI.filter(s => s.categoria === 'app').map(soloPagina),
     },
 
     // ── Checkout condiviso ───────────────────────────────────────
