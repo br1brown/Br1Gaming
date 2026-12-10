@@ -29,6 +29,9 @@ public class SurviveUsaStory : IStory
     public Dictionary<string, object> InitialState => [];
 
     /// <inheritdoc />
+    public IEnumerable<string> SceneIds => _scenes.Keys;
+
+    /// <inheritdoc />
     public bool HasScene(string id) => _scenes.ContainsKey(id);
 
     /// <inheritdoc />

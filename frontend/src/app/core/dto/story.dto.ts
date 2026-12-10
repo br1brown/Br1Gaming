@@ -2,6 +2,13 @@ export interface StorySummary {
     slug: string;
     title: string;
     description: string;
+    /** Finali della storia, nell'ordine in cui sono scritti (id = sceneId della scena finale). */
+    endings: StoryEnding[];
+}
+
+export interface StoryEnding {
+    id: string;
+    title: string;
 }
 
 export interface ChoiceItem {

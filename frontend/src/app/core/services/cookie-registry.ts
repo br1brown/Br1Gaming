@@ -11,6 +11,8 @@ export const COOKIE_MAP = {
     'umarellRecord': { category: ConsentCategory.Technical, valueType: 'json', descriptionKey: 'gamingCookieDescUmarellRecord' },
     // Web Storage: timeline storie (parte voluminosa del salvataggio, fuori dai 4KB del cookie).
     'storyPlayerTimeline': { category: ConsentCategory.Technical, storage: 'local', valueType: 'json', descriptionKey: 'gamingStorageDescStoryPlayerTimeline' },
+    // Web Storage: finali già visti per storia ({ slug: [sceneId…] }), per «Finali scoperti X di N».
+    'storieFinaliVisti': { category: ConsentCategory.Technical, storage: 'local', valueType: 'json', descriptionKey: 'gamingStorageDescStorieFinaliVisti' },
 } as const satisfies Readonly<Record<string, CookieConfig>>;
 
 export type CookieKey = keyof typeof COOKIE_MAP;

@@ -11,6 +11,7 @@ import { MarkdownPipe } from '../../core/engine/pipes/markdown.pipe';
 import { AssetDirective } from '../../core/engine/directives/asset.directive';
 import { PageBaseComponent } from '../../core/engine/pages/page-base.component';
 import { prefersReducedMotion } from '../../core/engine/utils/breakpoints';
+import { ShareService, shareResultNotice } from '../../core/engine/services/share.service';
 
 @Component({
     selector: 'app-story-player',
@@ -39,6 +40,7 @@ export class StoryPlayerComponent extends PageBaseComponent<StorySummary> {
     private readonly router = inject(Router);
     private readonly document = inject(DOCUMENT);
     readonly facade = inject(StoryPlayerFacade);
+    private readonly share = inject(ShareService);
 
     readonly storyInfo = computed(() => this.pageContent());
 
@@ -76,6 +78,18 @@ export class StoryPlayerComponent extends PageBaseComponent<StorySummary> {
     readonly rivelati = signal(Number.POSITIVE_INFINITY);
     readonly tuttoRivelato = computed(() => this.rivelati() >= this.paragrafi().length);
     readonly paragrafiVisibili = computed(() => this.paragrafi().slice(0, this.rivelati()));
+
+    // ── Titoli di coda ────────────────────────────────────────────────
+    // A fine partita: quanti finali hai scoperto su quanti ce ne sono, quelli visti col titolo e gli
+    // altri coperti, e da lì «Rigioca» e «Condividi». L'elenco arriva dal backend (StorySummary.endings).
+
+    /** Finali della storia con lo stato visto/corrente, nell'ordine in cui sono scritti. */
+    readonly finali = computed(() => {
+        const visti = new Set(this.facade.finaliVisti());
+        const corrente = this.facade.snapshot()?.isEnding ? this.facade.snapshot()!.sceneId : null;
+        return (this.storyInfo()?.endings ?? []).map(e => ({ ...e, visto: visti.has(e.id), corrente: e.id === corrente }));
+    });
+    readonly finaliScoperti = computed(() => this.finali().filter(f => f.visto).length);
 
     constructor() {
         super();
@@ -131,6 +145,23 @@ export class StoryPlayerComponent extends PageBaseComponent<StorySummary> {
         await this.facade.restart();
         this.rivelati.set(1);
         this.document.defaultView?.scrollTo(0, 0);
+    }
+
+    /** Nuova partita dal finale: niente conferma, non c'è niente da perdere. */
+    async rigioca(): Promise<void> {
+        await this.facade.restart();
+        this.rivelati.set(1);
+        this.document.defaultView?.scrollTo(0, 0);
+    }
+
+    /** Condivide il finale trovato con il link alla storia (Web Share API, o appunti). */
+    async condividi(): Promise<void> {
+        const finale = this.finali().find(f => f.corrente);
+        const storia = this.facade.title() || this.storyInfo()?.title || '';
+        const testo = this.translate.translate('storiaCondividiTesto', finale?.title ?? '', storia, this.finaliScoperti(), this.finali().length);
+        const url = this.document.location.href.split(/[?#]/)[0];
+        const notice = shareResultNotice(await this.share.shareText(storia, `${testo}\n${url}`));
+        if (notice) this.notify.toast(this.translate.translate(notice.key), notice.type);
     }
 
     /** Tasti 1–9 = scelta corrispondente, quando le scelte sono visibili e non si scrive in un campo. */

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Backend.Models;
 using Backend.Stories;
@@ -26,6 +27,24 @@ public class StoryService
 
     /// <summary>Catalogo delle storie disponibili, ordinato per <c>Order</c>.</summary>
     public IReadOnlyList<IStory> GetCatalog() => _catalog;
+
+    /// <summary>
+    /// Finali della storia: le scene con <c>IsEnding</c>, costruite con lo stato iniziale. Calcolati
+    /// una volta per storia: i finali sono scene fisse, il titolo non dipende dalla partita.
+    /// </summary>
+    /// <param name="story">Storia di cui elencare i finali.</param>
+    public IReadOnlyList<StoryEndingDto> GetEndings(IStory story) =>
+        _endings.GetOrAdd(story.Slug, _ =>
+        {
+            var state = new GameState(story.InitialState);
+            return story.SceneIds
+                .Select(id => (id, scene: story.GetScene(id, state)))
+                .Where(x => x.scene.IsEnding)
+                .Select(x => new StoryEndingDto(x.id, x.scene.EndingTitle ?? x.id))
+                .ToList();
+        });
+
+    private readonly ConcurrentDictionary<string, IReadOnlyList<StoryEndingDto>> _endings = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Recupera una storia per slug.</summary>
     /// <param name="slug">Slug della storia (es. <c>magrogamer09</c>).</param>

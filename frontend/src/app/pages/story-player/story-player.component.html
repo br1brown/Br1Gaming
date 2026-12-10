@@ -80,7 +80,38 @@
     }
     }
 
-    @if (!facade.error()) {
+    <!-- Titoli di coda: a finale letto, i finali scoperti e da qui si rigioca o si condivide. -->
+    @if (!facade.loading() && facade.snapshot()?.isEnding && tuttoRivelato() && finali().length) {
+    <section class="card rounded-4" aria-labelledby="titoli-coda">
+        <div class="card-body p-4">
+            <h2 id="titoli-coda" class="h5 fw-bold mb-3">
+                {{ 'storiaFinaliScoperti' | translate }}: {{ finaliScoperti() }} / {{ finali().length }}
+            </h2>
+            <ul class="list-unstyled d-flex flex-column gap-2 mb-4">
+                @for (f of finali(); track f.id) {
+                <li class="d-flex align-items-baseline gap-2" [class.text-body-secondary]="!f.visto">
+                    <i class="fa-solid fa-fw" [class.fa-check]="f.visto" [class.text-success]="f.visto" [class.fa-lock]="!f.visto" aria-hidden="true"></i>
+                    @if (f.visto) {
+                    <span><span [class.fw-semibold]="f.corrente">{{ f.title }}</span>@if (f.corrente) { <span class="small text-body-secondary ms-1">({{ 'storiaFinaleQuesto' | translate }})</span>}</span>
+                    } @else {
+                    <span class="fst-italic">{{ 'storiaFinaleDaScoprire' | translate }}</span>
+                    }
+                </li>
+                }
+            </ul>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-primary" (click)="rigioca()">
+                    <i class="fa-solid fa-rotate-right me-1" aria-hidden="true"></i>{{ 'storiaRigioca' | translate }}
+                </button>
+                <button type="button" class="btn btn-outline-secondary" (click)="condividi()">
+                    <i class="fa-solid fa-share-nodes me-1" aria-hidden="true"></i>{{ 'storiaCondividi' | translate }}
+                </button>
+            </div>
+        </div>
+    </section>
+    }
+
+    @if (!facade.error() && !facade.snapshot()?.isEnding) {
     <div class="text-center mt-4 pt-3 border-top">
         <button type="button" class="btn btn-link text-body-secondary text-decoration-none px-4"
                 (click)="restart()"
