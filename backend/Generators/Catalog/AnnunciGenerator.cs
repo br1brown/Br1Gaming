@@ -259,6 +259,7 @@ public sealed class AnnunciGenerator : GeneratorBase
     {
         "In sede sono presenti telecamere, quindi niente furbetti al telefono",
         "In sede ci sono telecamere e un piccolo megafono, quindi niente furbetti che frugano nei cassetti",
+        "Le telecamere ci sono anche in bagno, per dissuadere i ladri di carta igienica: il rotolo si chiede al titolare, a strappi contati",
         "Il telefono si consegna all'ingresso e si ritira all'uscita",
         new($"Le pause bagno, massimo {2..3} al giorno da {3..5} minuti, vanno segnate sull'apposito registro"),
         new($"Reperibilità richiesta fino alle {TimeSlot.Notte}, anche di {Giorni.Any}"),
