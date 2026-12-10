@@ -54,7 +54,7 @@ public sealed class OroscopoGenerator : GeneratorBase
     internal static readonly Tag Elemento = new("elemento") { "Fuoco", "Terra", "Aria", "Acqua" };
     internal static readonly Tag Pianeta = new("pianeta")
     {
-        "Marte", "Venere", "Mercurio", "Luna", "Sole",
+        "Marte", "Venere", "Mercurio", "la Luna", "il Sole",   // Sole e Luna vogliono l'articolo
         "Plutone", "Giove", "Saturno", "Urano", "Nettuno",
     };
     internal static readonly Tag Qualita = new("qualita") { "cardinale", "fisso", "mobile" };
@@ -570,8 +570,8 @@ public sealed class OroscopoGenerator : GeneratorBase
         Opt("ariete", "Ariete", "Fuoco", "Marte", "cardinale"),
         Opt("toro", "Toro", "Terra", "Venere", "fisso"),
         Opt("gemelli", "Gemelli", "Aria", "Mercurio", "mobile"),
-        Opt("cancro", "Cancro", "Acqua", "Luna", "cardinale"),
-        Opt("leone", "Leone", "Fuoco", "Sole", "fisso"),
+        Opt("cancro", "Cancro", "Acqua", "la Luna", "cardinale"),
+        Opt("leone", "Leone", "Fuoco", "il Sole", "fisso"),
         Opt("vergine", "Vergine", "Terra", "Mercurio", "mobile"),
         Opt("bilancia", "Bilancia", "Aria", "Venere", "cardinale"),
         Opt("scorpione", "Scorpione", "Acqua", "Plutone", "fisso"),
