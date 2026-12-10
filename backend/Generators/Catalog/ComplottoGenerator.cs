@@ -434,7 +434,7 @@ public sealed class ComplottoGenerator : GeneratorBase
     {
         Order = 6,
         Name = "Le verità che non ti dicono",
-        Description = "Le cose vere che nessuno ti dice che però trovi qui"
+        Description = "Le cose vere che nessuno ti dice che però trovi qui."
     };
 
     /// <inheritdoc />

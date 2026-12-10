@@ -392,7 +392,7 @@ public sealed class AnnunciGenerator : GeneratorBase
     {
         Order = 3,
         Name = "Annunci di lavoro all'italiana",
-        Description = "Ecco l'offerta che fa per te, tutta italiana",
+        Description = "Ecco l'offerta che fa per te, tutta italiana.",
     };
 
     /// <inheritdoc />

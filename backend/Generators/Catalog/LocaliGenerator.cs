@@ -382,7 +382,7 @@ public sealed class LocaliGenerator : GeneratorBase
     {
         Order = 8,
         Name = "Nomi Locali sulle Vie del Centro",
-        Description = "Stai andando in centro? Ecco il locale che potresti trovarci",
+        Description = "Stai andando in centro? Ecco il locale che potresti trovarci.",
     };
 
     /// <inheritdoc />
