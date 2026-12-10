@@ -70,7 +70,7 @@ public sealed class AnnunciGenerator : GeneratorBase
 
     internal static readonly Tag Aggettivo = new("aggettivo_annunci")
     {
-        "giovane e dinamica", "seria e referenziata", "in forte espansione", "storica ma smart", "leader",
+        "giovane e dinamica", "seria e referenziata", "in forte espansione", "storica ma smart", "di riferimento",
         "a conduzione familiare (la famiglia sono loro, non tu)", "seria (ma non troppo coi contratti)", "innovativa", "solida e affermata",
     };
 
@@ -138,6 +138,11 @@ public sealed class AnnunciGenerator : GeneratorBase
         new($"si richiede una foto recente, scattata dopo le {TimeSlot.Dopocena}, in costume"),
         "sposata sì, ma con un marito che non chiami in orario di lavoro",
         "accento del posto obbligatorio, ma senza dialetto davanti ai clienti",
+        "allegare al curriculum le analisi del sangue e l'ultimo estratto conto dei genitori",
+        "nessun fidanzato o fidanzata geloso, il titolare è molto espansivo",
+        new($"età apparente massima {Eta.Giovane} anni, quella vera non ci interessa"),
+        "disponibilità a dormire in magazzino nei periodi di picco, cioè sempre",
+        "lettera di dimissioni firmata e senza data, la teniamo noi per sicurezza",
         new($"preferibilmente sotto i {22..26} anni, perché con l'età poi si cominciano a chiedere i contributi"),
     };
 
@@ -202,6 +207,9 @@ public sealed class AnnunciGenerator : GeneratorBase
         new($"Prova non retribuita di {2..3} settimane, con possibilità di prova successiva"),
         new($"Colloquio di gruppo {Giorni.Any} alle {TimeSlot.Dopocena}, con prova pratica fino a chiusura (non pagata, è un colloquio)"),
         new($"Si comincia a {Mesi.Any}, il primo stipendio arriva a {Mesi.Any}, se tutto va bene"),
+        "Contratto di 4 ore al giorno, ma se ne lavorano 12: il resto è passione",
+        "Assunzione regolare come stagista, a 43 anni e per 7 anni di fila",
+        "La busta paga dice 1.200 €, il bonifico 1.200 €, poi 500 si restituiscono in contanti",
         "Iniziale periodo di formazione gratuito, in cui la formazione la fai tu al nuovo arrivato",
         "300 € per i primi due mesi (non al mese: per i due mesi)",
     };
@@ -214,6 +222,10 @@ public sealed class AnnunciGenerator : GeneratorBase
         new($"la divisa si ordina su {Marketplace.Any}, a spese tue"),
         new($"il corso di formazione obbligatorio costa {190..490} €"), "il parcheggio è a pagamento, per i dipendenti",
         new($"le trasferte a {City.Any} sono a carico tuo, ma il viaggio è formativo"),
+        "gli ammanchi di cassa si coprono di tasca propria, anche quelli del titolare",
+        new($"la cauzione per le chiavi del locale è di {300..800} €, in contanti"),
+        "i piatti rotti si pagano a prezzo di listino, quello dei clienti",
+        "la mancia va lasciata in cassa, è un benefit aziendale",
         "il caffè della macchinetta è gratuito, la cialda no", "il telefono aziendale è il tuo",
     };
 
@@ -260,6 +272,12 @@ public sealed class AnnunciGenerator : GeneratorBase
         "In sede sono presenti telecamere, quindi niente furbetti al telefono",
         "In sede ci sono telecamere e un piccolo megafono, quindi niente furbetti che frugano nei cassetti",
         "Le telecamere ci sono anche in bagno, per dissuadere i ladri di carta igienica: il rotolo si chiede al titolare, a strappi contati",
+        "Il GPS sul telefono resta acceso anche nel weekend, così sappiamo se ti stai riposando troppo",
+        "Il titolare legge le chat WhatsApp dei dipendenti, ma solo per il loro bene",
+        "Le pause sigaretta vengono detratte dallo stipendio, anche per chi non fuma",
+        "Chi va in malattia riceve la visita del titolare a casa, con un mazzo di fiori e un cronometro",
+        new($"Il bagno si usa solo dalle {TimeSlot.PrimoMattino} alle {TimeSlot.Pomeriggio}: fuori orario ci si organizza"),
+        "Il sindacato è benvenuto, ma all'esterno della sede e preferibilmente in un'altra regione",
         "Il telefono si consegna all'ingresso e si ritira all'uscita",
         new($"Le pause bagno, massimo {2..3} al giorno da {3..5} minuti, vanno segnate sull'apposito registro"),
         new($"Reperibilità richiesta fino alle {TimeSlot.Notte}, anche di {Giorni.Any}"),
