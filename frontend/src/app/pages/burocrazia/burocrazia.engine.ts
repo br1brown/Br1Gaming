@@ -903,6 +903,11 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         for (const o of OFFICES) { if (Math.abs(x - o.bx) < 20 + pr && Math.abs(y - o.by) < 20 + pr) return true; }
         return false;
     }
+    /** Il giocatore (raggio 5) è a contatto con l'edificio di un ufficio o di casa: box di 20 + 5 di raggio + 10 di tolleranza. */
+    function touchesBuilding(x: number, y: number, o: { bx: number; by: number }): boolean {
+        const reach = 20 + 5 + 10;
+        return Math.abs(x - o.bx) < reach && Math.abs(y - o.by) < reach;
+    }
     function startJump(fx: number, fy: number, fromBase: number, toBase: number): void { jumpAnim = { fx, fy, fromBase, toBase, born: performance.now(), dur: 0.34 }; }
 
     function doAction(): void {
@@ -1099,7 +1104,10 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
             else if (tut === 2 && rodeOnce && !player.riding) { tut = 3; setCoach(3); }
         }
         const cur = queue[0];
-        if (cur != null) { const o = targetGeom(cur); const inR = Math.hypot(player.x - o.dx, player.y - o.dy) < 46 || Math.hypot(player.x - gx(o.ix), player.y - gy(o.iy)) < 40; if (inR && !atCounter && tut >= 4) { atCounter = true; if (isHome(cur)) serveHome(); else serve(cur); } if (!inR) atCounter = false; }
+        // Si entra dall'ingresso sulla strada (door), dall'incrocio, oppure arrivando a piedi fino al palazzo da
+        // qualunque lato: l'edificio sta al centro dell'isolato, ~100 unità dentro la strada, e chi lo raggiungeva
+        // camminando sul prato restava lì davanti senza che lo sportello si aprisse.
+        if (cur != null) { const o = targetGeom(cur); const inR = Math.hypot(player.x - o.dx, player.y - o.dy) < 46 || Math.hypot(player.x - gx(o.ix), player.y - gy(o.iy)) < 40 || (!player.riding && touchesBuilding(player.x, player.y, o)); if (inR && !atCounter && tut >= 4) { atCounter = true; if (isHome(cur)) serveHome(); else serve(cur); } if (!inR) atCounter = false; }
         // BFS verso l'obiettivo (ufficio o casa): ricalcola solo quando l'obiettivo cambia, non ogni frame.
         if (cur != null && tut >= 4) { if (cur !== distGoalKey) { const g = targetGeom(cur); distGoal = bfsField({ ix: g.ix, iy: g.iy }); distGoalKey = cur; } }
         else if (distGoalKey !== -1) { distGoal = new Map(); distGoalKey = -1; }
