@@ -55,6 +55,8 @@ public static class Composer
     {
         foreach (var label in rt.UniqueLabels)
         {
+            // Un'etichetta in apertura riguarda la forma del template, non il testo finale.
+            if (label.StartsWith(Etichetta.Apertura)) continue;
             int count = 0, idx = 0;
             while ((idx = text.IndexOf(label, idx, StringComparison.Ordinal)) >= 0)
             {

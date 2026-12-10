@@ -170,7 +170,7 @@ public static class RuntimeBuilder
 
         // Etichette uniche: ognuna deve comparire in ALMENO una frase — un'etichetta senza riscontro
         // è un refuso che disattiverebbe l'unicità in silenzio.
-        var morte = uniqueLabels.Where(label => !frasi.Any(p => p.Raw.Contains(label))).ToList();
+        var morte = uniqueLabels.Where(label => !frasi.Any(p => Etichetta.Aggancia(label, p.Raw))).ToList();
         if (morte.Count > 0)
             throw new GeneratorConfigException(
                 $"Generatore '{target.Slug}': etichette uniche senza riscontro in alcuna frase: {string.Join(", ", morte)}");
@@ -319,7 +319,7 @@ internal sealed class PhraseParser(
 
         // SHALLOW (come sempre): contano solo i tag DIRETTI del template.
         var groups = parts.OfType<Slot>().SelectMany(s => s.Groups).ToHashSet();
-        var labels = uniqueLabels.Where(frase.Raw.Contains).ToHashSet();
+        var labels = uniqueLabels.Where(label => Etichetta.Aggancia(label, frase.Raw)).ToHashSet();
         return new Phrase(frase.Score, parts, groups, labels, origin, frase.Raw, frase.SoloOpzione);
     }
 

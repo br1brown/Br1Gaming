@@ -158,7 +158,7 @@ public sealed class IncelGenerator : GeneratorBase
     public override Frase? Apertura => new($"## {Nome.M},\n");
 
     /// <inheritdoc />
-    public override List<Etichetta>? UniqueLabels { get; } = [Definisce, FaCommenti, Vanta, Fetic, FrasiTipiche, MbebGenerator.EtaDichiarata];
+    public override List<Etichetta>? UniqueLabels { get; } = [Definisce, FaCommenti, Vanta, Fetic, FrasiTipiche, MbebGenerator.EtaDichiarata, MbebGenerator.MestiereInApertura];
 
     /// <inheritdoc />
     public override List<string>? ExclusiveGroups { get; } = [Gruppi.Identita, FrasiTipiche.Key];

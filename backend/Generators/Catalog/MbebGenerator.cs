@@ -588,6 +588,9 @@ public sealed class MbebGenerator : GeneratorBase
     // e "receptionist di 67 anni, …") ripeterebbero la stessa presentazione. Il prefisso del token
     // `[eta-…]` copre tutte le fasce, fissate o no.
     internal static readonly Etichetta EtaDichiarata = new("[eta-");
+    // Il mestiere apre una frase sola: «poliziotto di 26 anni…; poliziotto che ce l'ha con…» sono due
+    // presentazioni. Ripeterlo a metà frase («il lavoro da poliziotto l'ha perso…») resta permesso.
+    internal static readonly Etichetta MestiereInApertura = Etichetta.InApertura(Professioni.M);
 
     /// <inheritdoc />
     public override string Slug => "mbeb";
@@ -602,7 +605,7 @@ public sealed class MbebGenerator : GeneratorBase
     public override Frase? Apertura => new($"## {Nome.M},\n");
 
     /// <inheritdoc />
-    public override List<Etichetta>? UniqueLabels { get; } = [Vanta, Definisce, Dice, FrasiTipiche, EtaDichiarata];
+    public override List<Etichetta>? UniqueLabels { get; } = [Vanta, Definisce, Dice, FrasiTipiche, EtaDichiarata, MestiereInApertura];
 
     /// <inheritdoc />
     public override List<string>? ExclusiveGroups { get; } = [Gruppi.Identita, FrasiTipiche.Key, Donne.Key];
@@ -664,10 +667,10 @@ public sealed class MbebGenerator : GeneratorBase
         new($"{Professioni.M.Fissato} di {Eta.Cresciuto} anni, decisamente {DifettiSociali}", 3),
         new($"{Professioni.M.Fissato} di {Eta.Anziano} anni, sempre e comunque {DifettiSociali} e {Vibes}", 7),
         new($"di {Eta.Anziano} anni, {Parente.Anziano.M} incredibilmente {DifettiSociali} e {Vibes}", 3),
-        new($"il classico {Professioni.M.Fissato} {DifettiSociali}", 2),
+        new($"{Professioni.M.Fissato} {DifettiSociali}, un classico", 2),
         new($"ragazzino di {Eta.Minorenne} anni, già {DifettiSociali} nei commenti contro {Hating}", 4),
         new($"_‘imprenditore’_ (in realtà è un {Professioni.M.Fissato}), già con il mindset da {DifettiSociali}", 8),
-        new($"è un {Professioni.M.Fissato} {DifettiSociali} che nessuno sopporta", 3),
+        new($"{Professioni.M.Fissato} {DifettiSociali} che nessuno sopporta", 3),
         new($"{Professioni.M.Fissato} che passa le giornate in piazza, {DifettiSociali} {Rincaro}", 4),
         new($"{Professioni.M.Fissato} di {Eta.Anziano} anni, {DifettiSociali} {Rincaro}", 3),
         new($"il vicino di casa, un domani, agli inquirenti lo descriverà così: un {Vibes}", 5),
@@ -686,7 +689,7 @@ public sealed class MbebGenerator : GeneratorBase
         new($"{Vibes}, fastidiosamente {DifettiSociali}", 2),
         new($"{Professioni.M.Fissato} di {Eta.Anziano} anni, {DifettiSociali}", 3),
         new($"{Professioni.M.Fissato} davvero {DifettiSociali}, ma almeno fa quadrare i conti", 4),
-        new($"giovane {Professioni.M.Fissato} di {Eta.Giovane} anni, {DifettiSociali} {Rincaro}", 3),
+        new($"{Professioni.M.Fissato} di {Eta.Giovane} anni, già {DifettiSociali} {Rincaro}", 3),
         new($"{Professioni.M.Fissato} di {Eta.Cresciuto} anni che guida {Auto}, {DifettiSociali} {Rincaro}", 4),
         new($"{Vibes} con un'attitudine da {DifettiSociali}", 3),
         new($"{DifettiSociali}, e con quel fare da {Vibes}", 3),
@@ -713,7 +716,7 @@ public sealed class MbebGenerator : GeneratorBase
         new($"il lavoro da {Professioni.M.Fissato} l'ha perso perché è {DifettiSociali}", 4),
         new($"i suoi vecchi amici non lo invitano più perché è troppo {DifettiSociali}", 6),
         new($"la {Donne} dice che è {Vibes}, ma lui la ama lo stesso", 5),
-        new($"giovane {Eta.Giovane}enne {Professioni.M.Fissato}", 2),
+        new($"{Professioni.M.Fissato} {Eta.Giovane}enne", 2),
         new($"il vicino ha alzato una recinzione solo per non avere a che fare con un tipo {DifettiSociali} così", 5),
         new($"al _‘{Genera("locali").Fissato}’_ l'hanno rimbalzato tutte, ma proprio tutte, perché è {DifettiSociali}", 5),
         new($"ragazzino di {Eta.Minorenne} anni", 2),

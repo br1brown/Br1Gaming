@@ -1586,6 +1586,22 @@ public sealed record Etichetta(string Testo)
     public static implicit operator string(Etichetta etichetta) => etichetta.Testo;
     /// <inheritdoc />
     public override string ToString() => Testo;
+
+    /// <summary>Segno delle etichette «in apertura» (<see cref="InApertura(Tag)"/>), in testa al testo.</summary>
+    internal const char Apertura = '^';
+
+    /// <summary>
+    /// Etichetta che vale solo per le frasi che APRONO con il tag fissato (<c>{X.Fissato}</c> come primo
+    /// pezzo del template): una sola frase così per testo. Serve quando lo stesso valore deve poter
+    /// tornare a metà frase («il lavoro da idraulico l'ha perso…») ma non aprire due frasi, che
+    /// suonerebbero come due presentazioni («idraulico di 40 anni…; idraulico che…»).
+    /// </summary>
+    public static Etichetta InApertura(Tag tag) => new($"{Apertura}[${tag.Key}]");
+
+    /// <summary>Vero se l'etichetta <paramref name="testo"/> aggancia il template <paramref name="raw"/>:
+    /// in testa per un'etichetta in apertura, ovunque per le altre.</summary>
+    internal static bool Aggancia(string testo, string raw) =>
+        testo.Length > 0 && testo[0] == Apertura ? raw.StartsWith(testo[1..], StringComparison.Ordinal) : raw.Contains(testo, StringComparison.Ordinal);
 }
 
 /// <summary>
