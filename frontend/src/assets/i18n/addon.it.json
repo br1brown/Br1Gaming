@@ -139,7 +139,6 @@
   "buroCoach1": "Avvicinati a un'auto sulla tua strada e premi SALI.",
   "buroCoach2": "L'auto lampeggia prima di girare. Se non è la tua strada premi SCENDI — o SALTA su un'altra vicina.",
   "buroCoach3": "Hai i comandi. Premi Avvia per iniziare la giornata; poi segui la scia gialla fino allo sportello acceso. Il segno ✓ verde indica l'auto che ti avvicina alla meta.",
-
   "buroStart": "Avvia la partita",
   "buroWelcome1": "Ti serve un Permesso Straordinario. Ma nessuno sportello basta da solo: raccogli i timbri ufficio per ufficio, prima dell'ora di chiusura.",
   "buroWelcome2": "Non hai un'auto tua: per spostarti salti al volo da una macchina in corsa all'altra e ti fai portare, seguendo la scia gialla fino allo sportello giusto.",
@@ -157,7 +156,6 @@
   "buroNewPratica": "Nuova pratica",
   "buroAriaSali": "Sali sull'auto più vicina",
   "buroAriaSalta": "Salta sull'auto indicata dalla freccia",
-
   "buroFloatCasa": "Casa",
   "buroFloatJump": "Salto!",
   "buroFloatBoard": "A bordo!",
@@ -172,7 +170,6 @@
   "buroFloatDocFetched": "Documento preso!",
   "buroLabelHome": "Casa",
   "buroLabelOffRoute": "fuori rotta",
-
   "buroServeHeader": "Sei allo sportello",
   "buroHomeHeader": "A casa",
   "buroLunch": "Pausa pranzo: riaprono alle 14:30.",
@@ -197,7 +194,6 @@
   "buroCost": "Tempo perso: +{0} min  →  {1}",
   "buroNextGoto": "Ti mandano a: {0}",
   "buroNextBackFirst": "Prima torna a: {0}",
-
   "buroWinTitle": "Permesso ottenuto",
   "buroLoseTitle": "Uffici chiusi",
   "buroWinFlavor": "Permesso per {0}, chiuso con {1}/{2} timbri.",
@@ -208,16 +204,13 @@
   "buroRecapFoot": "A piedi",
   "buroRecapQueue": "Agli sportelli",
   "buroRecapGiro": "Il giro",
-
   "buroIntroQuestion": "Quale pratica apri oggi?",
   "buroIntroBody": "Sulla carta è una firma; in pratica nessuno sportello basta da solo. Scegli quale incubo aprire — cambia il giro: quanti uffici e quali.",
   "buroIntroStamps": "{0} timbri",
-
   "buroQueueOpen": "apertura sportelli",
   "buroQueueMorning": "mattina, si va spediti",
   "buroQueueAfternoon": "primo pomeriggio",
   "buroQueueClosing": "verso la chiusura, code lunghe",
-
   "buroOffice0Full": "Ufficio Informazioni e Protocollo Generale",
   "buroOffice0Short": "Protocollo",
   "buroOffice0Clerk": "lo zelante",
@@ -245,7 +238,6 @@
   "buroOffice8Full": "Sportello Unico di Vidimazione e Timbro",
   "buroOffice8Short": "Vidimazione",
   "buroOffice8Clerk": "il timbratore",
-
   "buroEvent0": "Impiegato in pausa.",
   "buroEvent1": "Stampante guasta, sistema in tilt.",
   "buroEvent2": "«Il regolamento è stato aggiornato stamattina.»",
@@ -254,12 +246,10 @@
   "buroEvent5": "Impiegato comprensivo: mezza scorciatoia.",
   "buroEvent6": "Documento «temporaneamente irreperibile».",
   "buroEvent7": "Controllo interno: sportello chiuso, torna più tardi.",
-
   "buroBounce0": "«Manca il timbro dell'ufficio che ha preceduto.»",
   "buroBounce1": "«Serve il modulo aggiornato, codice 2024/3.»",
   "buroBounce2": "«Non è di nostra competenza.»",
   "buroBounce3": "«La firma non è conforme al modello ministeriale.»",
-
   "buroItem0": "l'Esposizione di un Vaso di Gerani sul Balcone",
   "buroItem1": "la Detenzione di un Canarino Domestico",
   "buroItem2": "l'Installazione di una Cassetta delle Lettere",

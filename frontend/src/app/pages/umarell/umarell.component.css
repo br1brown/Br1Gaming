@@ -1,30 +1,9 @@
-.umarell-page {
-    user-select: none;
-}
-
 /* Stage a tutto schermo (stessa impostazione di burocrazia): l'altezza la dà .fit-viewport +
    flex-grow-1 sull'host della route; min-height:0 evita che il figlio flex forzi lo stage oltre
-   lo spazio disponibile. Lo sfondo ricalca cielo/terreno della scena: su schermi con proporzioni
-   diverse da 16:9 l'SVG (preserveAspectRatio="meet", niente ritagli) lascia delle fasce vuote ai
-   lati o sopra/sotto — con questo sfondo quelle fasce restano "più cielo"/"più terreno" invece di
-   un vuoto innaturale. */
+   lo spazio disponibile. Il colore è quello del cielo della scena, visibile mentre Phaser si carica. */
 .umarell-stage {
     min-height: 0;
-    background: linear-gradient(
-        to bottom,
-        #bfe3f0 0%, #bfe3f0 62%,
-        #e7d9b7 62%, #e7d9b7 78%,
-        #a97d4b 78%, #a97d4b 100%
-    );
-}
-
-.umarell-scene-bg svg {
-    width: 100%;
-    height: 100%;
-    /* crispEdges vale per le forme vettoriali (il cantiere disegnato a rettangoli): le immagini
-       vere innestate (foto dell'umarell, texture del mattone) restano a rendering normale, non
-       "pixelloso" — sono contenuto raster, non fanno parte della griglia di disegno. */
-    shape-rendering: crispEdges;
+    background: #5aa9dd;
 }
 
 /* Schermata iniziale come vera modale: scrim scuro su tutta la scena (si legge sopra qualunque
@@ -53,7 +32,7 @@
 .umarell-hud-dock {
     z-index: 2;
     background: linear-gradient(to top, var(--bs-body-bg) 45%, transparent);
-    padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
 }
 
 .umarell-toast-slot {
@@ -63,7 +42,7 @@
 
 .umarell-rhythm {
     width: 100%;
-    max-width: 500px;
+    max-width: 600px;
     margin-inline: auto;
 }
 
@@ -73,11 +52,11 @@
     position: relative;
     display: block;
     width: 100%;
-    height: 24px;
+    height: 40px;
     padding: 0;
-    border: 0;
+    border: 2px solid var(--bs-border-color);
     background: var(--bs-secondary-bg);
-    border-radius: 12px;
+    border-radius: 20px;
     overflow: hidden;
     margin-bottom: 8px;
     cursor: pointer;
@@ -85,6 +64,7 @@
 
 .umarell-sweet-spot {
     position: absolute;
+    top: 0;
     left: 75%;
     width: 15%;
     height: 100%;
@@ -94,10 +74,10 @@
 .umarell-note {
     position: absolute;
     top: 0;
-    width: 8px;
+    width: 12px;
     height: 100%;
     background: var(--bs-body-color);
-    border-radius: 2px;
+    border-radius: 4px;
     animation-name: umarell-note-travel;
     animation-timing-function: linear;
     animation-fill-mode: forwards;
@@ -151,4 +131,19 @@
 .umarell-card-value {
     font-size: 1.5rem;
     font-weight: 700;
+}
+
+/* Variante compatta per l'HUD di gioco: stessa carta, meno scena coperta. */
+.umarell-card-sm {
+    min-width: 88px;
+    padding: 3px 18px;
+}
+
+.umarell-card-sm .umarell-card-label {
+    font-size: 0.65rem;
+}
+
+.umarell-card-sm .umarell-card-value {
+    font-size: 1.1rem;
+    line-height: 1.2;
 }

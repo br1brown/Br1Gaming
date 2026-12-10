@@ -82,7 +82,7 @@
     border: 1px solid color-mix(in srgb, var(--buro-info) 45%, transparent);
     border-radius: 11px; padding: 10px 13px; color: var(--bs-body-color); line-height: 1.4;
 }
-.buro-step { color: var(--buro-info); font-size: 10px; letter-spacing: .12em; margin-bottom: 3px; }
+.buro-step { color: var(--buro-info); font-size: var(--fs-xs); letter-spacing: .12em; margin-bottom: 3px; }
 
 .buro-startbtn {
     position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 5;
@@ -101,21 +101,19 @@
 .buro-panel .card-body { overflow-y: auto; min-height: 0; }
 .buro-bigtime { font-size: 30px; color: var(--buro-info); }
 .buro-recap { max-width: 340px; }
-.buro-giro { color: var(--buro-info); font-size: 12.5px; line-height: 1.45; }
+.buro-giro { color: var(--buro-info); font-size: var(--fs-sm); line-height: 1.45; }
 
 /* Altezze ridotte (zoom alto, finestre corte, mobile landscape): prima di rassegnarsi
- * allo scroll del corpo, comprimiamo padding/gap/testo così la modale rientra com'è —
+ * allo scroll del corpo, comprimiamo padding e gap così la modale rientra com'è —
  * meglio "tutto a colpo d'occhio" che scrollare una lista di poche scelte. Solo CSS:
  * sovrascrive le utility Bootstrap (p-4/gap-2 usano !important) senza toccare il template. */
 @media (max-height: 720px) {
     .buro-panel .card-body { padding: 1rem 1.15rem !important; gap: .4rem !important; }
-    .buro-panel { font-size: .92rem; }
     .buro-panel .list-group-item { padding-top: .5rem; padding-bottom: .5rem; }
     .buro-bigtime { font-size: 26px; }
 }
 @media (max-height: 560px) {
     .buro-panel .card-body { padding: .7rem .95rem !important; gap: .3rem !important; }
-    .buro-panel { font-size: .85rem; }
     .buro-panel .list-group-item { padding-top: .38rem; padding-bottom: .38rem; }
     .buro-bigtime { font-size: 22px; }
 }

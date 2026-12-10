@@ -1,15 +1,14 @@
-// Burocrazia — motore di gioco (canvas isometrico).
+// Burocrazia — motore di gioco (città isometrica su Phaser).
 //
-// Adattato dal sorgente standalone "La Pratica": la simulazione e il rendering su
-// canvas restano imperativi (un gioco canvas lo è per natura: Angular non offre
-// un'astrazione equivalente). Tutto ciò che era manipolazione del DOM o testo
-// cablato è stato estratto:
-//   • niente document.getElementById / innerHTML / classList: il motore riceve il
-//     canvas e comunica lo stato della UI al componente tramite `hooks`, che li
+// Adattato dal sorgente standalone "La Pratica". Simulazione e regole restano imperative e nostre
+// (città, traffico, percorso, sportelli, orologio); il DISEGNO e il loop sono di Phaser 3 (WebGL con
+// ripiego Canvas2D): suolo statico disegnato una volta, oggetti come immagini ordinate per profondità,
+// camera con zoom. Tutto ciò che era DOM o testo cablato resta fuori dal motore:
+//   • il motore riceve il canvas e comunica lo stato della UI al componente tramite `hooks`, che li
 //     mappa su signal Angular (clock, obiettivo, coach, modali).
 //   • niente stringhe in chiaro: i testi passano da `t()` (TranslateService).
-//   • niente input listener globali: il componente inoltra tastiera/puntatore.
-//   • rimosso l'audio (sorgenti vuote → muto) e il bridge di test headless.
+//   • niente input listener globali né input di Phaser: il componente inoltra tastiera/puntatore.
+//   • Phaser si carica con un import dinamico: fuori dal bundle iniziale e mai eseguito lato server.
 
 import {
     BURO_SPRITE_META, BURO_BUILDINGS, BURO_BUILDING_LIGHT, BURO_TREES, BURO_HOME, BURO_CAR_TYPES, BURO_PLAYER, type BuroSpriteMeta,
@@ -17,6 +16,7 @@ import {
 // Solo i metodi STATICI di AppearanceService (conversione colore + contrasto): il README li
 // dichiara puri/SSR-safe, quindi è il seam giusto per validare i colori dei prop di scena senza DI Angular.
 import { AppearanceService } from '../../core/engine/services/appearance.service';
+import type * as PhaserT from 'phaser';
 
 // ─── tipi condivisi col componente ──────────────────────────────────────────
 export type ClockTone = 'none' | 'warn' | 'crit';
@@ -143,23 +143,15 @@ interface GNode { ix: number; iy: number; }
 type Dir = Vec;
 interface Car { ix: number; iy: number; dir: Dir; pdir: Dir; tx: number; ty: number; prog: number; pending: Dir | null; color: string; ci: number; ti: number; x: number; y: number; turning: boolean; lane: number; spd: number; }
 interface OfficeGeom { ix: number; iy: number; bx: number; by: number; dx: number; dy: number; }
-interface Building { cx: number; cy: number; s: number; h: number; colIdx: number; lit: boolean; seed: number; typeIdx: number; }
+interface Building { cx: number; cy: number; s: number; sc: number; h: number; colIdx: number; lit: boolean; seed: number; typeIdx: number; }
 interface Prop { kind: 'tree' | 'bed' | 'lamp'; x: number; y: number; seed: number; }
 interface Player { x: number; y: number; riding: Car | null; }
 interface FloatTxt { text: string; color: string; x: number; y: number; born: number; }
 interface Ring { x: number; y: number; born: number; }
 interface OfficeEvent { idx: number; m: number; shortcut?: boolean; closed?: boolean; }
 interface Pratica { item: number; q: number[]; }
-type Sprite =
-    | { k: number; kind: 'car'; o: Car }
-    | { k: number; kind: 'office'; o: OfficeGeom; id: number }
-    | { k: number; kind: 'home' }
-    | { k: number; kind: 'build'; b: Building }
-    | { k: number; kind: 'prop'; p: Prop }
-    | { k: number; kind: 'player' };
 
 export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLElement, hooks: GameHooks): GameController {
-    const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
     const t = hooks.t;
 
     // ───────── TUNING — manopole di bilanciamento (tutto ciò che si ritocca a mano sta QUI) ─────────
@@ -199,8 +191,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         warning: '#FFD23F', info: '#38E1C6', success: '#9CE37D', danger: '#FF6B6B', mutedText: '#9aa6b8', body: '#C9D3E1',
     };
     const BUILDING_COUNT = 10;
-    const BUILDING_SCALE = 0.8;       // riduzione massima dei palazzi (sagoma meno torreggiante in iso)
-    const BUILDING_FOOT_CAP = 25;     // footprint world max dopo la scala: il blocco verde ha semi-larghezza ~32, così resta SEMPRE un margine palazzo↔strada
+    const HOME_SCALE = 1.2;           // casa del giocatore: un filo più grande dello sprite, deve leggersi fra i palazzi (che hanno la scala del proprio riquadro, vedi generateCity)
 
     // Visibilità dei prop di scena (a11y) SENZA sacrificare il "realismo": mantiene tinta e croma
     // (OKLCH H+C) — l'albero resta verde, il lampione ambra — e ritocca SOLO la luminanza finché il
@@ -231,42 +222,54 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         return out;
     }
 
-    // ---- sprite: asset SVG pre-renderizzati UNA volta in canvas offscreen (cache), poi blittati ----
-    // Geometria/anchor arrivano dal manifest generato. Finché un'immagine non è pronta (o se manca),
-    // il disegno ricade sul vecchio vettoriale, così non c'è mai un buco a schermo.
-    interface BakedSprite { canvas: HTMLCanvasElement; ax: number; ay: number; w: number; h: number; }
+    // ---- sprite: asset SVG rasterizzati UNA volta in un canvas offscreen e registrati come TEXTURE Phaser ----
+    // Geometria/anchor arrivano dal manifest generato. Finché una texture non è pronta l'oggetto resta
+    // nascosto (il caricamento dura un istante e il gioco parte comunque dietro la schermata di benvenuto).
+    // Le texture si rasterizzano a una densità un filo sopra quella dello schermo, così restano nitide anche
+    // avvicinando la mappa: la scala di disegno (world) è costante, la fa la camera.
+    interface TexInfo { key: string; ax: number; ay: number; w: number; h: number; }
     let spriteDpr = Math.min(window.devicePixelRatio || 1, 2);
-    /** Banca un'immagine caricata in un canvas offscreen alla densità corrente (anchor/dim dal manifest). */
-    function bakeImg(img: HTMLImageElement, meta: BuroSpriteMeta): BakedSprite | null {
-        const off = document.createElement('canvas');
-        off.width = Math.max(1, Math.round(meta.w * spriteDpr));
-        off.height = Math.max(1, Math.round(meta.h * spriteDpr));
+    const texRes = (): number => Math.min(3, spriteDpr * 1.5);
+    let texGen = 0;   // generazione delle texture: cambia col dpr → le chiavi vecchie non si riusano
+    /** Registra un canvas come texture (chiave unica per generazione) e ne restituisce le info di disegno. */
+    function addTex(key: string, off: HTMLCanvasElement, w: number, h: number, ax: number, ay: number): TexInfo | null {
+        if (!scene) return null;
+        const k = key + '@' + texGen;
+        if (!scene.textures.exists(k)) scene.textures.addCanvas(k, off);
+        return { key: k, ax, ay, w, h };
+    }
+    /** Rasterizza un'immagine caricata in un canvas offscreen (anchor/dim dal manifest) e la registra. */
+    function bakeImg(key: string, img: HTMLImageElement, meta: BuroSpriteMeta): TexInfo | null {
+        const res = texRes(), off = document.createElement('canvas');
+        off.width = Math.max(1, Math.round(meta.w * res));
+        off.height = Math.max(1, Math.round(meta.h * res));
         const octx = off.getContext('2d');
         if (!octx) return null;
-        octx.setTransform(spriteDpr, 0, 0, spriteDpr, 0, 0);
+        octx.setTransform(res, 0, 0, res, 0, 0);
         octx.drawImage(img, 0, 0, meta.w, meta.h);
-        return { canvas: off, ax: meta.ax, ay: meta.ay, w: meta.w, h: meta.h };
+        return addTex(key, off, meta.w, meta.h, meta.ax, meta.ay);
     }
-    const spriteCache = new Map<string, BakedSprite | null>();   // undefined=mai visto, null=in caricamento/assente
-    function getSprite(id: string): BakedSprite | null {
+    const spriteCache = new Map<string, TexInfo | null>();   // undefined=mai visto, null=in caricamento/assente
+    function getSprite(id: string): TexInfo | null {
         const hit = spriteCache.get(id);
         if (hit !== undefined) return hit;
         spriteCache.set(id, null);
         const meta = BURO_SPRITE_META[id];
         if (!meta) return null;
-        const img = new Image();
-        img.onload = (): void => { const b = bakeImg(img, meta); if (b) spriteCache.set(id, b); };
-        img.onerror = (): void => { /* resta null → fallback vettoriale */ };
+        const gen = texGen, img = new Image();
+        img.onload = (): void => { if (gen !== texGen || disposed) return; const b = bakeImg(id, img, meta); if (b) spriteCache.set(id, b); };
+        img.onerror = (): void => { /* resta null → oggetto nascosto */ };
         img.src = hooks.assetUrl(id);
         return null;
     }
     // ---- auto: UNA forma per carrozzeria, COLORE applicato a RUNTIME ----
-    // Il markup SVG ha il token __BODY__ sulla carrozzeria: si scarica UNA volta per (tipo,dir) e poi si banca
-    // una variante per ogni colore (sostituzione token → data-URL → bake), tutto in cache. Così bastano
-    // <tipi>×4 file e ogni colore è gratis. Async come gli altri sprite (intanto fa fallback vettoriale).
-    const carText = new Map<string, string | null>();        // template SVG per "tipo.dir" (null=in fetch/assente)
-    const carBake = new Map<string, BakedSprite | null>();   // sprite bancato per "tipo.dir.colore"
-    function getCarSprite(type: string, dir: string, ci: number): BakedSprite | null {
+    // Il markup SVG ha il token __BODY__ sulla carrozzeria: si scarica UNA volta per (tipo,dir) e poi si
+    // rasterizza una variante per ogni colore (sostituzione token → data-URL → texture), tutto in cache.
+    // Così bastano <tipi>×4 file e ogni colore è gratis. (Il tint di Phaser moltiplica TUTTO lo sprite,
+    // vetri e fari compresi: per questo il colore resta una sostituzione nel markup.)
+    const carText = new Map<string, string | null>();     // template SVG per "tipo.dir" (null=in fetch/assente)
+    const carBake = new Map<string, TexInfo | null>();    // texture per "tipo.dir.colore"
+    function getCarSprite(type: string, dir: string, ci: number): TexInfo | null {
         const bk = type + '.' + dir + '.' + ci;
         const hit = carBake.get(bk);
         if (hit !== undefined) return hit;
@@ -275,28 +278,18 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         const td = type + '.' + dir, txt = carText.get(td);
         if (txt === undefined) {   // mai richiesto: scarica il template una volta sola
             carText.set(td, null);
-            fetch(hooks.assetUrl(id)).then(r => r.text()).then(t => carText.set(td, t)).catch(() => { /* resta null → fallback */ });
+            fetch(hooks.assetUrl(id)).then(r => r.text()).then(tx => carText.set(td, tx)).catch(() => { /* resta null */ });
             return null;
         }
         if (txt === null) return null;   // template ancora in arrivo
-        carBake.set(bk, null);           // testo pronto → tinta questo colore e bancalo
+        carBake.set(bk, null);           // testo pronto → tinta questo colore e rasterizzalo
         const svg = txt.split('__BODY__').join(carColors[ci]);
-        const img = new Image();
-        img.onload = (): void => { const b = bakeImg(img, meta); if (b) carBake.set(bk, b); };
-        img.onerror = (): void => { /* resta null → fallback vettoriale */ };
+        const gen = texGen, img = new Image();
+        img.onload = (): void => { if (gen !== texGen || disposed) return; const b = bakeImg('car.' + bk, img, meta); if (b) carBake.set(bk, b); };
+        img.onerror = (): void => { /* resta null */ };
         img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
         return null;
     }
-    /** Disegna uno sprite già bancato col suo anchor sul punto-schermo (sx,sy). True se disegnato. */
-    function blitBaked(s: BakedSprite | null, sx: number, sy: number, scale = 1): boolean {
-        if (!s) return false;
-        const k = scale * (zoom / ZOOM_BASE);   // adatta gli sprite (px fissi, tarati a ZOOM_BASE) al livello di zoom corrente
-        ctx.drawImage(s.canvas, sx - s.ax * k, sy - s.ay * k, s.w * k, s.h * k);
-        return true;
-    }
-    /** `scale` < 1 rimpicciolisce attorno all'anchor (la base resta ferma): per i palazzi crea uno stacco
-     *  dalla strada e abbassa la sagoma, così in vista isometrica non scavalcano la carreggiata. */
-    function blit(id: string, sx: number, sy: number, scale = 1): boolean { return blitBaked(getSprite(id), sx, sy, scale); }
     const carDir = (c: Car): string => c.dir.x > 0 ? 'e' : c.dir.x < 0 ? 'w' : c.dir.y < 0 ? 'n' : 's';
     const treeSpriteId = (seed: number): string => BURO_TREES[seed % BURO_TREES.length];
     const buildingSpriteId = (b: Building): string => BURO_BUILDINGS[b.typeIdx] + (pal.light ? BURO_BUILDING_LIGHT : '');
@@ -350,15 +343,15 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
     })();
 
     // ---- canvas ----
-    let W = 1000, H = 760;
+    // Il canvas lo disegna Phaser (WebGL, con ripiego Canvas2D). La risoluzione interna è quella fisica
+    // (CSS × dpr): lo ScaleManager lo riporta alla misura CSS con zoom = 1/dpr, la camera moltiplica per dpr.
+    let W = 1000, H = 760, dpr = Math.min(window.devicePixelRatio || 1, 2);
     function setupCanvas(): void {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        if (dpr !== spriteDpr) { spriteDpr = dpr; spriteCache.clear(); carBake.clear(); }   // sprite (auto incluse) ri-bancati alla nuova densità
-        const bw = Math.max(1, Math.round(stageEl.clientWidth)), bh = Math.max(1, Math.round(stageEl.clientHeight));
-        W = bw; H = bh;
-        canvas.style.width = bw + 'px'; canvas.style.height = bh + 'px';
-        canvas.width = Math.round(bw * dpr); canvas.height = Math.round(bh * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const d = Math.min(window.devicePixelRatio || 1, 2);
+        if (d !== spriteDpr) { spriteDpr = d; texGen++; spriteCache.clear(); carBake.clear(); vecCache.clear(); }   // texture (auto incluse) ri-rasterizzate alla nuova densità
+        dpr = d;
+        W = Math.max(1, Math.round(stageEl.clientWidth)); H = Math.max(1, Math.round(stageEl.clientHeight));
+        if (game?.isBooted) { game.scale.setZoom(1 / dpr); game.scale.resize(Math.round(W * dpr), Math.round(H * dpr)); }
     }
     const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
     const randInt = (n: number): number => Math.floor(Math.random() * n);
@@ -378,7 +371,8 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
     const eKey = (a: GNode, b: GNode): string => { const A = kk(a.ix, a.iy), B = kk(b.ix, b.iy); return A < B ? A + '|' + B : B + '|' + A; };
 
     let edgeSet!: Set<string>, edgeArr!: [GNode, GNode][], buildings!: Building[], props!: Prop[];
-    let roundabouts = new Set<string>();   // chiavi "ix,iy" dei nodi che sono mini-rotonde
+    let roundabouts = new Set<string>();
+    let parks = new Set<string>();         // isolati a parco ("ix,iy" della cella): prato più verde   // chiavi "ix,iy" dei nodi che sono mini-rotonde
     function generateCity(): void {
         const N = COLS * ROWS, par = [...Array(N).keys()];
         const find = (x: number): number => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
@@ -394,43 +388,50 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
             if (ra !== rb) { par[ra] = rb; edgeSet.add(eKey(a, b)); edgeArr.push([a, b]); }
             else if (Math.random() < 0.5) { edgeSet.add(eKey(a, b)); edgeArr.push([a, b]); }
         }
-        buildings = []; props = []; const skip = new Set<string>();
+        buildings = []; props = []; parks = new Set(); const skip = new Set<string>();
         OFFICES.forEach(o => [[o.ix - 1, o.iy - 1], [o.ix, o.iy - 1], [o.ix - 1, o.iy], [o.ix, o.iy]].forEach(c => skip.add(c[0] + ',' + c[1])));
         [[HOME.ix - 1, HOME.iy - 1], [HOME.ix, HOME.iy - 1], [HOME.ix - 1, HOME.iy], [HOME.ix, HOME.iy]].forEach(c => skip.add(c[0] + ',' + c[1]));
-        const blockHalf = CELL / 2 - ROAD_HALF - 12;          // semilato "edificabile" della cella (lontano dall'asfalto)
-        const treeAt = (cx: number, cy: number, spread: number): void => {   // un albero in un punto random off-road della cella
-            let px = cx, py = cy, ok = false;
-            for (let a = 0; a < 6 && !ok; a++) { px = cx + (Math.random() - 0.5) * spread; py = cy + (Math.random() - 0.5) * spread; ok = !onRoad(px, py); }
-            if (!ok) { px = cx + (Math.random() - 0.5) * 22; py = cy + (Math.random() - 0.5) * 22; }
+        // Isolati: l'interno edificabile è un quadrato di semilato INNER (dal centro cella al marciapiede, con
+        // margine). Ogni isolato sceglie una disposizione; i palazzi hanno ciascuno il proprio riquadro, quindi
+        // non si compenetrano mai e non escono dall'isolato. Gli angoli liberi prendono alberi.
+        const INNER = CELL / 2 - ROAD_HALF - SIDEWALK_W - 4, SLOT = INNER / 2;
+        const addBld = (x: number, y: number, half: number): void => {
+            const typeIdx = randInt(BURO_BUILDINGS.length), foot = BURO_SPRITE_META[BURO_BUILDINGS[typeIdx]].foot;
+            buildings.push({ cx: x, cy: y, s: foot, sc: half / foot, h: 5 + randInt(6), colIdx: typeIdx % BUILDING_COUNT, lit: Math.random() < 0.32, seed: randInt(1 << 20), typeIdx });
+        };
+        const treeIn = (x: number, y: number, j: number): void => {
             const r = Math.random();
-            props.push({ kind: r < 0.78 ? 'tree' : r < 0.92 ? 'bed' : 'lamp', x: px, y: py, seed: randInt(1 << 16) });
+            props.push({ kind: r < 0.85 ? 'tree' : 'bed', x: x + (Math.random() - 0.5) * j, y: y + (Math.random() - 0.5) * j, seed: randInt(1 << 16) });
         };
         for (let i = 0; i < lastX; i++) for (let j = 0; j < lastY; j++) {
             if (skip.has(i + ',' + j)) continue;
             const cx = gx(i) + CELL / 2, cy = gy(j) + CELL / 2;
-            if (Math.random() < 0.6) {
-                // ISOLATO EDIFICATO: un grappolo di palazzi affiancati riempie il blocco grande (look "città"),
-                // disposti su una griglia 2×2 jitterata nello spazio libero della cella — mai sull'asfalto (onRoad).
-                const slots = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
-                for (let s = slots.length - 1; s > 0; s--) { const k = randInt(s + 1); [slots[s], slots[k]] = [slots[k], slots[s]]; }
-                const want = 2 + randInt(3);                  // 2..4 palazzi per isolato
-                const off = Math.min(22, blockHalf * 0.6);    // distanza dei palazzi dal centro cella
-                let placed = 0;
-                for (const [sx, sy] of slots) {
-                    if (placed >= want) break;
-                    const bx = cx + sx * off + (Math.random() - 0.5) * off * 0.6, by = cy + sy * off + (Math.random() - 0.5) * off * 0.6;
-                    if (onRoad(bx, by)) continue;
-                    const typeIdx = randInt(BURO_BUILDINGS.length);
-                    const foot = BURO_SPRITE_META[BURO_BUILDINGS[typeIdx]].foot;
-                    buildings.push({ cx: bx, cy: by, s: foot, h: Math.random() < 0.22 ? 11 + randInt(7) : 5 + randInt(6), colIdx: typeIdx % BUILDING_COUNT, lit: Math.random() < 0.32, seed: randInt(1 << 20), typeIdx });
-                    placed++;
-                }
-                if (!placed) { const typeIdx = randInt(BURO_BUILDINGS.length); const foot = BURO_SPRITE_META[BURO_BUILDINGS[typeIdx]].foot; buildings.push({ cx, cy, s: foot, h: 5 + randInt(6), colIdx: typeIdx % BUILDING_COUNT, lit: Math.random() < 0.32, seed: randInt(1 << 20), typeIdx }); }
-                for (let tt = randInt(3); tt > 0; tt--) treeAt(cx, cy, CELL * 0.62);   // qualche albero a contorno
+            const slots = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sy]) => ({ x: cx + sx * SLOT, y: cy + sy * SLOT }));
+            for (let k = slots.length - 1; k > 0; k--) { const q = randInt(k + 1); [slots[k], slots[q]] = [slots[q], slots[k]]; }
+            const r = Math.random();
+            if (r < 0.2) {
+                // TORRE: un palazzo grande al centro, alberi agli angoli rimasti a vista
+                addBld(cx, cy, INNER * 0.78);
+                if (Math.random() < 0.5) treeIn(slots[0].x + (slots[0].x - cx) * 0.25, slots[0].y + (slots[0].y - cy) * 0.25, 4);
+            } else if (r < 0.62) {
+                // ISOLATO FITTO: 3-4 palazzi, uno per riquadro
+                const n = 3 + randInt(2);
+                slots.forEach((sl, k) => { if (k < n) addBld(sl.x, sl.y, SLOT - 2); else treeIn(sl.x, sl.y, 10); });
+            } else if (r < 0.78) {
+                // MISTO: 2 palazzi e verde
+                slots.forEach((sl, k) => { if (k < 2) addBld(sl.x, sl.y, SLOT - 2); else treeIn(sl.x, sl.y, 14); });
             } else {
-                // ISOLATO VERDE: parco/alberi a riempire il blocco grande (niente prop sull'asfalto).
-                for (let n = 3 + randInt(4); n > 0; n--) treeAt(cx, cy, CELL * 0.62);
+                // PARCO: prato più verde, alberi sparsi e qualche aiuola
+                parks.add(kk(i, j));
+                for (let n = 5 + randInt(4); n > 0; n--) treeIn(cx + (Math.random() - 0.5) * INNER * 1.6, cy + (Math.random() - 0.5) * INNER * 1.6, 0);
             }
+        }
+        // Lampioni sugli angoli dei marciapiedi degli incroci (non più sparsi negli isolati).
+        const corner = ROAD_HALF + SIDEWALK_W / 2;
+        for (let i = 0; i <= lastX; i++) for (let j = 0; j <= lastY; j++) {
+            if (!DIR_LIST.some(d => neighbor(i, j, d)) || Math.random() > 0.45) continue;
+            const sx = Math.random() < 0.5 ? -1 : 1, sy = Math.random() < 0.5 ? -1 : 1;
+            props.push({ kind: 'lamp', x: gx(i) + sx * corner, y: gy(j) + sy * corner, seed: randInt(1 << 16) });
         }
         const place = (ix: number, iy: number): { bx: number; by: number; dx: number; dy: number } => {
             const inB = (x: number, y: number): boolean => x >= 0 && y >= 0 && x <= lastX && y <= lastY;
@@ -452,6 +453,16 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         };
         OFFICES.forEach(o => { const r = place(o.ix, o.iy); o.bx = r.bx; o.by = r.by; o.dx = r.dx; o.dy = r.dy; });
         { const r = place(HOME.ix, HOME.iy); HOME.bx = r.bx; HOME.by = r.by; HOME.dx = r.dx; HOME.dy = r.dy; }
+        // Isolati riservati attorno a casa e uffici: quelli rimasti vuoti diventano giardini (alberi agli angoli),
+        // quello con l'edificio resta sgombro. Gli alberi non bloccano il passo: l'accesso allo sportello non cambia.
+        const occupied = new Set([HOME, ...OFFICES].map(o => kk(Math.floor(o.bx / CELL), Math.floor(o.by / CELL))));
+        skip.forEach(key => {
+            const [i, j] = key.split(',').map(Number);
+            if (occupied.has(key) || i < 0 || j < 0 || i >= lastX || j >= lastY) return;
+            parks.add(key);
+            const cx = gx(i) + CELL / 2, cy = gy(j) + CELL / 2;
+            [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sy]) => { if (Math.random() < 0.75) treeIn(cx + sx * SLOT, cy + sy * SLOT, 12); });
+        });
 
         // Mini-rotonde: scegli alcuni incroci a 4 vie (interni, lontani da uffici/casa), distribuiti uniformemente.
         roundabouts = new Set();
@@ -471,22 +482,6 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         if (nx < 0 || nx > lastX || ny < 0 || ny > lastY) return null;
         return edgeSet.has(eKey({ ix, iy }, { ix: nx, iy: ny })) ? { ix: nx, iy: ny } : null;
     };
-    // Il punto-mondo (x,y) cade su una STRADA (asfalto)? Guarda la linea di griglia più vicina su ciascun
-    // asse e, SOLO se lì esiste davvero un segmento stradale (edgeSet), verifica la distanza dal margine.
-    // Usato in generazione per non piazzare prop (alberi…) in mezzo alla carreggiata.
-    function onRoad(x: number, y: number): boolean {
-        const i = Math.round(x / CELL);
-        if (i >= 0 && i <= lastX && Math.abs(x - i * CELL) < PROP_ROAD_CLEAR) {
-            const jj = clamp(Math.floor(y / CELL), 0, lastY - 1);
-            if (edgeSet.has(eKey({ ix: i, iy: jj }, { ix: i, iy: jj + 1 }))) return true;
-        }
-        const j = Math.round(y / CELL);
-        if (j >= 0 && j <= lastY && Math.abs(y - j * CELL) < PROP_ROAD_CLEAR) {
-            const ii = clamp(Math.floor(x / CELL), 0, lastX - 1);
-            if (edgeSet.has(eKey({ ix: ii, iy: j }, { ix: ii + 1, iy: j }))) return true;
-        }
-        return false;
-    }
 
     const ZOOM_BASE = 0.9, ZOOM_MIN = 0.5, ZOOM_MAX = 1.5;   // 0.9 = zoom a cui sono tarati gli sprite
     // Estensione isometrica del mondo (coord. raw): raw.x = x−y ∈ [−worldH, worldW], raw.y = (x+y)/2 ∈ [0, (worldW+worldH)/2].
@@ -529,7 +524,6 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
     // così le auto stanno sempre sull'asfalto e la carreggiata è larga (città trafficata, edifici secondari).
     const ROAD_HALF = LANE_OFF + (LANES - 1) * LANE_GAP + CAR_HALF;   // semilarghezza asfalto in world
     const SIDEWALK_W = TUNING.sidewalkW;                             // marciapiede per lato (world)
-    const PROP_ROAD_CLEAR = ROAD_HALF + 10;                          // alberi/aiuole/lampioni: vietati entro questo margine dall'asfalto → niente prop in mezzo alla strada
     // Distribuzione del traffico "a campana": la probabilità che un'auto punti verso di te DECADE
     // gaussianamente con la distanza (in passi). Vicino → quasi tutte convergono (flusso costante su
     // cui salire); lontano → la spinta svanisce e le auto vagano libere → la città resta popolata e
@@ -742,7 +736,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
     let hops = 0, ridingMin = 0, footMin = 0, queueMin = 0, routeLog: number[] = [];
     let tut = 0, tutorialSeen = hooks.tutorialDone(), movedDist = 0, rodeOnce = false;   // tutorial già fatto? (cookie) → si salta
     let floats: FloatTxt[] = [], ring: Ring | null = null;
-    let walkPhase = 0, walkAmt = 0, walkDir = { x: 1, y: 0 };
+    let walkPhase = 0, walkAmt = 0;
     let jumpAnim: { fx: number; fy: number; fromBase: number; toBase: number; born: number; dur: number } | null = null;
     let distGoal = new Map<string, number>(), distGoalKey = -1;   // campo BFS verso lo sportello: ricalcolato SOLO al cambio ufficio (non ogni frame)
     let perfScale = 1, lite = false;                              // qualità adattiva: su device lenti meno auto + niente effetti costosi
@@ -895,13 +889,20 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         }
         return adv || near;
     }
+    // Ufficio: sprite a scala OFFICE_SCALE; il corpo (semilato 19 a scala 1, gradini esclusi) dà la collisione.
+    const OFFICE_SCALE = 1.25, OFFICE_HALF = 19 * OFFICE_SCALE;
     function blocked(x: number, y: number): boolean {
         const pr = 5;
         // raggio = footprint EFFETTIVO (come a schermo: foot · scala-blit), non il foot grezzo: altrimenti
         // la collisione è più larga del palazzo disegnato e, coi grappoli, creerebbe muri invisibili in strada.
-        for (const b of buildings) { const r = b.s * Math.min(BUILDING_SCALE, BUILDING_FOOT_CAP / b.s); if (Math.abs(x - b.cx) < r + pr && Math.abs(y - b.cy) < r + pr) return true; }
-        for (const o of OFFICES) { if (Math.abs(x - o.bx) < 20 + pr && Math.abs(y - o.by) < 20 + pr) return true; }
+        for (const b of buildings) { const r = b.s * b.sc; if (Math.abs(x - b.cx) < r + pr && Math.abs(y - b.cy) < r + pr) return true; }
+        for (const o of OFFICES) { if (Math.abs(x - o.bx) < OFFICE_HALF + pr && Math.abs(y - o.by) < OFFICE_HALF + pr) return true; }
         return false;
+    }
+    /** Il giocatore (raggio 5) è a contatto con l'edificio di un ufficio o di casa: box di 20 + 5 di raggio + 10 di tolleranza. */
+    function touchesBuilding(x: number, y: number, o: { bx: number; by: number }): boolean {
+        const reach = OFFICE_HALF + 5 + 10;   // ingombro + margine di collisione + un passo
+        return Math.abs(x - o.bx) < reach && Math.abs(y - o.by) < reach;
     }
     function startJump(fx: number, fy: number, fromBase: number, toBase: number): void { jumpAnim = { fx, fy, fromBase, toBase, born: performance.now(), dur: 0.34 }; }
 
@@ -987,6 +988,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         clockMin += cost; queueMin += cost; hooks.onFlash(); emitClock();
         // Salva il progresso a ogni timbro (non all'ultimo: lì la pratica è conclusa e endGame pulisce).
         if (gotStamp && !winPending) saveRun();
+        pendingBurst = gotStamp ? { oid, big: winPending } : null;   // la festa parte quando si chiude la finestra (ora coprirebbe la mappa)
         hooks.onServe({ header: t('buroServeHeader'), office: officeFull(oid), lines, cost: t('buroCost', Math.round(cost), hhmm(clockMin)), next });
     }
     // Tappa a casa: recuperi il documento mancante e torni all'ufficio. Nessun timbro, piccolo costo.
@@ -1004,6 +1006,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
     function dismissServe(): void {
         if (!serveOpen) return;
         serveOpen = false; hooks.onServe(null); paused = false;
+        if (pendingBurst) { const o = OFFICES[pendingBurst.oid]; burst(o.bx, o.by, pendingBurst.big); pendingBurst = null; }
         if (winPending) { endGame(true); return; }
         if (clockMin >= CLOSE_MIN) { endGame(false); return; }
         updatePrat();
@@ -1076,7 +1079,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
                 const step = WALK_SPEED * mag * dt, ox = player.x, oy = player.y;
                 let nx = clamp(ox + wx * step, 0, worldW); if (blocked(nx, oy)) nx = ox;
                 let ny = clamp(oy + wy * step, 0, worldH); if (blocked(nx, ny)) ny = oy;
-                const dd = Math.hypot(nx - ox, ny - oy); if (dd > 0) { player.x = nx; player.y = ny; movedDist += dd; moved = true; footStep = dd; walkDir = { x: wx, y: wy }; }
+                const dd = Math.hypot(nx - ox, ny - oy); if (dd > 0) { player.x = nx; player.y = ny; movedDist += dd; moved = true; footStep = dd; }
             }
         }
         const walking = footStep > 0 && !player.riding;
@@ -1099,7 +1102,10 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
             else if (tut === 2 && rodeOnce && !player.riding) { tut = 3; setCoach(3); }
         }
         const cur = queue[0];
-        if (cur != null) { const o = targetGeom(cur); const inR = Math.hypot(player.x - o.dx, player.y - o.dy) < 46 || Math.hypot(player.x - gx(o.ix), player.y - gy(o.iy)) < 40; if (inR && !atCounter && tut >= 4) { atCounter = true; if (isHome(cur)) serveHome(); else serve(cur); } if (!inR) atCounter = false; }
+        // Si entra dall'ingresso sulla strada (door), dall'incrocio, oppure arrivando a piedi fino al palazzo da
+        // qualunque lato: l'edificio sta al centro dell'isolato, ~100 unità dentro la strada, e chi lo raggiungeva
+        // camminando sul prato restava lì davanti senza che lo sportello si aprisse.
+        if (cur != null) { const o = targetGeom(cur); const inR = Math.hypot(player.x - o.dx, player.y - o.dy) < 46 || Math.hypot(player.x - gx(o.ix), player.y - gy(o.iy)) < 40 || (!player.riding && touchesBuilding(player.x, player.y, o)); if (inR && !atCounter && tut >= 4) { atCounter = true; if (isHome(cur)) serveHome(); else serve(cur); } if (!inR) atCounter = false; }
         // BFS verso l'obiettivo (ufficio o casa): ricalcola solo quando l'obiettivo cambia, non ogni frame.
         if (cur != null && tut >= 4) { if (cur !== distGoalKey) { const g = targetGeom(cur); distGoal = bfsField({ ix: g.ix, iy: g.iy }); distGoalKey = cur; } }
         else if (distGoalKey !== -1) { distGoal = new Map(); distGoalKey = -1; }
@@ -1120,253 +1126,334 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         emitClock(); emitAct();
     }
 
-    // ---- render ----
-    function diamond(x: number, y: number, s: number, l: number): void { const a = iso(x - s, y, l), b = iso(x, y - s, l), c = iso(x + s, y, l), d = iso(x, y + s, l); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); }
-    function isoLine(a: Vec, b: Vec, w: number, col: string, lift = 0): void { const p = iso(a.x, a.y, lift), q = iso(b.x, b.y, lift); if (!onScreen(p, 80) && !onScreen(q, 80)) return; ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke(); }
-    function poly(pts: Vec[], col: string): void { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y); ctx.closePath(); ctx.fill(); }
-    // Ombreggiatura per-faccia con overlay traslucido invece di scurire il colore: così
-    // box/boxR accettano QUALSIASI stringa colore CSS (rgb/oklch/var del tema), non solo hex.
-    function face(pts: Vec[], col: string, dark: number): void { poly(pts, col); if (dark > 0) poly(pts, `rgba(0,0,0,${dark})`); }
-    function box(cx: number, cy: number, s: number, h: number, col: string): void { const t0 = iso(cx - s, cy - s, h), t1 = iso(cx + s, cy - s, h), t2 = iso(cx + s, cy + s, h), t3 = iso(cx - s, cy + s, h), b1 = iso(cx + s, cy - s, 0), b2 = iso(cx + s, cy + s, 0), b3 = iso(cx - s, cy + s, 0); face([t1, t2, b2, b1], col, 0.4); face([t2, t3, b3, b2], col, 0.55); poly([t0, t1, t2, t3], col); }
-    function boxR(cx: number, cy: number, hx: number, hy: number, z0: number, z1: number, col: string): void { const t0 = iso(cx - hx, cy - hy, z1), t1 = iso(cx + hx, cy - hy, z1), t2 = iso(cx + hx, cy + hy, z1), t3 = iso(cx - hx, cy + hy, z1), a1 = iso(cx + hx, cy - hy, z0), a2 = iso(cx + hx, cy + hy, z0), a3 = iso(cx - hx, cy + hy, z0); face([t1, t2, a2, a1], col, 0.4); face([t2, t3, a3, a2], col, 0.55); poly([t0, t1, t2, t3], col); }
-    function drawCar(c: Car): void {
-        const horiz = c.dir.x !== 0, hx = horiz ? 23 : 12, hy = horiz ? 12 : 23, cx = c.x, cy = c.y, sf = zoom / ZOOM_BASE;
-        boxR(cx, cy, hx, hy, 0, 9, c.color);
-        const cbx = cx - c.dir.x * hx * 0.12, cby = cy - c.dir.y * hy * 0.12;
-        const chx = horiz ? hx * 0.52 : hx * 0.78, chy = horiz ? hy * 0.78 : hy * 0.52;
-        boxR(cbx, cby, chx, chy, 9, 17, '#223647');
-        const px = horiz ? 0 : 1, py = horiz ? 1 : 0, across = horiz ? hy : hx;
-        const fx = cx + c.dir.x * hx * 0.96, fy = cy + c.dir.y * hy * 0.96;
-        ctx.fillStyle = '#fff3c4';
-        [-0.55, 0.55].forEach(s => { const p = iso(fx + px * across * s, fy + py * across * s, 6); ctx.beginPath(); ctx.ellipse(p.x, p.y, 3 * sf, 1.6 * sf, 0, 0, 7); ctx.fill(); });
-        // l'indicatore di svolta (linea gialla sul lato) è disegnato nel pass overlay del render
-    }
-    function buildingDetails(b: Building, bcol: string): void {
-        const s = b.s, h = b.h, cx = b.cx, cy = b.cy;
-        if (h < 8) return;
-        const rows = h >= 12 ? 2 : 1, cols = 2;
-        const lit = 'rgba(255,216,150,0.85)', dk = 'rgba(12,18,28,0.5)';
-        const P = (fc: 'R' | 'F', u: number, v: number): Vec => fc === 'R' ? iso(cx + s, cy - s + u * 2 * s, v * h) : iso(cx - s + u * 2 * s, cy + s, v * h);
-        const wu = 0.26, wv = rows > 1 ? 0.26 : 0.42;
-        for (const fc of ['R', 'F'] as const) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-            const u0 = 0.18 + c * 0.40, v0 = 0.18 + r * (0.62 / rows);
-            const on = ((b.seed >> (r * 3 + c + (fc === 'F' ? 5 : 0))) & 1) === 1;
-            poly([P(fc, u0, v0 + wv), P(fc, u0 + wu, v0 + wv), P(fc, u0 + wu, v0), P(fc, u0, v0)], on ? lit : dk);
-        }
-        // volume tecnico sul tetto: stesso colore dell'edificio, leggermente scurito a overlay.
-        if (h >= 12) { boxR(cx + s * 0.22, cy + s * 0.1, s * 0.22, s * 0.22, h, h + Math.min(9, s * 0.32), bcol); }
-    }
-    function drawProp(p: Prop): void {
-        if (p.kind === 'tree') {
-            const sd = p.seed, h = 8 + (sd & 3);
-            boxR(p.x, p.y, 2.4, 2.4, 0, h, vis('#4a3526'));
-            const tiers = [{ r: 11 + (sd & 3), z0: h - 1, z1: h + 12, lo: vis('#1c5230'), hi: vis('#2c763f') }, { r: 7 + ((sd >> 2) & 3), z0: h + 8, z1: h + 21 + ((sd >> 4) & 5), lo: vis('#236439'), hi: vis('#36864c') }];
-            const K = 7;
-            for (const ti of tiers) {
-                const apex = iso(p.x, p.y, ti.z1), pts: Vec[] = [];
-                for (let k = 0; k < K; k++) { const a = (k / K) * 6.283 + (sd & 7) * 0.1; const jag = (k % 2 === 0 ? 1 : 0.5) * (0.82 + ((sd >> (k % 12)) & 3) * 0.12), rr = ti.r * jag; pts.push(iso(p.x + Math.cos(a) * rr, p.y + Math.sin(a) * rr, ti.z0)); }
-                for (let k = 0; k < K; k++) poly([apex, pts[k], pts[(k + 1) % K]], k % 2 === 0 ? ti.hi : ti.lo);
-            }
-        } else if (p.kind === 'lamp') {
-            boxR(p.x, p.y, 1.6, 1.6, 0, 30, vis('#39424f'));
-            const hp = iso(p.x, p.y, 33), sf = zoom / ZOOM_BASE;
-            ctx.globalAlpha = 0.22; ctx.fillStyle = '#ffd98a'; ctx.beginPath(); ctx.ellipse(hp.x, hp.y, 11 * sf, 5.5 * sf, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
-            ctx.fillStyle = '#ffe7a6'; ctx.beginPath(); ctx.ellipse(hp.x, hp.y, 4 * sf, 2.2 * sf, 0, 0, 7); ctx.fill();
-        } else {
-            const sf = zoom / ZOOM_BASE;
-            ctx.fillStyle = vis('#24502c'); diamond(p.x, p.y, 12, 0); ctx.fill();
-            const fc = ['#E5736B', '#E7C04A', '#D98AD0', '#7FB3E5'];
-            for (let k = 0; k < 4; k++) { const a = ((p.seed >> (k * 3)) & 7) / 8 * 6.283, rr = 5 + ((p.seed >> (k + 9)) & 3); const fp = iso(p.x + Math.cos(a) * rr, p.y + Math.sin(a) * rr, 1); ctx.fillStyle = fc[k]; ctx.beginPath(); ctx.ellipse(fp.x, fp.y, 2.4 * sf, 1.4 * sf, 0, 0, 7); ctx.fill(); }
-        }
-    }
-    function drawFloats(): void {
-        const now = performance.now(); floats = floats.filter(f => now - f.born < 1300);
-        const fs = Math.max(20, Math.round(W * 0.030)); ctx.textAlign = 'center'; ctx.font = `bold ${fs}px ui-sans-serif`; ctx.lineJoin = 'round';
-        floats.forEach(f => { const k = (now - f.born) / 1300, y = f.y - k * 46; ctx.globalAlpha = Math.min(1, (1 - k) * 1.4); ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(6,9,15,.85)'; ctx.strokeText(f.text, f.x, y); ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, y); }); ctx.globalAlpha = 1;
-    }
-    function drawRing(): void { if (!ring) return; const now = performance.now(), k = (now - ring.born) / 430; if (k >= 1) { ring = null; return; } ctx.globalAlpha = 1 - k; ctx.strokeStyle = pal.info; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(ring.x, ring.y, 9 + k * 28, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+    // ---- render (Phaser) ----
+    // Il mondo Phaser è lo spazio isometrico "raw" (raw(x,y) = (x−y, (x+y)/2)); la camera fa zoom e scorrimento.
+    // camX/camY/zoom restano la verità (clamp, inseguimento, zoom salvato: invariati): a ogni frame la camera
+    // Phaser li ricopia. Strati, dal basso:
+    //   • suolo STATICO (isolati, marciapiedi, asfalto, mezzeria, rotonde, ombre fisse) disegnato UNA volta in
+    //     blocchi di celle, ognuno acceso solo se in vista: niente più ridisegno dell'intera città a ogni frame;
+    //   • effetti a terra del frame (percorso evidenziato, anello dello sportello, ombra del giocatore);
+    //   • oggetti (palazzi, alberi, lampioni, aiuole, uffici, casa, auto, giocatore) come immagini ordinate per
+    //     profondità x+y: l'ordinamento del pittore lo fa il display list di Phaser;
+    //   • sovrimpressione in coordinate SCHERMO (etichette, mirino, frecce di svolta, bussola, scritte): il suo
+    //     contenitore segue la camera con scala 1/zoom, quindi misure e testi restano in px CSS come prima.
+    const D_GROUND = -4e7, D_WALK = -3e7, D_ROAD = -2e7, D_MARK = -1e7, D_UNDER = -5e6, D_OVER = 1e9;
+    const FONT = 'ui-sans-serif, system-ui, sans-serif';
+    const INK = 0x06090f;   // alone scuro dietro scritte e segni: leggibili su mappa chiara o scura
+    let game: PhaserT.Game | null = null, scene: PhaserT.Scene | null = null, disposed = false;
 
-    const sprites: Sprite[] = [];
-    function render(): void {
-        ctx.fillStyle = pal.void; ctx.fillRect(0, 0, W, H);
-        // Look mappa isometrica: isolati verdi, poi una banda marciapiede (spazio pedonale) e
-        // l'asfalto scuro al centro del corridoio stradale. Verde un filo più stretto del mezzo-cella
-        // per lasciare il corridoio (marciapiede+asfalto).
-        ctx.fillStyle = pal.ground;
-        for (let i = 0; i < lastX; i++) for (let j = 0; j < lastY; j++) { const c = iso(gx(i) + CELL / 2, gy(j) + CELL / 2, 0); if (onScreen(c, CELL)) { diamond(gx(i) + CELL / 2, gy(j) + CELL / 2, CELL / 2 - 44, 0); ctx.fill(); } }
-        const RW = Math.max(24, 2 * ROAD_HALF * zoom);           // asfalto largo quanto serve a coprire TUTTE le corsie (le auto restano sull'asfalto)
-        const BAND = RW + 2 * SIDEWALK_W * zoom;                 // + marciapiedi ai lati
-        edgeArr.forEach(([a, b]) => isoLine({ x: gx(a.ix), y: gy(a.iy) }, { x: gx(b.ix), y: gy(b.iy) }, BAND, pal.sidewalk));
-        edgeArr.forEach(([a, b]) => isoLine({ x: gx(a.ix), y: gy(a.iy) }, { x: gx(b.ix), y: gy(b.iy) }, RW, pal.road));
-        // Isole delle mini-rotonde: cordolo + verde al centro del nodo (sotto auto e sprite).
-        roundabouts.forEach(key => {
-            const [ix, iy] = key.split(',').map(Number);
-            const c = iso(gx(ix), gy(iy), 0); if (!onScreen(c, 80)) return;
-            const rx = RB_ISLAND * zoom, ry = rx * 0.5;
-            ctx.fillStyle = pal.sidewalk; ctx.beginPath(); ctx.ellipse(c.x, c.y, rx, ry, 0, 0, 7); ctx.fill();
-            ctx.fillStyle = vis('#24502c'); ctx.beginPath(); ctx.ellipse(c.x, c.y, rx * 0.68, ry * 0.68, 0, 0, 7); ctx.fill();
-        });
-        const MARK = 'rgba(255,255,255,0.85)';
-        // Mezzeria: linea bianca SOTTILE e TRATTEGGIATA al centro della carreggiata, accorciata agli
-        // estremi così non invade gli incroci. Tratteggio + sottigliezza evitano il groviglio di righe
-        // nelle curve e nei crocevia (dove prima i segmenti continui si accavallavano). Sotto auto/sprite.
-        const sf0 = zoom / ZOOM_BASE;
-        ctx.save();
-        ctx.strokeStyle = MARK; ctx.lineCap = 'butt'; ctx.lineWidth = Math.max(1.4, RW * 0.028); ctx.setLineDash([13 * sf0, 12 * sf0]);
+    // Colori CSS qualsiasi (hex, rgb, oklch, var risolte dal tema) → numero + alpha per la Graphics di Phaser.
+    // Si legge il pixel da un canvas 1×1: è l'unico modo che capisce ogni sintassi di colore del browser.
+    const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    const colCache = new Map<string, [number, number]>();
+    function rgb(css: string): [number, number] {
+        const hit = colCache.get(css);
+        if (hit) return hit;
+        let out: [number, number] = [0x808080, 1];
+        if (probe) {
+            probe.clearRect(0, 0, 1, 1); probe.fillStyle = '#000'; probe.fillStyle = css; probe.fillRect(0, 0, 1, 1);
+            const d = probe.getImageData(0, 0, 1, 1).data;
+            const a = d[3] / 255;
+            out = [(d[0] << 16) | (d[1] << 8) | d[2], a];   // getImageData NON è premoltiplicato: i canali sono già quelli veri
+        }
+        colCache.set(css, out);
+        return out;
+    }
+    /** Miscela due colori numerici (k = quota del secondo). */
+    const mix = (a: number, b: number, k: number): number => {
+        const ch = (n: number, sh: number): number => (n >> sh) & 255, m = (sh: number): number => Math.round(ch(a, sh) * (1 - k) + ch(b, sh) * k);
+        return (m(16) << 16) | (m(8) << 8) | m(0);
+    };
+    const fill = (g: PhaserT.GameObjects.Graphics, css: string, k = 1): void => { const [c, a] = rgb(css); g.fillStyle(c, a * k); };
+    const line = (g: PhaserT.GameObjects.Graphics, w: number, css: string, k = 1): void => { const [c, a] = rgb(css); g.lineStyle(w, c, a * k); };
+
+    // Primitive in coordinate raw (mondo Phaser).
+    const R = (x: number, y: number): Vec => raw(x, y);
+    function diamondR(g: PhaserT.GameObjects.Graphics, x: number, y: number, s: number): void {
+        g.fillPoints([R(x - s, y), R(x, y - s), R(x + s, y), R(x, y + s)], true);   // un poligono solo: due triangoli lascerebbero una cucitura in Canvas2D
+    }
+    /** Tratto spesso fra due punti raw (larghezza misurata a schermo, come lo stroke del canvas di prima). */
+    function band(g: PhaserT.GameObjects.Graphics, a: Vec, b: Vec, w: number): void {
+        const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1, nx = -dy / L * w / 2, ny = dx / L * w / 2;
+        g.fillPoints([{ x: a.x + nx, y: a.y + ny }, { x: b.x + nx, y: b.y + ny }, { x: b.x - nx, y: b.y - ny }, { x: a.x - nx, y: a.y - ny }], true);
+    }
+    function dash(g: PhaserT.GameObjects.Graphics, a: Vec, b: Vec, on: number, off: number, phase = 0): void {
+        const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy); if (L <= 0) return;
+        const ux = dx / L, uy = dy / L, per = on + off;
+        for (let s = -(((phase % per) + per) % per); s < L; s += per) {
+            const s0 = Math.max(0, s), s1 = Math.min(L, s + on);
+            if (s1 > s0) g.lineBetween(a.x + ux * s0, a.y + uy * s0, a.x + ux * s1, a.y + uy * s1);
+        }
+    }
+
+    // ---- suolo statico, a blocchi ----
+    const CH = 5;   // celle per lato di un blocco
+    interface Chunk { gs: PhaserT.GameObjects.Graphics[]; x0: number; y0: number; x1: number; y1: number; }
+    let chunks: Chunk[] = [], staticFor: unknown = null, staticPal: Palette | null = null;
+    function buildStatic(): void {
+        if (!scene) return;
+        chunks.forEach(c => c.gs.forEach(g => g.destroy())); chunks = [];
+        const nx = Math.ceil(COLS / CH), ny = Math.ceil(ROWS / CH), sc = scene;
+        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++)
+            chunks.push({ gs: [D_GROUND, D_WALK, D_ROAD, D_MARK].map(d => sc.add.graphics().setDepth(d)), x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+        const at = (x: number, y: number, ext: number): Chunk => {   // blocco del punto (game) + allarga i suoi limiti raw
+            const c = chunks[clamp(Math.floor(y / (CH * CELL)), 0, ny - 1) * nx + clamp(Math.floor(x / (CH * CELL)), 0, nx - 1)];
+            const r = R(x, y); c.x0 = Math.min(c.x0, r.x - ext); c.x1 = Math.max(c.x1, r.x + ext); c.y0 = Math.min(c.y0, r.y - ext); c.y1 = Math.max(c.y1, r.y + ext);
+            return c;
+        };
+        const RWw = 2 * ROAD_HALF, BANDw = RWw + 2 * SIDEWALK_W;
+        // Isolati PIENI (quadrato della cella; strade e marciapiedi ci passano sopra): niente più vuoti scuri
+        // fra prato e strada. I parchi hanno il terreno virato al verde, gli altri il colore del tema.
+        const [gc, ga] = rgb(pal.ground), park = mix(gc, 0x2f7a46, 0.38);
+        for (let i = 0; i < lastX; i++) for (let j = 0; j < lastY; j++) {
+            const x = gx(i) + CELL / 2, y = gy(j) + CELL / 2, g = at(x, y, CELL).gs[0];
+            g.fillStyle(parks.has(kk(i, j)) ? park : gc, ga);
+            g.fillPoints([R(gx(i), gy(j)), R(gx(i + 1), gy(j)), R(gx(i + 1), gy(j + 1)), R(gx(i), gy(j + 1))], true);
+        }
+        chunks.forEach(c => { fill(c.gs[1], pal.sidewalk); fill(c.gs[2], pal.road); line(c.gs[3], Math.max(1.4, RWw * 0.028), 'rgba(255,255,255,0.85)'); });
+        const nodes = new Set<string>();
         edgeArr.forEach(([a, b]) => {
-            const p = iso(gx(a.ix), gy(a.iy)), q = iso(gx(b.ix), gy(b.iy));
-            if (!onScreen(p, 80) && !onScreen(q, 80)) return;
+            const p = R(gx(a.ix), gy(a.iy)), q = R(gx(b.ix), gy(b.iy)), c = at((gx(a.ix) + gx(b.ix)) / 2, (gy(a.iy) + gy(b.iy)) / 2, CELL);
+            band(c.gs[1], p, q, BANDw); band(c.gs[2], p, q, RWw);
+            nodes.add(kk(a.ix, a.iy)); nodes.add(kk(b.ix, b.iy));
+            // Mezzeria: tratteggio sottile al centro, accorciato agli estremi per non invadere gli incroci.
             let dx = q.x - p.x, dy = q.y - p.y; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
-            const inset = Math.min(L * 0.5 - 1, RW * 0.62);   // ferma il tratteggio prima del quadrato dell'incrocio
-            ctx.beginPath(); ctx.moveTo(p.x + dx * inset, p.y + dy * inset); ctx.lineTo(q.x - dx * inset, q.y - dy * inset); ctx.stroke();
+            const inset = Math.min(L * 0.5 - 1, RWw * 0.62);
+            dash(c.gs[3], { x: p.x + dx * inset, y: p.y + dy * inset }, { x: q.x - dx * inset, y: q.y - dy * inset }, 13 / ZOOM_BASE, 12 / ZOOM_BASE);
         });
-        ctx.setLineDash([]);
-        ctx.restore();
-        // Percorso/indicazioni in giallo SEMI-TRASPARENTE: guida l'occhio ma lascia leggere strada e mezzeria sotto.
-        ctx.save();
-        ctx.globalAlpha = 0.5;
-        edgeArr.forEach(([a, b]) => { if (highlight.has(eKey(a, b))) isoLine({ x: gx(a.ix), y: gy(a.iy) }, { x: gx(b.ix), y: gy(b.iy) }, RW * 0.66, pal.warning); });
+        nodes.forEach(key => {   // giunti arrotondati agli incroci (come il lineCap 'round' di prima)
+            const [ix, iy] = key.split(',').map(Number), c = at(gx(ix), gy(iy), CELL), r = R(gx(ix), gy(iy));
+            c.gs[1].fillCircle(r.x, r.y, BANDw / 2); c.gs[2].fillCircle(r.x, r.y, RWw / 2);
+        });
+        roundabouts.forEach(key => {
+            const [ix, iy] = key.split(',').map(Number), g = at(gx(ix), gy(iy), CELL).gs[3], r = R(gx(ix), gy(iy));
+            fill(g, pal.sidewalk); g.fillEllipse(r.x, r.y, RB_ISLAND * 2, RB_ISLAND);
+            fill(g, vis('#24502c')); g.fillEllipse(r.x, r.y, RB_ISLAND * 2 * 0.68, RB_ISLAND * 0.68);
+        });
+        // Ombre a terra fisse: lampioni. Palazzi, uffici, auto e alberi hanno l'ombra già nello sprite.
+                props.forEach(p => { if (p.kind !== 'lamp') return; const g = at(p.x, p.y, 20).gs[3]; g.fillStyle(0, 0.35); diamondR(g, p.x, p.y, 3); });
+        staticFor = edgeArr; staticPal = pal;
+    }
+
+    // ---- immagini (oggetti ordinati per profondità) ----
+    type Img = PhaserT.GameObjects.Image;
+    const newImg = (): Img | null => scene ? scene.add.image(0, 0, '__DEFAULT').setVisible(false) : null;
+    /** Posa un'immagine: texture + anchor dal manifest, scala costante nel mondo (la camera fa lo zoom). */
+    function put(o: Img, tex: TexInfo | null, wx: number, wy: number, scale: number, depth: number, show: boolean): void {
+        if (!tex || !show) { if (o.visible) o.setVisible(false); return; }
+        if (o.texture.key !== tex.key) { o.setTexture(tex.key); o.setOrigin(tex.ax / tex.w, tex.ay / tex.h); }
+        o.setScale(scale / ZOOM_BASE * tex.w / o.width);
+        o.setPosition(wx, wy);
+        if (o.depth !== depth) o.setDepth(depth);
+        if (!o.visible) o.setVisible(true);
+    }
+    const cImgs: Img[] = [];
+    let bImgs: Img[] = [], pImgs: Img[] = [], oImgs: Img[] = [], homeImg: Img | null = null, playerImg: Img | null = null;
+    let objFor: unknown = null;
+    function buildObjects(): void {
+        [...bImgs, ...pImgs, ...oImgs].forEach(o => o.destroy());
+        bImgs = buildings.map(() => newImg()).filter((o): o is Img => !!o);
+        pImgs = props.map(() => newImg()).filter((o): o is Img => !!o);
+        oImgs = OFFICES.map(() => newImg()).filter((o): o is Img => !!o);
+        homeImg ??= newImg(); playerImg ??= newImg();
+        objFor = buildings;
+    }
+
+    // Forme vettoriali (uffici, lampioni, aiuole) disegnate UNA volta in 2D e registrate come texture: così
+    // entrano nell'ordinamento per profondità come gli sprite. P = proiezione locale allo zoom di taratura.
+    const vecCache = new Map<string, TexInfo | null>();
+    type Proj = (x: number, y: number, l: number) => Vec;
+    function bakeVec(key: string, w: number, h: number, ax: number, ay: number, draw: (c: CanvasRenderingContext2D, P: Proj) => void): TexInfo | null {
+        const hit = vecCache.get(key);
+        if (hit !== undefined) return hit;
+        const res = texRes(), off = document.createElement('canvas');
+        off.width = Math.ceil(w * res); off.height = Math.ceil(h * res);
+        const c = off.getContext('2d');
+        if (!c) { vecCache.set(key, null); return null; }
+        c.setTransform(res, 0, 0, res, 0, 0);
+        draw(c, (x, y, l) => ({ x: ax + (x - y) * ZOOM_BASE, y: ay + (x + y) * 0.5 * ZOOM_BASE - l }));
+        const tex = addTex('vec.' + key, off, w, h, ax, ay);
+        vecCache.set(key, tex);
+        return tex;
+    }
+    function poly2(c: CanvasRenderingContext2D, pts: Vec[], col: string): void { c.fillStyle = col; c.beginPath(); c.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) c.lineTo(pts[i].x, pts[i].y); c.closePath(); c.fill(); }
+    // Ombreggiatura per-faccia con overlay traslucido invece di scurire il colore: accetta QUALSIASI colore CSS.
+    function boxR2(c: CanvasRenderingContext2D, P: Proj, cx: number, cy: number, hx: number, hy: number, z0: number, z1: number, col: string): void {
+        const t0 = P(cx - hx, cy - hy, z1), t1 = P(cx + hx, cy - hy, z1), t2 = P(cx + hx, cy + hy, z1), t3 = P(cx - hx, cy + hy, z1), a1 = P(cx + hx, cy - hy, z0), a2 = P(cx + hx, cy + hy, z0), a3 = P(cx - hx, cy + hy, z0);
+        poly2(c, [t1, t2, a2, a1], col); poly2(c, [t1, t2, a2, a1], 'rgba(0,0,0,0.4)');
+        poly2(c, [t2, t3, a3, a2], col); poly2(c, [t2, t3, a3, a2], 'rgba(0,0,0,0.55)');
+        poly2(c, [t0, t1, t2, t3], col);
+    }
+    const ell = (c: CanvasRenderingContext2D, p: Vec, rx: number, ry: number, col: string): void => { c.fillStyle = col; c.beginPath(); c.ellipse(p.x, p.y, rx, ry, 0, 0, 7); c.fill(); };
+    /** Quad verticale su una faccia visibile del box ±s (face 'y' = +y, 'x' = +x), u lungo la faccia. */
+    function pane2(c: CanvasRenderingContext2D, P: Proj, s: number, face: 'x' | 'y', u0: number, u1: number, z0: number, z1: number, col: string): void {
+        if (face === 'y') poly2(c, [P(u0, s, z1), P(u1, s, z1), P(u1, s, z0), P(u0, s, z0)], col);
+        else poly2(c, [P(s, u0, z1), P(s, u1, z1), P(s, u1, z0), P(s, u0, z0)], col);
+    }
+    // Ufficio pubblico: basamento a gradini, corpo nel colore di stato (corrente/fatto/sportello/altro),
+    // colonne chiare sulle facce, cornicione e asta con stendardo. Riconoscibile fra i palazzi.
+    const officeTex = (col: string, h: number): TexInfo | null => bakeVec('off2.' + col + '.' + h, 84, h + 66, 42, h + 22, (c, P) => {
+        c.globalAlpha = 0.3; ell(c, P(0, 0, 0), 30, 15, '#000'); c.globalAlpha = 1;
+        boxR2(c, P, 0, 0, 23, 23, 0, 2.5, '#8b95a3');            // gradini
+        boxR2(c, P, 0, 0, 21, 21, 2.5, 5, '#a3adba');
+        boxR2(c, P, 0, 0, 19, 19, 5, h - 4, col);                 // corpo
+        for (const face of ['y', 'x'] as const) {
+            for (let k = 0; k < 4; k++) { const u = -15 + k * 10; pane2(c, P, 19, face, u - 1.6, u + 1.6, 5, h - 4, 'rgba(255,255,255,0.32)'); }   // colonne
+            pane2(c, P, 19, face, -5, 5, 5, 15, 'rgba(10,16,26,0.55)');                                                                         // ingresso
+        }
+        boxR2(c, P, 0, 0, 21.5, 21.5, h - 4, h, col);             // cornicione
+        poly2(c, [P(-21.5, -21.5, h), P(21.5, -21.5, h), P(21.5, 21.5, h), P(-21.5, 21.5, h)], 'rgba(255,255,255,0.22)');
+        boxR2(c, P, -14, -14, 0.8, 0.8, h, h + 30, '#d5dbe3');    // asta
+        poly2(c, [P(-14, -14, h + 29), P(-14, -2, h + 27), P(-14, -2, h + 19), P(-14, -14, h + 21)], col);            // stendardo
+        poly2(c, [P(-14, -14, h + 29), P(-14, -2, h + 27), P(-14, -2, h + 19), P(-14, -14, h + 21)], 'rgba(255,255,255,0.25)');
+    });
+    const lampTex = (): TexInfo | null => bakeVec('lamp.' + pal.ground, 26, 46, 13, 40, (c, P) => {
+        boxR2(c, P, 0, 0, 1.6, 1.6, 0, 30, vis('#39424f'));
+        const hp = P(0, 0, 33); c.globalAlpha = 0.22; ell(c, hp, 11, 5.5, '#ffd98a'); c.globalAlpha = 1; ell(c, hp, 4, 2.2, '#ffe7a6');
+    });
+    const bedTex = (seed: number): TexInfo | null => { const v = seed % 8; return bakeVec('bed.' + v + '.' + pal.ground, 30, 20, 15, 10, (c, P) => {
+        const sd = (v + 1) * 40503;
+        poly2(c, [P(-12, 0, 0), P(0, -12, 0), P(12, 0, 0), P(0, 12, 0)], vis('#24502c'));
+        const fc = ['#E5736B', '#E7C04A', '#D98AD0', '#7FB3E5'];
+        for (let k = 0; k < 4; k++) { const a = ((sd >> (k * 3)) & 7) / 8 * 6.283, rr = 5 + ((sd >> (k + 9)) & 3); ell(c, P(Math.cos(a) * rr, Math.sin(a) * rr, 1), 2.4, 1.4, fc[k]); }
+    }); };
+
+    // ---- sovrimpressione in coordinate schermo ----
+    let gUnder: PhaserT.GameObjects.Graphics | null = null, gOver: PhaserT.GameObjects.Graphics | null = null, ov: PhaserT.GameObjects.Container | null = null;
+    const texts: PhaserT.GameObjects.Text[] = [], textKey = new WeakMap<PhaserT.GameObjects.Text, string>();
+    let textN = 0;
+    /** Scritta con alone (testo Phaser riusato da un pool: si ridisegna solo se cambia contenuto o stile). */
+    function label(s: string, x: number, y: number, size: number, weight: string, color: string, alpha = 1, sw = 4): void {
+        if (!scene || !ov) return;
+        let o = texts[textN];
+        if (!o) { o = scene.add.text(0, 0, '').setOrigin(0.5, 1).setResolution(dpr); ov.add(o); texts.push(o); }
+        textN++;
+        const k = size + '|' + weight + '|' + color + '|' + sw;
+        if (textKey.get(o) !== k) { o.setStyle({ fontFamily: FONT, fontSize: size + 'px', fontStyle: weight, color, stroke: 'rgba(6,9,15,.85)', strokeThickness: sw }); textKey.set(o, k); }
+        if (o.text !== s) o.setText(s);
+        o.setPosition(x, y + 3).setAlpha(alpha).setVisible(true);   // +3: il fondo del box testo sta sotto la linea di base
+    }
+    function triangle(g: PhaserT.GameObjects.Graphics, x: number, y: number, ang: number, pts: [number, number][]): Vec[] {
+        const c = Math.cos(ang), s = Math.sin(ang);
+        return pts.map(([px, py]) => ({ x: x + px * c - py * s, y: y + px * s + py * c }));
+    }
+
+    function render(): void {
+        if (!scene || !gUnder || !gOver || !ov) return;
+        if (staticFor !== edgeArr || staticPal !== pal) buildStatic();
+        if (objFor !== buildings) buildObjects();
+        const cam = scene.cameras.main;
+        cam.setZoom(zoom * dpr); cam.setScroll(camX / zoom, camY / zoom);
+        const vx0 = camX / zoom, vy0 = camY / zoom, vx1 = (camX + W) / zoom, vy1 = (camY + H) / zoom;
+        chunks.forEach(c => { const v = c.x1 >= vx0 && c.x0 <= vx1 && c.y1 >= vy0 && c.y0 <= vy1; if (c.gs[0].visible !== v) c.gs.forEach(g => g.setVisible(v)); });
+        const sf = zoom / ZOOM_BASE, now = performance.now();
+
+        // ── effetti a terra del frame ──
+        const g = gUnder; g.clear();
+        const RWw = 2 * ROAD_HALF;
+        fill(g, pal.warning, 0.5);   // percorso: giallo SEMI-TRASPARENTE, lascia leggere strada e mezzeria sotto
+        edgeArr.forEach(([a, b]) => { if (highlight.has(eKey(a, b))) { const p = R(gx(a.ix), gy(a.iy)), q = R(gx(b.ix), gy(b.iy)); band(g, p, q, RWw * 0.66); g.fillCircle(p.x, p.y, RWw * 0.33); g.fillCircle(q.x, q.y, RWw * 0.33); } });
         const cur = queue[0];
-        if (cur != null && tut >= 4) { const g = targetGeom(cur); isoLine({ x: gx(g.ix), y: gy(g.iy) }, { x: g.dx, y: g.dy }, RW * 0.66, pal.warning); }
-        ctx.restore();
         if (cur != null && tut >= 4) {
-            const o = targetGeom(cur);
-            const r = iso(o.dx, o.dy, 0); if (onScreen(r, 60)) { const sf = zoom / ZOOM_BASE, pulse = (27 + wob(Math.sin(performance.now() / 250) * 4)) * sf; ctx.strokeStyle = pal.info; ctx.lineWidth = 3 * sf; ctx.beginPath(); ctx.ellipse(r.x, r.y, pulse, pulse * 0.5, 0, 0, 7); ctx.stroke(); }
+            const o = targetGeom(cur), p = R(gx(o.ix), gy(o.iy)), q = R(o.dx, o.dy);
+            band(g, p, q, RWw * 0.66); g.fillCircle(q.x, q.y, RWw * 0.33);
+            const pulse = (27 + wob(Math.sin(now / 250) * 4)) / ZOOM_BASE;
+            line(g, 3 / ZOOM_BASE, pal.info); g.strokeEllipse(q.x, q.y, pulse * 2, pulse);
         }
-
-        // Ombre a terra: solo uffici (procedurali), lampioni e player. Palazzi/auto/alberi
-        // sono sprite con l'ombra già cotta dentro — qui le ridisegneremmo doppie.
-        ctx.fillStyle = 'rgba(0,0,0,.35)';
-        OFFICES.forEach(o => { const c = iso(o.bx, o.by, 0); if (onScreen(c, 60)) { diamond(o.bx, o.by, 18, 0); ctx.fill(); } });
-        props.forEach(p => { if (p.kind !== 'lamp') return; const q = iso(p.x, p.y, 0); if (onScreen(q, 30)) { diamond(p.x, p.y, 3, 0); ctx.fill(); } });
-        diamond(player.x, player.y, 11, 0); ctx.fill();
-
-        const tgt = aimTarget, word = player.riding ? t('buroSalta') : t('buroSali');
-        const good = !!tgt && tut >= 4 && carAdvances(tgt);
-        const wordLabel = good ? '✓ ' + word : word;   // ✓ ridondante al verde (a11y/daltonismo)
-        const stroke = good ? pal.success : (tut >= 4 ? pal.warning : pal.info);
-        const fill = stroke;
-
-        sprites.length = 0;
-        OFFICES.forEach((o, id) => { const p = iso(o.bx, o.by, 0); if (onScreen(p, 80)) sprites.push({ k: o.bx + o.by, kind: 'office', o, id }); });
-        { const hp = iso(HOME.bx, HOME.by, 0); if (onScreen(hp, 100)) sprites.push({ k: HOME.bx + HOME.by, kind: 'home' }); }
-        cars.forEach(c => { const p = iso(c.x, c.y, 0); if (onScreen(p, 60)) sprites.push({ k: c.x + c.y, kind: 'car', o: c }); });
-        buildings.forEach(b => { const p = iso(b.cx, b.cy, 0); if (onScreen(p, b.s + CELL)) sprites.push({ k: b.cx + b.cy, kind: 'build', b }); });
-        props.forEach(p => { const q = iso(p.x, p.y, 0); if (onScreen(q, 40)) sprites.push({ k: p.x + p.y, kind: 'prop', p }); });
-        sprites.push({ k: player.x + player.y + (player.riding ? 0.5 : 0), kind: 'player' });
-        sprites.sort((a, b) => a.k - b.k);
-        for (const sp of sprites) {
-            if (sp.kind === 'car') {
-                const c = sp.o, p = iso(c.x, c.y, 0);
-                if (!blitBaked(getCarSprite(BURO_CAR_TYPES[c.ti], carDir(c), c.ci), p.x, p.y, CAR_SCALE)) drawCar(c);   // fallback finché lo sprite carica/tinge
-            }
-            else if (sp.kind === 'prop') {
-                const p = sp.p;
-                if (p.kind === 'tree') { const s = iso(p.x, p.y, 0); if (!blit(treeSpriteId(p.seed), s.x, s.y)) drawProp(p); }
-                else drawProp(p);                                                  // lampioni/aiuole restano vettoriali
-            }
-            else if (sp.kind === 'build') { const b = sp.b, p = iso(b.cx, b.cy, 0); const sc = Math.min(BUILDING_SCALE, BUILDING_FOOT_CAP / b.s); if (!blit(buildingSpriteId(b), p.x, p.y, sc)) { const bcol = pal.buildings[b.colIdx]; box(b.cx, b.cy, b.s * sc, b.h * sc, bcol); buildingDetails(b, bcol); } }
-            else if (sp.kind === 'home') {
-                const hp = iso(HOME.bx, HOME.by, 0);
-                const hsc = Math.min(BUILDING_SCALE, BUILDING_FOOT_CAP / (BURO_SPRITE_META[BURO_HOME]?.foot ?? 30));
-                if (!blit(BURO_HOME, hp.x, hp.y, hsc)) {
-                    const cx = HOME.bx, cy = HOME.by, s = 20, h = 22, rh = 15;
-                    box(cx, cy, s, h, vis('#C2703B'));
-                    const ap = iso(cx, cy, h + rh), t0 = iso(cx - s, cy - s, h), t1 = iso(cx + s, cy - s, h), t2 = iso(cx + s, cy + s, h), t3 = iso(cx - s, cy + s, h);
-                    poly([ap, t0, t1], '#5F231A'); poly([ap, t1, t2], '#9B3A2A'); poly([ap, t2, t3], '#7E2F22'); poly([ap, t3, t0], '#5F231A');
-                }
-            }
-            else if (sp.kind === 'office') { const o = sp.o, id = sp.id, isCur = id === cur, done = served.has(id); const col = isCur ? pal.info : done ? pal.surfaceDone : (id === SPORTELLO ? pal.warning : pal.surfaceOffice); const h = isCur ? 52 : 34; box(o.bx, o.by, 20, h, col); }
-            else {
-                let px = player.x, py = player.y, base = player.riding ? 16 : 0, airborne = false;
-                if (jumpAnim) {
-                    const k = (performance.now() - jumpAnim.born) / (jumpAnim.dur * 1000);
-                    if (k >= 1) { jumpAnim = null; }
-                    else { px = jumpAnim.fx + (player.x - jumpAnim.fx) * k; py = jumpAnim.fy + (player.y - jumpAnim.fy) * k; base = jumpAnim.fromBase + (jumpAnim.toBase - jumpAnim.fromBase) * k + Math.sin(k * Math.PI) * 26; airborne = true; }
-                }
-                const bob = (player.riding && !airborne) ? 0 : Math.abs(Math.sin(walkPhase)) * 1.5 * walkAmt;
-                // ombra a terra: procedurale (resta sul suolo anche quando salti/cavalchi → lo sprite avatar non la cuoce)
-                if (!player.riding || airborne) { const g = iso(px, py, 0), sf = zoom / ZOOM_BASE; ctx.fillStyle = 'rgba(0,0,0,.40)'; ctx.beginPath(); ctx.ellipse(g.x, g.y, 11 * sf, 5.5 * sf, 0, 0, 7); ctx.fill(); }
-                // sprite "impiegato": posa seduta se cavalca, altrimenti i due frame di camminata alternati sul passo
-                const pid = (player.riding && !airborne) ? BURO_PLAYER.ride
-                    : (walkAmt > 0.2 && Math.floor(walkPhase * 0.3) % 2 === 0) ? BURO_PLAYER.walkB : BURO_PLAYER.walkA;
-                const gp = iso(px, py, base + bob);
-                if (!blit(pid, gp.x, gp.y)) {                                       // fallback vettoriale finché lo sprite carica
-                    const sw = Math.sin(walkPhase) * 3.4 * walkAmt;
-                    if (player.riding || airborne) { boxR(px, py, 4, 4.5, base, base + 9, '#26405a'); }
-                    else { boxR(px + walkDir.x * sw, py + walkDir.y * sw, 2.5, 2.7, base, base + 9, '#2a4660'); boxR(px - walkDir.x * sw, py - walkDir.y * sw, 2.5, 2.7, base, base + 9, '#22384e'); }
-                    boxR(px, py, 5, 5, base + 9 + bob, base + 20 + bob, '#1f9e8c');
-                    boxR(px, py, 3.4, 3.4, base + 20 + bob, base + 27 + bob, '#46d8c1');
-                    boxR(px + 7, py + 3, 2.6, 2, base + 5 + bob, base + 12 + bob, '#caa23f');
-                }
-            }
+        // giocatore: posizione (interpolata durante il salto) e quota (px schermo → mondo)
+        let px = player.x, py = player.y, base = player.riding ? 16 : 0, airborne = false;
+        if (jumpAnim) {
+            const k = (now - jumpAnim.born) / (jumpAnim.dur * 1000);
+            if (k >= 1) jumpAnim = null;
+            else { px = jumpAnim.fx + (player.x - jumpAnim.fx) * k; py = jumpAnim.fy + (player.y - jumpAnim.fy) * k; base = jumpAnim.fromBase + (jumpAnim.toBase - jumpAnim.fromBase) * k + Math.sin(k * Math.PI) * 26; airborne = true; }
         }
+        g.fillStyle(0, 0.35); diamondR(g, player.x, player.y, 11);
+        if (!player.riding || airborne) { const s = R(px, py); g.fillStyle(0, 0.4); g.fillEllipse(s.x, s.y, 22 / ZOOM_BASE, 11 / ZOOM_BASE); }
 
-        ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
-        const labelStroke = 'rgba(6,9,15,.85)';   // alone scuro dietro alle scritte: leggibili su mappa chiara o scura
-        OFFICES.forEach((o, id) => {
-            const p = iso(o.bx, o.by, 0); if (!onScreen(p, 80)) return;
-            const isCur = id === cur, done = served.has(id), h = isCur ? 52 : 34, top = iso(o.bx, o.by, h);
-            const label = (done ? '✓ ' : '') + officeShort(id);
-            const tcol = isCur ? pal.info : done ? pal.mutedText : (id === SPORTELLO ? pal.warning : pal.mutedText);
-            ctx.font = isCur ? 'bold 13px ui-sans-serif' : '600 11px ui-sans-serif';
-            ctx.lineWidth = 4; ctx.strokeStyle = labelStroke; ctx.strokeText(label, top.x, top.y - 8);
-            ctx.fillStyle = tcol; ctx.fillText(label, top.x, top.y - 8);
+        // ── oggetti ordinati per x+y ──
+        const vis2 = (x: number, y: number, m: number): boolean => onScreen(iso(x, y), m);
+        buildings.forEach((b, i) => { const o = bImgs[i]; if (!o) return; const r = R(b.cx, b.cy); put(o, getSprite(buildingSpriteId(b)), r.x, r.y, b.sc, b.cx + b.cy, vis2(b.cx, b.cy, b.s + CELL)); });
+        props.forEach((p, i) => {
+            const o = pImgs[i]; if (!o) return;
+            const tex = p.kind === 'tree' ? getSprite(treeSpriteId(p.seed)) : p.kind === 'lamp' ? lampTex() : bedTex(p.seed);
+            const r = R(p.x, p.y); put(o, tex, r.x, r.y, 1, p.x + p.y, vis2(p.x, p.y, 60));
         });
-        { const hp = iso(HOME.bx, HOME.by, 0); if (onScreen(hp, 100)) { const ap = iso(HOME.bx, HOME.by, 37); ctx.font = 'bold 12px ui-sans-serif'; ctx.lineWidth = 4; ctx.strokeStyle = labelStroke; ctx.strokeText(t('buroLabelHome'), ap.x, ap.y - 5); ctx.fillStyle = pal.warning; ctx.fillText(t('buroLabelHome'), ap.x, ap.y - 5); } }
+        OFFICES.forEach((o, id) => {
+            const im = oImgs[id]; if (!im) return;
+            const isCur = id === cur, done = served.has(id), col = isCur ? pal.info : done ? pal.surfaceDone : (id === SPORTELLO ? pal.warning : pal.surfaceOffice);
+            const r = R(o.bx, o.by); put(im, officeTex(col, isCur ? 64 : 48), r.x, r.y, OFFICE_SCALE, o.bx + o.by, vis2(o.bx, o.by, 120));
+        });
+        if (homeImg) { const r = R(HOME.bx, HOME.by); put(homeImg, getSprite(BURO_HOME), r.x, r.y, HOME_SCALE, HOME.bx + HOME.by, vis2(HOME.bx, HOME.by, 140)); }
+        while (cImgs.length < cars.length) { const o = newImg(); if (!o) break; cImgs.push(o); }
+        cImgs.forEach((o, i) => {
+            const c = cars[i];
+            if (!c) { if (o.visible) o.setVisible(false); return; }
+            const r = R(c.x, c.y); put(o, getCarSprite(BURO_CAR_TYPES[c.ti], carDir(c), c.ci), r.x, r.y, CAR_SCALE, c.x + c.y, vis2(c.x, c.y, 80));
+        });
+        if (playerImg) {
+            const bob = (player.riding && !airborne) ? 0 : Math.abs(Math.sin(walkPhase)) * 1.5 * walkAmt;
+            // sprite "impiegato": posa seduta se cavalca, altrimenti i due frame di camminata alternati sul passo
+            const pid = (player.riding && !airborne) ? BURO_PLAYER.ride
+                : (walkAmt > 0.2 && Math.floor(walkPhase * 0.3) % 2 === 0) ? BURO_PLAYER.walkB : BURO_PLAYER.walkA;
+            const r = R(px, py);
+            put(playerImg, getSprite(pid), r.x, r.y - (base + bob) / ZOOM_BASE, 1, player.x + player.y + (player.riding ? 0.5 : 0), true);
+        }
 
+        // ── sovrimpressione (px CSS dello schermo) ──
+        gOver.setPosition(vx0, vy0).setScale(1 / zoom); ov.setPosition(vx0, vy0).setScale(1 / zoom);
+        const G = gOver; G.clear(); textN = 0;
+        OFFICES.forEach((o, id) => {
+            if (!onScreen(iso(o.bx, o.by, 0), 80)) return;
+            const isCur = id === cur, done = served.has(id), top = iso(o.bx, o.by, ((isCur ? 64 : 48) + 32) * OFFICE_SCALE * sf);
+            const tcol = isCur ? pal.info : done ? pal.mutedText : (id === SPORTELLO ? pal.warning : pal.mutedText);
+            label((done ? '✓ ' : '') + officeShort(id), top.x, top.y - 8, isCur ? 13 : 11, isCur ? 'bold' : '600', tcol);
+        });
+        if (onScreen(iso(HOME.bx, HOME.by, 0), 100)) { const ap = iso(HOME.bx, HOME.by, 46 * HOME_SCALE * sf); label(t('buroLabelHome'), ap.x, ap.y - 5, 12, 'bold', pal.warning); }
+
+        const tgt = aimTarget;
         if (tgt) {
-            const tnow = performance.now() / 300;
-            const from = iso(player.x, player.y, player.riding ? 22 : 16), to = iso(tgt.x, tgt.y, 14);
+            const word = player.riding ? t('buroSalta') : t('buroSali');
+            const good = tut >= 4 && carAdvances(tgt);
+            const col = good ? pal.success : (tut >= 4 ? pal.warning : pal.info);
+            const from = iso(player.x, player.y, (player.riding ? 22 : 16) * sf), to = iso(tgt.x, tgt.y, 14 * sf);
             const mx = (from.x + to.x) / 2, my = Math.min(from.y, to.y) - 38;
-            ctx.strokeStyle = stroke; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.setLineDash([9, 8]); ctx.lineDashOffset = reduceMotion ? 0 : -tnow * 6;
-            ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.quadraticCurveTo(mx, my, to.x, to.y); ctx.stroke();
-            ctx.setLineDash([]); ctx.lineDashOffset = 0;
-            const ang = Math.atan2(to.y - my, to.x - mx);
-            ctx.save(); ctx.translate(to.x, to.y); ctx.rotate(ang);
-            ctx.beginPath(); ctx.moveTo(5, 0); ctx.lineTo(-13, -7); ctx.lineTo(-13, 7); ctx.closePath();
-            if (good || tut < 4) { ctx.fillStyle = stroke; ctx.fill(); } else { ctx.lineWidth = 2.5; ctx.strokeStyle = stroke; ctx.stroke(); }
-            ctx.restore();
-            const lp = iso(tgt.x, tgt.y, 40);
-            ctx.font = 'bold 13px ui-sans-serif'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(6,9,15,.8)'; ctx.strokeText(wordLabel, lp.x, lp.y - 10);
-            ctx.fillStyle = fill; ctx.fillText(wordLabel, lp.x, lp.y - 10);
+            // arco tratteggiato che "scorre" verso l'auto (fermo con meno movimento)
+            line(G, 3, col);
+            const N = 28, pts: Vec[] = [];
+            for (let k = 0; k <= N; k++) { const u = k / N, a = (1 - u) * (1 - u), b = 2 * (1 - u) * u, c = u * u; pts.push({ x: a * from.x + b * mx + c * to.x, y: a * from.y + b * my + c * to.y }); }
+            let acc = reduceMotion ? 0 : (now / 300) * 6;
+            for (let k = 0; k < N; k++) { const L = Math.hypot(pts[k + 1].x - pts[k].x, pts[k + 1].y - pts[k].y); dash(G, pts[k], pts[k + 1], 9, 8, acc); acc += L; }
+            const tri = triangle(G, to.x, to.y, Math.atan2(to.y - my, to.x - mx), [[5, 0], [-13, -7], [-13, 7]]);
+            if (good || tut < 4) { fill(G, col); G.fillTriangle(tri[0].x, tri[0].y, tri[1].x, tri[1].y, tri[2].x, tri[2].y); }
+            else { line(G, 2.5, col); G.strokeTriangle(tri[0].x, tri[0].y, tri[1].x, tri[1].y, tri[2].x, tri[2].y); }
+            const lp = iso(tgt.x, tgt.y, 40 * sf);
+            label(good ? '✓ ' + word : word, lp.x, lp.y - 10, 13, 'bold', col);   // ✓ ridondante al verde (a11y/daltonismo)
         }
         if (player.riding && tut >= 4 && !carAdvances(player.riding)) {
-            const hp = iso(player.x, player.y, 58), b = 3 + wob(Math.sin(performance.now() / 220) * 2);
-            ctx.fillStyle = pal.warning; ctx.beginPath(); ctx.moveTo(hp.x - 8, hp.y - b); ctx.lineTo(hp.x + 8, hp.y - b); ctx.lineTo(hp.x, hp.y + 6 - b); ctx.closePath(); ctx.fill();
-            ctx.font = 'bold 11px ui-sans-serif'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(6,9,15,.8)'; ctx.strokeText(t('buroLabelOffRoute'), hp.x, hp.y - 14);
-            ctx.fillStyle = pal.warning; ctx.fillText(t('buroLabelOffRoute'), hp.x, hp.y - 14);
+            const hp = iso(player.x, player.y, 58 * sf), b = 3 + wob(Math.sin(now / 220) * 2);
+            fill(G, pal.warning); G.fillTriangle(hp.x - 8, hp.y - b, hp.x + 8, hp.y - b, hp.x, hp.y + 6 - b);
+            label(t('buroLabelOffRoute'), hp.x, hp.y - 14, 11, 'bold', pal.warning);
         }
 
-        // Preavviso di SVOLTA = la "freccia" (indicatore di direzione) dell'auto: una linea GIALLA
-        // lampeggiante lungo TUTTO il lato verso cui sta per girare — si legge a colpo d'occhio, anche
-        // dietro un palazzo. Solo auto su cui sei / candidata / vicine; auto dritte o lontane: niente.
+        // Preavviso di SVOLTA = la "freccia" dell'auto: linea GIALLA lampeggiante lungo il lato verso cui sta per
+        // girare. Solo auto su cui sei / candidata / a tiro di salto; auto dritte o lontane: niente.
         if (flash(280)) {
-            const sf = zoom / ZOOM_BASE, NEAR2 = ARROW_NEAR * ARROW_NEAR;
-            ctx.save(); ctx.lineCap = 'round';
+            const NEAR2 = ARROW_NEAR * ARROW_NEAR;
             for (const c of cars) {
                 let pd: Dir | null = null;
                 if (c.pending && c.pending !== c.dir) pd = c.pending;
                 else if (c.pdir !== c.dir && c.pdir !== rev(c.dir) && c.prog < TURN_SMOOTH) pd = rev(c.pdir);
-
                 if (!pd) continue;
-                if (c !== player.riding && c !== aimTarget) {
-                    const dx = c.x - player.x, dy = c.y - player.y;
-                    if (dx * dx + dy * dy > NEAR2) continue;            // solo auto a tiro di salto
-                }
+                if (c !== player.riding && c !== aimTarget) { const dx = c.x - player.x, dy = c.y - player.y; if (dx * dx + dy * dy > NEAR2) continue; }
                 if (!onScreen(iso(c.x, c.y, 0), 60)) continue;
                 const horiz = c.dir.x !== 0, hx = horiz ? 23 : 12, hy = horiz ? 12 : 23;
                 let e1: Vec, e2: Vec;
-                if (horiz) { const sy = c.y + pd.y * hy; e1 = iso(c.x - hx, sy, 9); e2 = iso(c.x + hx, sy, 9); }
-                else { const sx = c.x + pd.x * hx; e1 = iso(sx, c.y - hy, 9); e2 = iso(sx, c.y + hy, 9); }
-                ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
-                ctx.strokeStyle = 'rgba(6,9,15,.7)'; ctx.lineWidth = 7 * sf;     // contorno scuro per leggibilità
-                ctx.beginPath(); ctx.moveTo(e1.x, e1.y); ctx.lineTo(e2.x, e2.y); ctx.stroke();
-                ctx.shadowColor = (reduceMotion || lite) ? 'transparent' : '#FFC83A'; ctx.shadowBlur = (reduceMotion || lite) ? 0 : 11 * sf;
-                ctx.strokeStyle = '#FFC83A'; ctx.lineWidth = 4.5 * sf;          // giallo "freccia" sul lato di svolta
-                ctx.beginPath(); ctx.moveTo(e1.x, e1.y); ctx.lineTo(e2.x, e2.y); ctx.stroke();
+                if (horiz) { const sy = c.y + pd.y * hy; e1 = iso(c.x - hx, sy, 9 * sf); e2 = iso(c.x + hx, sy, 9 * sf); }
+                else { const sx = c.x + pd.x * hx; e1 = iso(sx, c.y - hy, 9 * sf); e2 = iso(sx, c.y + hy, 9 * sf); }
+                if (!reduceMotion && !lite) { G.lineStyle(13 * sf, 0xFFC83A, 0.25); G.lineBetween(e1.x, e1.y, e2.x, e2.y); }   // alone luminoso
+                G.lineStyle(7 * sf, INK, 0.7); G.lineBetween(e1.x, e1.y, e2.x, e2.y);                                           // contorno scuro
+                G.lineStyle(4.5 * sf, 0xFFC83A, 1); G.lineBetween(e1.x, e1.y, e2.x, e2.y);                                      // giallo "freccia"
             }
-            ctx.restore();
         }
 
         // Bussola: se lo sportello corrente è fuori schermo, una freccia sul bordo punta verso di esso.
@@ -1378,52 +1465,91 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
                 const halfW = W / 2 - 34, halfH = (H - 138) / 2;
                 const tt = Math.min(halfW / Math.max(Math.abs(dx), 1e-3), halfH / Math.max(Math.abs(dy), 1e-3));
                 const ax = cx + dx * tt, ay = cy + dy * tt;
-                ctx.fillStyle = 'rgba(6,9,15,.5)'; ctx.beginPath(); ctx.arc(ax, ay, 16, 0, 7); ctx.fill();
-                ctx.save(); ctx.translate(ax, ay); ctx.rotate(Math.atan2(dy, dx));
-                ctx.fillStyle = pal.info; ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-8, -8); ctx.lineTo(-8, 8); ctx.closePath(); ctx.fill();
-                ctx.restore();
+                G.fillStyle(INK, 0.5); G.fillCircle(ax, ay, 16);
+                const tri = triangle(G, ax, ay, Math.atan2(dy, dx), [[12, 0], [-8, -8], [-8, 8]]);
+                fill(G, pal.info); G.fillTriangle(tri[0].x, tri[0].y, tri[1].x, tri[1].y, tri[2].x, tri[2].y);
             }
         }
 
-        // Beacon del giocatore: marcatore bianco SEMPRE in cima sopra l'avatar, così non lo perdi mai
-        // dietro i palazzi (bianco = distinto dalle frecce gialle delle auto).
+        // Beacon del giocatore: marcatore bianco SEMPRE in cima sopra l'avatar, così non lo perdi dietro i palazzi.
         {
-            const bob = wob(Math.sin(performance.now() / 320) * 2);
-            const bp = iso(player.x, player.y, (player.riding ? 44 : 32) + bob);
-            ctx.fillStyle = 'rgba(6,9,15,.55)'; ctx.beginPath(); ctx.ellipse(bp.x, bp.y - 5, 8, 4.5, 0, 0, 7); ctx.fill();
-            ctx.fillStyle = '#eef4ff'; ctx.strokeStyle = 'rgba(6,9,15,.7)'; ctx.lineWidth = 2;
-            ctx.beginPath(); ctx.moveTo(bp.x - 7, bp.y - 12); ctx.lineTo(bp.x + 7, bp.y - 12); ctx.lineTo(bp.x, bp.y - 1); ctx.closePath();
-            ctx.fill(); ctx.stroke();
+            const bp = iso(player.x, player.y, (player.riding ? 44 : 32) * sf + wob(Math.sin(now / 320) * 2));
+            G.fillStyle(INK, 0.55); G.fillEllipse(bp.x, bp.y - 5, 16, 9);
+            G.fillStyle(0xeef4ff, 1); G.fillTriangle(bp.x - 7, bp.y - 12, bp.x + 7, bp.y - 12, bp.x, bp.y - 1);
+            G.lineStyle(2, INK, 0.7); G.strokeTriangle(bp.x - 7, bp.y - 12, bp.x + 7, bp.y - 12, bp.x, bp.y - 1);
         }
 
-        drawRing(); drawFloats();
+        if (ring) { const k = (now - ring.born) / 430; if (k >= 1) ring = null; else { line(G, 3, pal.info, 1 - k); G.strokeCircle(ring.x, ring.y, 9 + k * 28); } }
+        floats = floats.filter(f => now - f.born < 1300);
+        const fs = Math.max(20, Math.round(W * 0.030));
+        floats.forEach(f => { const k = (now - f.born) / 1300; label(f.text, f.x, f.y - k * 46, fs, 'bold', f.color, Math.min(1, (1 - k) * 1.4), 5); });
+        for (let i = textN; i < texts.length; i++) if (texts[i].visible) texts[i].setVisible(false);
     }
 
-    // ---- loop ----
-    let last = performance.now(); let rafId = 0; let disposed = false, prevCrit = false;
+    // ---- zoom fluido ----
+    // Rotella e bottoni spostano un BERSAGLIO; lo zoom lo raggiunge in ~0,2 s tenendo fermo il centro dello
+    // schermo (prima saltava di colpo e la camera recuperava a strappi).
+    let zoomTarget = zoom;
+    function setZoom(z: number): void {
+        const cx = (camX + W / 2) / zoom, cy = (camY + H / 2) / zoom;   // punto del mondo al centro dello schermo
+        zoom = z; camX = cx * zoom - W / 2; camY = cy * zoom - H / 2; clampCamera();
+    }
+    function easeZoom(dt: number): void {
+        if (zoom === zoomTarget) return;
+        const k = 1 - Math.exp(-Math.min(dt, 0.1) * 16), z = zoom + (zoomTarget - zoom) * k;
+        setZoom(Math.abs(zoomTarget - z) < 0.002 ? zoomTarget : z);
+    }
+
+    // ---- festa del timbro (particelle Phaser) ----
+    // Coriandoli che schizzano dallo sportello appena timbrato; più fitti e dorati sull'ultimo timbro.
+    // Niente con meno movimento: il riscontro resta la scritta e il suono.
+    let pendingBurst: { oid: number; big: boolean } | null = null;
+    // Un fotogramma per colore (non il tint: il renderer Canvas2D di Phaser lo ignora e uscirebbero bianchi).
+    const CONFETTI_GOLD = ['#FFD23F', '#FFE7A6', '#F2B441'], CONFETTI_MIX = ['#9CE37D', '#38E1C6', '#FFD23F', '#F58CC1', '#B084F5'];
+    let confetti: PhaserT.GameObjects.Particles.ParticleEmitter | null = null;
+    function burst(x: number, y: number, big: boolean): void {
+        if (!scene || reduceMotion) return;
+        const all = [...CONFETTI_GOLD, ...CONFETTI_MIX];
+        if (!confetti) {
+            if (!scene.textures.exists('buro.confetti')) {
+                const off = document.createElement('canvas'); off.width = 8 * all.length; off.height = 5;
+                const c = off.getContext('2d'); if (!c) return;
+                all.forEach((col, i) => { c.fillStyle = col; c.fillRect(i * 8, 0, 8, 5); });
+                const tex = scene.textures.addCanvas('buro.confetti', off);
+                all.forEach((_, i) => tex?.add(String(i), 0, i * 8, 0, 8, 5));
+            }
+            confetti = scene.add.particles(0, 0, 'buro.confetti', {
+                emitting: false, lifespan: { min: 800, max: 1400 }, speed: { min: 140, max: 380 }, angle: { min: 205, max: 335 },
+                gravityY: 480, rotate: { min: 0, max: 360 }, scale: { start: 1.3, end: 0.5 }, alpha: { start: 1, end: 0 },
+            }).setDepth(D_OVER - 1);
+        }
+        const from = big ? 0 : CONFETTI_GOLD.length, n = big ? CONFETTI_GOLD.length : CONFETTI_MIX.length;
+        confetti.setEmitterFrame(Array.from({ length: n }, (_, i) => String(from + i)));   // oro sull'ultimo timbro, colori sugli altri
+        const r = raw(x, y);
+        confetti.explode(big ? 110 : 50, r.x, r.y - 30 / ZOOM_BASE);
+    }
+
+    // ---- loop (quello di Phaser) ----
+    let prevCrit = false;
     // Qualità adattiva: misura il tempo-frame (EMA) e, se il device resta sotto ~33fps per qualche secondo
-    // (dopo un warmup che ignora il caricamento/bake degli sprite), passa in "lite" UNA volta — meno auto +
-    // niente effetti costosi (shadowBlur) — e avvisa l'utente. Gli spike isolati (cambio tab, GC) sono ignorati.
-    // FUTURO: questo monitor di qualità adattiva è generico (qualsiasi pagina canvas lo vorrebbe) → andrebbe
-    // promosso a utility del padre (Br1WebEngine) e tolto da qui quando disponibile.
+    // (dopo un warmup che ignora il caricamento delle texture), passa in "lite" UNA volta — meno auto +
+    // niente alone sulle frecce — e avvisa l'utente. Gli spike isolati (cambio tab, GC) sono ignorati.
     let frameEMA = 16, warmupMs = 0, slowMs = 0;
-    function frame(now: number): void {
+    function frame(rawMs: number): void {
         if (disposed) return;
-        const raw = now - last;
         // Auto-riparazione: se una race SSR/hydration ha lasciato il canvas non dimensionato
         // (stage cresciuto ma ResizeObserver non scattato), ridimensiona qui invece di disegnare nel nulla.
         if (stageEl.clientWidth !== W || stageEl.clientHeight !== H) setupCanvas();
-        const dt = Math.min(0.05, raw / 1000); last = now; update(dt); render();
-        const frameMs = raw > 120 ? frameEMA : raw;   // ignora spike isolati (tab nascosta/GC)
+        easeZoom(rawMs / 1000); update(Math.min(0.05, rawMs / 1000)); render();
+        const frameMs = rawMs > 120 ? frameEMA : rawMs;   // ignora spike isolati (tab nascosta/GC)
         frameEMA += (frameMs - frameEMA) * 0.08; warmupMs += frameMs;
-        if (!lite && warmupMs > 2500) {                // valuta solo dopo il warmup di caricamento
+        if (!lite && warmupMs > 2500) {                    // valuta solo dopo il warmup di caricamento
             if (frameEMA > TUNING.perfSlowMs) slowMs += frameMs; else slowMs = Math.max(0, slowMs - frameMs * 2);
             if (slowMs > TUNING.perfSustainMs) { lite = true; perfScale = TUNING.perfLiteScale; setCarCount(Math.round(desiredCars(clockMin) * perfScale)); hooks.onPerfNotice(); }
         }
         const crit = clockMin >= CLOSE_MIN - 60;
         if (crit && !prevCrit && !won && !lost) Sound.play('warn');   // tocco sonoro all'ultima ora
         prevCrit = crit;
-        rafId = requestAnimationFrame(frame);
     }
 
     // ---- input pubblico ----
@@ -1437,15 +1563,54 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
     }
     function dropInputs(): void { pressed.clear(); syncHeld(); joyActive = false; joyVec.x = 0; joyVec.y = 0; }
 
-    // avvio
-    setupCanvas(); reset(true); rafId = requestAnimationFrame(frame);   // all'avvio: riprende la partita salvata se presente
+    /** Scena pronta: camera (origine in alto a sinistra: lo scorrimento è il punto del mondo in quell'angolo) e strati del frame. */
+    function onCreate(sc: PhaserT.Scene): void {
+        scene = sc;
+        sc.cameras.main.setOrigin(0, 0).setBackgroundColor(pal.void);
+        gUnder = sc.add.graphics().setDepth(D_UNDER);
+        gOver = sc.add.graphics().setDepth(D_OVER);
+        ov = sc.add.container(0, 0).setDepth(D_OVER + 1);
+    }
+
+    /** Con un canvas già dato Phaser vuole il renderer esplicito. WebGL solo se ACCELERATO in hardware: quello
+     *  emulato in software (SwiftShader, llvmpipe) fa ~13 fps dove Canvas2D ne fa 60 (misurato). Si prova su un
+     *  canvas usa e getta, per non legare un contesto a quello vero. */
+    function hardwareWebGL(): boolean {
+        const gl = document.createElement('canvas').getContext('webgl', { failIfMajorPerformanceCaveat: true });
+        if (!gl) return false;
+        const info = gl.getExtension('WEBGL_debug_renderer_info');
+        const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        return !/swiftshader|llvmpipe|software|basic render/i.test(name);
+    }
+
+    // avvio: lo stato logico parte SUBITO (benvenuto/ripresa partita via hooks), il disegno appena Phaser è
+    // pronto. Phaser si carica a parte (import dinamico): resta fuori dal bundle e fuori dal server (SSR).
+    setupCanvas(); reset(true);
+    void import('phaser').then(P => {
+        if (disposed) return;
+        game = new P.Game({
+            type: hardwareWebGL() ? P.WEBGL : P.CANVAS, canvas, width: Math.round(W * dpr), height: Math.round(H * dpr),
+            backgroundColor: pal.void, banner: false, autoFocus: false, disableContextMenu: false,
+            audio: { noAudio: true },                                        // l'audio resta il nostro WebAudio (Sound)
+            input: { keyboard: false, mouse: false, touch: false, gamepad: false },   // l'input lo inoltra il componente
+            scale: { mode: P.Scale.NONE, zoom: 1 / dpr },
+            render: { antialias: true, powerPreference: 'high-performance' },
+            scene: {
+                key: 'buro',
+                create(this: PhaserT.Scene): void { onCreate(this); },
+                update: (_time: number, delta: number): void => frame(game?.loop.rawDelta ?? delta),
+            },
+        });
+    }).catch(() => { /* chunk non caricato (rete): resta la UI, senza mappa */ });
 
     return {
         resize: () => setupCanvas(),
-        setPalette: (p: Palette) => { pal = p; visCache.clear(); },   // i colori "visibili" dei prop dipendono dal terreno → ricalcolo al cambio tema
+        setPalette: (p: Palette) => { pal = p; visCache.clear(); vecCache.clear(); scene?.cameras.main.setBackgroundColor(p.void); },   // i colori "visibili" dei prop dipendono dal terreno → ricalcolo al cambio tema
         setReduceMotion: (v: boolean) => { reduceMotion = v; },
         // Limite di zoom-out = "mappa intera" (fitAllZoom, sotto ZOOM_MIN); zoom-in fino a ZOOM_MAX.
-        zoomBy: (factor: number) => { zoom = clamp(zoom * factor, Math.min(ZOOM_MIN, fitAllZoom()), ZOOM_MAX); clampCamera(); hooks.onZoom(zoom); },
+        // Lo zoom va verso il bersaglio con un'animazione breve (vedi easeZoom), subito con meno movimento.
+        zoomBy: (factor: number) => { zoomTarget = clamp(zoomTarget * factor, Math.min(ZOOM_MIN, fitAllZoom()), ZOOM_MAX); if (reduceMotion) setZoom(zoomTarget); hooks.onZoom(zoomTarget); },
         doAction: () => { Sound.unlock(); doAction(); },
         doDismount: () => { Sound.unlock(); doDismount(); },
         confirmStart: () => { Sound.unlock(); if (tut === 3) openIntro(); },
@@ -1468,6 +1633,6 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         isMuted: () => Sound.isMuted(),
         togglePause: () => { Sound.unlock(); togglePause(); },
         dropInputs,
-        dispose: () => { disposed = true; if (rafId) cancelAnimationFrame(rafId); Sound.dispose(); },
+        dispose: () => { disposed = true; Sound.dispose(); game?.destroy(false); game = null; scene = null; },   // il canvas è di Angular: Phaser non lo rimuove
     };
 }

@@ -1,6 +1,9 @@
-import { afterNextRender, Component, computed, HostListener, inject, OnDestroy, signal } from '@angular/core';
+import { afterNextRender, Component, effect, ElementRef, HostListener, inject, OnDestroy, signal, viewChild } from '@angular/core';
 import { CookieConsentService } from '../../core/engine/services/cookie-consent.service';
 import { PageBaseComponent } from '../../core/engine/pages/page-base.component';
+import { injectPrefersReducedMotion } from '../../core/engine/utils/breakpoints';
+import { injectIsBrowser } from '../../core/engine/utils/platform';
+import { createUmarellScene, WALL_TOTAL, type UmarellScene } from './umarell.scene';
 
 /** Chiavi degli SFX in `mapping.json` (id `umarell.sfx.*`): richiesti i file reali sotto
  *  `assets/files/umarell/sfx/` (vedi NOTE.txt in quella cartella) — finché mancano, `playAudio`
@@ -66,29 +69,15 @@ const PERFECT_HALF = 3.5;
 const BRICKS_PER_PERFECT = 2;
 const BRICKS_PER_GOOD = 1;
 
-/** Griglia del muro nella scena (stesse coordinate dell'SVG in umarell.component.html): 5
- *  colonne × 6 righe, riempite dal basso verso l'alto, sinistra→destra per riga. Un edificio
- *  completo = 30 mattoni: raggiunto il tetto il turno finisce da solo (schermata di riepilogo),
- *  niente più ciclo infinito — coerente col numero di battute vocali disponibili (una decina), che
- *  altrimenti si sentirebbero ripetere troppe volte in una sessione. Mattoni "appiccicati" (nessuna
- *  fuga fra loro, il passo della griglia è il lato del mattone): dimensione raddoppiata rispetto
- *  alla texture nativa così ogni colpo si vede subito sul muro. */
-const WALL_COLS = 5;
-const WALL_ROWS = 6;
-const WALL_X = 32;
-const WALL_BOTTOM_Y = 39;
-/** Passo della griglia = lato del mattone: nessuna fuga, i mattoni sono "appiccicati" fra loro. */
-const PITCH = 4;
-const TOTAL_BRICKS = WALL_COLS * WALL_ROWS;
+/** Un edificio completo = 30 mattoni (5 campate × 6 piani, vedi `umarell.scene.ts`): raggiunto il
+ *  tetto il turno finisce da solo (schermata di riepilogo), niente più ciclo infinito — coerente col
+ *  numero di battute vocali disponibili (una decina), che altrimenti si sentirebbero ripetere troppe
+ *  volte in una sessione. */
+const TOTAL_BRICKS = WALL_TOTAL;
 
 interface Note {
     readonly id: number;
     readonly spawnMs: number;
-}
-
-interface BrickCell {
-    readonly x: number;
-    readonly y: number;
 }
 
 /** Riepilogo mostrato a edificio completato. */
@@ -107,25 +96,27 @@ interface RecordStats {
     seconds: number | null;
 }
 
-/** Griglia di posizioni (fissa, calcolata una volta): ordine di posa bottom-up, riga per riga. */
-const WALL_GRID: BrickCell[] = (() => {
-    const cells: BrickCell[] = [];
-    for (let r = 0; r < WALL_ROWS; r++) {
-        for (let c = 0; c < WALL_COLS; c++) {
-            cells.push({ x: WALL_X + c * PITCH, y: WALL_BOTTOM_Y - r * PITCH });
-        }
-    }
-    return cells;
-})();
-
 @Component({
     selector: 'app-umarell',
     standalone: true,
     templateUrl: './umarell.component.html',
     styleUrl: './umarell.component.css',
+    host: {
+        // La scena è un canvas disegnato a mano: l'hydration SSR lo sostituirebbe dopo la creazione
+        // del gioco (stesso motivo di burocrazia), quindi la vista nasce fresca sul client.
+        'ngSkipHydration': 'true',
+    },
 })
 export class UmarellComponent extends PageBaseComponent<void> implements OnDestroy {
     private readonly cookies = inject(CookieConsentService);
+    private readonly isBrowser = injectIsBrowser();
+    private readonly reduceMotion = injectPrefersReducedMotion();
+    private readonly canvasRef = viewChild<ElementRef<HTMLCanvasElement>>('cv');
+    private readonly stageRef = viewChild<ElementRef<HTMLDivElement>>('stage');
+    /** La scena del cantiere (Phaser): solo grafica, la meccanica resta qui. */
+    private scene: UmarellScene | null = null;
+    private sceneCanvas?: HTMLCanvasElement;
+    private resizeObs?: ResizeObserver;
 
     /** Costante esposta al template per bindare la durata dell'animazione CSS delle note. */
     protected readonly travelMs = TRAVEL_MS;
@@ -152,9 +143,6 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
      *  posto della normale schermata iniziale. */
     readonly turnResult = signal<TurnResult | null>(null);
 
-    /** Celle da disegnare nella scena, nell'ordine di posa. */
-    readonly visibleBricks = computed<BrickCell[]>(() => WALL_GRID.slice(0, this.bricks()));
-
     /** Precaricato lato browser in afterNextRender (Audio non esiste in SSR). */
     private readonly audioPool: Partial<Record<SfxKey, HTMLAudioElement>> = {};
 
@@ -169,6 +157,27 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
 
     constructor() {
         super();
+        // (Ri)aggancia la scena al canvas vivo; solo nel browser (Phaser non gira in SSR).
+        effect(() => {
+            if (!this.isBrowser) return;
+            const canvas = this.canvasRef()?.nativeElement;
+            const stage = this.stageRef()?.nativeElement;
+            if (!canvas || !stage || this.sceneCanvas === canvas) return;
+            this.sceneCanvas = canvas;
+            this.resizeObs?.disconnect();
+            this.scene?.dispose();
+            this.scene = createUmarellScene(canvas, stage, {
+                assetUrl: id => this.asset.getUrl(id),
+                bricks: this.bricks(),
+                reduceMotion: this.reduceMotion(),
+            });
+            this.resizeObs = new ResizeObserver(() => this.scene?.resize());
+            this.resizeObs.observe(stage);
+        });
+        effect(() => {
+            const v = this.reduceMotion();
+            this.scene?.setReduceMotion(v);
+        });
         afterNextRender(() => {
             for (const key of Object.keys(SFX_IDS) as SfxKey[]) {
                 const audio = new Audio(this.asset.getUrl(SFX_IDS[key]));
@@ -189,6 +198,9 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
 
     ngOnDestroy(): void {
         this.clearTimers();
+        this.resizeObs?.disconnect();
+        this.scene?.dispose();
+        this.scene = null;
     }
 
     startGame(): void {
@@ -201,6 +213,7 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
         this.notes.set([]);
         this.recentQuotes = [];
         this.turnStartMs = performance.now();
+        this.scene?.reset(0);
         this.beatTimer = setTimeout(() => {
             if (this.gameStarted()) this.spawnNote();
         }, FIRST_NOTE_DELAY_MS);
@@ -250,8 +263,10 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
         this.peakCombo.update(p => Math.max(p, newCombo));
         const perfect = bestDiff <= PERFECT_HALF;
         const gained = perfect ? BRICKS_PER_PERFECT : BRICKS_PER_GOOD;
-        const newBricks = Math.min(TOTAL_BRICKS, this.bricks() + gained);
+        const oldBricks = this.bricks();
+        const newBricks = Math.min(TOTAL_BRICKS, oldBricks + gained);
         this.bricks.set(newBricks);
+        this.scene?.hit(oldBricks, newBricks, perfect);
         this.showFeedback(perfect ? `CRITICA PERFETTA! +${gained} mattoni` : `BEL COLPO! +${gained} mattone`);
 
         const quote = this.pickQuote();
@@ -292,6 +307,7 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
         this.combo.set(0);
         this.errors.update(e => e + 1);
         this.showFeedback('COMMENTO FUORI TEMPO!');
+        this.scene?.miss();
         this.playThenScheduleNext('fail');
     }
 
@@ -306,6 +322,7 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
             errors: this.errors(),
             seconds: Math.round((performance.now() - this.turnStartMs) / 1000),
         };
+        this.scene?.complete();
         this.turnResult.set(result);
         this.updateRecords(result);
     }

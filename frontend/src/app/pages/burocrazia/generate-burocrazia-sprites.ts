@@ -107,33 +107,94 @@ function finish(id: string, file: string, c: Canvas, foot: number): Built {
     return { id, file, svg, meta: { w, h, ax: -minX, ay: -minY, foot } };
 }
 
-// ── finestre su due facce (lit/unlit da seed) ────────────────────────────────
-interface WinPal { on: string; off: string; }
-function windows(c: Canvas, sx: number, sy: number, z: number, floors: number, seed: number, win: WinPal): void {
-    const lit = win.on, off = win.off;
-    const fh = (z - 8) / floors;
-    for (let f = 0; f < floors; f++) {
-        const z0 = 5 + f * fh, z1 = z0 + fh * 0.58;
-        for (let col = 0; col < 2; col++) {
-            const u0y = -sx + sx * 0.45 + col * sx * 0.9, u0x = -sy + sy * 0.45 + col * sy * 0.9;
-            const onY = ((seed >> (f * 4 + col)) & 1) === 1;
-            const onX = ((seed >> (f * 4 + col + 2)) & 1) === 1;
-            c.facePane(0, 0, sx, sy, 'y', 1, u0y, u0y + sx * 0.5, z0, z1, onY ? lit : off);
-            c.facePane(0, 0, sx, sy, 'x', 1, u0x, u0x + sy * 0.5, z0, z1, onX ? lit : off);
+// ── PALAZZI ──────────────────────────────────────────────────────────────────
+// Ogni tipo è una ricetta (BldSpec): corpo, piani, colonne di finestre, piano terra (negozio con tenda o
+// portone), tetto. Si vedono due facce: +y (in basso a sinistra a schermo) e +x (in basso a destra).
+interface WinPal { on: string; off: string; frame: string; }
+type Roof = 'cisterna' | 'clima' | 'giardino' | 'antenna' | 'falde';
+interface BldSpec {
+    suf: string; s: number; z: number; floors: number; cols: 2 | 3; seed: number;
+    dark: string; light: string; roof: Roof;
+    shop?: string;      // colore della tenda: piano terra a negozio
+    glass?: boolean;    // facciata a vetri continui (torre uffici)
+}
+const bit = (seed: number, i: number): boolean => ((seed >> (i % 24)) & 1) === 1;
+
+/** Una faccia: marcapiani, finestre (con davanzale chiaro) o vetrata continua, piano terra. */
+function facade(c: Canvas, b: BldSpec, col: string, face: 'x' | 'y', win: WinPal, faceIdx: number): void {
+    const s = b.s, base = b.shop ? 16 : 13, fh = (b.z - base - 4) / b.floors;
+    c.facePane(0, 0, s, s, face, 1, -s, s, 0, base - 1, shade(col, 0.55), 0.45);   // zoccolo: il piano terra si stacca dai piani
+    // marcapiani: una riga più scura fra un piano e l'altro
+    for (let f = 1; f < b.floors; f++) { const zz = base + f * fh; c.facePane(0, 0, s, s, face, 1, -s, s, zz - 0.8, zz + 0.8, shade(col, 0.72), 0.55); }
+    if (b.glass) {
+        // vetrata: fasce verticali di vetro, qualche ufficio acceso
+        const n = 4, w = (2 * s) / n;
+        for (let k = 0; k < n; k++) for (let f = 0; f < b.floors; f++) {
+            const u0 = -s + k * w + 1.2, z0 = base + f * fh + 1, on = bit(b.seed, f * 5 + k + faceIdx * 3);
+            c.facePane(0, 0, s, s, face, 1, u0, u0 + w - 2.4, z0, z0 + fh - 2, on ? win.on : win.off);
         }
+    } else {
+        const w = (2 * s) / (b.cols * 2 + 1);   // finestra e spazio della stessa larghezza
+        for (let f = 0; f < b.floors; f++) for (let k = 0; k < b.cols; k++) {
+            const u0 = -s + w * (1 + 2 * k), z0 = base + f * fh + fh * 0.22, z1 = z0 + fh * 0.56;
+            c.facePane(0, 0, s, s, face, 1, u0 - 0.8, u0 + w + 0.8, z0 - 1.6, z0 - 0.4, win.frame);   // davanzale
+            c.facePane(0, 0, s, s, face, 1, u0, u0 + w, z0, z1, bit(b.seed, f * 6 + k + faceIdx * 3) ? win.on : win.off);
+        }
+    }
+    if (b.shop) {
+        // vetrina scura con luce calda dentro, poi la tenda a strisce che sporge sopra
+        c.facePane(0, 0, s, s, face, 1, -s + 3, s - 3, 2, 11, 'rgba(20,28,40,0.85)');
+        c.facePane(0, 0, s, s, face, 1, -s + 5, s - 5, 3, 10, win.on, 0.55);
+        const out = 5, z1 = 15, z0 = 11;
+        for (let k = 0; k < 6; k++) {
+            const u0 = -s + (2 * s / 6) * k, u1 = u0 + 2 * s / 6, fill = k % 2 ? shade(b.shop, 1.25) : b.shop;
+            if (face === 'y') c.poly([[u0, s, z1], [u1, s, z1], [u1, s + out, z0], [u0, s + out, z0]], fill);
+            else c.poly([[s, u0, z1], [s, u1, z1], [s + out, u1, z0], [s + out, u0, z0]], fill);
+        }
+    } else if (face === 'y') {
+        c.facePane(0, 0, s, s, face, 1, -s * 0.2, s * 0.2, 0, base - 2, shade(col, 0.35));                    // portone
+        c.facePane(0, 0, s, s, face, 1, -s * 0.2 - 1, s * 0.2 + 1, base - 2, base - 0.5, win.frame);              // pensilina
     }
 }
 
-// ── PALAZZO ──────────────────────────────────────────────────────────────────
-function building(id: string, file: string, sx: number, sy: number, z: number, col: string, floors: number, seed: number, win: WinPal): Built {
+function roof(c: Canvas, b: BldSpec, col: string): void {
+    const s = b.s, z = b.z, i = 3;
+    if (b.roof === 'falde') {
+        const rh = s * 0.55;   // tetto a falde con colmo lungo x
+        c.poly([[-s - 1, -s - 1, z], [s + 1, -s - 1, z], [s + 1, 0, z + rh], [-s - 1, 0, z + rh]], shade('#9B3A2A', 0.8));
+        c.poly([[-s - 1, 0, z + rh], [s + 1, 0, z + rh], [s + 1, s + 1, z], [-s - 1, s + 1, z]], '#9B3A2A');
+        c.poly([[s + 1, -s - 1, z], [s + 1, s + 1, z], [s + 1, 0, z + rh]], shade(col, 0.8));   // timpano
+        c.box(-s * 0.45, -s * 0.3, 2.5, 2.5, z + rh * 0.4, z + rh + 6, shade(col, 0.6));         // comignolo
+        return;
+    }
+    // tetto piano: parapetto (bordo chiaro) e superficie interna più scura
+    c.poly([[-s + i, -s + i, z], [s - i, -s + i, z], [s - i, s - i, z], [-s + i, s - i, z]], shade(col, 0.68));
+    if (b.roof === 'cisterna') {
+        c.box(-s * 0.35, -s * 0.35, 5, 5, z, z + 4, '#5b6470');
+        c.ellipse(-s * 0.35, -s * 0.35, z + 14, 6.5, 3.4, '#8a6a4a');
+        c.box(-s * 0.35, -s * 0.35, 4.2, 4.2, z + 4, z + 13, '#a07a55');
+        c.box(s * 0.35, s * 0.2, 4, 3, z, z + 5, '#7d8794');
+    } else if (b.roof === 'clima') {
+        for (const [x, y] of [[-0.45, -0.3], [0.1, -0.45], [0.4, 0.25]]) c.box(s * x, s * y, 4, 4, z, z + 5, '#9aa3ad');
+    } else if (b.roof === 'giardino') {
+        c.poly([[-s + 5, -s + 5, z + 1], [s - 5, -s + 5, z + 1], [s - 5, s - 5, z + 1], [-s + 5, s - 5, z + 1]], '#2f6b3c');
+        c.ellipse(-s * 0.3, -s * 0.25, z + 4, 6, 3.4, '#3f8a4e'); c.ellipse(s * 0.3, s * 0.15, z + 4, 5, 2.8, '#4f9e5c');
+        c.ellipse(0, -s * 0.05, z + 6, 4, 2.4, '#5fb46b');
+    } else {   // antenna con luce rossa in cima
+        c.box(s * 0.3, s * 0.1, 6, 6, z, z + 7, shade(col, 0.8));
+        c.box(-s * 0.2, -s * 0.2, 0.9, 0.9, z, z + 34, '#c9d1db');
+        c.ellipse(-s * 0.2, -s * 0.2, z + 35, 2.2, 2.2, '#ff5a4a');
+    }
+}
+
+function building(id: string, file: string, b: BldSpec, col: string, win: WinPal): Built {
     const c = new Canvas();
-    c.ellipse(0, 0, 0, sx * Z * 1.15, sx * Z * 0.6, 'rgba(0,0,0,0.28)');     // ombra
-    c.box(0, 0, sx, sy, 0, z, col);
-    windows(c, sx, sy, z, floors, seed, win);
-    c.diamond(0, 0, sx, z, shade(col, 0.7));                                  // bordo tetto
-    c.diamond(0, 0, sx * 0.8, z + 3, shade(col, 1.12));                       // tetto rialzato
-    c.box(sx * 0.34, sy * 0.2, sx * 0.2, sy * 0.2, z + 3, z + 13, shade(col, 0.85)); // volume tecnico
-    return finish(id, file, c, sx);
+    c.ellipse(0, 0, 0, b.s * Z * 1.25, b.s * Z * 0.66, 'rgba(0,0,0,0.30)');   // ombra
+    c.box(0, 0, b.s, b.s, 0, b.z, col);
+    facade(c, b, col, 'y', win, 0);
+    facade(c, b, col, 'x', win, 1);
+    roof(c, b, col);
+    return finish(id, file, c, b.s);
 }
 
 // ── AUTO (axis 'x'|'y', front +1/-1 = lato muso) ─────────────────────────────
@@ -232,17 +293,19 @@ function player(id: string, file: string, pose: 'a' | 'b' | 'ride'): Built {
 
 // ── definizione del set ────────────────────────────────────────────────────────
 // id-suffix, sx, sy, z(px), piani, seed-finestre, colore-SCURO, colore-CHIARO
-const BUILDINGS: [string, number, number, number, number, number, string, string][] = [
-    ['a', 34, 34, 78, 3, 0b101101, '#3d5184', '#aab6d8'],
-    ['b', 32, 32, 52, 2, 0b011010, '#2d3c58', '#b6c0d4'],
-    ['c', 36, 36, 34, 1, 0b000110, '#7a6450', '#d6c6ac'],
-    ['d', 33, 33, 70, 3, 0b110011, '#46577d', '#b3bedb'],
-    ['e', 34, 34, 50, 2, 0b101010, '#37514e', '#aec7c0'],
-    ['f', 35, 35, 38, 1, 0b011100, '#3a4a66', '#b8c2d6'],
+const BUILDINGS: BldSpec[] = [
+    { suf: 'a', s: 32, z: 124, floors: 7, cols: 3, seed: 0x5a3c97, dark: '#2c4566', light: '#9db4d2', roof: 'antenna', glass: true },
+    { suf: 'b', s: 34, z: 74, floors: 4, cols: 3, seed: 0x2d1b6e, dark: '#3d5184', light: '#aab6d8', roof: 'cisterna' },
+    { suf: 'c', s: 34, z: 54, floors: 2, cols: 2, seed: 0x0b6a3d, dark: '#7a6450', light: '#d6c6ac', roof: 'clima', shop: '#c8463d' },
+    { suf: 'd', s: 30, z: 30, floors: 1, cols: 2, seed: 0x1c0f25, dark: '#8a5a44', light: '#e2bda4', roof: 'falde' },
+    { suf: 'e', s: 34, z: 90, floors: 5, cols: 3, seed: 0x6e2b5d, dark: '#6b4038', light: '#d9aa98', roof: 'giardino' },
+    { suf: 'f', s: 33, z: 42, floors: 1, cols: 2, seed: 0x3a5c12, dark: '#37514e', light: '#aec7c0', roof: 'clima', shop: '#2f8f5b' },
+    { suf: 'g', s: 34, z: 100, floors: 6, cols: 3, seed: 0x4d3a2b, dark: '#46577d', light: '#b3bedb', roof: 'cisterna' },
+    { suf: 'h', s: 34, z: 72, floors: 3, cols: 3, seed: 0x2b7c49, dark: '#3a4a66', light: '#b8c2d6', roof: 'giardino', shop: '#d9a52b' },
 ];
 // finestre: di notte (tema scuro) calde su buio; di giorno (tema chiaro) soft su grigio
-const WIN_DARK: WinPal = { on: 'rgba(255,221,160,0.92)', off: 'rgba(10,16,26,0.5)' };
-const WIN_LIGHT: WinPal = { on: 'rgba(250,228,160,0.85)', off: 'rgba(110,128,155,0.42)' };
+const WIN_DARK: WinPal = { on: 'rgba(255,221,160,0.92)', off: 'rgba(10,16,26,0.55)', frame: 'rgba(255,255,255,0.18)' };
+const WIN_LIGHT: WinPal = { on: 'rgba(250,228,160,0.85)', off: 'rgba(90,110,140,0.45)', frame: 'rgba(255,255,255,0.6)' };
 /** Suffisso della variante palazzo per tema chiaro (stesso geometria/anchor, solo colori). */
 const LIGHT_SUFFIX = '.lt';
 // Carrozzerie: una forma ciascuna, colore applicato a runtime. off in world-px lungo l'asse di marcia (+ = verso il muso).
@@ -261,9 +324,9 @@ function main(): void {
     mkdirSync(ASSETS_DIR, { recursive: true });
     const built: Built[] = [];
 
-    for (const [suf, sx, sy, z, fl, seed, dark, light] of BUILDINGS) {
-        built.push(building(`buro.bld.${suf}`, `burocrazia/bld-${suf}.svg`, sx, sy, z, dark, fl, seed, WIN_DARK));
-        built.push(building(`buro.bld.${suf}${LIGHT_SUFFIX}`, `burocrazia/bld-${suf}-lt.svg`, sx, sy, z, light, fl, seed, WIN_LIGHT));
+    for (const b of BUILDINGS) {
+        built.push(building(`buro.bld.${b.suf}`, `burocrazia/bld-${b.suf}.svg`, b, b.dark, WIN_DARK));
+        built.push(building(`buro.bld.${b.suf}${LIGHT_SUFFIX}`, `burocrazia/bld-${b.suf}-lt.svg`, b, b.light, WIN_LIGHT));
     }
     for (const type of CAR_TYPE_ORDER) for (const [d, axis, front] of CAR_DIRS) built.push(car(`buro.car.${type}.${d}`, `burocrazia/car-${type}-${d}.svg`, axis, front, CAR_SHAPES[type]));
     for (const [suf, sc, sd] of TREES) built.push(tree(`buro.tree.${suf}`, `burocrazia/tree-${suf}.svg`, sc, sd));
@@ -290,7 +353,7 @@ export interface BuroSpriteMeta { w: number; h: number; ax: number; ay: number; 
 
 export const BURO_SPRITE_META: Record<string, BuroSpriteMeta> = ${JSON.stringify(meta, null, 4)};
 
-export const BURO_BUILDINGS: readonly string[] = [${BUILDINGS.map(b => `'buro.bld.${b[0]}'`).join(', ')}];
+export const BURO_BUILDINGS: readonly string[] = [${BUILDINGS.map(b => `'buro.bld.${b.suf}'`).join(', ')}];
 /** Su tema chiaro, aggiungere questo suffisso all'id del palazzo per la variante chiara. */
 export const BURO_BUILDING_LIGHT = '${LIGHT_SUFFIX}';
 export const BURO_TREES: readonly string[] = [${TREES.map(t => `'buro.tree.${t[0]}'`).join(', ')}];

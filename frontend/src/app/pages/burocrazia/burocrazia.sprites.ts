@@ -6,88 +6,116 @@ export interface BuroSpriteMeta { w: number; h: number; ax: number; ay: number; 
 
 export const BURO_SPRITE_META: Record<string, BuroSpriteMeta> = {
     "buro.bld.a": {
-        "w": 126,
-        "h": 142,
-        "ax": 63,
-        "ay": 110,
-        "foot": 34
+        "w": 118,
+        "h": 198,
+        "ax": 59,
+        "ay": 168,
+        "foot": 32
     },
     "buro.bld.a.lt": {
-        "w": 126,
-        "h": 142,
-        "ax": 63,
-        "ay": 110,
-        "foot": 34
+        "w": 118,
+        "h": 198,
+        "ax": 59,
+        "ay": 168,
+        "foot": 32
     },
     "buro.bld.b": {
-        "w": 118,
-        "h": 112,
-        "ax": 59,
-        "ay": 82,
-        "foot": 32
+        "w": 126,
+        "h": 138,
+        "ax": 63,
+        "ay": 106,
+        "foot": 34
     },
     "buro.bld.b.lt": {
-        "w": 118,
-        "h": 112,
-        "ax": 59,
-        "ay": 82,
-        "foot": 32
+        "w": 126,
+        "h": 138,
+        "ax": 63,
+        "ay": 106,
+        "foot": 34
     },
     "buro.bld.c": {
-        "w": 132,
-        "h": 102,
-        "ax": 66,
-        "ay": 68,
-        "foot": 36
+        "w": 134,
+        "h": 118,
+        "ax": 67,
+        "ay": 86,
+        "foot": 34
     },
     "buro.bld.c.lt": {
-        "w": 132,
-        "h": 102,
-        "ax": 66,
-        "ay": 68,
-        "foot": 36
+        "w": 134,
+        "h": 118,
+        "ax": 67,
+        "ay": 86,
+        "foot": 34
     },
     "buro.bld.d": {
-        "w": 122,
-        "h": 132,
-        "ax": 61,
-        "ay": 101,
-        "foot": 33
+        "w": 114,
+        "h": 94,
+        "ax": 57,
+        "ay": 66,
+        "foot": 30
     },
     "buro.bld.d.lt": {
-        "w": 122,
-        "h": 132,
-        "ax": 61,
-        "ay": 101,
-        "foot": 33
+        "w": 114,
+        "h": 94,
+        "ax": 57,
+        "ay": 66,
+        "foot": 30
     },
     "buro.bld.e": {
         "w": 126,
-        "h": 114,
+        "h": 154,
         "ax": 63,
-        "ay": 82,
+        "ay": 122,
         "foot": 34
     },
     "buro.bld.e.lt": {
         "w": 126,
-        "h": 114,
+        "h": 154,
         "ax": 63,
-        "ay": 82,
+        "ay": 122,
         "foot": 34
     },
     "buro.bld.f": {
-        "w": 128,
+        "w": 130,
         "h": 104,
-        "ax": 64,
-        "ay": 71,
-        "foot": 35
+        "ax": 65,
+        "ay": 73,
+        "foot": 33
     },
     "buro.bld.f.lt": {
-        "w": 128,
+        "w": 130,
         "h": 104,
-        "ax": 64,
-        "ay": 71,
-        "foot": 35
+        "ax": 65,
+        "ay": 73,
+        "foot": 33
+    },
+    "buro.bld.g": {
+        "w": 126,
+        "h": 164,
+        "ax": 63,
+        "ay": 132,
+        "foot": 34
+    },
+    "buro.bld.g.lt": {
+        "w": 126,
+        "h": 164,
+        "ax": 63,
+        "ay": 132,
+        "foot": 34
+    },
+    "buro.bld.h": {
+        "w": 134,
+        "h": 136,
+        "ax": 67,
+        "ay": 104,
+        "foot": 34
+    },
+    "buro.bld.h.lt": {
+        "w": 134,
+        "h": 136,
+        "ax": 67,
+        "ay": 104,
+        "foot": 34
     },
     "buro.car.sedan.e": {
         "w": 66,
@@ -280,7 +308,7 @@ export const BURO_SPRITE_META: Record<string, BuroSpriteMeta> = {
     }
 };
 
-export const BURO_BUILDINGS: readonly string[] = ['buro.bld.a', 'buro.bld.b', 'buro.bld.c', 'buro.bld.d', 'buro.bld.e', 'buro.bld.f'];
+export const BURO_BUILDINGS: readonly string[] = ['buro.bld.a', 'buro.bld.b', 'buro.bld.c', 'buro.bld.d', 'buro.bld.e', 'buro.bld.f', 'buro.bld.g', 'buro.bld.h'];
 /** Su tema chiaro, aggiungere questo suffisso all'id del palazzo per la variante chiara. */
 export const BURO_BUILDING_LIGHT = '.lt';
 export const BURO_TREES: readonly string[] = ['buro.tree.a', 'buro.tree.b', 'buro.tree.c'];
