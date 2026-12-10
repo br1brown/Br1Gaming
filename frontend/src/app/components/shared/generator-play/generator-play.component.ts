@@ -50,7 +50,6 @@ import { SpeechActionComponent } from '../../../core/engine/components/speech-ac
             background: var(--colorSurface, rgba(0, 0, 0, .65));
             color: var(--colorSurfaceText, #fff);
             font-weight: 700;
-            font-size: 1rem;
             min-width: 0;
             text-decoration: none;
             transition: background-color .15s ease, transform .15s ease;

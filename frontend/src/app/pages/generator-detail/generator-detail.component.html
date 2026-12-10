@@ -24,7 +24,7 @@
     <div class="row g-3 align-items-start mb-3">
         @if (!recovered() && variant(); as v) {
         <!-- Parametri A SINISTRA (sopra da telefono): sceglierli rigenera subito. Forma secondo il NUMERO
-             di opzioni — vedi generator-hub della home per lo stesso criterio. -->
+             di opzioni (variant-buttons / variant-wheel). -->
         <div class="col-12 col-md-5">
             @if (v.options.length <= 2) {
             <app-segmented-control variant="pill" [options]="segmentOptions()" [value]="activeVariant()"
