@@ -32,7 +32,7 @@
 .umarell-hud-dock {
     z-index: 2;
     background: linear-gradient(to top, var(--bs-body-bg) 45%, transparent);
-    padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
 }
 
 .umarell-toast-slot {
@@ -130,4 +130,19 @@
 .umarell-card-value {
     font-size: 1.5rem;
     font-weight: 700;
+}
+
+/* Variante compatta per l'HUD di gioco: stessa carta, meno scena coperta. */
+.umarell-card-sm {
+    min-width: 88px;
+    padding: 3px 18px;
+}
+
+.umarell-card-sm .umarell-card-label {
+    font-size: 0.65rem;
+}
+
+.umarell-card-sm .umarell-card-value {
+    font-size: 1.1rem;
+    line-height: 1.2;
 }

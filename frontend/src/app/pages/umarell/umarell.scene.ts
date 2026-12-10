@@ -55,7 +55,7 @@ const PALLET_DROP = 26, PALLET_H = 28;
 /** Riquadro che deve restare sempre visibile (umarell a sinistra, gru a destra, cima della gru). */
 const BOX = { l: -300, r: 300, t: -630, b: 160 };
 /** Fasce dell'HUD sopra e sotto (px CSS): il riquadro utile sta fra le due. */
-const PAD_TOP = 96, PAD_BOT = 120;
+const PAD_TOP = 64, PAD_BOT = 96;
 const ZOOM_MAX = 1.3;
 
 // ── umarell ────────────────────────────────────────────────────────────────

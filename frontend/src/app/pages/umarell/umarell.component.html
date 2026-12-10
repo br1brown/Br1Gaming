@@ -83,14 +83,14 @@
     <!-- HUD di gioco spezzato in due fasce sottili (come clock/obiettivo in alto + comandi in
          basso di burocrazia), invece di un unico blocco: così la scena — e l'umarell — restano
          visibili sotto, non coperti da un pannello enorme. -->
-    <div class="umarell-hud-top position-absolute top-0 start-0 end-0 text-center p-2 d-flex justify-content-center gap-3 flex-wrap">
-        <div class="umarell-card">
+    <div class="umarell-hud-top position-absolute top-0 start-0 end-0 text-center p-1 d-flex justify-content-center gap-2 flex-wrap">
+        <div class="umarell-card umarell-card-sm">
             <span class="umarell-card-pip">♦</span>
             <div class="umarell-card-label">Mattoni</div>
             <div class="umarell-card-value">{{ bricks() }}/{{ totalBricks }}</div>
             <span class="umarell-card-pip umarell-card-pip-br">♦</span>
         </div>
-        <div class="umarell-card">
+        <div class="umarell-card umarell-card-sm">
             <span class="umarell-card-pip">♠</span>
             <div class="umarell-card-label">Combo</div>
             <div class="umarell-card-value">{{ combo() }}</div>
@@ -98,26 +98,26 @@
         </div>
     </div>
 
-    <div class="umarell-toast-slot position-absolute top-0 start-0 end-0 d-flex justify-content-center pt-5 mt-4" aria-live="polite">
+    <div class="umarell-toast-slot position-absolute top-0 start-0 end-0 d-flex justify-content-center pt-5 mt-1" aria-live="polite">
         @if (feedback(); as f) {
-        <div class="alert alert-warning py-2 mb-0 d-inline-block">{{ f }}</div>
+        <div class="alert alert-warning py-1 px-3 mb-0 d-inline-block small">{{ f }}</div>
         }
     </div>
 
     <div class="umarell-hud-dock position-absolute start-0 end-0 bottom-0 text-center p-2">
-        <div class="umarell-rhythm mx-auto mb-2">
+        <div class="umarell-rhythm mx-auto">
             <button type="button" class="umarell-track" aria-label="Critica adesso" (click)="attemptHit()">
                 <span class="umarell-sweet-spot"></span>
                 @for (n of notes(); track n.id) {
                 <span class="umarell-note" [style.animationDuration.ms]="travelMs" (animationend)="onNoteExpired(n.id)"></span>
                 }
             </button>
-            <div class="small text-warning fw-semibold">SPAZIO (O TOCCA LA BARRA) NELLA ZONA GIALLA!</div>
+            <!-- Suggerimento e "Fine turno" su una riga sola, sotto la barra: l'HUD occupa meno scena. -->
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <span class="small text-warning fw-semibold text-start"><span class="d-none d-sm-inline">SPAZIO o tocca</span><span class="d-sm-none">Tocca</span> la barra nella zona gialla</span>
+                <button class="btn btn-sm btn-outline-secondary text-nowrap" (click)="endTurn()">Fine turno</button>
+            </div>
         </div>
-
-        <button class="btn btn-sm btn-outline-secondary" (click)="endTurn()">
-            Fine turno
-        </button>
     </div>
     }
 </div>
