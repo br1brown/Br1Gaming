@@ -108,7 +108,14 @@ public static class RuntimeBuilder
             else if (instance.Core.Count > 0)
             {
                 if (instance.CoreRequired is { Phrases.Count: > 0 } guestReq)
+                {
+                    // La quota esplicita (le frasi che lo distinguono) si somma a una frase garantita
+                    // dal suo Core: senza, il resto del testo veniva tutto dal Core globale, dove il master
+                    // ha di solito più frasi, e l'ospite tornava a somigliargli.
                     requirements.Add(ParseRequirement(guestReq, instance.Slug, parser));
+                    var proprie = instance.Core.Select(c => parser.Parse(c, instance.Slug)).ToList();
+                    requirements.Add(new Requirement(1, Math.Max(1, max - guestReq.Min), proprie));
+                }
                 else
                 {
                     var phrases = instance.Core.Select(c => parser.Parse(c, instance.Slug)).ToList();

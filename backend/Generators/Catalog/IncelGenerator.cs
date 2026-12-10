@@ -163,6 +163,12 @@ public sealed class IncelGenerator : GeneratorBase
     /// <inheritdoc />
     public override List<string>? ExclusiveGroups { get; } = [Gruppi.Identita, FrasiTipiche.Key];
 
+    /// <inheritdoc />
+    // Quota propria: senza, da ospite del Maschio Basico riceveva 2 frasi qualsiasi dal suo Core, e il
+    // resto dal Core globale, dove le frasi del mbeb sono il doppio: sembrava un mbeb più giovane. Ora
+    // 2 frasi per testo vengono sempre dalla manosfera; il resto (incel + mbeb) resta il sapore di fondo.
+    public override RequiredInjectData? CoreRequired => new(2, 2, Manosfera);
+
     // ── ESTENSIONI: tag costruiti sul segnaposto del master (o condiviso) con voci proprie.
     // Il RuntimeBuilder fonde per chiave: la vena incel si AGGIUNGE alle voci del mbeb, non le
     // sostituisce. Il suffisso "Incel" distingue l'estensione dall'alias nudo in testa al file. ──
@@ -334,6 +340,12 @@ public sealed class IncelGenerator : GeneratorBase
         ("sono troppo intelligente per essere capito dalle donne", 3),
         ("sono tutte troie", 3),
         ("tanto finiscono per essere infelici con quel chad", 3),
+        ("è finita, fratello: è tutto genetica", 4),
+        ("la palestra è una consolazione per illusi, la mascella no", 4),
+        new($"sotto l'1.{80..85} per loro sei un personaggio di sfondo", 4),
+        ("l'80% delle donne si contende il 20% degli uomini, e io sono nell'altro 80", 4),
+        ("sono un 3 su 10, e almeno io lo ammetto", 4),
+        ("l'unica è sdraiarsi a letto e marcire", 4),
         new($"sono diventato così per colpa di una sola cosa: {HatingConcetti}", 4),
         new($"essere {UnaPercezione} non lo scegli, ti capita e basta", 4),
         new($"tutto quello che provo per {Hating} è solo colpa di quello che mi hanno fatto", 4),
@@ -472,16 +484,40 @@ public sealed class IncelGenerator : GeneratorBase
         "in una nota di iCloud", "su un disco esterno in soffitta",
     };
 
+    // ── LA MANOSFERA: quello che lo distingue dal maschio basico (voti, altezza, mascella, forum, il
+    // gergo delle "pillole"). Ogni termine porta con sé la spiegazione, o il contesto che la rende ovvia:
+    // chi legge non deve conoscere i forum per ridere. Due frasi per testo vengono sempre da qui
+    // (CoreRequired), il resto dal Core globale (incel + mbeb). ──
+    internal static readonly List<Frase> Manosfera =
+    [
+        new($"dice che le donne vogliono solo i chad, poi passa {3..9} ore al giorno a fissare chad su {Social.Profili}", 7),
+        new($"ha speso più in corsi di seduzione che in bollette, e non ha mai visto né una ragazza né un bonifico", 6),
+        new($"misura i polsi ogni mattina per controllare di non aver perso circonferenza ossea, con {OggettiStatus} sempre in mostra", 25),
+        new($"ha calcolato l'angolo della sua mandibola con un goniometro cinese e lo paragona a quello dei modelli su {Social.Profili}", 35),
+        new($"conserva una cartella criptata {Dispositivo} con le foto delle mani di altri uomini per fare confronti", 35),
+        new($"ha comprato delle solette rialzanti da {2..5} cm su {Marketplace.Any} per sembrare più alto", 15),
+        new($"ha calcolato su un foglio Excel il suo _‘valore sul mercato’_: {2..4},{1..9} su 10, arrotondato per eccesso", 25),
+        new($"dà a ogni ragazza un voto da 1 a 10, e a se stesso un {6..7} _‘con il giusto taglio di capelli’_", 20),
+        new($"liquida ogni consiglio, dalla palestra alla doccia, con una parola sola: _‘cope’_, cioè _‘consolazione per illusi’_", 20),
+        new($"dice _‘è finita’_ ogni volta che incrocia un uomo più alto di lui, cioè {4..12} volte al giorno", 20),
+        new($"passa le serate su un forum dove si chiamano tutti _‘fratello’_ e si danno i voti a vicenda dalle foto", 18),
+        new($"si sente _‘oscurato’_ da chiunque gli stia accanto in foto, compreso suo {Parente.Pari.M}", 15),
+        new($"fa ginnastica facciale davanti allo specchio, la lingua premuta sul palato, convinto che la mascella si scolpisca da sola", 22),
+        new($"è passato dalla pillola rossa alla pillola nera: prima voleva cambiare, ora ha deciso che è tutto genetica e non serve neanche provarci", 20),
+        new($"il suo piano B è trasferirsi in un paese dove _‘le donne sono ancora tradizionali’_, ma non ha il passaporto", 18),
+        new($"si definisce celibe per scelta: la stessa cosa di prima, ma con più dignità", 15),
+        new($"ha misurato al millimetro l'altezza di tutti i fidanzati delle sue ex compagne di classe, dalle foto su {Social.Profili}", 22),
+        new($"ha {Eta.Giovane} anni e già un nome per quello che fa ogni domenica: _‘marcire a letto’_, come insegna il forum", 15),
+    ];
+
     /// <inheritdoc />
     public override List<Frase> Core { get; } =
     [
         new($"ha come guida spirituale {Idoli}, e forse ha pure pagato un suo corso", 8),
-        new($"dice che le donne vogliono solo i chad, poi passa {3..9} ore al giorno a fissare chad su {Social.Profili}", 7),
         new($"vuole una donna tradizionale che cucini, e intanto la sua cucina è un vasetto di Nutella e un cucchiaio", 7),
         new($"ha calcolato che è colpa delle donne se è single; la doccia, invece, non l'ha calcolata", 7),
         new($"si dice troppo intelligente per le ragazze della sua età, infatti {Eta.Giovane} anni e la maturità ancora da recuperare", 6),
         new($"si lamenta di essere invisibile, ma su {Social.Profili} lo hanno segnalato in {3..14}", 6),
-        new($"ha speso più in corsi di seduzione che in bollette, e non ha mai visto né una ragazza né un bonifico", 6),
         new($"{Professioni.M.Fissato} che odia {Hating}", 2),
         new($"odia solo {MbebGenerator.HatingGruppi}, per il resto ok, tranne {HatingPersone}", 4),
         new($"è convinto di non essere più giovane per la riproduzione, a soli {Eta.Minorenne} anni", 7),
@@ -530,10 +566,6 @@ public sealed class IncelGenerator : GeneratorBase
         new($"si vanta di un pene lungo più di {6..12} cm ({CommentiSprezzantiPene})", 25),
         new($"ha fondato il fanclub _‘A Morte {HatingConcetti}’_, che conta {4..25} membri", 9),
         new($"ha uno strano feticcio per i piedi che peggiora quando pensa alla {Donne}, forse perché in fondo è {Vibes}", 8),
-        new($"misura i polsi ogni mattina per controllare di non aver perso circonferenza ossea, con {OggettiStatus} sempre in mostra", 25),
-        new($"ha calcolato l'angolo della sua mandibola con un goniometro cinese e lo paragona a quello dei modelli su {Social.Profili}", 35),
-        new($"conserva una cartella criptata {Dispositivo} con le foto delle mani di altri uomini per fare confronti", 35),
-        new($"ha comprato delle solette rialzanti da {2..5} cm su {Marketplace.Any} per sembrare più alto", 15),
         new($"si atteggia a _‘{Percezione}’_ in pubblico, ma la sua più grande paura è {TerroriQuotidiani}", 12),
         new($"nella sua testa è un alfa intoccabile, nella realtà è terrorizzato da una cosa: {TerroriQuotidiani}", 12),
         new($"si definisce {UnaPercezioneCitata} su {Social.Profili}, eppure va nel panico al solo pensiero di {TerroriQuotidiani}", 9),
@@ -541,5 +573,7 @@ public sealed class IncelGenerator : GeneratorBase
         new($"ha preso un due di picche dalla {Donne} {DateRangeSlot.Estate}, giusto per rovinargli l'estate", 12),
         new($"alle {TimeSlot.Notte} controlla il cellulare ogni {2..5} minuti cercando messaggi che non arriveranno mai", 12),
         new($"il {Parente.M} l'ha disconosciuto {DateRangeSlot.Lavorativi}, troppo tardi per rimediare", 9),
+
+        .. Manosfera,
     ];
 }

@@ -535,6 +535,28 @@ public sealed class StartupGenerator : GeneratorBase
 
     // I TEMPI: il "MVP in un weekend" e i suoi cugini. Frasi complete, terza persona.
     // "Vuole {Traguardo} pronto entro {Scadenza}, {CodaTempi}": traguardi tutti maschili, per "pronto".
+    // IL FOUNDER: i riti che chi ha visto un'idea da aperitivo diventare "startup" riconosce al volo
+    // (il socio tecnico pagato in quote, l'Uber di qualcosa, le slide prima del prodotto). Detti in
+    // parole normali: si capiscono anche senza sapere cos'è un pitch.
+    internal static readonly Tag Paragone = new("paragone_startup")
+    {
+        "l'Uber delle ripetizioni", "il Tinder dei condomini", "l'Airbnb dei garage", "il Netflix delle ricette della nonna",
+        "lo Spotify dei vocali", "l'Amazon del baratto", "il LinkedIn dei vicini di casa",
+    };
+    internal static readonly Tag Founder = new("founder")
+    {
+        "cerca un socio tecnico che scriva tutto il codice, pagato in quote della società: soldi veri, quelli no",
+        new($"agli amici la presenta come _‘{Paragone}’_, e lì si ferma la spiegazione"),
+        new($"ha già pronte le slide per gli investitori, {20..40} pagine; il prodotto, zero"),
+        "ha già stampato i biglietti da visita con scritto _‘CEO & Founder’_",
+        "per ora non pensa ai soldi ma a _‘crescere’_, cioè a farla usare da tutti prima di capire come guadagnarci",
+        new($"ha già calcolato quanto varrà tra cinque anni: {1..9}00 milioni, a occhio"),
+        "la vuole fare senza scrivere codice, con uno di quei siti dove si trascinano i blocchi",
+        "ha fatto firmare un accordo di riservatezza all'unico amico a cui l'ha raccontata",
+        "ha aperto la partita IVA prima ancora di sapere cosa venderà",
+        "sta cercando _‘un investitore che creda nella visione’_: per ora, sua madre",
+    };
+
     internal static readonly Tag Traguardo = new("traguardo") { "il primo prototipo", "l'MVP", "il sito", "il prototipo", "tutto quanto" };
     internal static readonly Tag Scadenza = new("scadenza") { new($"{Giorni.Any}"), "fine mese", new($"{Mesi.Any}"), "Natale", "la settimana prossima" };
     internal static readonly Tag CodaTempi = new("coda_tempi")
@@ -612,7 +634,7 @@ public sealed class StartupGenerator : GeneratorBase
     /// <inheritdoc />
     // Un tema per gruppo: mai due frasi che dicono la stessa cosa nello stesso testo.
     public override List<string>? ExclusiveGroups { get; } =
-        [Pubblico.Key, Meccanismo.Key, Modello.Key, Nodo.Key, Competenza.Key, Tempi.Key];
+        [Pubblico.Key, Meccanismo.Key, Modello.Key, Nodo.Key, Competenza.Key, Tempi.Key, Founder.Key];
 
     /// <inheritdoc />
     // LA DESCRIZIONE: elabora solo l'IDEA — come pensa di realizzarla ({Percepito}, la sua voce), a chi
@@ -633,6 +655,8 @@ public sealed class StartupGenerator : GeneratorBase
         // gruppo esclusivo si fissa da sé, e due Core con {Competenza} ripetevano la stessa competenza.
         // Apertura e coda variano a parte ({LatoTecnico}, {Rassicura}): fisse, uscivano in un testo su tre. ──
         new($"{LatoTecnico} {Competenza}{Rassicura}", 4),
+        // ── IL FOUNDER: i riti da startup, il socio tecnico in quote, l'Uber di qualcosa (gruppo "founder") ──
+        new($"{Founder}", 4),
         // ── I TEMPI: l'MVP in un weekend (gruppo "tempi") ──
         new($"{Tempi}", 4),
         // ── A CHI SERVIREBBE (gruppo "pubblico") ──

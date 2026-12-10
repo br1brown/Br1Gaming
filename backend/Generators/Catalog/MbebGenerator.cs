@@ -632,6 +632,13 @@ public sealed class MbebGenerator : GeneratorBase
         new($"posta foto in palestra per mostrare il fisico: si vede soprattutto lo specchio sporco", 5),
         new($"si lamenta che nessuno lavora più, dal divano dove è dal {2015..2021}", 5),
         new($"scrive _‘{FrasiTipiche}’_ dall'account che gli ha aperto il nipote", 5),
+        // Il boomer di chat e social, quello che chi ha uno zio così riconosce al primo messaggio.
+        new($"ogni mattina alle {TimeSlot.PrimoMattino} manda il _‘buongiornissimo’_ {Chat}, con la foto di un caffè e una rosa glitterata", 6),
+        new($"inoltra {Chat} ogni catena che porta sfortuna a chi non la condivide, _‘non si sa mai’_", 6),
+        new($"nel gruppo Facebook _‘Sei di {City.Any} se…’_ ha scritto {80..300} commenti per dire che una volta era tutto meglio", 6),
+        new($"condivide notizie false {Chat} e, quando glielo fanno notare, risponde _‘io l'ho solo girata’_", 6),
+        ("scrive tutto in maiuscolo perché _‘così si legge meglio’_", 5),
+        ("chiude ogni discorso con _‘non si può più dire niente’_, dopo averlo detto per venti minuti", 6),
         new($"il perfetto ritratto di un hater che ce l'ha con {Hating}, {Eta.Cresciuto}enne", 4),
         new($"si sveglia e manco si accorge di essere {DifettiSociali}, nemmeno su {Social.Profili}", 6),
         new($"l'hanno bannato da {Social.Pubblici} per hate speech: lui voleva solo dire _‘{FrasiTipiche}’_", 6),
