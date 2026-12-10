@@ -17,10 +17,10 @@
             <app-citofono />
         </section>
 
-        <!-- A. Il distributore automatico: giochi (registro GIOCHI) e app. -->
+        <!-- A. La sala giochi: un cabinato per gioco (registro GIOCHI), poi strumenti e app. -->
         <section class="bento-cell bento-full">
             @defer (hydrate on viewport) {
-            <app-distributore />
+            <app-sala-giochi />
             } @placeholder {
             <div class="placeholder-glow" aria-hidden="true">
                 <span class="placeholder col-12 d-block rounded-4" style="height: 24rem"></span>

@@ -181,7 +181,7 @@ export const AppPages = {
 
 /**
  * Un gioco: la sua pagina (una dichiarazione normale, top-level) più quello che serve per mostrarlo
- * in vetrina (il distributore della home). Un gioco nuovo si aggiunge solo qui: la rotta, la sitemap
+ * in vetrina (la sala giochi della home). Un gioco nuovo si aggiunge solo qui: la rotta, la sitemap
  * e la home lo prendono da questo elenco, nell'ordine in cui è scritto.
  */
 export type Gioco = LeafPageInput & {

@@ -1,7 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { TranslatePipe } from '../../core/engine/pipes/translate.pipe';
 import { CitofonoComponent } from './citofono/citofono.component';
-import { DistributoreComponent } from './distributore/distributore.component';
+import { SalaGiochiComponent } from './sala-giochi/sala-giochi.component';
 import { PalinsestoComponent } from './palinsesto/palinsesto.component';
 import { PageBaseComponent } from '../../core/engine/pages/page-base.component';
 import { SITE_CONFIG } from '../../core/engine/siteBuilder';
@@ -9,7 +9,7 @@ import { SITE_CONFIG } from '../../core/engine/siteBuilder';
 /**
  * Home: in cima, sotto la firma, il citofono dei generatori (CitofonoComponent): un pulsante per
  * generatore, dal più caustico al più innocuo, che apre una modale con un testo appena generato.
- * Sotto, il distributore automatico (DistributoreComponent: i giochi dal registro GIOCHI, poi
+ * Sotto, la sala giochi (SalaGiochiComponent: un cabinato per gioco dal registro GIOCHI, poi
  * strumenti e app) e il palinsesto della sera (PalinsestoComponent: le storie dal backend).
  * Ogni modulo si carica i propri dati da sé; la home è solo l'impaginazione.
  */
@@ -18,7 +18,7 @@ import { SITE_CONFIG } from '../../core/engine/siteBuilder';
     imports: [
         TranslatePipe,
         CitofonoComponent,
-        DistributoreComponent,
+        SalaGiochiComponent,
         PalinsestoComponent,
     ],
     templateUrl: './home.component.html',
