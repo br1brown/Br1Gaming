@@ -126,7 +126,7 @@
      `corrente` = è la scena/il finale che si sta leggendo: allora mostra solo i paragrafi rivelati. -->
 <ng-template #step let-item let-corrente="corrente">
     @if (item.type === 'scene') {
-    <article class="fs-5 text-body">
+    <article class="text-body">
         <ng-container [ngTemplateOutlet]="testo" [ngTemplateOutletContext]="{ $implicit: item, corrente }" />
     </article>
     }
@@ -157,7 +157,7 @@
             @if (item.title) {
             <h2 class="fw-bold mb-3 text-center">{{ item.title }}</h2>
             }
-            <div class="fs-5">
+            <div>
                 <ng-container [ngTemplateOutlet]="testo" [ngTemplateOutletContext]="{ $implicit: item, corrente }" />
             </div>
         </div>
