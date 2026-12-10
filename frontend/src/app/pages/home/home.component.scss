@@ -14,21 +14,7 @@
 }
 
 .bento-generatori { grid-column: 1 / -1; }
-.bento-simulators { grid-column: 1 / -1; }
-
-.bento-tools {
-    grid-column: span 12;
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
-}
-.bento-lombroso { grid-column: span 12; }
-.bento-dilemma { grid-column: 1 / -1; }
-
-@media (min-width: #{lib.$bp-lg}) {
-    .bento-tools { grid-column: span 7; }
-    .bento-lombroso { grid-column: span 5; }
-}
+.bento-bacheca { grid-column: 1 / -1; }
 
 .bento-skeleton {
     height: 100%;

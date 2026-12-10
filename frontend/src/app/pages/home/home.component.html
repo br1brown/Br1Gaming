@@ -17,41 +17,13 @@
             <app-citofono />
         </section>
 
-        <!-- A. I Pesi Massimi: i due simulatori e la parodia Etero in Affitto, tre sportelli pari peso. -->
-        <section class="bento-cell bento-simulators">
-            <app-simulators-hero />
-        </section>
-
-        <!-- B. Micro-tool istantaneo (traduttore) + C. Lombroso Scanner:
-             stessa riga da desktop. -->
-        <section class="bento-cell bento-tools">
+        <!-- A. La bacheca del condominio: giochi, app, strumenti e storie come avvisi appesi. -->
+        <section class="bento-cell bento-bacheca">
             @defer (hydrate on viewport) {
-            <app-translator-widget />
+            <app-bacheca />
             } @placeholder {
-            <div class="bento-skeleton placeholder-glow" aria-hidden="true">
-                <span class="placeholder col-12 d-block" style="height: 6rem"></span>
-            </div>
-            }
-        </section>
-
-        <section class="bento-cell bento-lombroso">
-            @defer (hydrate on viewport) {
-            <app-lombroso-widget />
-            } @placeholder {
-            <div class="bento-skeleton placeholder-glow" aria-hidden="true">
-                <span class="placeholder col-12 d-block" style="height: 6rem"></span>
-            </div>
-            }
-        </section>
-
-        <!-- D. Innesco Narrativo: dilemma immediato, niente spiegazioni. -->
-        <section class="bento-cell bento-dilemma">
-            @defer (hydrate on viewport) {
-            <app-dilemma-section />
-            } @placeholder {
-            <div class="bento-skeleton placeholder-glow" aria-hidden="true">
-                <span class="placeholder col-9 mb-2 d-block" style="height: 1.5rem"></span>
-                <span class="placeholder col-12 d-block" style="height: 5rem"></span>
+            <div class="placeholder-glow" aria-hidden="true">
+                <span class="placeholder col-12 d-block rounded-4" style="height: 24rem"></span>
             </div>
             }
         </section>

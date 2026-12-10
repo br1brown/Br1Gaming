@@ -1,0 +1,112 @@
+<h2 id="bacheca-titolo" class="h4 fw-bold mb-3 section-heading-scrim">{{ 'bachecaTitolo' | translate }}</h2>
+
+<!-- Il sughero: una superficie del tema. Gli avvisi sono card Bootstrap appese con una puntina
+     (glifo Font Awesome) e un po' storte; tutta la card è cliccabile (.stretched-link). -->
+<div class="bg-body-tertiary border rounded-4 p-3 p-md-4" role="list" aria-labelledby="bacheca-titolo">
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-4">
+
+        <!-- Comune: Simulatore di Burocrazia -->
+        <div class="col" role="listitem">
+            <div class="card h-100 shadow lift-on-hover" [style.rotate]="inclinazione(0)">
+                <i class="fa-solid fa-thumbtack text-danger fs-4 position-absolute top-0 start-50 translate-middle" aria-hidden="true"></i>
+                <div class="card-body">
+                    <p class="small font-monospace text-body-secondary text-uppercase mb-1">{{ 'bachecaComuneIntestazione' | translate }}</p>
+                    <h3 class="h5 fw-bold">{{ 'bachecaComuneTitolo' | translate }}</h3>
+                    <div class="ratio ratio-4x3 mb-2">
+                        <img [appAsset]="'game.burocrazia'" [appAssetWidth]="320" alt="" class="object-fit-cover rounded border" loading="lazy">
+                    </div>
+                    <p class="small mb-2">{{ 'bachecaComuneTesto' | translate }}</p>
+                    <a class="stretched-link fw-bold" [appPage]="PageType.GameBurocrazia">{{ 'heroBurocraziaTitolo' | translate }}</a>
+                </div>
+                <div class="card-footer small font-monospace text-body-secondary">{{ 'bachecaComuneProtocollo' | translate }}</div>
+            </div>
+        </div>
+
+        <!-- Affittasi: Etero in Affitto, con le linguette da strappare -->
+        <div class="col" role="listitem">
+            <div class="card h-100 shadow lift-on-hover" [style.rotate]="inclinazione(1)">
+                <i class="fa-solid fa-thumbtack text-primary fs-4 position-absolute top-0 start-50 translate-middle" aria-hidden="true"></i>
+                <div class="card-body text-center">
+                    <h3 class="display-6 fw-bold text-danger mb-1">{{ 'bachecaAffittasiTitolo' | translate }}</h3>
+                    <p class="mb-2">{{ 'bachecaAffittasiTesto' | translate }}</p>
+                    <div class="ratio ratio-4x3 mb-2">
+                        <img [appAsset]="'app.eteroinaffitto.banner'" [appAssetWidth]="320" alt="" class="object-fit-cover rounded border" loading="lazy">
+                    </div>
+                    <a class="stretched-link fw-bold" [appPage]="PageType.AppEteroInAffitto">{{ 'homeAppTitolo' | translate }}</a>
+                </div>
+                <div class="d-flex border-top small font-monospace text-body-secondary text-center" aria-hidden="true">
+                    @for (n of [1, 2, 3, 4, 5]; track n) {
+                    <span class="flex-fill py-2" [class.border-start]="n > 1">✂ {{ 'bachecaAffittasiLinguetta' | translate }}</span>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Cantiere: Simulatore Umarell -->
+        <div class="col" role="listitem">
+            <div class="card h-100 shadow lift-on-hover border-warning" [style.rotate]="inclinazione(2)">
+                <i class="fa-solid fa-thumbtack text-success fs-4 position-absolute top-0 start-50 translate-middle" aria-hidden="true"></i>
+                <div class="card-body">
+                    <p class="small fw-bold text-uppercase mb-1"><i class="fa-solid fa-triangle-exclamation text-warning me-1" aria-hidden="true"></i>{{ 'bachecaCantiereIntestazione' | translate }}</p>
+                    <h3 class="h5 fw-bold">{{ 'bachecaCantiereTitolo' | translate }}</h3>
+                    <div class="ratio ratio-4x3 mb-2">
+                        <img [appAsset]="'game.umarell'" [appAssetWidth]="320" alt="" class="object-fit-cover rounded border" loading="lazy">
+                    </div>
+                    <p class="small mb-2">{{ 'bachecaCantiereTesto' | translate }}</p>
+                    <a class="stretched-link fw-bold" [appPage]="PageType.GameUmarell">{{ 'heroUmarellTitolo' | translate }}</a>
+                </div>
+                <div class="card-footer small text-body-secondary">{{ 'bachecaCantiereFirma' | translate }}</div>
+            </div>
+        </div>
+
+        <!-- Questura: Lombroso Scanner -->
+        <div class="col" role="listitem">
+            <div class="card h-100 shadow lift-on-hover" [style.rotate]="inclinazione(3)">
+                <i class="fa-solid fa-thumbtack text-secondary fs-4 position-absolute top-0 start-50 translate-middle" aria-hidden="true"></i>
+                <div class="card-body">
+                    <p class="small font-monospace text-body-secondary text-uppercase mb-1">{{ 'bachecaQuesturaIntestazione' | translate }}</p>
+                    <h3 class="h5 fw-bold">{{ 'bachecaQuesturaTitolo' | translate }}</h3>
+                    <div class="ratio ratio-4x3 mb-2">
+                        <img [appAsset]="'og.lombroso'" [appAssetWidth]="320" alt="" class="object-fit-cover rounded border" loading="lazy">
+                    </div>
+                    <p class="small mb-2">{{ 'bachecaQuesturaTesto' | translate }}</p>
+                    <a class="stretched-link fw-bold" [appPage]="PageType.GameLombroso">{{ 'lombroso' | translate }}</a>
+                </div>
+                <div class="card-footer small font-monospace text-body-secondary">{{ 'bachecaQuesturaFirma' | translate }}</div>
+            </div>
+        </div>
+
+        <!-- Bigliettino a mano: il traduttore, che si prova qui in una modale -->
+        <div class="col" role="listitem">
+            <div class="card h-100 shadow lift-on-hover" [style.rotate]="inclinazione(4)">
+                <i class="fa-solid fa-thumbtack text-warning fs-4 position-absolute top-0 start-50 translate-middle" aria-hidden="true"></i>
+                <div class="card-body">
+                    <p class="fs-5 fst-italic mb-2">{{ 'bachecaRipetizioniTesto' | translate }}</p>
+                    <p class="small text-body-secondary mb-2">{{ 'bachecaRipetizioniFirma' | translate }}</p>
+                    <button #b type="button" class="btn btn-link p-0 fw-bold stretched-link" (click)="provaTraduttore(b)">{{ 'bachecaRipetizioniCta' | translate }}</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Le storie a bivi: una per avviso, dal backend -->
+        @for (s of storie(); track s.slug; let i = $index) {
+        <div class="col" role="listitem">
+            <div class="card h-100 shadow lift-on-hover" [style.rotate]="inclinazione(5 + i)">
+                <i class="fa-solid fa-thumbtack text-info fs-4 position-absolute top-0 start-50 translate-middle" aria-hidden="true"></i>
+                <div class="card-body">
+                    <p class="small font-monospace text-body-secondary text-uppercase mb-1">{{ 'bachecaStoriaIntestazione' | translate }}</p>
+                    <h3 class="h5 fw-bold">{{ s.title }}</h3>
+                    <div class="ratio ratio-4x3 mb-2">
+                        <img [appAsset]="s.imageId" [appAssetWidth]="320" alt="" class="object-fit-cover rounded border" loading="lazy">
+                    </div>
+                    @if (s.description) {
+                    <p class="small mb-2">{{ s.description }}</p>
+                    }
+                    <a class="stretched-link fw-bold" [appPage]="PageType.Storia" [appPageParams]="{ slug: s.slug }">{{ 'bachecaStoriaCta' | translate }}</a>
+                </div>
+            </div>
+        </div>
+        }
+
+    </div>
+</div>
