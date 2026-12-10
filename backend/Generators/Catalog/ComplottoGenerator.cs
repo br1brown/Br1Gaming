@@ -230,7 +230,7 @@ public sealed class ComplottoGenerator : GeneratorBase
         new($"{Struttura} {Remoto}", 4),
         "nei server off-shore", "in un cloud non tracciabile",
         // Sorvegliato, non "con X di guardia": il luogo apre anche la frase, e lì la virgola la spezzerebbe.
-        new($"in un bunker profondo {10..50} km sorvegliato da {Cattivi}"),
+        new($"in un bunker profondo {10..50} km sorvegliato da contractor senza mostrine"),
         new($"in un archivio crittografato sorvegliato da {Istituzioni}")
     };
 
@@ -326,7 +326,7 @@ public sealed class ComplottoGenerator : GeneratorBase
     /// <summary>Da dove viene il documento: participi al maschile singolare.</summary>
     internal static readonly Tag Provenienza = new("provenienza_complotto")
     {
-        new($"che chiama in causa {Cattivi}", 2), new($"che nomina {Cattivi}", 2),
+        new($"che chiama in causa {Istituzioni}", 2), new($"che nomina {Aziende}", 2),
         new($"trapelato da chi lavorava per {Istituzioni}", 2), new($"rubato a {Aziende}", 2),
         new($"recuperato {Luoghi}", 2), new($"occultato {Luoghi}", 2),
         new($"sfuggito alla censura, con {Istituzioni} alle calcagna"),
@@ -345,7 +345,7 @@ public sealed class ComplottoGenerator : GeneratorBase
     {
         new($"{Documento} {Provenienza}", 8),
         new($"{Documento}", 1),
-        new($"la testimonianza di {Testimone} che lavorava per {Cattivi}", 3),
+        new($"la testimonianza di {Testimone} che lavorava per {Aziende}", 3),
         new($"{Testimone} che lavorava per {Istituzioni}", 2),
         new($"un thread archiviato su {Social.Profili}"),
         new($"un rapporto degli analisti informatici che seguivano {Personalita}"),
@@ -384,7 +384,7 @@ public sealed class ComplottoGenerator : GeneratorBase
         "l'accettazione del microchip", "il pensiero unico globalista", "la moneta digitale CBDC",
         "il digital ID", "i pass digitali permanenti", new($"il credito sociale fornito da {Aziende}"),
         "il riconoscimento facciale globale", "l'abolizione del contante",
-        new($"il Grande Reset, con {Cattivi} alla regia"), new($"un nuovo lockdown {DateRangeSlot.Feste}"),
+        "il Grande Reset, deciso a porte chiuse a Davos", new($"un nuovo lockdown {DateRangeSlot.Feste}"),
         new($"la città a cupola dei {9..15} minuti"), "la schedatura biometrica della popolazione civile",
         "la distruzione programmata della classe media", "il controllo mentale universale",
         "l'indottrinamento sistematico nelle scuole", "la riscrittura dei manuali di storia contemporanea",
@@ -409,7 +409,7 @@ public sealed class ComplottoGenerator : GeneratorBase
         new($"diffondere ultrasuoni nascosti nei jingle pubblicitari di {Aziende}"),
         "l'abolizione forzata dei concetti di famiglia nei test d'ingresso",
         "imporre psicodrammi obbligatori mascherati da assemblee d'istituto",
-        new($"sincronizzare i telegiornali su un'unica scaletta, con {Cattivi} a dettarla"),
+        "sincronizzare i telegiornali su un'unica scaletta, dettata da una sola redazione",
         "usare gli scambi culturali per il ricondizionamento ideologico",
         new($"completare il piano entro il {2027..2042}"),
         "preparare l'avvicinamento di Nibiru all'orbita visibile",
@@ -453,7 +453,8 @@ public sealed class ComplottoGenerator : GeneratorBase
     // e ripetuti per intero nello stesso testo suonavano come un copia-incolla. A tenere unita la trama
     // bastano il mandante (fissato, ricorre ovunque) e la sostanza, che è breve e può tornare.
     // Il mandante si nomina in UNA frase sola (più la chiusa, che lo svela): ripetuto in ogni frase,
-    // il colpo di scena finale non c'era più. Il prefisso "[cattivi" copre {Cattivi} e {Regia}.
+    // il colpo di scena finale non c'era più. Il prefisso "[cattivi" copre {Cattivi} e {Regia}; le
+    // liste annidate (luoghi, prove, agende, scopi) non lo nominano mai, perché l'etichetta non le vede.
     [Personalita, Istituzioni, Aziende, Precedente, Vettori, Scopi, MandanteNominato];
 
     private static readonly Etichetta MandanteNominato = new("[cattivi");

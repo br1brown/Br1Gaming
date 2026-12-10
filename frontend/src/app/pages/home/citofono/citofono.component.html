@@ -1,24 +1,36 @@
 <h2 id="citofono-titolo" class="h4 fw-bold mb-3 section-heading-scrim">{{ 'generatori' | translate }}</h2>
 
-<!-- La placca: un campanello per generatore, in colonna dal più caustico al più innocuo (su desktop
-     due colonne che si leggono dall'alto in basso, come una pulsantiera di condominio). -->
-<div class="citofono" role="group" aria-labelledby="citofono-titolo">
-    <ul class="citofono-pulsanti">
+<!-- La placca: un campanello per generatore, dal più caustico al più innocuo. Su desktop due
+     colonne che si leggono dall'alto in basso, come una pulsantiera di condominio. -->
+<div class="card card-body shadow p-2 p-md-3" role="group" aria-labelledby="citofono-titolo">
+    <div class="row row-cols-1 row-cols-md-2 g-2 g-md-3">
         @if (loading() && generatori().length === 0) {
-        @for (n of segnaposto; track n) {
-        <li class="placeholder-glow" aria-hidden="true"><span class="placeholder citofono-segnaposto"></span></li>
+        @for (colonna of [0, 1]; track colonna) {
+        <div class="col">
+            <div class="list-group placeholder-glow" aria-hidden="true">
+                @for (n of segnaposto; track n) {
+                <span class="list-group-item py-3"><span class="placeholder col-8"></span></span>
+                }
+            </div>
+        </div>
         }
         } @else {
-        @for (g of generatori(); track g.slug; let i = $index) {
-        <li>
-            <button #b type="button" class="citofono-campanello lift-on-hover" (click)="suona(g, b)">
-                <span class="citofono-piano" aria-hidden="true">{{ i + 1 }}</span>
-                <img [appAsset]="'generator.' + g.slug" [appAssetWidth]="125" alt="" class="citofono-foto" loading="lazy">
-                <span class="citofono-targhetta">{{ g.name }}</span>
-            </button>
-        </li>
+        @for (colonna of colonne(); track $index) {
+        <div class="col">
+            <ul class="list-group mb-0">
+                @for (c of colonna; track c.gen.slug) {
+                <li class="list-group-item p-0">
+                    <button #b type="button" class="list-group-item-action border-0 bg-transparent d-flex align-items-center gap-2 gap-md-3 w-100 px-2 px-md-3 py-2 text-start" (click)="suona(c.gen, b)">
+                        <span class="badge rounded-pill text-bg-secondary font-monospace" aria-hidden="true">{{ c.piano }}</span>
+                        <img [appAsset]="'generator.' + c.gen.slug" [appAssetWidth]="125" alt="" width="44" height="44" class="rounded-circle object-fit-cover flex-shrink-0" loading="lazy">
+                        <span class="font-monospace fw-bold">{{ c.gen.name }}</span>
+                    </button>
+                </li>
+                }
+            </ul>
+        </div>
         }
         }
-    </ul>
-    <p class="citofono-griglia small mb-0" aria-hidden="true">{{ 'citofonoParla' | translate }}</p>
+    </div>
+    <p class="font-terminale small text-body-secondary text-center border-top pt-3 mt-3 mb-0" aria-hidden="true">{{ 'citofonoParla' | translate }}</p>
 </div>
