@@ -5,6 +5,7 @@ using City = Backend.Generators.SharedContent.City;
 using Cognome = Backend.Generators.SharedContent.Cognome;
 using Eta = Backend.Generators.SharedContent.Eta;
 using Gruppi = Backend.Generators.SharedContent.Gruppi;
+using Marketplace = Backend.Generators.SharedContent.Marketplace;
 using Nome = Backend.Generators.SharedContent.Nome;
 using Parente = Backend.Generators.SharedContent.Parente;
 using Piatti = Backend.Generators.SharedContent.Piatti;
@@ -20,32 +21,251 @@ public sealed class MbebGenerator : GeneratorBase
 {
     // Segnaposto del generatore, tipizzati. INTERNAL (non private) quelli che l'Incel — che compone
     // con questo master via ComposeWith — riusa per estendere le liste e citarle nelle sue frasi.
+    // ── PEZZI PICCOLI: dichiarati per primi (gli initializer statici corrono in ordine di file, e un tag
+    // citato prima della sua dichiarazione sarebbe nullo). Si ricompongono nelle liste grandi e nel Core.
+    // INTERNAL quelli che l'Incel estende o cita. ──
+
+    /// <summary>Il ruolo della donna nella sua vita, dopo "sua" (femminile singolare, senza articolo).</summary>
+    internal static readonly Tag RuoloDonna = new("ruolo_donna_mbeb")
+    {
+        ("ex moglie", 3), ("ragazza", 2), ("ex-collega idealizzata", 3), ("prima compagna", 2),
+        ("ultima fidanzata", 2), ("ex-fidanzata", 2), ("insegnante delle medie", 2),
+        ("compagna di banco delle medie", 2), ("istruttrice di zumba", 2), ("ex del liceo", 2),
+    };
+
+    /// <summary>Le figure che portano anche il nome di battesimo ("sua amica Giulia").</summary>
+    internal static readonly Tag ConoscenteDonna = new("conoscente_donna_mbeb")
+    {
+        "amica", "vicina di casa", "collega", "ex", "compagna di classe",
+    };
+
+    /// <summary>Come lei lo ha respinto: invariabile, dopo "che". L'Incel estende la lista con la sua vena.</summary>
+    internal static readonly Tag Rifiuto = new("rifiuto_mbeb")
+    {
+        ("lo ha ignorato", 3), ("non lo ha mai calcolato", 3), ("gli ha dato buca", 3),
+        ("gli ha lasciato il visualizzato", 3), ("ha finto di non conoscerlo", 2),
+        ("gli ha dato un numero di telefono falso", 3), ("lo ha bloccato ovunque", 2),
+    };
+
+    /// <summary>Gli argomenti dei video che guarda (con l'articolo: "i video sulle monete d'argento").</summary>
+    internal static readonly Tag TemaVideo = new("tema_video_mbeb")
+    {
+        "le monete d'argento", "i motori", "le criptovalute", "il testosterone", "la dieta carnivora",
+        "il mattone come investimento", "le auto d'epoca", "la pesca alla carpa", "i trattori d'epoca",
+        "le docce fredde alle cinque del mattino",
+    };
+
+    /// <summary>Su cosa investe "come bene rifugio" (con l'articolo).</summary>
+    internal static readonly Tag BeneRifugio = new("bene_rifugio_mbeb")
+    {
+        "le monete d'argento", "i lingotti d'oro", "le figurine Panini", "i Lego ancora nella scatola",
+        "il vino in damigiana", "i Rolex", "le schede telefoniche della Sip", "i francobolli del Vaticano",
+    };
+
+    /// <summary>L'attrezzo del maschio basico: tutti maschili singolari, così reggono "usato", "comprato".</summary>
+    internal static readonly Tag Attrezzo = new("attrezzo_mbeb")
+    {
+        "il barbecue a gas", "il trapano avvitatore", "il tosaerba robot", "il drone con la telecamera",
+        "il gommone", "il compressore", "il kayak gonfiabile", "il saldatore a filo", "il generatore a benzina",
+    };
+
+    /// <summary>Dove l'ha comprato (con la preposizione dentro).</summary>
+    internal static readonly Tag Negozio = new("negozio_mbeb")
+    {
+        "al Brico", "da Lidl il giovedì", new($"su {Marketplace.Any}"), "alla fiera di Verona",
+        "al mercatino dell'usato", "in televendita",
+    };
+
+    /// <summary>Uno di cui lui è cliente (dopo "il suo"): maschile, singolare.</summary>
+    internal static readonly Tag Fornitore = new("fornitore_mbeb")
+    {
+        "barbiere", "meccanico", "personal trainer", "dentista", "macellaio", "benzinaio", "tabaccaio",
+        "gommista", "commercialista",
+    };
+
+    /// <summary>Chi gli tiene il muso: singolare, con l'articolo ("è convinto che … ce l'abbia con lui").</summary>
+    internal static readonly Tag Persecutore = new("persecutore_mbeb")
+    {
+        new($"l'autovelox sulla strada per {City.Any}", 3), ("il meteo", 2), ("il navigatore satellitare", 2),
+        ("la macchinetta del caffè dell'ufficio", 2), ("il semaforo sotto casa", 2),
+        ("la sbarra del parcheggio dell'ospedale", 2), ("il correttore automatico", 2),
+        ("il contatore della luce", 2),
+    };
+
+    /// <summary>Cosa spiega, non richiesto, a pranzo o al bar (dopo "spiegando").</summary>
+    internal static readonly Tag Comizio = new("comizio_mbeb")
+    {
+        ("come andrebbe governato il paese", 3), ("come si aggiusterebbe il paese", 3),
+        ("come allenerebbe lui la Nazionale", 2), ("come si sistemano le pensioni in una settimana", 2),
+        ("perché l'euro è stato una fregatura", 2), ("come si risolve la crisi in Medio Oriente", 2),
+        ("che ai suoi tempi il servizio militare raddrizzava tutti", 2),
+    };
+
+    /// <summary>La macchina (complemento oggetto di "guida").</summary>
+    internal static readonly Tag Auto = new("auto_mbeb")
+    {
+        "la sua utilitaria a rate", "la Panda del 2004", "il SUV in leasing", "la Golf col subwoofer nel bagagliaio",
+        "la Multipla del cognato", "la Punto con l'alettone", "l'Audi presa a chilometro zero (nel 2011)",
+    };
+
+    /// <summary>Cosa tiene a palla in macchina (dopo "con").</summary>
+    internal static readonly Tag Musica = new("musica_mbeb")
+    {
+        "il reggaeton", "la techno anni Novanta", "Radio Deejay", "Vasco", "la radio del traffico",
+        "il liscio romagnolo", "la compilation dell'autogrill",
+    };
+
+    /// <summary>Un rinforzo invariabile del difetto (il soggetto è sempre lui, maschile).</summary>
+    internal static readonly Tag Rincaro = new("rincaro_mbeb")
+    {
+        "all'estremo", "fino al midollo", "senza precedenti", "al punto giusto", "senza vergogna",
+        "come non mai", "a tempo pieno", "con orgoglio", "certificato ISO 9001", "con tanto di attestato",
+        "fino all'ultimo capello",
+    };
+
+    /// <summary>Chi lo giudica (con l'articolo o il possessivo: regge "da …" e "anche … dice").</summary>
+    internal static readonly Tag Testimone = new("testimone_mbeb")
+    {
+        ("il suo migliore amico", 3), ("il suo psicologo", 2), new($"il suo {Fornitore}", 3),
+        new($"suo {Parente.Pari.M}", 2), new($"sua {Parente.Anziano.F}", 2), ("il prete che lo ha cresimato", 2),
+        ("l'amministratore di condominio", 2),
+    };
+
+    /// <summary>Una faccenda banale, all'infinito: la fa solo se c'è lei (o non la fa). L'Incel la cita.</summary>
+    internal static readonly Tag Faccenda = new("faccenda_mbeb")
+    {
+        "avviare la lavatrice", "restituire un capo in negozio", "comprarsi un paio di jeans",
+        "scegliere il regalo per sua madre", "prenotare dal dentista", "comprare il detersivo giusto",
+        "fare il cambio dell'armadio", "accendere il forno",
+    };
+
+    /// <summary>Chi gli rivolge la parola nei posti pubblici (con l'articolo).</summary>
+    internal static readonly Tag Interlocutore = new("interlocutore_mbeb")
+    {
+        ("il cameriere", 3), new($"la cassiera del supermercato di {City.Any}", 3), ("il commesso", 2),
+        ("il barbiere", 2), ("il farmacista", 2), ("il benzinaio", 2), ("la segretaria del dentista", 2),
+        new($"il vicino {Nome.M} {Cognome.Any}", 2),
+    };
+
+    /// <summary>La domanda che lo manda nel pallone (dopo "che gli chiede").</summary>
+    internal static readonly Tag Domanda = new("domanda_mbeb")
+    {
+        "se l'acqua la vuole liscia o gassata", "se vuole il sacchetto", "se ha la tessera punti",
+        "_‘ha bisogno di aiuto?’_", "come vuole i capelli", "se vuole lo scontrino", "se è tutto a posto",
+    };
+
+    /// <summary>Le richieste al locale (all'infinito, prima di "al ‘…’").</summary>
+    internal static readonly Tag RichiestaLocale = new("richiesta_locale_mbeb")
+    {
+        "chiedere lo scontrino", "chiedere il conto", "chiedere la password del Wi-Fi",
+        "chiedere dov'è il bagno", "chiedere un bicchiere d'acqua del rubinetto", "chiedere di spostare il tavolo",
+    };
+
+    /// <summary>Dove si fa la fila (con la preposizione dentro).</summary>
+    internal static readonly Tag Sportello = new("sportello_mbeb")
+    {
+        new($"alle poste di {City.Any}", 3), ("all'anagrafe", 2), ("in banca", 2), ("alla motorizzazione", 2),
+        ("al CUP dell'ospedale", 2),
+    };
+
+    /// <summary>A chi non sa dire di no (dopo "a").</summary>
+    internal static readonly Tag Questuante = new("questuante_mbeb")
+    {
+        new($"chi gli porge un volantino in centro a {City.Any}", 3), ("chi gli offre un assaggio al supermercato", 2),
+        ("il ragazzo delle associazioni con la pettorina", 2), ("il venditore di rose al ristorante", 2),
+        ("il promoter della fibra ottica", 2),
+    };
+
+    /// <summary>Dove lo scrive o lo ripete (con la preposizione dentro).</summary>
+    internal static readonly Tag Chat = new("chat_mbeb")
+    {
+        ("nel gruppo di famiglia su WhatsApp", 3), ("nella chat del calcetto", 2), ("nel gruppo del condominio", 2),
+        ("nel gruppo Facebook del paese", 2), ("nella chat degli ex compagni di classe", 2),
+    };
+
+    /// <summary>A chi lo ripete (dopo "a").</summary>
+    internal static readonly Tag Pubblico = new("pubblico_mbeb")
+    {
+        ("chiunque si sieda accanto a lui", 3), ("chiunque incroci in ascensore", 2), ("ogni cameriere che gli capita", 2),
+        new($"suo {Parente.Pari.M}, che non ne può più", 2), ("il tizio del distributore automatico", 2),
+    };
+
+    /// <summary>Marche d'orologio, senza articolo (lo mette la voce: "un Rolex").</summary>
+    internal static readonly Tag MarcaOrologio = new("marca_orologio_mbeb")
+    {
+        "Rolex", "Patek Philippe", "Audemars Piguet", "Omega", "Cartier", "Hublot", "Breitling", "Tag Heuer",
+        "Panerai", "Richard Mille", "Festina", "Casio d'oro",
+    };
+
+    /// <summary>Da dove arriva l'orologio: participio maschile, regge con ogni marca.</summary>
+    internal static readonly Tag ProvenienzaOrologio = new("provenienza_orologio_mbeb")
+    {
+        "preso all'autogrill", new($"comprato su {Marketplace.Any}"), "comprato dal marocchino in spiaggia",
+        "vinto alla pesca di beneficenza", new($"ereditato da suo {Parente.Anziano.M}"),
+        "comprato a rate in dodici mesi",
+    };
+
+    /// <summary>Il "quando" della nostalgia, in apertura di frase.</summary>
+    internal static readonly Tag TempiAndati = new("tempi_andati_mbeb")
+    {
+        "una volta", "ai miei tempi", "quando c'era la lira,", "negli anni Ottanta", "quando c'era il militare,",
+    };
+
+    /// <summary>Com'era il mondo una volta (all'imperfetto, regge dopo ogni "quando").</summary>
+    internal static readonly Tag Nostalgia = new("nostalgia_mbeb")
+    {
+        ("le donne erano più femminili", 3), ("si scherzava senza che nessuno si offendesse", 3),
+        ("i bambini giocavano in strada e nessuno chiamava gli assistenti sociali", 3),
+        ("si lasciava la macchina aperta", 2), ("con mille lire facevi la spesa", 2),
+        ("il calcio era un'altra cosa", 2), ("un uomo si riconosceva dalla stretta di mano", 2),
+        ("si fumava in ospedale e si stava benissimo", 2),
+    };
+
+    /// <summary>La figura in cui si riconosce (maschile singolare, senza articolo). L'Incel la estende.</summary>
+    internal static readonly Tag Figura = new("figura_mbeb")
+    {
+        "lupo", "guerriero", "viandante", "cavaliere", "navigatore", "eremita", "samurai", "falco", "orso",
+    };
+
+    /// <summary>La qualità della figura: maschile o invariabile. L'Incel la estende.</summary>
+    internal static readonly Tag Qualita = new("qualita_mbeb")
+    {
+        "solitario", "silenzioso", "errante", "moderno", "senza armatura", "in acque turbolente", "taciturno",
+        "senza padroni", "della notte", "di provincia",
+    };
+
+    /// <summary>La base del suo carattere (maschile singolare): si combina col <see cref="Rinforzo"/>.</summary>
+    internal static readonly Tag VibeBase = new("vibe_base_mbeb")
+    {
+        "pessimista", "insicuro", "frustrato", "permaloso", "musone", "boomer", "rosicone", "lamentoso",
+        "geloso", "saccente",
+    };
+
+    /// <summary>Il rinforzo del carattere: invariabile.</summary>
+    internal static readonly Tag Rinforzo = new("rinforzo_mbeb")
+    {
+        "cronico", "rabbioso", "rancoroso", "nell'anima", "di professione", "patentato", "col clacson facile",
+        "a tempo pieno", "da bar",
+    };
+
     internal static readonly Tag Donne = new("donne")
     {
         ("mogl... la sua ex moglie", 4),
-        ("sua ex moglie", 3),
         ("madre", 2),
+        new($"sua {RuoloDonna}", 12),
+        new($"sua {ConoscenteDonna} {Nome.F}", 9),
         new($"{Parente.Anziano.F} {Nome.F}", 3),
         new($"{Parente.Anziano.F}", 2),
         new($"{Parente.Pari.F}", 2),
-        ("sua ragazza", 2),
         ("_‘sua donna’_", 2),
-        ("sua ex-collega idealizzata", 3),
-        new($"sua amica {Nome.F}", 3),
-        ("sua prima compagna", 3),
-        ("sua ultima fidanzata", 3),
-        new($"sua vicina di casa {Nome.F}", 3),
-        ("sua insegnante delle medie", 3),
-        ("sua ex-fidanzata", 2),
         new($"ex-moglie del suo miglior amico", 4),
-        new($"{Parente.Pari.F} del suo miglior amico, {Nome.F}", 4),
+        new($"{Parente.Pari.F} {Nome.F} del suo miglior amico", 4),
         // Mestieri al femminile (Professioni.F): la donna-oggetto ha anche un lavoro, usata come i mestieri
         // maschili del soggetto. Forme profession-neutre (nessun "del bar…") così concordano con qualunque
         // mestiere pescato; l'articolo lo mette il template ("la/dalla {Donne}", elisione dall'armonizzatore).
-        new($"{Professioni.F} che lo ha ignorato", 3),
+        new($"{Professioni.F} che {Rifiuto}", 9),
         new($"{Professioni.F} conosciuta su {Social.Any}", 3),
-        new($"{Professioni.F} che non lo ha mai calcolato", 3),
-        new($"{Professioni.F} che gli ha dato buca", 3),
+        new($"{Professioni.F} conosciuta su {AppIncontri.Etero}", 2),
     };
 
     internal static readonly Tag Idoli = new("idoli")
@@ -63,25 +283,28 @@ public sealed class MbebGenerator : GeneratorBase
         ("Rita De Crescenzo", 2),
         ("Gerry Scotti", 2),
         ("il generale Vannacci", 3),
-        ("quel tizio che fa i video sulle monete d'argento", 4),
-        ("il suo commercialista", 2),
+        new($"quel tizio che fa i video su {TemaVideo}", 4),
+        new($"quel tizio di {City.Any} che fa i video su {TemaVideo}", 2),
+        new($"il suo {Professioni.Neutre}", 2),
     };
 
     internal static readonly Tag Ossessioni = new("ossessioni")
     {
-        ("Padel", 2),
-        ("Fantacalcio", 2),
-        ("grigliata della domenica", 3),
-        ("automobili fighissime", 2),
-        ("bei vecchi tempi", 3),
-        ("calcetto con i colleghi", 3),
-        ("birra artigianale", 2),
-        new($"video di motori su {Social.Any}", 3),
-        ("fai-da-te", 2),
-        ("discorsi motivazionali", 2),
-        ("il barbecue a gas da 400 euro usato tre volte l'anno", 4),
-        ("le monete d'argento come bene rifugio", 3),
-        ("il trapano avvitatore comprato al Brico", 3),
+        // Tutte con l'articolo: le frasi le citano come oggetto ("è in fissa con una cosa: …",
+        // "specialità: …", "ai miei tempi bastava …"), e un nome nudo accanto a uno con l'articolo stonava.
+        ("il padel", 2),
+        ("il fantacalcio", 2),
+        ("la grigliata della domenica", 3),
+        ("le automobili fighissime", 2),
+        ("i bei vecchi tempi", 3),
+        ("il calcetto con i colleghi", 3),
+        ("la birra artigianale", 2),
+        new($"i video di {Social.Any} su {TemaVideo}", 4),
+        ("il fai-da-te", 2),
+        ("i discorsi motivazionali", 2),
+        new($"{Attrezzo} da {300..900} euro usato {2..4} volte l'anno", 4),
+        new($"{BeneRifugio} come bene rifugio", 4),
+        new($"{Attrezzo} comprato {Negozio}", 4),
         ("il navigatore satellitare montato di traverso", 3),
         ("le previsioni del meteo dell'aeronautica", 3),
     };
@@ -177,20 +400,16 @@ public sealed class MbebGenerator : GeneratorBase
     internal static readonly Tag Vibes = new("vibes")
     {
         ("stronzo", 2),
-        ("pessimista rabbioso", 2),
-        ("insicuro cronico", 2),
+        new($"{VibeBase} {Rinforzo}", 12),
         ("frustrato", 2),
         ("antipatico", 2),
         ("geloso", 2),
         ("permaloso", 2),
         ("rosicone", 2),
         ("saccente", 2),
-        ("musone rancoroso", 3),
-        ("boomer nell'anima", 3),
         ("borioso", 2),
         ("lamentoso", 2),
         ("perennemente incazzato", 3),
-        ("permaloso col clacson facile", 3),
     };
 
     internal static readonly Tag Percezione = new("percezione")
@@ -198,26 +417,22 @@ public sealed class MbebGenerator : GeneratorBase
         ("divorziato attempato", 2),
         ("spaccafighe", 2),
         ("VIRILE (così dice lui... vabbé)", 4),
-        ("navigatore in acque turbolente", 3),
-        ("guerriero silenzioso", 2),
+        new($"{Figura} {Qualita}", 12),
         ("gentile con tutti (ci tiene a rimarcarlo ogni volta quindi lo dico: sì gentile anche con i neri)", 4),
         ("eremita moderno", 2),
         ("ombra errante", 2),
         ("fortezza inespugnabile", 2),
-        ("viandante solitario", 2),
-        ("cavaliere senza armatura", 3),
         ("fenice taciturna", 2),
         ("mistero insondabile", 2),
         ("astro nascente celato", 3),
         ("solitario come un'isola deserta", 3),
-        ("lupo solitario", 2),
     };
 
     internal static readonly Tag FrasiTipiche = new("frasi_tipiche")
     {
         ("le femministe esagerano, ci vuole il compromesso!", 3),
         ("vuoi la parità? allora paga anche tu al ristorante", 3),
-        ("una volta le donne erano più femminili", 3),
+        new($"{TempiAndati} {Nostalgia}", 9),
         new($"non si può più dire niente senza offendere {HatingGruppi}", 4),
         ("stavo scherzando! non hai senso dell'umorismo", 3),
         ("la famiglia tradizionale funzionava meglio", 3),
@@ -229,10 +444,10 @@ public sealed class MbebGenerator : GeneratorBase
         new($"la {Donne} è come tutte le femmine: vogliono tutto ma poi non sanno cosa vogliono", 4),
         ("non è razzismo, è statistiche", 3),
         ("il problema è che oggi tutti si sentono vittime", 3),
-        ("una volta si scherzava senza che nessuno si offendesse", 3),
         new($"guardati un video con {Idoli} e poi ne riparliamo", 4),
         new($"io non ho niente contro {HatingGruppi}, basta che restino al loro posto", 4),
-        new($"ai miei tempi bastava {Ossessioni}, altro che ste storie", 4),
+        new($"ai miei tempi bastava poco: {Ossessioni}, altro che ste storie", 4),
+        new($"{TempiAndati} {Nostalgia}, altro che {HatingConcetti}", 4),
         new($"a {City.Any} certe cose non si potevano nemmeno pensare, altro che adesso", 4),
         new($"altro che {HatingConcetti}, si stava meglio quando si stava peggio", 4),
     };
@@ -249,10 +464,10 @@ public sealed class MbebGenerator : GeneratorBase
         ("e ci crede pure", 3),
         ("roba da chiamare un esorcista", 3),
         new($"e intanto se la prende con {Hating}", 3),
-        ("e lo scrive pure nel gruppo di famiglia su WhatsApp", 3),
+        new($"e lo scrive pure {Chat}", 3),
         new($"e ancora si chiede perché la {Donne} lo abbia lasciato", 3),
-        ("e lo ripete a chiunque si sieda accanto a lui", 3),
-        ("e nemmeno il suo commercialista lo prende più sul serio", 3),
+        new($"e lo ripete a {Pubblico}", 3),
+        new($"e nemmeno il suo {Professioni.Neutre} lo prende più sul serio", 3),
         ("e pretende pure gli si dia ragione", 3),
     };
 
@@ -270,8 +485,8 @@ public sealed class MbebGenerator : GeneratorBase
         ("la grigliata cotta rigorosamente al sangue", 3),
         ("il ragù che deve sobbollire otto ore", 3),
         ("la pizza fatta in casa col forno di casa a 250 gradi", 4),
-        ("la parmigiana come la faceva sua nonna", 3),
-        ("il caffè con la moka stretta stretta", 3),
+        new($"il {Piatti.M} come lo faceva sua {Parente.Anziano.F}", 3),
+        new($"la {Piatti.F} come la faceva sua {Parente.Anziano.F}", 3),
         ("la bistecca fiorentina da tre dita", 3),
         ("le lasagne con la besciamella comprata al supermercato", 4),
         new($"gli spaghetti aglio olio e peperoncino delle {TimeSlot.Notte}", 4),
@@ -282,42 +497,31 @@ public sealed class MbebGenerator : GeneratorBase
     // qualsiasi template ("terrorizzato all'idea di...", "la sua più grande paura è...").
     internal static readonly Tag TerroriQuotidiani = new("terrori_quotidiani")
     {
-        ("rispondere al cameriere che gli chiede se l'acqua la vuole liscia o gassata", 3),
-        new($"interagire con la cassiera del supermercato di {City.Any}", 3),
+        new($"rispondere a {Interlocutore} che gli chiede {Domanda}", 8),
+        new($"interagire con {Interlocutore}", 3),
         ("andare a fare la spesa senza le cuffie", 3),
         new($"rispondere a una telefonata da un numero sconosciuto (e se poi è la {Donne}?)", 3),
         new($"ordinare al _‘{Genera("locali").Fissato}’_ dopo aver ripetuto la frase {2..5} volte nella sua testa", 3),
-        new($"chiedere lo scontrino al _‘{Genera("locali").Fissato}’_ di {City.Any}", 3),
+        new($"{RichiestaLocale} al _‘{Genera("locali").Fissato}’_", 6),
         new($"prenotare una visita dalla dottoressa {Nome.F} {Cognome.Any} al telefono", 3),
-        new($"restituire un capo in negozio senza la {Donne} che parla per lui", 3),
-        new($"salutare il vicino {Nome.M} {Cognome.Any} in ascensore", 3),
+        new($"{Faccenda} senza sua {Parente.Anziano.F} che parla per lui", 4),
+        new($"{Faccenda} senza chiedere alla {Donne}", 4),
+        new($"salutare {Interlocutore} in ascensore", 3),
         ("dire al barbiere come vuole i capelli (finisce sempre con _‘faccia lei’_)", 3),
         new($"attraversare il _‘{Genera("locali").Fissato}’_ pieno di gente per andare in bagno", 3),
-        ("parlare con il commesso che gli chiede _‘ha bisogno di aiuto?’_", 3),
         ("farsi servire al banco della gastronomia e dover dire i grammi", 3),
-        new($"dire _‘no, grazie’_ a chi gli porge un volantino in centro a {City.Any}", 3),
-        new($"avviare la lavatrice senza chiedere alla {Donne}", 3),
-        new($"fare la fila alle poste di {City.Any} e arrivare davvero allo sportello", 3),
+        new($"dire _‘no, grazie’_ a {Questuante}", 4),
+        new($"fare la fila {Sportello} e arrivare davvero allo sportello", 4),
         new($"mandare indietro un piatto al _‘{Genera("locali").Fissato}’_ perché non è come {PiattiPerfetti}", 3),
     };
 
     internal static readonly Tag MarcheOrologi = new("marche_orologi")
     {
-        ("un Rolex", 3),
-        ("un Patek Philippe", 3),
-        ("un Audemars Piguet", 3),
-        ("un Omega", 3),
-        ("un Cartier", 3),
-        ("un Hublot", 3),
-        ("un Breitling", 3),
-        ("un Tag Heuer", 3),
-        ("un Panerai", 3),
-        ("un Richard Mille", 3),
-        ("un Daytona con la lista d'attesa di sei anni", 4),
+        new($"un {MarcaOrologio}", 12),
+        new($"un {MarcaOrologio} {ProvenienzaOrologio}", 14),
+        new($"un Daytona con la lista d'attesa di {3..9} anni", 4),
         ("un Casio d'oro (come Fantozzi)", 3),
         ("uno Swatch che spaccia per svizzero di lusso", 4),
-        ("un Festina preso all'autogrill", 3),
-        ("un Rolex comprato dal marocchino in spiaggia", 4),
     };
 
     /// <summary>Scarpe di marca riconoscibili: concordano tutte con "una … usata".</summary>
@@ -325,7 +529,7 @@ public sealed class MbebGenerator : GeneratorBase
     {
         "DrMartin", "Nike", "Converse", "Vans", "Superga", "Timberland", "New Balance", "Adidas",
         "Hogan", "Puma", "Reebok", "Geox che respira", "Lotto degli anni Novanta", "Diadora",
-        "Nike taroccata comprata al mercato",
+        "Nike taroccata comprata al mercato", new($"Adidas a quattro strisce comprata su {Marketplace.Any}"),
     };
 
 
@@ -396,26 +600,26 @@ public sealed class MbebGenerator : GeneratorBase
         new($"ragazzino di {Eta.Minorenne} anni, già {DifettiSociali} nei commenti contro {Hating}", 4),
         new($"_‘imprenditore’_ (in realtà è un {Professioni.M.Fissato}), già con il mindset da {DifettiSociali}", 8),
         new($"è un {Professioni.M.Fissato} {DifettiSociali} che nessuno sopporta", 3),
-        new($"{Professioni.M.Fissato} che passa le giornate in piazza, {DifettiSociali} come non mai", 4),
-        new($"{Professioni.M.Fissato} di {Eta.Anziano} anni, {DifettiSociali} all'estremo", 3),
+        new($"{Professioni.M.Fissato} che passa le giornate in piazza, {DifettiSociali} {Rincaro}", 4),
+        new($"{Professioni.M.Fissato} di {Eta.Anziano} anni, {DifettiSociali} {Rincaro}", 3),
         new($"il vicino di casa, un domani, agli inquirenti lo descriverà così: un {Vibes}", 5),
         new($"{Vibes} che frequenta le superiori, già {DifettiSociali}, senza nemmeno provare a migliorarsi", 7),
-        new($"{Professioni.M.Fissato}, {DifettiSociali} fino al midollo", 3),
+        new($"{Professioni.M.Fissato}, {DifettiSociali} {Rincaro}", 3),
         new($"{Vibes} che frequenta le superiori (poco importa abbia {Eta.Giovane} anni)", 6),
         new($"{DifettiSociali} e {Vibes}", 2),
         new($"{Professioni.M.Fissato} di {Eta.Giovane} anni", 2),
         new($"e no, non ci prova neanche a limarlo un po', quel lato {DifettiSociali}", 3),
-        new($"{Professioni.M.Fissato}, {DifettiSociali}, che guida tutto il giorno col Reggaeton a palla e il braccio fuori dal finestrino anche a dicembre, per mostrare il tatuaggio sbiadito con {Ossessioni}", 9),
+        new($"{Professioni.M.Fissato}, {DifettiSociali}, che guida {Auto} tutto il giorno con {Musica} a palla e il braccio fuori dal finestrino anche a dicembre, per mostrare il tatuaggio sbiadito con {Ossessioni}", 9),
         new($"{Professioni.M.Fissato} di {Eta.Anziano} anni", 2),
         new($"{Professioni.M.Fissato} che ce l'ha con {Hating} oltre ogni limite", 3),
         new($"{Professioni.M.Fissato}, {DifettiSociali} e cleptomane", 2),
-        new($"{Vibes} di mezza età ({Eta.Adulto} anni), {DifettiSociali} senza vergogna", 3),
+        new($"{Vibes} di mezza età ({Eta.Adulto} anni), {DifettiSociali} {Rincaro}", 3),
         new($"{Professioni.M.Fissato} che manco se lo ammette, di essere {DifettiSociali}", 3),
         new($"{Vibes}, fastidiosamente {DifettiSociali}", 2),
         new($"{Professioni.M.Fissato} di {Eta.Anziano} anni, {DifettiSociali}", 3),
         new($"{Professioni.M.Fissato} davvero {DifettiSociali}, ma almeno fa quadrare i conti", 4),
-        new($"giovane {Professioni.M.Fissato} di {Eta.Giovane} anni, {DifettiSociali} senza precedenti", 3),
-        new($"{Professioni.M.Fissato}, {DifettiSociali} al punto giusto", 3),
+        new($"giovane {Professioni.M.Fissato} di {Eta.Giovane} anni, {DifettiSociali} {Rincaro}", 3),
+        new($"{Professioni.M.Fissato} di {Eta.Cresciuto} anni che guida {Auto}, {DifettiSociali} {Rincaro}", 4),
         new($"{Vibes} con un'attitudine da {DifettiSociali}", 3),
         new($"{DifettiSociali}, e con quel fare da {Vibes}", 3),
         new($"dà la colpa al mondo, ma il problema è lui: {Vibes}", 4),
@@ -436,8 +640,8 @@ public sealed class MbebGenerator : GeneratorBase
         new($"l'hanno sbattuto fuori dal _‘{Genera("locali").Fissato}’_, il suo locale preferito, perché è {DifettiSociali}", 4),
         new($"la {Donne} dice che è il più {DifettiSociali} che abbia mai conosciuto", 5),
         new($"il suo profilo {Social.Any} è pieno di roba da {DifettiSociali} contro {Hating}", 6),
-        new($"è stato definito {Vibes} dal suo migliore amico", 3),
-        new($"è stato definito {Vibes} dalla {Donne}", 4),
+        new($"è stato definito {Vibes} da {Testimone}", 4),
+        new($"è stato definito {Vibes} dalla {Donne}", 3),
         new($"il lavoro da {Professioni.M.Fissato} l'ha perso perché è {DifettiSociali}", 4),
         new($"i suoi vecchi amici non lo invitano più perché è troppo {DifettiSociali}", 6),
         new($"la {Donne} dice che è {Vibes}, ma lui la ama lo stesso", 5),
@@ -449,8 +653,8 @@ public sealed class MbebGenerator : GeneratorBase
         new($"lo si trova al _‘{Genera("locali").Fissato}’_ a inveire contro {Hating} in TV, e finisce sempre per tirare in mezzo {Idoli}", 6),
         new($"e si vanta pure di essere {DifettiSociali}, come se fosse un pregio", 4),
         new($"pensa che la {Donne} lo adori, ma in realtà lei ha capito che è solo {Vibes}", 6),
-        new($"il suo barbiere dice che è il cliente più {DifettiSociali} che abbia mai avuto", 4),
-        new($"il suo personal trainer lo considera {Vibes} e per questo gli fa pagare il doppio", 10),
+        new($"il suo {Fornitore} dice che è il cliente più {DifettiSociali} che abbia mai avuto", 4),
+        new($"il suo {Fornitore} lo considera {Vibes} e per questo gli fa pagare il doppio", 10),
         new($"il suo ultimo appuntamento su {AppIncontri.Etero} lo ha definito _‘{Vibes}, {DifettiSociali}’_, ben diverso dalla bio: _‘{City.Any} - {Professioni.M.Fissato} :-) {Percezione}’_", 7),
         new($"a nessuno piace che faccia il {Professioni.M.Fissato}, e lui se ne vanta", 4),
         new($"nonostante sia {Vibes}, si crede ancora un Don Giovanni e su {Social.Any} si definisce _‘{Percezione} - {City.Any}’_", 7),
@@ -458,13 +662,13 @@ public sealed class MbebGenerator : GeneratorBase
         new($"risponde sempre con GIF inappropriate su {Social.Any}", 4),
         new($"i colleghi lo scansano perché è {DifettiSociali}", 4),
         new($"che sia {DifettiSociali} si vede lontano un miglio", 4),
-        new($"anche il suo psicologo dice che è {Vibes}", 3),
+        new($"anche {Testimone} dice che è {Vibes}", 3),
         new($"se si nomina {Hating} diventa improvvisamente {DifettiSociali} e borbotta cose da {Vibes}", 4),
         new($"è l'unico nella sua famiglia a essere {DifettiSociali}", 3),
         new($"pensa che sia divertente essere {DifettiSociali}", 3),
         new($"al _‘{Genera("locali").Fissato}’_, il suo bar preferito, non lo servono più perché è {DifettiSociali}", 4),
         // Il bar è GENERATO dal generatore dei bar: innesto di una generazione nell'altra.
-        new($"tiene banco ogni sera al _‘{Genera("locali").Fissato}’_, il bar sotto casa, spiegando come andrebbe governato il paese", 8),
+        new($"tiene banco ogni sera al _‘{Genera("locali").Fissato}’_, il bar sotto casa, spiegando {Comizio}", 8),
         new($"ogni giorno alle {TimeSlot.Serata} in punto è già al bancone del _‘{Genera("locali").Fissato}’_ per l'aperitivo, e guai a chi glielo sposta", 8),
         new($"ha rotto con la {Donne} perché lei lo ha definito {Vibes}", 5),
         new($"quel fare da {Vibes} gli è costato un sacco di amici, ma ormai è diventato {DifettiSociali}", 5),
@@ -496,8 +700,8 @@ public sealed class MbebGenerator : GeneratorBase
         new($"si presenta agli sconosciuti con frasi tipo _‘{FrasiTipiche}’_", 5),
         new($"è andato in un negozio per farsi una maglia con scritto _‘{FrasiTipiche}’_", 6),
         new($"dice che non è {DifettiSociali}, poi apre bocca: _‘{FrasiTipiche}’_", 6),
-        new($"sostiene di saper cucinare {PiattiPerfetti} e si incazza se si sbagliano gli ingredienti, ma brucia sempre tutto in una padella scrostata", 20),
-        new($"si vanta di avere {MarcheOrologi}, palesemente finto, e lo tiene in vista mentre guida la sua utilitaria a rate", 22),
+        new($"sostiene di saper preparare {PiattiPerfetti} e si incazza se si sbagliano gli ingredienti, ma brucia sempre tutto in una padella scrostata", 20),
+        new($"si vanta di avere {MarcheOrologi}, palesemente finto, e lo tiene in vista mentre guida {Auto}", 22),
         new($"parla di investimenti in criptovalute come se fosse il lupo di Wall Street, ma il portafoglio è in rosso del 90%", 20),
         new($"misura il suo successo in base al numero di bottiglie che ha ordinato in discoteca {2..5} anni fa", 18),
         new($"morbosamente geloso della {Donne}", 4),
@@ -505,14 +709,15 @@ public sealed class MbebGenerator : GeneratorBase
         new($"vive per {Sport}, non che sia nulla di male, ma non quando diventa superstizione", 5),
         new($"tifoso sfegatato, con {Idoli} come squadra del cuore", 4),
         // Frasi a tema DATE (preset condivise): le feste e l'estate del maschio basico.
-        new($"{DateRangeSlot.Feste} monopolizza ogni pranzo di famiglia spiegando come si aggiusterebbe il paese, tra un rutto e l'altro", 10),
+        new($"{DateRangeSlot.Feste} monopolizza ogni pranzo di famiglia spiegando {Comizio}, tra un rutto e l'altro", 10),
         new($"{DateRangeSlot.Estate} non stacca mai il condizionatore e poi litiga con mezzo condominio per la bolletta", 8),
-        new($"è convinto che l'autovelox sulla strada per {City.Any} ce l'abbia con lui personalmente", 6),
-        new($"ogni tanto discute col navigatore satellitare, che secondo lui gli tiene il muso", 7),
-        new($"tiene in garage un barattolo di _‘aria buona del 1998’_ e guai a chi prova ad aprirlo", 8),
+        new($"è convinto che {Persecutore} ce l'abbia con lui personalmente", 6),
+        new($"ogni tanto discute con {Persecutore}, che secondo lui gli tiene il muso", 7),
+        new($"tiene in garage un barattolo di _‘aria buona del {1978..2001}’_ e guai a chi prova ad aprirlo", 8),
         new($"giura di aver visto il futuro in una pozzanghera, e di non aver visto altro che {HatingConcetti}", 7),
         new($"è sicuro che i piccioni della piazza di {City.Any} facciano rapporto su di lui", 7),
-        new($"sostiene che il meteo sbagli apposta, e solo con lui", 5),
-        new($"parla al barbecue come a un vecchio commilitone, e giura che gli risponde", 8),
+        new($"sostiene che {Persecutore} sbagli apposta, e solo con lui", 5),
+        new($"parla a {Attrezzo} come a un vecchio commilitone, e giura che gli risponde", 8),
+        new($"lo trovi {Chat} a spiegare {Comizio}", 5),
     ];
 }

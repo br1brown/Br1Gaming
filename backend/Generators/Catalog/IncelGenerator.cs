@@ -31,37 +31,62 @@ public sealed class IncelGenerator : GeneratorBase
     internal static readonly Tag FrasiTipiche = MbebGenerator.FrasiTipiche;
     internal static readonly Tag CommentiSprezzantiGenerici = MbebGenerator.CommentiSprezzantiGenerici;
     internal static readonly Tag TerroriQuotidiani = MbebGenerator.TerroriQuotidiani;
-    // Segnaposto PROPRI dell'incel.
+    // Segnaposto PROPRI dell'incel. Prima i pezzi piccoli (gli initializer statici corrono in ordine
+    // di file), poi le liste che li ricompongono.
+
+    /// <summary>Il capo, al plurale, con l'aggettivo già concordato dentro.</summary>
+    internal static readonly Tag Capo = new("capo_incel")
+    {
+        "magliette", "felpe oversize", "camicie di raso", "t-shirt attillate", "canotte da palestra",
+        "polo tarocche", "giubbotti di finta pelle", "bermuda cargo", "camicie hawaiane plasticose",
+    };
+
+    /// <summary>Il dettaglio che lo rende scadente: sempre "con …", invariabile, regge con ogni capo.</summary>
+    internal static readonly Tag Dettaglio = new("dettaglio_incel")
+    {
+        "con grafiche cringe", "con scritte pseudo-filosofiche", "con loghi taroccati",
+        "con il lupo che ulula alla luna", "con le tigri stampate",
+        "con il teschio e la scritta gotica in inglese sbagliato",
+        "con il coccodrillo che guarda dalla parte opposta", new($"con le citazioni di {Idoli}"),
+        "con la scritta _‘Alpha Male’_ in glitter", "con la bandiera americana sbiadita",
+    };
+
+    /// <summary>Il cartone dei righelli dell'infanzia.</summary>
+    internal static readonly Tag Cartone = new("cartone_incel")
+    {
+        "Spongebob", "i Power Rangers", "i Pokémon", "Dragon Ball", "Holly e Benji", "le Tartarughe Ninja",
+    };
+
+    /// <summary>Da dove scarica le app per misurarsi (dopo "da").</summary>
+    internal static readonly Tag FonteLosca = new("fonte_losca_incel")
+    {
+        "siti russi", "un forum di looksmaxxing", "un canale Telegram", new($"un link nei commenti su {Social.Any}"),
+        "un sito con dodici pop-up",
+    };
+
     internal static readonly Tag AbbigliamentoScadente = new("abbigliamento_scadente")
     {
+        new($"{Capo} {Dettaglio}", 20),
         ("completi in poliestere scadente", 3),
-        ("magliette con grafiche cringe", 3),
-        ("camicie hawaiane plasticose", 3),
-        ("felpe con scritte pseudo-filosofiche", 3),
         ("t-shirt attillate comprate su Shein", 3),
-        ("felpe oversize con loghi taroccati", 3),
         ("giubbotti di finta pelle scamosciata", 3),
         ("pantaloni cargo pseudo-militari", 3),
-        ("camicie di raso con le tigri stampate", 3),
         ("gilet tattici da finto operatore", 3),
-        ("magliette con il lupo che ulula alla luna", 3),
         ("giacche di pelle ecologica che sanno di plastica bruciata", 4),
-        ("felpe con il teschio e la scritta gotica in inglese sbagliato", 4),
-        ("polo tarocche col coccodrillo che guarda dalla parte opposta", 4),
         ("infradito coi calzini bianchi tirati su", 3),
     };
 
     internal static readonly Tag StrumentiMisura = new("strumenti_misura")
     {
-        ("un righello di plastica dei Power Rangers delle elementari", 3),
+        new($"un righello di plastica di {Cartone} delle elementari", 4),
         new($"un calibro digitale comprato su {Marketplace.Any}", 3),
-        ("un'app per lo smartphone scaricata da siti russi", 3),
+        new($"un'app per lo smartphone scaricata da {FonteLosca}", 4),
         new($"un metro da sarto rubato a sua {Parente.Anziano.F}", 3),
         ("un compasso arrugginito trovato in cantina", 3),
-        ("il righello scolastico di Spongebob", 3),
+        new($"il righello scolastico di {Cartone}", 3),
         ("un calibro stampato in 3D storto", 3),
         ("un metro a nastro dell'IKEA", 3),
-        ("un'app chiamata _‘AlphaMeasure Pro’_ scaricata da un forum", 3),
+        new($"un'app chiamata _‘AlphaMeasure Pro’_ scaricata da {FonteLosca}", 3),
         new($"il regolo calcolatore di suo {Parente.Anziano.M}", 3),
         ("un metro pieghevole da geometra preso all'Obi", 3),
         ("il calibro del corso di disegno tecnico delle superiori", 4),
@@ -85,7 +110,7 @@ public sealed class IncelGenerator : GeneratorBase
         new($"e a smentirlo ci sono pure quelli che ha su {Social.Any}", 3),
         ("misurata subito dopo una doccia bollente e in condizioni climatiche ottimali", 4),
         ("dato che include anche i due centimetri di margine di sicurezza", 4),
-        ("un primato omologato solo dalla giuria di suo cugino", 4),
+        new($"un primato omologato solo dalla giuria di suo {Parente.Pari.M}", 4),
         ("calcolata col metodo scientifico del _‘fidati’_", 3),
     };
 
@@ -199,19 +224,73 @@ public sealed class IncelGenerator : GeneratorBase
         ("la società moderna", 3),
     };
 
+    // Il rifiuto del mbeb, con la vena incel: rifluisce sia in "ragazza che …" sia nelle donne con un
+    // mestiere del master ("la barista che lo friendzona").
+    internal static readonly Tag RifiutoIncel = new(MbebGenerator.Rifiuto)
+    {
+        ("lo friendzona", 3), ("lo ha rifiutato", 3), ("non gli risponde ai messaggi", 3), ("lo ha ghostato", 3),
+        ("_‘va con i chad’_", 3), ("lo respinge", 2), ("gli ha scritto _‘sei come un fratello’_", 3),
+    };
+
     internal static readonly Tag DonneIncel = new(Donne)
     {
-        ("ragazza che lo friendzona", 3),
-        ("ragazza che lo ha rifiutato", 3),
-        ("ragazza che non gli risponde ai messaggi", 3),
+        new($"ragazza che {MbebGenerator.Rifiuto}", 18),
         ("sua crush che sta con un altro", 3),
-        ("ragazza che lo ha ghostato", 3),
-        ("ragazza che _‘va con i chad’_", 3),
-        ("ragazza che lo respinge", 3),
+        new($"sua crush di {AppIncontri.Etero}", 2),
+    };
+
+    /// <summary>Il soggetto delle sue generalizzazioni: sempre femminile plurale.</summary>
+    internal static readonly Tag SoggettoF = new("soggetto_f_incel")
+    {
+        ("le donne", 4), ("le donne moderne", 2), ("le ragazze di oggi", 2), new($"le tipe di {AppIncontri.Etero}", 2),
+        ("tutte le ragazze", 2), ("le femmine", 2), ("le femministe", 1),
+    };
+
+    /// <summary>L'accusa, al presente plurale: regge con ogni <see cref="SoggettoF"/>.</summary>
+    internal static readonly Tag Accusa = new("accusa_incel")
+    {
+        "amano solo i bastardi", "fanno solo drammi inutili", "fingono interesse solo per usarti",
+        "non sanno cosa sia la vera fedeltà", "sono attratte solo dai soldi e dal potere", "usano gli uomini come atm",
+        "si offendono per niente, ormai", "non sanno cosa vogliono", "vogliono solo i chad", "vogliono solo attenzione",
+        "cercano sempre il più cattivo", "hanno distrutto la mia vita", "guardano solo l'altezza",
+    };
+
+    /// <summary>La profezia, al futuro plurale.</summary>
+    internal static readonly Tag Profezia = new("profezia_incel")
+    {
+        "diventeranno gattare", "resteranno da sole e pentite", "si pentiranno di avermi rifiutato",
+        "tradiranno tutti, come hanno fatto con me", "finiranno sole", "capiranno il loro errore",
+        new($"finiranno con {2..15} gatti e zero rimpianti"),
+    };
+
+    /// <summary>Il requisito che non ha, dopo "se non".</summary>
+    internal static readonly Tag Requisito = new("requisito_incel")
+    {
+        new($"sei alto 1.{80..95}", 3), ("hai i muscoli", 2), ("sei un alfa", 2), ("hai la mascella squadrata", 2),
+        ("guadagni cinquemila euro al mese", 2), ("hai la macchina tedesca", 2), ("sei un modello", 2),
+    };
+
+    /// <summary>La condanna che ne segue.</summary>
+    internal static readonly Tag Condanna = new("condanna_incel")
+    {
+        "non hai speranza", "non esisti per loro", "sei invisibile per loro", "sei solo un bancomat con le gambe",
+        "ti mettono in friendzone", "sei solo un amico",
+    };
+
+    /// <summary>Il pregio di cui è vittima, dopo "sono troppo".</summary>
+    internal static readonly Tag Pregio = new("pregio_incel")
+    {
+        "buono", "intelligente", "profondo", "sensibile", "complesso", "puro", "onesto",
     };
 
     internal static readonly Tag FrasiTipicheIncel = new(FrasiTipiche)
     {
+        new($"{SoggettoF} {Accusa}", 30),
+        new($"{SoggettoF} {Profezia}", 8),
+        new($"prima o poi {Profezia}", 4),
+        new($"tutte quelle che mi rifiutano {Profezia}", 4),
+        new($"se non {Requisito}, {Condanna}", 12),
+        new($"sono troppo {Pregio} per loro", 6),
         ("non sono sessista, è biologia", 3),
         new($"io sono un {Percezione} e il mondo mi ha ridotto a un guscio vuoto", 4),
         new($"quando morirò sarà colpa sai di chi? dico solo una cosa: {Hating}", 4),
@@ -222,10 +301,6 @@ public sealed class IncelGenerator : GeneratorBase
         new($"Diventeranno tutte zitelle depressive con {2..15} gatti e zero rimpianti... toh", 4),
         new($"Mi hanno rifiutato solo perché non sono egemone e apprezzo {Hating}", 4),
         new($"L'amore vero non esiste più, è stato ucciso da una cosa: {HatingConcetti}", 4),
-        ("diventeranno tutte gattare", 3),
-        ("resteranno tutte da sole e pentite", 3),
-        ("si pentiranno di avermi rifiutato", 3),
-        ("tradiranno tutti, come hanno fatto con me", 3),
         ("essere gentile non serve a niente con le donne", 3),
         ("essere un bravo ragazzo non paga mai", 3),
         ("il femminismo ha distrutto la società", 3),
@@ -236,14 +311,6 @@ public sealed class IncelGenerator : GeneratorBase
         ("l'unica cosa che le donne vogliono è attenzione", 3),
         ("la società favorisce solo le donne, non gli uomini", 3),
         ("la società è contro gli uomini come me", 3),
-        ("le donne amano solo i bastardi", 3),
-        ("le donne fanno solo drammi inutili", 3),
-        ("le donne fingono interesse solo per usarti", 3),
-        ("le donne hanno distrutto la mia vita", 3),
-        ("le donne moderne non sanno cosa vogliono", 3),
-        ("le donne non sanno cosa sia la vera fedeltà", 3),
-        ("le donne sono attratte solo dai soldi e dal potere", 3),
-        ("le donne usano gli uomini come atm", 3),
         ("loro non possono capire il mio dolore", 3),
         ("mi rifiutano solo perché non sono un modello", 3),
         ("mi sono arreso, non ci proverò più", 3),
@@ -258,22 +325,13 @@ public sealed class IncelGenerator : GeneratorBase
         ("non voglio essere un simp, preferisco stare solo", 3),
         ("ogni volta che sono gentile, mi trattano come uno zerbino", 3),
         ("perché dovrei rispettare chi non mi rispetta?", 3),
-        ("prima o poi capiranno il loro errore", 3),
-        ("se non hai i muscoli, non esisti per loro", 3),
         ("se non mi avessero rifiutato, non sarei così", 3),
-        new($"se non sei alto 1.{80..95} non hai speranza", 4),
-        ("se non sei un alfa, sei invisibile per loro", 3),
         ("se solo avessi i soldi, tutte le donne mi vorrebbero", 3),
         ("sono loro che hanno perso, non io", 3),
         ("sono stufo delle loro bugie e dei loro giochi mentali", 3),
-        ("sono troppo buono per loro", 3),
         ("sono troppo intelligente per essere capito dalle donne", 3),
         ("sono tutte troie", 3),
-        ("tanto alla fine cercano sempre il più cattivo", 3),
         ("tanto finiscono per essere infelici con quel chad", 3),
-        ("tutte le ragazze vogliono solo i chad", 3),
-        ("le donne si offendono per niente, ormai", 3),
-        ("tutte quelle che mi rifiutano finiranno sole", 3),
         new($"sono diventato così per colpa di una sola cosa: {HatingConcetti}", 4),
         new($"essere un {Percezione} non lo scegli, ti capita e basta", 4),
         new($"tutto quello che provo per {Hating} è solo colpa di quello che mi hanno fatto", 4),
@@ -316,17 +374,25 @@ public sealed class IncelGenerator : GeneratorBase
         ("rassegnato", 2),
     };
 
+    // Figura e qualità del mbeb, allargate: "eroe tragico", "paladino perduto", ma anche "lupo blackpillato".
+    internal static readonly Tag FiguraIncel = new(MbebGenerator.Figura)
+    {
+        "eroe", "paladino", "giustiziere", "combattente", "mentore", "saggio", "genio", "ribelle",
+    };
+
+    internal static readonly Tag QualitaIncel = new(MbebGenerator.Qualita)
+    {
+        "tragico", "perduto", "tormentato", "incompreso", "sofferente", "redpillato", "blackpillato",
+        "fuori dal coro", "contro il sistema", "by choice",
+    };
+
     internal static readonly Tag PercezioneIncel = new(Percezione)
     {
-        ("genio incompreso", 2),
         ("emarginato dalla società", 3),
         ("unico uomo vero rimasto", 3),
         ("troppo puro per questo mondo", 3),
-        ("ribelle contro il sistema", 3),
-        ("lupo solitario", 2),
         ("redpillato", 2),
         ("blackpillato", 2),
-        ("eroe tragico", 2),
         ("anima tormentata", 2),
         ("vero uomo", 2),
         ("isolato", 2),
@@ -339,18 +405,11 @@ public sealed class IncelGenerator : GeneratorBase
         ("disperato perenne", 2),
         ("intoccabile", 2),
         ("eccentrico", 2),
-        ("malinconico eroe", 2),
         ("eternamente giovane", 2),
-        ("mentore tormentato", 2),
         ("invisibile", 2),
-        ("saggio sofferente", 2),
         ("infallibile", 2),
         ("nemico del sistema", 3),
-        ("paladino perduto", 2),
-        ("combattente solitario", 2),
         ("individuo fuori dal coro", 3),
-        ("giustiziere silenzioso", 2),
-        ("solitario by choice", 3),
         ("martire del femminismo", 3),
         ("poveraccio vittima del sistema", 3),
         ("paladino della verità", 3),
@@ -378,7 +437,7 @@ public sealed class IncelGenerator : GeneratorBase
 
     internal static readonly Tag CommentiSprezzantiGenericiIncel = new(CommentiSprezzantiGenerici)
     {
-        ("peccato non abbia ancora imparato ad avviare la lavatrice da solo", 3),
+        new($"peccato non abbia ancora imparato a {MbebGenerator.Faccenda} da solo", 3),
         new($"alle {TimeSlot.Notte}, illuminato solo dal monitor mentre mangia merendine sottomarca al buio", 3),
         new($"nella sua testa c'è {Idoli}", 3),
         new($"ma in realtà è palesemente {Vibes}", 3),
