@@ -33,9 +33,9 @@ export class CitofonoComponent {
     readonly loading = this.resource.isLoading;
     readonly generatori = computed<GeneratorInfo[]>(() => this.resource.value() ?? []);
     /** Le due colonne della pulsantiera, da leggere dall'alto in basso: la prima metà a sinistra, il
-     *  resto a destra. Ogni campanello porta il suo numero di piano (la posizione nel catalogo). */
+     *  resto a destra. */
     protected readonly colonne = computed(() => {
-        const tutti = this.generatori().map((gen, i) => ({ gen, piano: String(i + 1).padStart(2, '0') }));
+        const tutti = this.generatori().map(gen => ({ gen }));
         const meta = Math.ceil(tutti.length / 2);
         return [tutti.slice(0, meta), tutti.slice(meta)].filter(c => c.length > 0);
     });

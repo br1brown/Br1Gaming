@@ -13,8 +13,7 @@ interface Cabinato {
 }
 
 /**
- * La sala giochi della home: un cabinato per gioco, con l'insegna, lo schermo, la pulsantiera e la
- * gettoniera. I giochi vengono dal registro `GIOCHI` (pages/app.pages.ts),
+ * La sala giochi della home: un cabinato per gioco, stilizzato in insegna e schermo. I giochi vengono dal registro `GIOCHI` (pages/app.pages.ts),
  * lo stesso che genera le pagine: un gioco nuovo compare qui da solo. Solo Bootstrap ed Engine.
  */
 @Component({

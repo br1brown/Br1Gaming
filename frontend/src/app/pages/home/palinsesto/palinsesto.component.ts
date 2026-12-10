@@ -5,14 +5,9 @@ import { PageDirective } from '../../../core/engine/directives/page.directive';
 import { TranslatePipe } from '../../../core/engine/pipes/translate.pipe';
 import { PageType } from '../../../site';
 
-/** Prima serata: la prima storia va in onda alle 20:30, le altre ogni 45 minuti. */
-const INIZIO_MINUTI = 20 * 60 + 30;
-const DURATA_MINUTI = 45;
-
 /**
- * Il palinsesto della sera: una riga per storia, con l'orario di messa in onda calcolato dalla
- * posizione. Le storie arrivano dal backend (`/stories`): una nuova entra nel palinsesto da sola.
- * La prima è «prima visione». Solo Bootstrap ed Engine.
+ * Il palinsesto della sera: una riga per storia, con copertina, titolo e descrizione. Le storie
+ * arrivano dal backend (`/stories`): una nuova entra nel palinsesto da sola. Solo Bootstrap ed Engine.
  */
 @Component({
     selector: 'app-palinsesto',
@@ -24,16 +19,10 @@ export class PalinsestoComponent {
     protected readonly PageType = PageType;
 
     private readonly resource = this.api.storiesResource();
-    protected readonly storie = computed(() => (this.resource.value() ?? []).map((s, i) => ({
+    protected readonly storie = computed(() => (this.resource.value() ?? []).map(s => ({
         slug: s.slug,
         title: s.title,
         description: s.description ?? null,
         copertina: `story.${s.slug}.og`,
-        orario: orario(INIZIO_MINUTI + i * DURATA_MINUTI),
     })));
-}
-
-function orario(minuti: number): string {
-    const m = minuti % (24 * 60);
-    return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 }

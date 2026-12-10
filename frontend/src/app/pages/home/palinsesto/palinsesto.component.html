@@ -2,27 +2,18 @@
     <h2 id="palinsesto-titolo" class="h3 fw-bold mb-3">{{ 'storie' | translate }}</h2>
 
     <div class="card border-3 rounded-4 shadow overflow-hidden">
-        <div class="card-header text-bg-primary d-flex align-items-baseline justify-content-between py-2">
-            <span class="fw-bold text-uppercase">{{ 'palinsestoTitolo' | translate }}</span>
-            <span class="small font-monospace">{{ 'palinsestoCanale' | translate }}</span>
-        </div>
+        <div class="card-header text-bg-primary fw-bold text-uppercase py-2">{{ 'palinsestoTitolo' | translate }}</div>
 
         <ol class="list-group list-group-flush list-unstyled mb-0">
-            @for (s of storie(); track s.slug; let prima = $first) {
+            @for (s of storie(); track s.slug) {
             <li class="list-group-item list-group-item-action position-relative py-3">
                 <div class="row g-3 align-items-center">
-                    <div class="col-auto">
-                        <span class="font-monospace fw-bold fs-4">{{ s.orario }}</span>
-                    </div>
                     <div class="col-4 col-md-3 col-lg-2">
                         <img [appAsset]="s.copertina" [appAssetWidth]="320" alt="" class="img-fluid rounded border" loading="lazy">
                     </div>
                     <div class="col">
-                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <div class="mb-1">
                             <a [appPage]="PageType.Storia" [appPageParams]="{ slug: s.slug }" class="stretched-link link-body-emphasis text-decoration-none fw-bold fs-5">{{ s.title }}</a>
-                            @if (prima) {
-                            <span class="badge text-bg-warning">{{ 'palinsestoPrimaVisione' | translate }}</span>
-                            }
                         </div>
                         @if (s.description) {
                         <p class="small text-body-secondary mb-0 d-none d-sm-block">{{ s.description }}</p>

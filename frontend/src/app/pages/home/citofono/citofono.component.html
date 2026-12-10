@@ -21,7 +21,6 @@
                 @for (c of colonna; track c.gen.slug) {
                 <li class="list-group-item p-0">
                     <button #b type="button" class="list-group-item-action border-0 bg-transparent d-flex align-items-center gap-2 gap-md-3 w-100 px-2 px-md-3 py-2 text-start" (click)="suona(c.gen, b)">
-                        <span class="badge rounded-pill text-bg-secondary font-monospace" aria-hidden="true">{{ c.piano }}</span>
                         <img [appAsset]="'generator.' + c.gen.slug" [appAssetWidth]="125" alt="" width="44" height="44" class="rounded-circle object-fit-cover flex-shrink-0" loading="lazy">
                         <span class="font-monospace fw-bold">{{ c.gen.name }}</span>
                     </button>

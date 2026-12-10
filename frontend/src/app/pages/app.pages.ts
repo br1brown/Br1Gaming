@@ -261,10 +261,6 @@ export type Strumento = LeafPageInput & {
     slogan: string;
     /** Id in `assets/mapping.json` della copertina (l'og:image: stesse proporzioni per tutti). */
     copertina: string;
-    /** Prezzo «di listino», barrato. */
-    prezzoPrima: string;
-    /** Chiave i18n del prezzo dell'offerta, quello grande. */
-    prezzoOra: string;
 };
 
 export const STRUMENTI: readonly Strumento[] = [
@@ -275,8 +271,6 @@ export const STRUMENTI: readonly Strumento[] = [
         nome: 'translator',
         slogan: 'televenditaTraduttoreSlogan',
         copertina: 'og.translator',
-        prezzoPrima: '99,99 €',
-        prezzoOra: 'televenditaGratis',
         description: 'Traduttore italiano spagnolo, ma giuro che traduce le cose vere, giuste e perfette',
         pageType: AppPages.UtilityTranslator,
         // Anteprima social: OG intera, senza favicon né titolo sopra.
@@ -291,8 +285,6 @@ export const STRUMENTI: readonly Strumento[] = [
         nome: 'homeAppTitolo',
         slogan: 'televenditaEteroSlogan',
         copertina: 'app.eteroinaffitto.og',
-        prezzoPrima: '199,99 €',
-        prezzoOra: 'televenditaEteroPrezzo',
         pageType: AppPages.AppEteroInAffitto,
         // Pagina di sola lettura, tutta dal backend: il titolo/descrizione vengono dal contentLoader.
         // Anteprima social: la OG fatta a mano (col testo), intera, senza favicon né titolo sopra.
@@ -304,7 +296,7 @@ export const STRUMENTI: readonly Strumento[] = [
 ];
 
 /** La sola dichiarazione di pagina di uno strumento: via i campi della televendita. */
-function soloPagina({ categoria: _c, nome: _n, slogan: _s, copertina: _k, prezzoPrima: _p, prezzoOra: _o, ...pagina }: Strumento): LeafPageInput {
+function soloPagina({ categoria: _c, nome: _n, slogan: _s, copertina: _k, ...pagina }: Strumento): LeafPageInput {
     return pagina;
 }
 

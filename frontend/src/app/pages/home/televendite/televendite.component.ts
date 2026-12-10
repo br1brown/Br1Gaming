@@ -5,8 +5,8 @@ import { TranslatePipe } from '../../../core/engine/pipes/translate.pipe';
 import { STRUMENTI } from '../../app.pages';
 
 /**
- * Le televendite della notte, dopo il palinsesto: strumenti e app venduti come in TV, col prezzo
- * barrato, l'offerta e il numero verde (finto). Vengono dal registro `STRUMENTI` (pages/app.pages.ts),
+ * Le televendite della notte, dopo il palinsesto: strumenti e app presentati come in TV, col bollino
+ * «Chiamate ora!» e uno slogan. Vengono dal registro `STRUMENTI` (pages/app.pages.ts),
  * lo stesso che genera le pagine: uno strumento nuovo diventa una televendita da solo.
  * Solo Bootstrap ed Engine.
  */

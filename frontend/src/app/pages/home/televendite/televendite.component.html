@@ -15,15 +15,7 @@
                     <h3 class="h4 fw-bold mb-1">
                         <a [appPage]="t.pageType" class="stretched-link link-body-emphasis text-decoration-none">{{ t.nome | translate }}</a>
                     </h3>
-                    <p class="text-body-secondary mb-3">{{ t.slogan | translate }}</p>
-                    <div class="d-flex flex-wrap align-items-baseline gap-2 mt-auto">
-                        <span class="text-body-secondary">{{ 'televenditaNonPiu' | translate }} <del>{{ t.prezzoPrima }}</del></span>
-                        <span class="fs-2 fw-bold text-warning">{{ t.prezzoOra | translate }}</span>
-                    </div>
-                </div>
-                <div class="card-footer d-flex flex-wrap justify-content-between gap-2 font-monospace small" aria-hidden="true">
-                    <span><i class="fa-solid fa-phone me-1 text-success"></i>{{ 'televenditaNumero' | translate }}</span>
-                    <span class="text-body-secondary">{{ 'televenditaOperatori' | translate }}</span>
+                    <p class="text-body-secondary mb-0">{{ t.slogan | translate }}</p>
                 </div>
             </div>
         </li>
