@@ -120,7 +120,7 @@ public sealed class AntivegGenerator : GeneratorBase
     internal static readonly Tag Predica = new("predica_antiveg")
     {
         "predicano dal divano", "fanno la morale a tutti", "firmano petizioni online",
-        new($"scrivono trattati su {Social.Any} tra un integratore e l'altro", 2),
+        new($"scrivono trattati su {Social.Pubblici} tra un integratore e l'altro", 2),
         "ti guardano dall'alto in basso", "parlano di etica a ogni cena",
     };
 
@@ -292,7 +292,7 @@ public sealed class AntivegGenerator : GeneratorBase
         ("i veri uomini di una volta", 3),
         ("il macellaio di fiducia", 3),
         new($"mio {Parente.Anziano.M} che è arrivato a {90..104} anni a suon di {Grasso}", 5),
-        new($"un {Atleta} {Paese} su {Social.Any}", 4),
+        new($"un {Atleta} {Paese} su {Social.Profili}", 4),
         new($"un {Atleta} {Paese}", 2),
         ("il dottore che dice quello che voglio sentire", 4),
         new($"il cugino che fa {Palestra}", 3),
@@ -319,8 +319,8 @@ public sealed class AntivegGenerator : GeneratorBase
     /// <summary>La fonte del plagio, con l'articolo (dopo "da": "da il" diventa "dal" da sé).</summary>
     internal static readonly Tag Fonte = new("fonte_antiveg")
     {
-        new($"un documentario su {Streaming}", 2), new($"un reel su {Social.Any}", 2),
-        "quattro influencer", new($"un tiktoker su {Social.Any}"), "una tesina universitaria",
+        new($"un documentario su {Streaming}", 2), new($"un reel su {Social.Profili}", 2),
+        "quattro influencer", new($"un tiktoker su {Social.Profili}"), "una tesina universitaria",
         new($"un podcast su {Streaming}", 2), "un'infografica su Instagram", "una nutrizionista influencer",
         "la ragazza del liceo artistico", "un TED talk di quindici minuti", "un docu-film",
         new($"il loro {Professioni.Neutre} di fiducia", 2),
@@ -357,8 +357,8 @@ public sealed class AntivegGenerator : GeneratorBase
     // metà da una donna, sempre coerenti.
     internal static readonly Tag Firma = new("firma")
     {
-        new($"{Nome.M} {Eta.Adulto} anni, {Professioni.M}, su {Social.Any}, {2016..2025}"),
-        new($"{Nome.F} {Eta.Adulto} anni, {Professioni.F}, su {Social.Any}, {2016..2025}"),
+        new($"{Nome.M} {Eta.Adulto} anni, {Professioni.M}, su {Social.Pubblici}, {2016..2025}"),
+        new($"{Nome.F} {Eta.Adulto} anni, {Professioni.F}, su {Social.Pubblici}, {2016..2025}"),
     };
 
 
@@ -424,7 +424,7 @@ public sealed class AntivegGenerator : GeneratorBase
         new($"una grigliata tra amici e voi {Vegani} lì tristi a rosicchiare una carota", 5),
         new($"la verdura urla quando la tagli, solo che tu non la senti, {Rincaro}", 20),
         new($"io gli animali li rispetto: me li mangio dal primo all'ultimo pezzo, zero sprechi, {Rincaro}", 20),
-        new($"il {Concetto} è solo il nuovo modo per sentirsi speciali su {Social.Any}", 5),
+        new($"il {Concetto} è solo il nuovo modo per sentirsi speciali su {Social.Profili}", 5),
         new($"carnivoro da generazioni e sto benissimo, mentre 'sti {Vegani} {Pregiudizi}", 5),
         new($"ma davvero rinunci a {Piatto} per un'ideologia?", 5),
         new($"{Vegani} {Aggettivo} che {Pregiudizi}", 3),
@@ -433,7 +433,7 @@ public sealed class AntivegGenerator : GeneratorBase
         new($"non rompete con 'sto {Concetto}, lasciatemi mangiare in pace", 5),
         new($"rinunceresti a {Piatto}? io manco morto", 5),
         new($"questi {Vegani} {Pregiudizi}, e poi la morale la fanno a noi", 4),
-        new($"il {Concetto} è una moda da {Social.Any}, tra sei mesi non se lo fila più nessuno", 6),
+        new($"il {Concetto} è una moda da {Social.Profili}, tra sei mesi non se lo fila più nessuno", 6),
         new($"noi {Aggettivo}? ma sono questi {Vegani} che {Pregiudizi}", 5),
         new($"{Pallore} come {Paragone}, e vorresti insegnare a me come si mangia?", 4),
         new($"mezzo chilo di {Carne} e ti torna il sorriso, provare per credere", 5),

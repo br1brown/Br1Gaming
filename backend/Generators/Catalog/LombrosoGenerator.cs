@@ -144,7 +144,7 @@ public sealed class LombrosoGenerator : GeneratorBase, IHiddenGenerator
     internal static readonly Tag Segnalatore = new("lombroso-segnalatore")
     {
         new($"un {Professioni.M} anonimo", 2), "un vicino di casa anonimo",
-        new($"un account anonimo su {Social.Any}"), "il corvo del quartiere",
+        new($"un account anonimo su {Social.Pubblici}"), "il corvo del quartiere",
     };
 
     /// <summary>
@@ -263,7 +263,7 @@ public sealed class LombrosoGenerator : GeneratorBase, IHiddenGenerator
         // ── Eco social/commerciale del verdetto ───────────────────────────────────────────
         new($"un annuncio su {Marketplace.Any} venderebbe già la \"vera storia\" del soggetto per {5..40} euro, spese di spedizione escluse", 2),
         new($"su {Social.Any} circola già uno screenshot del verdetto, con didascalia \"chiamate un {Professioni.Neutre}\"", 2),
-        new($"su {Social.Any}, {Nome.Any} ha già commentato \"{Commento}\" senza aver letto il fascicolo", 2),
+        new($"su {Social.Pubblici}, {Nome.Any} ha già commentato \"{Commento}\" senza aver letto il fascicolo", 2),
 
         // ── Esito e prossimi passi ─────────────────────────────────────────────────────────
         new($"prossimo controllo di routine: {Data}, salvo imprevisti, e ce ne saranno", 2),

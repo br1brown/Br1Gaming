@@ -302,7 +302,7 @@ public sealed class StartupGenerator : GeneratorBase
     // Il fai-da-te col codice altrui: dove lo prende, e il ritocco ("e" dentro, così regge "e via").
     internal static readonly Tag Recupero = new("recupero")
     {
-        new($"copio il codice da un tutorial su {Social.Any.Fissato}"), "scarico un template", "prendo un tema di WordPress",
+        new($"copio il codice da un tutorial su {Social.Profili.Fissato}"), "scarico un template", "prendo un tema di WordPress",
         "scarico il codice da un forum", "copio due righe da un video", "parto da un modello già fatto",
     };
     internal static readonly Tag Ritocco = new("ritocco")
@@ -466,7 +466,7 @@ public sealed class StartupGenerator : GeneratorBase
         "non ha ancora guardato quanto costerebbe tenerlo acceso",
         "non ha ancora deciso chi lo dovrà aggiornare",
         "ha già scelto il nome e il logo, quindi il resto viene",
-        new($"l'ha letto in un post su {Social.Any.Fissato} e da lì non ha più approfondito"),
+        new($"l'ha letto in un post su {Social.Profili.Fissato} e da lì non ha più approfondito"),
         "la parte più difficile l'ha già assegnata a qualcuno che ancora non lo sa",
         new($"per il resto si affida a {Ai}, che secondo lui saprà come fare"),
         "le regole degli store le guarderà quando l'app sarà già pronta",
@@ -513,7 +513,7 @@ public sealed class StartupGenerator : GeneratorBase
         "ha fatto una volta il sito per un matrimonio",
         "ha scritto una macro su Excel, che funziona ancora",
         "ha sistemato il Wi-Fi a metà condominio",
-        new($"ha un canale su {Social.Any.Fissato} con {2..9} iscritti"),
+        new($"ha un canale su {Social.Profili.Fissato} con {2..9} iscritti"),
     };
 
     // I TEMPI: il "MVP in un weekend" e i suoi cugini. Frasi complete, terza persona.
@@ -545,8 +545,8 @@ public sealed class StartupGenerator : GeneratorBase
     };
     internal static readonly Tag Attivita = new("attivita")
     {
-        new($"scrollando {Social.Any.Fissato}"), new($"leggendo i commenti di un video su {Social.Any.Fissato}"),
-        new($"sotto il reel di un motivatore su {Social.Any.Fissato}"), "fissando il vuoto",
+        new($"scrollando {Social.Profili.Fissato}"), new($"leggendo i commenti di un video su {Social.Profili.Fissato}"),
+        new($"sotto il reel di un motivatore su {Social.Profili.Fissato}"), "fissando il vuoto",
         "col telefono in mano da mezz'ora", "davanti all'ennesimo tutorial per diventare ricchi",
         "guardando un documentario sui miliardari",
     };
@@ -555,7 +555,7 @@ public sealed class StartupGenerator : GeneratorBase
         new($"{Momento}, {Attivita}"),
         new($"{Attivita}, {Momento}"),
         "al terzo spritz",
-        new($"dopo l'ennesima ora su {Social.Any.Fissato}"),
+        new($"dopo l'ennesima ora su {Social.Profili.Fissato}"),
         new($"al _‘{Genera("locali")}’_, verso il terzo giro"),
         "tornando a casa dall'aperitivo",
         new($"alle {TimeSlot.Notte}, aspettando il sonno"),

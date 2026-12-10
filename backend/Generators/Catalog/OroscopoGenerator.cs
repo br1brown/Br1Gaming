@@ -114,7 +114,7 @@ public sealed class OroscopoGenerator : GeneratorBase
     {
         "litigare su un gruppo WhatsApp", "disdire un abbonamento", "fare il cambio di stagione",
         "rispondere alle mail di tre settimane fa", "dire di no", "smontare un mobile e non rimontarlo",
-        new($"lasciare un commento polemico su {Social.Any}"),
+        new($"lasciare un commento polemico su {Social.Pubblici}"),
     };
 
     /// <summary>Una cosa tua che qualcuno userà senza ringraziare.</summary>

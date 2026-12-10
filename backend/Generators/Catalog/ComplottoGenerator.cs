@@ -347,7 +347,7 @@ public sealed class ComplottoGenerator : GeneratorBase
         new($"{Documento}", 1),
         new($"la testimonianza di {Testimone} che lavorava per {Cattivi}", 3),
         new($"{Testimone} che lavorava per {Istituzioni}", 2),
-        new($"un thread archiviato su {Social.Any}"),
+        new($"un thread archiviato su {Social.Profili}"),
         new($"un rapporto degli analisti informatici che seguivano {Personalita}"),
         "una deposizione dei piloti civili e militari coinvolti",
         new($"una fonte interna {Luoghi}"),
@@ -453,7 +453,7 @@ public sealed class ComplottoGenerator : GeneratorBase
 
     /// <inheritdoc />
     public override List<string>? ExclusiveGroups { get; } =
-        [Social.Any.Key, Scopi.Key, Effetti.Key, Sostanze.Key, Vettori.Key];
+        [Social.Profili.Key, Scopi.Key, Effetti.Key, Sostanze.Key, Vettori.Key];
 
     /// <inheritdoc />
     public override Frase? Chiusura => ".";
@@ -495,7 +495,7 @@ public sealed class ComplottoGenerator : GeneratorBase
         new($"la finalità primaria dell'infrastruttura è {Scopi}, e passa tutta per {Vettori}", 6),
         new($"il complesso network è programmato per {Scopi}, {Regia}", 5),
         new($"la dispersione di {Sostanze} ha un unico scopo: {Scopi}", 5),
-        new($"i protocolli di censura su {Social.Any.Fissato} occultano ogni anomalia che riguarda {Vettori}", 4),
+        new($"i protocolli di censura su {Social.Profili.Fissato} occultano ogni anomalia che riguarda {Vettori}", 4),
         new($"le anomalie rilevate nei dintorni di {City.Any.Fissato} sono coordinate in segreto da {Cattivi}", 5),
         new($"la rete che sfrutta {Vettori} resta attiva per {Scopi} all'insaputa di tutti", 5),
         // I pezzi piccoli in primo piano: l'apparecchio di casa che fa la spia, il sensore nascosto.

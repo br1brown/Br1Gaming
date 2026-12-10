@@ -325,7 +325,7 @@ file static class Condivisi
     {
         Tag[] condivisi =
         [
-            SharedContent.Social.Any, SharedContent.City.Any,
+            SharedContent.Social.Profili, SharedContent.Social.Chat, SharedContent.Social.Forum, SharedContent.City.Any,
             SharedContent.Nome.M, SharedContent.Nome.F,
             SharedContent.Cognome.Any,
             SharedContent.Professioni.SoloM, SharedContent.Professioni.SoloF, SharedContent.Professioni.Neutre,
@@ -355,6 +355,7 @@ file static class Condivisi
     /// (<c>Componenti</c>). Coprono nomi/piatti (M∪F) e i parenti (fasce per genere e complessivi).</summary>
     internal static Tag[] Unioni { get; } =
     [
+        SharedContent.Social.Pubblici, SharedContent.Social.Any,
         SharedContent.Nome.Any, SharedContent.Piatti.Any,
         SharedContent.Professioni.M, SharedContent.Professioni.F, SharedContent.Professioni.Any,
         SharedContent.Parente.M, SharedContent.Parente.F, SharedContent.Parente.Any,

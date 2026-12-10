@@ -37,8 +37,6 @@ public sealed class AnnunciGenerator : GeneratorBase
         "titolare", "capo", "fondatore", "socio di maggioranza", "responsabile di sede", "commendatore",
     };
 
-    internal static readonly Tag AppChat = new("app_chat_annunci") { "WhatsApp", "Telegram", "Messenger", "Signal" };
-
     internal static readonly Tag Lingua = new("lingua_annunci")
     {
         "inglese", "tedesco", "cinese mandarino", "giapponese", "arabo", "russo", "norvegese",
@@ -91,13 +89,13 @@ public sealed class AnnunciGenerator : GeneratorBase
     /// <summary>Quello che «già che c'è» fa anche: nomi senza articolo, dopo "si occuperà anche di".</summary>
     internal static readonly Tag Mansione = new("mansione_annunci")
     {
-        "pulizie", "magazzino", "apertura e chiusura", "contabilità", new($"gestione del profilo {Social.Any} dell'azienda"),
+        "pulizie", "magazzino", "apertura e chiusura", "contabilità", new($"gestione del profilo {Social.Profili} dell'azienda"),
         new($"consegne col proprio motorino nel raggio di {10..40} km"),
         new($"passeggiate del cane del {Capo}"), new($"ritiro da scuola di {Nome.M}, {Parente.Giovane.M} del {Capo}"),
         new($"ritiro da scuola di {Nome.F}, {Parente.Giovane.F} del {Capo}"), "piccole riparazioni idrauliche",
         "volantinaggio nel weekend", "centralino personale del capo",
         new($"spesa per {Nome.F}, {Parente.Anziano.F} del {Capo}"), new($"compagnia a {Nome.M}, {Parente.Anziano.M} del {Capo}"),
-        new($"inventario, che si fa alle {TimeSlot.Notte}"), "assistenza clienti su WhatsApp, anche a Natale",
+        new($"inventario, che si fa alle {TimeSlot.Notte}"), new($"assistenza clienti su {Social.Chat}, anche a Natale"),
         new($"resi su {Marketplace.Any}"), "pulizia settimanale delle stanze chiuse a chiave",
     };
 
@@ -150,7 +148,7 @@ public sealed class AnnunciGenerator : GeneratorBase
     {
         new($"un'età massima di {Eta.Giovane} anni, con almeno {8..15} anni di esperienza nel ruolo", 3),
         new($"un passato da {Professioni.Neutre}, {Professioni.Neutre} e psicologo/a"),
-        new($"un profilo {Social.Any} curato, con almeno {2..10}.000 follower"),
+        new($"un account {Social.Profili} curato, con almeno {2..10}.000 follower"),
         new($"{Lingua} fluente scritto e parlato"), new($"conoscenza di {3..5} lingue, di cui una morta e una inventata"),
         "padronanza del pacchetto Office, tutto", "laurea magistrale (per lo stage)", "automunita/o (benzina a carico tuo)",
         new($"residenza entro {2..5} km dalla sede di {City.Any.Fissato}"), "disponibilità immediata, anche da ieri", "bella presenza",
@@ -191,9 +189,9 @@ public sealed class AnnunciGenerator : GeneratorBase
     internal static readonly Tag Requisiti = new("requisiti_annunci")
     {
         new($"Requisiti: {Requisito}; {Requisito}; {Requisito}. Chiariamolo subito: {Discriminazione}", 3),
-        new($"Il profilo ideale ha {Requisito} e {Requisito}. Ci teniamo a precisare: {Discriminazione}", 3),
+        new($"Il profilo ideale: {Requisito}; {Requisito}. Ci teniamo a precisare: {Discriminazione}", 3),
         new($"Requisiti: {Requisito}; {Requisito}; {Requisito}", 4),
-        new($"Il profilo ideale ha {Requisito}, {Requisito} e, soprattutto, {Requisito}", 3),
+        new($"Il profilo ideale: {Requisito}; {Requisito}; soprattutto, {Requisito}", 3),
         new($"Indispensabili: {Requisito}; {Requisito}. Titolo preferenziale: {Requisito}", 2),
     };
 
@@ -286,7 +284,7 @@ public sealed class AnnunciGenerator : GeneratorBase
         "il riscaldamento", new($"la pausa pranzo, da {5..15} a {40..45} minuti"), "i giorni di malattia",
         "lo stipendio puntuale nella valuta corrente", new($"un PC aziendale con {Sistema}"),
         new($"internet fino a {50..500} MB al giorno"), "lo smart working", "i buoni pasto, esclusi i giorni in smart working",
-        new($"una sedia con {3..4} rotelle su 5"), new($"la visibilità sul nostro profilo {Social.Any}"),
+        new($"una sedia con {3..4} rotelle su 5"), new($"la visibilità sul nostro profilo {Social.Profili}"),
         "il WiFi, Sky e le bibite fresche (la TV in camera è da comprare)", new($"le ferie, da concordare con il {Capo}"),
         "la luce naturale, dalla finestra del bagno", new($"la frutta il {Giorni.Any} (una mela, da dividere in {4..9})"),
     };
@@ -315,7 +313,7 @@ public sealed class AnnunciGenerator : GeneratorBase
         "In sede ci sono telecamere e un piccolo megafono, quindi niente furbetti che frugano nei cassetti",
         new($"Le telecamere ci sono anche in bagno, per dissuadere i ladri di {Consumabile}: si chiede al {Capo}, a dosi contate"),
         new($"Il GPS sul telefono resta acceso anche di {Giorni.Any}, così sappiamo se ti stai riposando troppo"),
-        new($"Il {Capo} legge le chat {AppChat} dei dipendenti, ma solo per il loro bene"),
+        new($"Il {Capo} legge le chat {Social.Chat} dei dipendenti, ma solo per il loro bene"),
         new($"Le pause sigaretta costano {1..3} € l'una, anche per chi non fuma"),
         new($"Chi va in malattia riceve la visita del {Capo} a casa, con {VisitaMalattia}"),
         new($"Il bagno si usa solo dalle {TimeSlot.PrimoMattino} alle {TimeSlot.Pomeriggio}: fuori orario ci si organizza"),
@@ -344,8 +342,8 @@ public sealed class AnnunciGenerator : GeneratorBase
         new($"Inviare CV con foto e lettera motivazionale di almeno {2..6} pagine"),
         new($"Telefonare solo la mattina, tranne {Giorni.Any}"),
         new($"Telefonare solo di {Giorni.Any}, alle {TimeSlot.Mattina} precise: un minuto dopo non rispondiamo"),
-        new($"Candidature solo tramite messaggio vocale di massimo {20..45} secondi"),
-        new($"Candidature solo in DM su {Social.Any}, con un reel di presentazione"),
+        new($"Candidature solo tramite messaggio vocale su {Social.Chat}, di massimo {20..45} secondi"),
+        new($"Candidature solo in DM su {Social.Profili}, con un video di presentazione"),
         new($"Presentarsi direttamente in sede, a {City.Any.Fissato}, di {Giorni.Any} alle {TimeSlot.Mattina}"),
         new($"Chiedere di {Nome.F}, la moglie del {Capo}, che decide tutto"),
     };

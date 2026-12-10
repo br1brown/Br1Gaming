@@ -47,24 +47,30 @@ public static class SharedContent
     // vivono nello stesso posto e non possono divergere: un refuso lo becca il compilatore.
     // Gli assemblaggi per il motore vivono in una classe file-scoped dentro RuntimeBuilder.cs: privati.
 
-    /// <summary>Social network esistenti: brand reali, non coniabile (il conio riguarda solo nomi e cognomi).</summary>
+    /// <summary>Social network esistenti: brand reali, non coniabile (il conio riguarda solo nomi e cognomi).
+    /// Divisi per uso, perché non si scambiano: si hanno follower, bio e reel su <see cref="Profili"/>, si
+    /// scrive in privato su <see cref="Chat"/>, si apre un thread su <see cref="Forum"/>. <see cref="Pubblici"/>
+    /// è dove si pubblica qualcosa che tutti leggono (profili e forum), <see cref="Any"/> tutto, per un
+    /// generico "su X" ("l'ha saputo su X").</summary>
     internal static class Social
     {
-        public static readonly Tag Any = new("social")
+        /// <summary>Profili pubblici: follower, post, bio, reel, foto profilo.</summary>
+        public static readonly Tag Profili = new("social-profili")
         {
-            "Instagram",
-            "TikTok",
-            "Facebook",
-            "Twitter (o X)",
-            "LinkedIn",
-            "YouTube",
-            "WhatsApp",
-            "Telegram",
-            "Snapchat",
-            "Reddit",
-            "Twitch",
-            "Pinterest",
+            "Instagram", "TikTok", "Facebook", "Twitter (o X)", "LinkedIn", "YouTube", "Snapchat", "Twitch", "Pinterest",
         };
+
+        /// <summary>Messaggistica: chat e gruppi, niente follower.</summary>
+        public static readonly Tag Chat = new("social-chat") { "WhatsApp", "Telegram", "Messenger", "Signal" };
+
+        /// <summary>Forum e thread.</summary>
+        public static readonly Tag Forum = new("social-forum") { "Reddit", "4chan", "Discord" };
+
+        /// <summary>Dove si pubblica per tutti: profili e forum.</summary>
+        public static readonly Tag Pubblici = Tag.Unione("social-pubblici", Profili, Forum);
+
+        /// <summary>Qualunque social, per un generico "su X".</summary>
+        public static readonly Tag Any = Tag.Unione("social", Profili, Chat, Forum);
     }
 
     /// <summary>Città e paesi italiani reali: toponimi veri, non coniabile (il conio riguarda solo nomi e cognomi).</summary>
