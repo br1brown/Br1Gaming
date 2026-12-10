@@ -2,8 +2,7 @@
 <div class="col-12 py-3" [class]="!recovered() && variant() ? 'col-md-10 offset-md-1' : 'col-md-8 offset-md-2'">
 
     @if (generator(); as gen) {
-    <!-- Testata: identità del generatore a sinistra, ascolto a destra. Mai flex-wrap: da telefono il
-         pulsante resta a fianco e a andare a capo sono titolo e descrizione, non l'azione (verticalità). -->
+    <!-- Testata: identità del generatore. Le azioni (ascolta, mi piace, condividi) stanno nel piè del riquadro. -->
     <div class="d-flex align-items-center gap-2 gap-sm-3 mb-3">
         @if (coverAssetId()) {
         <!-- Piccola: la protagonista è la card sotto, questa resta solo un riferimento
@@ -20,17 +19,12 @@
             <h1 class="h4 fw-bold mb-1">{{ gen.name }}</h1>
             <p class="text-body-secondary small mb-0">{{ gen.description }}</p>
         </div>
-        <div class="d-flex align-items-center flex-shrink-0 gen-actions ms-auto" style="min-height: 2.75rem">
-            @if (result()) {
-            <app-speech-action [action]="speakText" />
-            }
-        </div>
     </div>
 
     <div class="row g-3 align-items-start mb-3">
         @if (!recovered() && variant(); as v) {
         <!-- Parametri A SINISTRA (sopra da telefono): sceglierli rigenera subito. Forma secondo il NUMERO
-             di opzioni — vedi generator-hub della home per lo stesso criterio. -->
+             di opzioni (variant-buttons / variant-wheel). -->
         <div class="col-12 col-md-5">
             @if (v.options.length <= 2) {
             <app-segmented-control variant="pill" [options]="segmentOptions()" [value]="activeVariant()"
@@ -46,47 +40,9 @@
         }
 
         <div class="col-12" [class.col-md-7]="!recovered() && variant()">
-            <!-- Risultato + azioni in un'unica card: il testo è il contenuto, la barra sotto (Ancora / mi piace /
-                 condividi) ne è il piè — si legge, poi si agisce, e le due cose restano un oggetto solo. L'altezza
-                 minima del corpo attutisce lo spostamento del piè quando la lunghezza cambia a ogni generazione.
-                 Sulla rotta "frase condivisa" (recovered) niente "Ancora!" (si guarda un pezzo già fatto) e niente
-                 "mi piace" (è già tra i piaciuti). L'immagine si genera solo alla condivisione. -->
-            <div class="card gen-card shadow-sm">
-                @if (result(); as res) {
-                <div class="card-body gen-result">
-                    <div [innerHTML]="res.markdown | markdown"></div>
-                </div>
-                } @else {
-                <div class="card-body gen-result placeholder-glow" aria-hidden="true">
-                    <span class="placeholder col-9 mb-2 d-block"></span>
-                    <span class="placeholder col-12 mb-2 d-block"></span>
-                    <span class="placeholder col-7 d-block"></span>
-                </div>
-                }
-                <div class="card-footer bg-transparent d-flex align-items-center gap-2 gen-actions">
-                    @if (recovered()) {
-                    <!-- Rotta diversa da quella "condivisa": il playground si monta da zero e genera da sé. -->
-                    <a class="btn btn-primary rounded-pill px-4 flex-grow-1" [appPage]="PageType.Generatore" [appPageParams]="{ slug: gen.slug }">
-                        {{ 'condivisiVaiAlGeneratore' | translate }}
-                    </a>
-                    } @else {
-                    <button type="button" class="gen-lever flex-grow-1" (click)="generate(true)" [disabled]="loading()" [attr.aria-busy]="loading() || null">
-                        <app-busy-icon glyph="fa-solid fa-arrow-rotate-right" [busy]="loading()" />
-                        {{ (result() ? 'ancora' : 'genera') | translate }}!
-                    </button>
-                    }
-                    @if (result()) {
-                    <!-- Raggruppate e mai comprimibili: la leva larga cede spazio a loro, non li copre. -->
-                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                        @if (!recovered()) {
-                        <app-like-action [action]="likeThis" [liked]="liked()" />
-                        }
-                        <app-share-action [action]="buildShareData"
-                                          [title]="shareTitle()" [filename]="shareFilename()" />
-                    </div>
-                    }
-                </div>
-            </div>
+            <!-- Il riquadro del generatore (testo + azioni), lo stesso della modale del citofono in home. -->
+            <app-generator-play [generator]="gen" [pageUrl]="pageUrl()" [initial]="pageContent()?.result ?? null"
+                                [recovered]="recovered()" [variantInputs]="variantInputs()" />
         </div>
     </div>
 

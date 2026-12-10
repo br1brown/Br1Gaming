@@ -10,7 +10,7 @@
 </div>
 }
 
-<div class="row g-3">
+<div class="row g-3" [class]="rowClass()">
     @for (item of visibleItems(); track item.pageType + (item.params?.['slug'] ?? '')) {
     <app-content-card [class]="itemColClass()"
                       [title]="item.title"

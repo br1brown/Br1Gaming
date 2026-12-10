@@ -1,0 +1,43 @@
+<!-- Testo e azioni in un'unica card: si legge, poi si agisce. L'altezza minima del corpo attutisce lo
+     spostamento del piè quando la lunghezza cambia a ogni generazione. -->
+<!-- In anteprima il riquadro sta dentro una modale, che ha già il suo pannello: niente secondo bordo. -->
+<div class="card gen-card" [class.shadow-sm]="mode() === 'pagina'" [class.border-0]="mode() === 'anteprima'" [class.bg-transparent]="mode() === 'anteprima'">
+    @if (result(); as res) {
+    <div class="card-body gen-result" aria-live="polite">
+        <div [innerHTML]="res.markdown | markdown"></div>
+    </div>
+    } @else {
+    <div class="card-body gen-result placeholder-glow" aria-hidden="true">
+        <span class="placeholder col-9 mb-2 d-block"></span>
+        <span class="placeholder col-12 mb-2 d-block"></span>
+        <span class="placeholder col-7 d-block"></span>
+    </div>
+    }
+    <div class="card-footer bg-transparent d-flex align-items-center gap-2">
+        @if (showingRecovered()) {
+        <a class="btn btn-primary rounded-pill px-4 flex-grow-1" [appPage]="PageType.Generatore" [appPageParams]="{ slug: generator().slug }">
+            {{ 'condivisiVaiAlGeneratore' | translate }}
+        </a>
+        } @else if (mode() === 'anteprima') {
+        <a class="btn btn-primary rounded-pill flex-grow-1" [appPage]="PageType.Generatore" [appPageParams]="{ slug: generator().slug }">
+            <i class="fa-solid fa-arrow-rotate-right" aria-hidden="true"></i>
+            {{ 'citofonoGeneraneAltri' | translate }}
+        </a>
+        } @else {
+        <button type="button" class="gen-lever flex-grow-1" (click)="generate(true)" [disabled]="loading()" [attr.aria-busy]="loading() || null">
+            <app-busy-icon glyph="fa-solid fa-arrow-rotate-right" [busy]="loading()" />
+            {{ (result() ? 'ancora' : 'genera') | translate }}!
+        </button>
+        }
+        @if (result()) {
+        <!-- Raggruppate e mai comprimibili: la leva larga cede spazio a loro, non le copre. -->
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+            <app-speech-action [action]="speakText" />
+            @if (!showingRecovered()) {
+            <app-like-action [action]="likeThis" [liked]="liked()" />
+            }
+            <app-share-action [action]="buildShareData" [title]="shareTitle()" [filename]="shareFilename()" />
+        </div>
+        }
+    </div>
+</div>

@@ -38,6 +38,34 @@ public static class RuntimeBuilder
                     ? existing.Concat(lista.Voci).DistinctBy(item => item.Raw).ToList()
                     : [.. lista.Voci];
 
+        // ── Voci escluse dal generatore (non dai master): tolte dalle liste PRIMA delle unioni, così
+        // spariscono anche da queste, e dal Core più sotto. Ognuna deve togliere qualcosa. ──
+        // Il confronto ignora le maiuscole: escludere "moglie" deve togliere anche "Moglie".
+        var escluse = target.VociEscluse?.Select(e => e.Testo).ToList() ?? [];
+        if (escluse.Any(string.IsNullOrWhiteSpace))
+            throw new GeneratorConfigException(
+                $"Generatore '{target.Slug}': una voce esclusa è vuota, e toglierebbe tutto");
+        bool Escluso(string raw) => escluse.Any(e => raw.Contains(e, StringComparison.OrdinalIgnoreCase));
+        var tolte = new HashSet<string>();
+        var svuotate = new List<string>();
+        foreach (var key in flat.Keys.ToList())
+        {
+            foreach (var item in flat[key].Where(item => Escluso(item.Raw))) tolte.Add(item.Raw);
+            var restano = flat[key].Where(item => !Escluso(item.Raw)).ToList();
+            if (restano.Count == 0 && flat[key].Count > 0) svuotate.Add(key);
+            flat[key] = restano;
+        }
+        // Una lista svuotata del tutto farebbe crollare la generazione alla prima frase che la cita:
+        // meglio fermarsi al boot, col nome della lista.
+        if (svuotate.Count > 0)
+            throw new GeneratorConfigException(
+                $"Generatore '{target.Slug}': le voci escluse svuotano del tutto le liste {string.Join(", ", svuotate)}");
+        foreach (var raw in chain.SelectMany(g => g.Core).Select(c => c.Raw).Where(Escluso)) tolte.Add(raw);
+        var inutili = escluse.Where(e => !tolte.Any(raw => raw.Contains(e, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (inutili.Count > 0)
+            throw new GeneratorConfigException(
+                $"Generatore '{target.Slug}': voci escluse che non tolgono niente: {string.Join(", ", inutili)}");
+
         // ── UNIONI (Tag.Unione), condivise + della catena: flat[unione] = (eventuale estensione diretta)
         // ∪ delle sottochiavi. DOPO il merge, così le estensioni ai sotto-tag (anche lungo la catena
         // ComposeWith) rifluiscono. Le unioni compongono da liste OWNING, non da altre unioni → un passo. ──
@@ -92,8 +120,12 @@ public static class RuntimeBuilder
                 .Select(item => new FlatEntry(parser.Parse(item, "flat"), item.Score, item.Raw))
                 .ToList());
 
-        var globalCore = chain.SelectMany(g => g.Core.Select(c => parser.Parse(c, g.Slug)))
+        var globalCore = chain.SelectMany(g => g.Core.Where(c => !Escluso(c.Raw)).Select(c => parser.Parse(c, g.Slug)))
                               .DistinctBy(p => p.Raw).ToList();
+        // Le esclusioni che tolgono TUTTO il Core darebbero testi vuoti, in silenzio: si ferma il boot.
+        if (globalCore.Count == 0 && chain.Any(g => g.Core.Count > 0))
+            throw new GeneratorConfigException(
+                $"Generatore '{target.Slug}': le voci escluse tolgono tutte le frasi del Core");
 
         // ── Required: master se esplicito; altrimenti quota proporzionale per gli ospiti ──
         var requirements = new List<Requirement>();
@@ -108,10 +140,17 @@ public static class RuntimeBuilder
             else if (instance.Core.Count > 0)
             {
                 if (instance.CoreRequired is { Phrases.Count: > 0 } guestReq)
+                {
+                    // La quota esplicita (le frasi che lo distinguono) si somma a una frase garantita
+                    // dal suo Core: senza, il resto del testo veniva tutto dal Core globale, dove il master
+                    // ha di solito più frasi, e l'ospite tornava a somigliargli.
                     requirements.Add(ParseRequirement(guestReq, instance.Slug, parser));
+                    var proprie = instance.Core.Where(c => !Escluso(c.Raw)).Select(c => parser.Parse(c, instance.Slug)).ToList();
+                    requirements.Add(new Requirement(1, Math.Max(1, max - guestReq.Min), proprie));
+                }
                 else
                 {
-                    var phrases = instance.Core.Select(c => parser.Parse(c, instance.Slug)).ToList();
+                    var phrases = instance.Core.Where(c => !Escluso(c.Raw)).Select(c => parser.Parse(c, instance.Slug)).ToList();
                     requirements.Add(new Requirement(Math.Max(1, (min + 1) / 2), max / 2, phrases));
                 }
             }
@@ -131,7 +170,7 @@ public static class RuntimeBuilder
 
         // Etichette uniche: ognuna deve comparire in ALMENO una frase — un'etichetta senza riscontro
         // è un refuso che disattiverebbe l'unicità in silenzio.
-        var morte = uniqueLabels.Where(label => !frasi.Any(p => p.Raw.Contains(label))).ToList();
+        var morte = uniqueLabels.Where(label => !frasi.Any(p => Etichetta.Aggancia(label, p.Raw))).ToList();
         if (morte.Count > 0)
             throw new GeneratorConfigException(
                 $"Generatore '{target.Slug}': etichette uniche senza riscontro in alcuna frase: {string.Join(", ", morte)}");
@@ -140,6 +179,9 @@ public static class RuntimeBuilder
         var citate = frasi.SelectMany(p => p.Parts).OfType<Slot>()
             .Where(s => s.Kind == SlotKind.FlatList).Select(s => s.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Una lista che entra in un'unione citata è pescata attraverso di lei: non è morta.
+        foreach (var unione in Condivisi.Unioni.Concat(chain.SelectMany(g => g.Composte)))
+            if (citate.Contains(unione.Key)) citate.UnionWith(unione.Componenti!);
         var inerti = chain.SelectMany(g => g.Liste).Select(t => t.Key).Distinct()
             .Where(key => !citate.Contains(key)).ToList();
         if (inerti.Count > 0)
@@ -277,7 +319,7 @@ internal sealed class PhraseParser(
 
         // SHALLOW (come sempre): contano solo i tag DIRETTI del template.
         var groups = parts.OfType<Slot>().SelectMany(s => s.Groups).ToHashSet();
-        var labels = uniqueLabels.Where(frase.Raw.Contains).ToHashSet();
+        var labels = uniqueLabels.Where(label => Etichetta.Aggancia(label, frase.Raw)).ToHashSet();
         return new Phrase(frase.Score, parts, groups, labels, origin, frase.Raw, frase.SoloOpzione);
     }
 
@@ -322,12 +364,14 @@ file static class Condivisi
     {
         Tag[] condivisi =
         [
-            SharedContent.Social.Any, SharedContent.City.Any,
+            SharedContent.Social.Profili, SharedContent.Social.Chat, SharedContent.Social.Forum, SharedContent.City.Any,
             SharedContent.Nome.M, SharedContent.Nome.F,
             SharedContent.Cognome.Any,
             SharedContent.Professioni.SoloM, SharedContent.Professioni.SoloF, SharedContent.Professioni.Neutre,
             SharedContent.Piatti.M, SharedContent.Piatti.F,
             SharedContent.Marketplace.Any, SharedContent.Giorni.Any,
+            SharedContent.Vip.Any, SharedContent.AppIncontri.Etero, SharedContent.AppIncontri.Altre,
+            SharedContent.Mesi.Any,
             SharedContent.Dinamici.DataOggi.Any,
             .. SharedContent.Parente.Fasce.SelectMany(fascia => new[] { fascia.M, fascia.F }),
         ];
@@ -350,9 +394,11 @@ file static class Condivisi
     /// (<c>Componenti</c>). Coprono nomi/piatti (M∪F) e i parenti (fasce per genere e complessivi).</summary>
     internal static Tag[] Unioni { get; } =
     [
+        SharedContent.Social.Pubblici, SharedContent.Social.Any,
         SharedContent.Nome.Any, SharedContent.Piatti.Any,
         SharedContent.Professioni.M, SharedContent.Professioni.F, SharedContent.Professioni.Any,
         SharedContent.Parente.M, SharedContent.Parente.F, SharedContent.Parente.Any,
+        SharedContent.AppIncontri.Any,
         .. SharedContent.Parente.Fasce.Select(fascia => fascia.Any),
     ];
 

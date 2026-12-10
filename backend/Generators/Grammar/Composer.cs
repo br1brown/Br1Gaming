@@ -55,6 +55,8 @@ public static class Composer
     {
         foreach (var label in rt.UniqueLabels)
         {
+            // Un'etichetta in apertura riguarda la forma del template, non il testo finale.
+            if (label.StartsWith(Etichetta.Apertura)) continue;
             int count = 0, idx = 0;
             while ((idx = text.IndexOf(label, idx, StringComparison.Ordinal)) >= 0)
             {
@@ -141,9 +143,20 @@ public static class Composer
         var chosen = Select(rt, rng, soloOpzione);
         var sb = new StringBuilder();
         double total = 0;
+        // Un separatore con parole ("E guarda caso, ") è un raccordo: due volte nello stesso testo si
+        // nota. Quelli di sola punteggiatura possono ripetersi; i raccordi già usati si scartano, finché
+        // ne resta qualcuno.
+        var usati = new HashSet<string>();
         for (int i = 0; i < chosen.Count; i++)
         {
-            if (i > 0) sb.Append(rt.Separators[rng.Next(rt.Separators.Count)]);
+            if (i > 0)
+            {
+                var liberi = rt.Separators.Where(s => !usati.Contains(s)).ToList();
+                if (liberi.Count == 0) liberi = [.. rt.Separators];
+                var sep = liberi[rng.Next(liberi.Count)];
+                if (sep.Any(char.IsLetter)) usati.Add(sep);
+                sb.Append(sep);
+            }
             var (text, score) = EvalPhrase(chosen[i], ctx);
             sb.Append(text);
             total += score;
@@ -161,6 +174,7 @@ public static class Composer
         public readonly Runtime Rt;
         public readonly Random Rng;
         public readonly Dictionary<string, HashSet<string>> Used = new(); // unicità per-chiave nel testo
+        public readonly HashSet<string> UsedAny = new(StringComparer.Ordinal); // valori già usati da QUALSIASI lista (es. «Apple» in due tag diversi)
         public readonly Dictionary<string, string> Bound = new();         // variabili `[$chiave]` appuntate (per composizione, anche tra frasi)
         public double Product = 1;                                        // prodotto dei pesi (per frase)
         public int PickCount;
@@ -245,15 +259,18 @@ public static class Composer
         return Generate(rt, rng, seed, option.Key).Text;
     }
 
-    /// <summary>Genera "HH:mm di &lt;locuzione&gt;" nella fascia (Lo=ora_min, Hi=ora_max). Il modulo 24
-    /// gestisce il giro di boa della mezzanotte: la sera (19-24) può pescare 24 → reso come 00. Cultura
-    /// it-IT condivisa (<see cref="SharedContent.CulturaIt"/>): output stabile a prescindere dalla locale.</summary>
+    /// <summary>Genera "HH:mm" nella fascia (Lo=ora_min, Hi=ora_max), con " di &lt;locuzione&gt;" solo
+    /// fra l'1 e le 11, dove serve a capire se è notte o mattina ("03:47 di notte"): dalle 12 in poi
+    /// l'ora a 24 ore dice già la fascia, e "20:34 di sera" sarebbe ridondante. Il modulo 24 gestisce
+    /// il giro di boa della mezzanotte: la sera (19-24) può pescare 24 → reso come 00. Cultura it-IT
+    /// condivisa (<see cref="SharedContent.CulturaIt"/>): output stabile a prescindere dalla locale.</summary>
     private static string FormatTimeSlot(string locuzione, int oraMin, int oraMax, Random rng)
     {
         var cult = SharedContent.CulturaIt;
         var ora = rng.Next(oraMin, oraMax + 1) % 24;
         var minuti = rng.Next(0, 60);
-        return $"{ora.ToString("00", cult)}:{minuti.ToString("00", cult)} di {locuzione}";
+        var orario = $"{ora.ToString("00", cult)}:{minuti.ToString("00", cult)}";
+        return ora is >= 1 and <= 11 ? $"{orario} di {locuzione}" : orario;
     }
 
     /// <summary>Ricostruisce il <see cref="SharedContent.DateRangeSlot"/> dalla key codificata da
@@ -282,10 +299,14 @@ public static class Composer
             return coined;
 
         if (!ctx.Used.TryGetValue(key, out var used)) ctx.Used[key] = used = [];
-        var available = pool.Where(e => !used.Contains(e.Raw)).ToList();
+        // Prima scelta: un valore mai uscito nel testo, né da questa lista né da un'altra che lo condivide
+        // (due tag che contengono entrambi «Apple»). Se non ce n'è, basta l'unicità per-chiave.
+        var available = pool.Where(e => !used.Contains(e.Raw) && !ctx.UsedAny.Contains(e.Raw)).ToList();
+        if (available.Count == 0) available = pool.Where(e => !used.Contains(e.Raw)).ToList();
         if (available.Count == 0) { used.Clear(); available = [.. pool]; } // pool esaurito → reset
         var pick = available[ctx.Rng.Next(available.Count)];
         used.Add(pick.Raw);
+        ctx.UsedAny.Add(pick.Raw);
 
         ctx.Product *= pick.Score; ctx.PickCount++;
         var sb = new StringBuilder();

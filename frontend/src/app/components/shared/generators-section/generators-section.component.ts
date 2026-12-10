@@ -8,8 +8,8 @@ import { PageType } from '../../../site';
 
 /**
  * Sezione "Generatori": titolo, CTA verso i Piaciuti in cima (ne raccolgono gli output) e griglia
- * completa dei generatori. È la "lista di generatori" riusabile sia in home sia nella pagina
- * dedicata `/generatori`: recupera da sé l'elenco (resource reattiva, attiva anche in SSR) e fa il
+ * completa dei generatori. È la "lista di generatori" riusabile nella pagina dedicata
+ * `/generatori`: recupera da sé l'elenco (resource reattiva, attiva anche in SSR) e fa il
  * mapping slug→card/rotta — chi la ospita non deve passarle i dati.
  */
 @Component({
@@ -20,15 +20,16 @@ import { PageType } from '../../../site';
 export class GeneratorsSectionComponent {
     private readonly api = inject(ApiService);
 
-    /** Classi di colonna passate alla griglia (le sezioni a mezza pagina passano 'col-12'). */
-    readonly itemColClass = input('col-12 col-md-6');
+    /** Colonne della griglia: card con copertina verticale, due per riga su telefono e cinque da
+     *  desktop (dieci generatori = due righe piene). */
+    protected readonly rowClass = 'row-cols-2 row-cols-lg-5';
     /** Mostra la CTA verso i Piaciuti. Default: true (vivono accanto ai generatori). */
     readonly showPiaciutiCta = input(true);
 
     /** Per il link interno nel template (CTA verso i Piaciuti). */
     protected readonly PageType = PageType;
     /** Slot per lo scheletro mostrato durante il caricamento. */
-    protected readonly skeletonSlots = [0, 1, 2, 3];
+    protected readonly skeletonSlots = [0, 1, 2, 3, 4];
 
     /** Catalogo generatori: la sezione se lo carica da sé (reattivo + SSR). */
     private readonly resource = this.api.generatorsResource();

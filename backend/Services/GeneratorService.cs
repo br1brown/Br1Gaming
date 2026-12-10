@@ -1,3 +1,4 @@
+using System.Text;
 using Backend.Generators;
 using Backend.Generators.Grammar;
 using Backend.Models;
@@ -170,9 +171,42 @@ public class GeneratorService
     /// maiuscole, elisioni) — <c>internal</c> perché <c>LombrosoScanner</c> orchestra la propria
     /// generazione a mano (variante scelta dall'hash, non da <see cref="GeneratorService"/>) ma vuole
     /// lo stesso rifinimento del testo, non una copia duplicata della logica.</summary>
+    /// <summary>Le parentesi annidate le scrive la composizione (una voce con "(o X)" dentro un commento
+    /// fra parentesi), mai una persona: le interne diventano un inciso fra virgole, ", o X,", e la
+    /// punteggiatura doppia che ne esce la sistema l'armonizzazione subito dopo. L'emoticon ":-)" non conta.</summary>
+    private static string AppiattisciParentesi(string text)
+    {
+        if (text.IndexOf('(') < 0) return text;
+        var sb = new StringBuilder(text.Length);
+        var aperte = new Stack<bool>(); // true = parentesi interna, da appiattire
+        for (int i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (c == '(')
+            {
+                var interna = aperte.Count > 0;
+                aperte.Push(interna);
+                if (!interna) { sb.Append(c); continue; }
+                while (sb.Length > 0 && sb[^1] == ' ') sb.Length--;
+                sb.Append(", ");
+            }
+            else if (c == ')' && aperte.Count > 0 && !(i >= 2 && text[i - 1] == '-' && text[i - 2] == ':'))
+            {
+                if (aperte.Pop()) sb.Append(',');
+                else sb.Append(c);
+            }
+            else sb.Append(c);
+        }
+        // ",)" e ",." residui: la virgola di chiusura dell'inciso non serve davanti a un'altra chiusura.
+        return Regex.Replace(sb.ToString(), @",(?=\s*[).;:!?])", string.Empty);
+    }
+
     internal static string ArmonizzaTesto(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return text;
+
+        // Parentesi dentro parentesi ("(… su Twitter (o X))"): quelle interne diventano un inciso fra virgole.
+        text = AppiattisciParentesi(text);
 
         // Armonizza la punteggiatura multipla tenendo i segni semanticamente più forti
         text = Regex.Replace(text, @"([.,:;!?](?:\s*[.,:;!?])+)", m =>
@@ -258,12 +292,48 @@ public class GeneratorService
     private static readonly Regex RxContractedElide = new(@"(?<![\p{L}'’])(al|allo|alla|del|dello|della|nel|nello|nella|sul|sullo|sulla|dal|dallo|dalla)[ \t]+(?=[aeiouàèéìòùhAEIOUÀÈÉÌÒÙH])", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     // Articolo indeterminativo femminile "una" + vocale → "un'" (elisione obbligatoria: "una incapace" → "un'incapace").
     // Il maschile "un" davanti a vocale NON si elide ("un amico"), quindi non è toccato.
-    private static readonly Regex RxUnaElide = new(@"(?<![\p{L}'’])(Una|una)[ \t]+(?=[aeiouàèéìòùhAEIOUÀÈÉÌÒÙH])", RegexOptions.Compiled);
+    private static readonly Regex RxUnaElide = new(@"(?<![\p{L}'’])(Una|una)[ \t]+(?=_?[‘«""]?[aeiouàèéìòùhAEIOUÀÈÉÌÒÙH])", RegexOptions.Compiled); // anche davanti a una citazione: «un'‘anima antica’»
 
     // "a" + parola che inizia per "a" → "ad" ("a Assisi" → "ad Assisi", "a Adrano" → "ad Adrano"). Solo la "a"
     // davanti a "a": con le altre vocali "a" resta corretta ("a Ivrea", "a Ozieri"), quindi la regola sta qui,
     // una volta per tutti i generatori, invece che in ogni voce che scrive "a {City}".
     private static readonly Regex RxAdA = new(@"(?<![\p{L}'’])(A|a)([ \t]+)(?=[Aa]\p{L})", RegexOptions.Compiled);
+
+    // Articolo (o preposizione articolata) davanti a un NOME tra virgolette, tipicamente un locale
+    // innestato ("al _‘{locali}’_"): la frase non sa che nome uscirà, quindi l'articolo si accorda qui
+    // con la prima parola del nome. Vocale o h → forma elisa ("all'_‘Osteria…’_"); parola in -a →
+    // femminile ("alla _‘Salumeria Eulalia’_"), salvo prefissi stranieri invariabili (Mega, Extra…);
+    // tutto il resto → maschile. Le regole sopra non lo vedono: tra articolo e nome c'è la virgoletta.
+    private static readonly Dictionary<string, string> RadiceArticolata = new(StringComparer.Ordinal)
+    {
+        ["il"] = "", ["lo"] = "", ["la"] = "", ["l'"] = "", ["l’"] = "",
+        ["al"] = "a", ["allo"] = "a", ["alla"] = "a", ["all'"] = "a", ["all’"] = "a",
+        ["del"] = "de", ["dello"] = "de", ["della"] = "de", ["dell'"] = "de", ["dell’"] = "de",
+        ["nel"] = "ne", ["nello"] = "ne", ["nella"] = "ne", ["nell'"] = "ne", ["nell’"] = "ne",
+        ["sul"] = "su", ["sullo"] = "su", ["sulla"] = "su", ["sull'"] = "su", ["sull’"] = "su",
+        ["dal"] = "da", ["dallo"] = "da", ["dalla"] = "da", ["dall'"] = "da", ["dall’"] = "da",
+    };
+    private static readonly HashSet<string> PrefissiInvariabili = new(StringComparer.OrdinalIgnoreCase) { "mega", "extra", "ultra", "maxi" };
+    private static readonly Regex RxArticoloNome = new(
+        @"(?<![\p{L}'’])(il|lo|la|l['’]|al|allo|alla|all['’]|del|dello|della|dell['’]|nel|nello|nella|nell['’]|sul|sullo|sulla|sull['’]|dal|dallo|dalla|dall['’])[ \t]*(?=_?[‘«""]\p{L})(_?[‘«""])(\p{L}+)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static string AccordaArticoloNome(Match m)
+    {
+        var art = m.Groups[1].Value;
+        var radice = RadiceArticolata[art.ToLowerInvariant()];
+        var parola = m.Groups[3].Value;
+        var iniziale = char.ToLowerInvariant(parola[0]);
+        string forma;
+        // Nome che comincia già con un articolo («Il Padrone»): si accorda a quello, non alla vocale.
+        var lower = parola.ToLowerInvariant();
+        if (lower is "il" or "lo" or "i" or "gli") forma = radice == "" ? "il " : radice + "l ";
+        else if (lower is "la" or "le") forma = radice == "" ? "la " : radice + "lla ";
+        else if (Vocali.Contains(iniziale)) forma = radice == "" ? "l'" : radice + "ll'";
+        else if (parola.EndsWith('a') && !PrefissiInvariabili.Contains(parola)) forma = radice == "" ? "la " : radice + "lla ";
+        else forma = radice == "" ? "il " : radice + "l ";
+        return Cap(forma, char.IsUpper(art[0])) + m.Groups[2].Value + parola;
+    }
 
     private static string Cap(string s, bool upper) => upper ? char.ToUpperInvariant(s[0]) + s[1..] : s;
 
@@ -283,6 +353,8 @@ public class GeneratorService
         text = RxContractedElide.Replace(text, m => Cap(ContractedElideMap[m.Groups[1].Value.ToLowerInvariant()], char.IsUpper(m.Groups[1].Value[0])));
         // Articolo femminile "una" + vocale → "un'".
         text = RxUnaElide.Replace(text, m => Cap("un'", char.IsUpper(m.Groups[1].Value[0])));
+        // Articolo davanti a un nome tra virgolette: si accorda con la prima parola del nome.
+        text = RxArticoloNome.Replace(text, AccordaArticoloNome);
         // "a" davanti a "a" → "ad".
         text = RxAdA.Replace(text, m => m.Groups[1].Value + "d" + m.Groups[2].Value);
         return text;

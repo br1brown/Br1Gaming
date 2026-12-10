@@ -12,6 +12,8 @@ using Parente = Backend.Generators.SharedContent.Parente;
 using Eta = Backend.Generators.SharedContent.Eta;
 using Marketplace = Backend.Generators.SharedContent.Marketplace;
 using TimeSlot = Backend.Generators.SharedContent.TimeSlot;
+using Mesi = Backend.Generators.SharedContent.Mesi;
+using AppIncontri = Backend.Generators.SharedContent.AppIncontri;
 
 namespace Backend.Generators.Catalog;
 
@@ -52,7 +54,7 @@ public sealed class OroscopoGenerator : GeneratorBase
     internal static readonly Tag Elemento = new("elemento") { "Fuoco", "Terra", "Aria", "Acqua" };
     internal static readonly Tag Pianeta = new("pianeta")
     {
-        "Marte", "Venere", "Mercurio", "Luna", "Sole",
+        "Marte", "Venere", "Mercurio", "la Luna", "il Sole",   // Sole e Luna vogliono l'articolo
         "Plutone", "Giove", "Saturno", "Urano", "Nettuno",
     };
     internal static readonly Tag Qualita = new("qualita") { "cardinale", "fisso", "mobile" };
@@ -72,6 +74,7 @@ public sealed class OroscopoGenerator : GeneratorBase
         "in salute", "a letto", "con la dieta", "sui social", "con il capo",
         "con il partner", "in palestra", "con i parenti", "nel traffico",
         "con l'ex", "in vacanza", "con il vicino di casa", "alla riunione di condominio",
+        "in ufficio", "al supermercato", new($"su {AppIncontri.Any}"),
     };
 
     // Ordinale FEMMINILE per "settimana" (sempre femminile → nessun problema di concordanza): i tempi
@@ -79,10 +82,67 @@ public sealed class OroscopoGenerator : GeneratorBase
     // settimana". Il giorno è nudo (mai "al"/"il"): il genere di "domenica" non crea attriti.
     internal static readonly Tag Ordinale = new("ordinale") { "prima", "seconda", "terza", "quarta" };
 
+    // ── Pezzi piccoli delle previsioni: chi, perché, dove, cosa. Si ricompongono nelle voci di
+    // Previsione/Sventura/TipoMolesto, così la stessa battuta esce ogni volta con un dettaglio diverso.
+    // Tutti minuscoli e senza punteggiatura finale, come le previsioni che li ospitano. ──
+
+    /// <summary>Qualcuno che non senti da anni (soggetto: il verbo che segue non si accorda).</summary>
+    internal static readonly Tag VecchiaConoscenza = new("vecchia-conoscenza")
+    {
+        "un vecchio amico", "un compagno delle medie", "una ex collega", "il tuo ex",
+        "una compagna di classe del liceo", new($"un {Parente.Pari.M} che non senti da anni"),
+        new($"{Nome.Any}, con cui non parli dal {2009..2019}"),
+    };
+
+    /// <summary>Il secondo fine, dopo "solo per".</summary>
+    internal static readonly Tag SecondoFine = new("secondo-fine")
+    {
+        "venderti qualcosa", "chiederti un voto", "proporti un'opportunità di business",
+        new($"invitarti a un matrimonio a {City.Any}"), "chiederti in prestito il trapano",
+        "chiederti il numero di qualcun altro", "farti firmare una petizione",
+    };
+
+    /// <summary>L'attesa che mette alla prova la pazienza (dopo "da": la preposizione la articola il motore).</summary>
+    internal static readonly Tag Attesa = new("attesa")
+    {
+        "una fila alle poste", "la coda in farmacia", "l'attesa al CUP", "un call center con la musichetta",
+        new($"il servizio clienti di {Marketplace.Any}"), "un numero verde che ti richiama alle 13",
+    };
+
+    /// <summary>Per cosa la giornata è "ideale" (dopo "giornata ideale per").</summary>
+    internal static readonly Tag GiornataIdeale = new("giornata-ideale")
+    {
+        "litigare su un gruppo WhatsApp", "disdire un abbonamento", "fare il cambio di stagione",
+        "rispondere alle mail di tre settimane fa", "dire di no", "smontare un mobile e non rimontarlo",
+        new($"lasciare un commento polemico su {Social.Pubblici}"),
+    };
+
+    /// <summary>Una cosa tua che qualcuno userà senza ringraziare.</summary>
+    internal static readonly Tag CosaTua = new("cosa-tua")
+    {
+        "la tua password del Wi-Fi", "il tuo account Netflix", "il tuo caricabatterie", "il tuo posto auto",
+        "la tua penna buona", "il tuo nome per prenotare un tavolo", "la tua tazza in ufficio",
+    };
+
+    /// <summary>Dove sei quando la vita bussa (dopo "tu" / "mentre"): verbo in seconda persona, non si accorda.</summary>
+    internal static readonly Tag Irreperibile = new("irreperibile")
+    {
+        "sei sotto la doccia", "hai le cuffie", "fingi di non essere in casa",
+        "sei in call col microfono spento", "stai passando l'aspirapolvere", "sei in ascensore senza campo",
+    };
+
+    /// <summary>Dove hai conosciuto qualcuno (dopo "conosciuto/conosciuta"): la preposizione è dentro.</summary>
+    internal static readonly Tag DoveConosciuto = new("dove-conosciuto")
+    {
+        new($"su {Social.Any}", 4), new($"su {AppIncontri.Any}", 3), "in palestra", "a un matrimonio",
+        "in coda alle poste", "a una cena tra amici di amici", "al corso di bachata",
+    };
+
     // Previsioni: predicati (minuscoli) che seguono un'apertura d'ambito. La LUNGHEZZA è mista di
     // proposito (corte secche, medie, lunghe): così i paragrafi dell'oroscopo non hanno tutti lo
     // stesso ritmo. I riferimenti temporali usano "{giorno} della {ordinale} settimana" (mai "al {giorno}").
-    internal static readonly Tag Previsione = new("previsione")
+    // Previsioni GENERICHE: reggono dietro qualunque {Ambito} ("in amore, …", "con la dieta, …").
+    internal static readonly Tag PrevisioneGenerica = new("previsione-generica")
     {
         ("andrà così così, ma con un certo stile", 2),
         ("poco da segnalare, e per una volta ci sta", 2),
@@ -92,27 +152,14 @@ public sealed class OroscopoGenerator : GeneratorBase
         ("le stelle consigliano di restare a letto e fingersi irreperibile", 2),
         ("arriva una svolta, o forse una conferma: dipende da come la leggi", 2),
         ("qualcuno ti deluderà con la puntualità di un orologio svizzero", 2),
-        ("una spesa imprevista si farà viva col suo solito tempismo impeccabile", 2),
-        ("riceverai un messaggio che leggerai senza mai rispondere", 2),
-        ("il tuo capo fingerà di apprezzarti fino alle 18:00", 3),
         ("meglio non prendere decisioni, e nemmeno alzarsi", 2),
         ("l'universo cospira, ma con scarsa organizzazione", 3),
         ("qualcosa andrà un filo storto, ma nessuno se ne accorgerà", 2),
         ("troverai la forza di rimandare tutto a domani", 2),
-        ("il destino bussa, ma tu sei sotto la doccia", 3),
-        ("giornata ideale per litigare su un gruppo WhatsApp", 2),
-        ("un vecchio amico ti scriverà solo per venderti qualcosa", 4),
+        new($"il destino bussa, ma tu {Irreperibile}", 3),
         ("scoprirai di aver ragione, ma con giorni di ritardo", 3),
-        ("un imprevisto ti salverà da un impegno che detestavi", 3),
-        ("la pazienza verrà messa alla prova da una fila alle poste", 2),
         ("ti verrà voglia di cambiare vita, poi passerà entro pranzo", 3),
-        new($"un impegno ti aspetta {Giorni.Any} della {Ordinale} settimana: previsione sicura, ogni settimana ne ha uno", 3),
-        new($"dovrai dare una risposta entro {Giorni.Any} della {Ordinale} settimana, ma continuerai a rimandare", 3),
-        ("una serie di piccoli imprevisti cospirerà per farti arrivare tardi dove non volevi andare", 5),
         ("qualcuno di solito affidabile oggi si prende un giorno di ferie dall'esserlo", 4),
-        ("qualcuno userà la tua password del Wi-Fi senza nemmeno ringraziare", 6),
-        ("rimpiangerai un carrello abbandonato tre mesi fa", 6),
-        new($"una notifica ti rovinerà l'unica giornata perfetta del mese: {Giorni.Any} della {Ordinale} settimana", 7),
         ("accadrà un non-evento di cui, giustamente, non ti accorgerai", 3),
         ("succederà qualcosa, oppure no", 3),
         ("qualcosa andrà inaspettatamente bene: approfittane prima che se ne accorgano", 3),
@@ -122,6 +169,27 @@ public sealed class OroscopoGenerator : GeneratorBase
         ("ti capiterà una coincidenza fortunata: fai finta di essertela meritata", 3),
     };
 
+    // Previsioni SITUATE: portano già il loro contesto (il capo, una notifica, un ritardo), quindi
+    // non vanno mai dietro un {Ambito}: "con la dieta, il tuo capo fingerà…" non regge.
+    internal static readonly Tag PrevisioneSituata = new("previsione-situata")
+    {
+        ("una spesa imprevista si farà viva col suo solito tempismo impeccabile", 2),
+        ("riceverai un messaggio che leggerai senza mai rispondere", 2),
+        ("il tuo capo fingerà di apprezzarti fino alle 18:00", 3),
+        new($"giornata ideale per {GiornataIdeale}", 2),
+        new($"{VecchiaConoscenza} ti scriverà solo per {SecondoFine}", 4),
+        ("un imprevisto ti salverà da un impegno che detestavi", 3),
+        new($"la pazienza verrà messa alla prova da {Attesa}", 2),
+        new($"un impegno ti aspetta {Giorni.Any} della {Ordinale} settimana: previsione sicura, ogni settimana ne ha uno", 3),
+        new($"dovrai dare una risposta entro {Giorni.Any} della {Ordinale} settimana, ma continuerai a rimandare", 3),
+        ("una serie di piccoli imprevisti cospirerà per farti arrivare tardi dove non volevi andare", 5),
+        new($"qualcuno userà {CosaTua} senza nemmeno ringraziare", 6),
+        new($"rimpiangerai un carrello abbandonato su {Marketplace.Any} tre mesi fa", 6),
+        new($"una notifica ti rovinerà l'unica giornata perfetta del mese: {Giorni.Any} della {Ordinale} settimana", 7),
+    };
+
+    internal static readonly Tag Previsione = Tag.Unione("previsione", PrevisioneGenerica, PrevisioneSituata);
+
     // Consigli delle stelle: imperativi che vanno a chiudere la frase; iniziale minuscola e niente
     // punto finale (li mette il motore). Punteggio = rarità: i più scontati pesano 1, i più arguti/
     // meta pesano di più (compaiono meno e alzano il ★).
@@ -129,7 +197,7 @@ public sealed class OroscopoGenerator : GeneratorBase
     {
         "evita le decisioni importanti, e pure quelle stupide",
         "non fidarti di chi ti offre da bere",
-        "rimanda tutto a lunedì, tanto peggiora comunque",
+        new($"rimanda tutto a {Giorni.Any}, tanto peggiora comunque"),
         ("metti giù il telefono e affronta la vita. O almeno il telefono", 3),
         "sorridi: confonde i nemici e i creditori",
         ("respira. Poi respira ancora. Poi torna a letto", 3),
@@ -170,7 +238,7 @@ public sealed class OroscopoGenerator : GeneratorBase
         new($"ti si spegnerà il telefono all'1% proprio mentre stai chiamando {Nome.F}", 2),
         new($"la fila che lascerai diventerà la più veloce, e ci sfilerà davanti {Nome.M}", 3),
         new($"a {City.Any} un monopattino ti taglierà la strada sulle strisce", 2),
-        new($"il pacco da {Marketplace.Any} arriverà proprio mentre sei sotto la doccia", 3),
+        new($"il pacco da {Marketplace.Any} arriverà proprio mentre {Irreperibile}", 3),
         new($"l'autovelox sulla strada per {City.Any} ti beccherà per {2..6} chilometri orari di troppo", 3),
         new($"il barista {Nome.M} ti darà tutto il resto in monetine", 2),
         new($"un {Professioni.M} ti rifilerà l'ennesimo ‘ci pensiamo e ti facciamo sapere’", 3),
@@ -182,19 +250,42 @@ public sealed class OroscopoGenerator : GeneratorBase
         new($"l'ombrello si romperà al primo colpo di vento, puntuale come ogni {Giorni.Any}", 2),
     };
 
+    /// <summary>La domanda del parente al pranzo della domenica (dopo "ti chiede").</summary>
+    internal static readonly Tag DomandaParente = new("domanda-parente")
+    {
+        "quando ti sposi", "quando fai un figlio", "se hai trovato un lavoro vero", "quanto prendi al mese",
+        "perché non mangi niente", "se sei ancora single", "quando ti decidi a comprare casa",
+    };
+
+    /// <summary>La frase fatta da riunione, tra virgolette alte nelle voci che la citano.</summary>
+    internal static readonly Tag FraseFatta = new("frase-fatta")
+    {
+        "buttiamo giù due righe", "facciamo un punto veloce", "è un attimo", "ci allineiamo dopo",
+        "lo mettiamo in parcheggio", "sentiamoci per una call di cinque minuti", "facciamo brainstorming",
+    };
+
+    /// <summary>Il rumore molesto del vicino (verbo alla terza persona, dopo "che").</summary>
+    internal static readonly Tag Rumore = new("rumore")
+    {
+        "trapana", "suona la batteria", "sposta i mobili", "fa partire la lavatrice", "tosa il prato",
+        "batte i tappeti dal balcone",
+    };
+
     internal static readonly Tag TipoMolesto = new("tipo-molesto")
     {
         new($"un {Professioni.M} che ti spiega cose che sai già", 2),
         new($"{Nome.M}, quello che risponde ‘a tutti’ alle mail aziendali", 3),
-        new($"una {Parente.F} che ti chiede di nuovo quando ti sposi", 2),
+        new($"una {Parente.Anziano.F} che ti chiede di nuovo {DomandaParente}", 2),
+        new($"un {Parente.Anziano.M} che ti chiede davanti a tutti {DomandaParente}", 2),
         new($"{Nome.M}, che non perde occasione per parlarti di criptovalute a cena", 2),
-        new($"il collega {Nome.M} che dice ‘buttiamo giù due righe’", 3),
+        new($"il collega {Nome.M} che dice ‘{FraseFatta}’", 3),
+        new($"la collega {Nome.F} che risponde ‘{FraseFatta}’ a ogni domanda", 3),
         new($"la {Parente.Anziano.F} {Nome.F} che ti manda un vocale di {3..8} minuti per dire ‘ok’", 3),
         new($"{Nome.Any} che ti aggiunge a un gruppo senza chiedere", 2),
         new($"una {Professioni.F} che spiega il tuo lavoro a te", 3),
         new($"{Nome.M}, che mette le quattro frecce e parcheggia dove gli pare", 3),
-        new($"il vicino {Nome.M} che trapana la domenica alle otto di mattina", 2),
-        new($"un tale conosciuto su {Social.Any} che scrive ‘ciao come va?’ e poi sparisce", 4),
+        new($"il vicino {Nome.M} che {Rumore} la domenica alle otto di mattina", 2),
+        new($"un tale conosciuto {DoveConosciuto} che scrive ‘ciao come va?’ e poi sparisce", 4),
         new($"{Nome.Any} che ti dice ‘te l'avevo detto’ senza avertelo mai detto", 3),
         new($"un {Professioni.M} che risponde alla domanda che non hai fatto", 2),
     };
@@ -227,15 +318,31 @@ public sealed class OroscopoGenerator : GeneratorBase
     // animali di tutti i giorni portati nell'assurdo), non riferimenti di nicchia. Iniziale MINUSCOLA:
     // a metà frase ("c'è {Entita}", "è {Entita}") resta minuscola; a inizio frase la maiuscola la mette
     // l'armonizzatore — così non escono più "C'è La bolletta…" a metà periodo.
+    /// <summary>La cosa di tutti i giorni, con l'articolo: diventa entità con un'<see cref="Intenzione"/>.</summary>
+    internal static readonly Tag Cosa = new("cosa-quotidiana")
+    {
+        "un piccione", "una zanzara", "un lampione", "il tostapane di casa tua", "la tua sveglia",
+        "una pianta da appartamento", "un gatto randagio", "il tuo router", "la lavatrice condominiale",
+        "un monopattino in sharing", "la stampante dell'ufficio",
+    };
+
+    /// <summary>Cosa la rende inquietante: relativa o complemento, invariabile (regge con "un" e "una").</summary>
+    internal static readonly Tag Intenzione = new("intenzione")
+    {
+        "che conosce il tuo PIN", "con un piano preciso", "che ti segue con lo sguardo", "con intenzioni proprie",
+        "che sa più cose di te", "che ti giudica in silenzio", "con un conto in sospeso",
+        "che ha letto i tuoi messaggi",
+    };
+
     internal static readonly Tag Entita = new("entita")
     {
-        "un piccione che conosce il tuo PIN", "una sedia da giardino sotto la pioggia",
-        "il tuo io delle tre di notte", "una zanzara con un piano preciso", "il tostapane di casa tua",
-        "un lampione che ti segue con lo sguardo", "la bolletta del gas ormai senziente",
-        "un gatto che non è il tuo", "il calzino che ti manca da marzo",
-        "una pianta che sa più cose di te", "il vicino che non hai mai visto in faccia",
-        "un carrello della spesa con la ruota impazzita", "la spia della benzina accesa da tre giorni",
-        "la tua sveglia con intenzioni proprie", "un ascensore che si ferma sempre al piano sbagliato",
+        new($"{Cosa} {Intenzione}", 8),
+        // voci intere: il dettaglio È la battuta, o l'aggettivo si accorda solo con quel nome
+        "una sedia da giardino sotto la pioggia", "il tuo io delle tre di notte",
+        "la bolletta del gas ormai senziente", "un gatto che non è il tuo",
+        new($"il calzino che ti manca da {Mesi.Any}"), "il vicino che non hai mai visto in faccia",
+        "un carrello della spesa con la ruota impazzita", new($"la spia della benzina accesa da {2..9} giorni"),
+        "un ascensore che si ferma sempre al piano sbagliato",
         "il pensiero che avevi dieci minuti fa", "una raccomandata che non ritirerai mai",
     };
 
@@ -254,16 +361,28 @@ public sealed class OroscopoGenerator : GeneratorBase
     // Meccanismo = sintagma nominale che regge dopo "è …" (mai dopo preposizione, così non si articola a
     // runtime). Un concetto per voce. Tono "generalista": cause assurde ma capibili da chiunque, niente
     // gergo tecnico da iniziati — solo un pizzico di sapore cosmico pop.
+    /// <summary>Il guasto cosmico, con l'articolo: seguito da <see cref="DiChi"/> fa un meccanismo.</summary>
+    internal static readonly Tag Svista = new("svista")
+    {
+        "un piccolo scherzo", "una giornata storta", "un errore di battitura", "una svista",
+        "un déjà-vu", "il solito dispetto", "un aggiornamento non richiesto", "un problema di connessione",
+        "una distrazione", "un ritardo nelle consegne",
+    };
+
+    /// <summary>Di chi è il guasto: preposizione articolata già dentro.</summary>
+    internal static readonly Tag DiChi = new("di-chi")
+    {
+        "dell'universo", "delle stelle", "del cosmo", "degli astri", "del destino", "del karma",
+    };
+
     internal static readonly Tag Meccanismo = new("meccanismo")
     {
-        "un piccolo scherzo dell'universo", "una giornata storta delle stelle",
+        new($"{Svista} {DiChi}", 8),
         "colpa di Mercurio, come al solito", "l'universo che fa un po' di manutenzione",
-        "un aggiornamento scaricato di notte", "il solito dispetto del destino",
-        "un errore di battitura del cosmo", "la fisica che oggi ha chiuso prima",
-        "il karma che si riorganizza", "un déjà-vu dell'universo",
-        "il caso che si diverte alle tue spalle", "una svista degli astri",
+        "un aggiornamento scaricato di notte", "la fisica che oggi ha chiuso prima",
+        "il karma che si riorganizza", "il caso che si diverte alle tue spalle",
         "la solita legge di Murphy in azione", "il cosmo che sta ancora caricando",
-        "Saturno in modalità risparmio energetico", "il pilota automatico che si è disinserito",
+        new($"{Pianeta} in modalità risparmio energetico"), "il pilota automatico che si è disinserito",
         "la realtà che si è distratta un attimo", "un reset della matrice quantica",
     };
 
@@ -317,7 +436,7 @@ public sealed class OroscopoGenerator : GeneratorBase
     /// <inheritdoc />
     public override GeneratorInfo Info { get; } = new()
     {
-        Order = 6,
+        Order = 10,
         Name = "Oroscopo del Giorno",
         Description = "Scopri che giornata meravigliosa sarà oggi!",
     };
@@ -374,7 +493,7 @@ public sealed class OroscopoGenerator : GeneratorBase
         new($"roba da {Elemento.Fissato}, la tua: il tratto {Pregio.Fissato} oggi viene naturale, ma quello {Ombra.Fissato} resta lì, in agguato", 4),
         new($"{Pianeta.Fissato} oggi ti rema contro, punto; e quando succede, si vede subito quanto sei {Ombra.Fissato}", 4),
         new($"{Pianeta.Fissato}, per una volta, gioca dalla tua parte: il tuo lato {Pregio.Fissato} oggi lavora per te", 3),
-        new($"il nodo della giornata, per te {Segno.Fissato}, è tutto lì: {Tema.Fissato}", 3),
+        new($"il nodo di oggi, per te {Segno.Fissato}, è tutto lì: {Tema.Fissato}", 3),
         new($"in fondo sei un {Qualita.Fissato}, e certe cose un {Qualita.Fissato} le sente arrivare: oggi ti tira dritto verso {Tema.Fissato}", 3),
         new($"da bravo {Segno.Fissato}, oggi sei {Pregio.Fissato} e {Ombra.Fissato} nel giro di mezz'ora — e va bene così", 4),
         new($"sotto sotto sei di {Elemento.Fissato}, e si vede: oggi un po' {Pregio.Fissato}, un po' {Ombra.Fissato}, come al solito", 3),
@@ -383,15 +502,15 @@ public sealed class OroscopoGenerator : GeneratorBase
     /// <inheritdoc />
     public override List<Frase> Core { get; } =
     [
-        new($"{Ambito}, {Previsione}", 2),
-        new($"{Ambito}, {Previsione}. Le stelle aggiungono un consiglio — {Consiglio}", 3),
-        new($"{Ambito}, {Previsione}", 2),
+        new($"{Ambito}, {PrevisioneGenerica}", 2),
+        new($"{Ambito}, {PrevisioneGenerica}. Le stelle aggiungono un consiglio — {Consiglio}", 3),
+        new($"{Ambito}, {PrevisioneGenerica}", 2),
         new($"{Previsione}. Nient'altro", 2),                                      // corta, secca
-        new($"{Ambito}, {Previsione}", 3),                                          // ex "doppia previsione", spezzata:
+        new($"{Ambito}, {PrevisioneGenerica}", 3),                                          // ex "doppia previsione", spezzata:
         new($"{Previsione}", 3),                                                     // ogni Core ha un solo tag Previsione
-        new($"{Ambito}, una collega di nome {Nome.F} ti metterà in difficoltà, senza accorgersene", 3),
-        new($"occhio a un {Professioni.M} conosciuto su {Social.Any}. {Previsione}", 3),
-        new($"occhio a una {Professioni.F} conosciuta su {Social.Any}. {Previsione}", 3),
+        new($"in ufficio, una collega di nome {Nome.F} ti metterà in difficoltà, senza accorgersene", 3),
+        new($"occhio a un {Professioni.M} conosciuto {DoveConosciuto}. {Previsione}", 3),
+        new($"occhio a una {Professioni.F} conosciuta {DoveConosciuto}. {Previsione}", 3),
         new($"ti verrà voglia di una gita verso {City.Any}, ma la rimanderai come tutto il resto", 3),
         new($"{Giorni.Any} è il giorno giusto per lasciare {Nome.M} senza risposta", 3),
         new($"le stelle vedono un {Piatti.M} e un rimorso lungo la strada per {City.Any}", 3),
@@ -410,19 +529,19 @@ public sealed class OroscopoGenerator : GeneratorBase
         new($"numeri fortunati: {1..90} e {1..90}. Non ci prenderai comunque", 2),
         new($"attenzione agli acquisti d'impulso su {Marketplace.Any}: {Nome.M} lo scoprirà", 3),
         new($"le stelle prevedono una sfiga precisa: oggi {Sventura}", 4),
-        new($"{Ambito}, sarà una giornata storta: {Sventura}", 3),
+        new($"sarà una giornata storta: {Sventura}", 3),
         new($"occhio, perché {Sventura}", 4),
         new($"oggi incrocerai {TipoMolesto}: sorridi e sopravvivi", 4),
         new($"attenzione: oggi c'è {TipoMolesto}. Gli astri tifano per te, ma distrattamente", 4),
         new($"{Surreale}", 3),
         new($"{Surreale}. Il consiglio, a questo punto — {Consiglio}", 4),
-        new($"da {Segno.Fissato} oggi la giornata prende una piega strana. {Surreale}", 4),
+        new($"da {Segno.Fissato} le cose prendono una piega strana. {Surreale}", 4),
         new($"presenza astrale del giorno: {Entita}. Diffida a prescindere", 3),
         new($"{Entita} veglia su di te e, come da tradizione, non muoverà un dito", 3),
         new($"oggi il tuo spirito guida è {Entita}: buona fortuna con questo", 3),
         new($"attenzione: {Entita} ha lasciato una recensione a una stella sul tuo mese", 3),
         new($"{Entita} ti ha inserito nei suoi piani, ed è questa la parte preoccupante", 3),
-        new($"oggi un ruolo chiave nella tua giornata lo gioca {Entita}. Non chiedere come", 3),
+        new($"un ruolo chiave, nelle prossime ore, lo gioca {Entita}. Non chiedere come", 3),
         new($"le stelle oggi ti affidano a una guida speciale: {Entita}", 3),
         new($"{Entita} compare due volte nel tuo tema astrale, e nessuno sa spiegare perché", 3),
         new($"c'è {Entita} tra te e una giornata tranquilla", 3),
@@ -451,8 +570,8 @@ public sealed class OroscopoGenerator : GeneratorBase
         Opt("ariete", "Ariete", "Fuoco", "Marte", "cardinale"),
         Opt("toro", "Toro", "Terra", "Venere", "fisso"),
         Opt("gemelli", "Gemelli", "Aria", "Mercurio", "mobile"),
-        Opt("cancro", "Cancro", "Acqua", "Luna", "cardinale"),
-        Opt("leone", "Leone", "Fuoco", "Sole", "fisso"),
+        Opt("cancro", "Cancro", "Acqua", "la Luna", "cardinale"),
+        Opt("leone", "Leone", "Fuoco", "il Sole", "fisso"),
         Opt("vergine", "Vergine", "Terra", "Mercurio", "mobile"),
         Opt("bilancia", "Bilancia", "Aria", "Venere", "cardinale"),
         Opt("scorpione", "Scorpione", "Acqua", "Plutone", "fisso"),

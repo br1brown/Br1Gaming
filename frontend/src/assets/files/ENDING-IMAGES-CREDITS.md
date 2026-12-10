@@ -17,6 +17,8 @@ Sorgente opaca usata sia per l'anteprima social (`-og.jpg`) sia, scontornata, pe
 
 - **generator/mbeb** — giovane "maschio basic", braccia conserte — https://www.pexels.com/photo/28446958/
 - **generator/ex** — messaggio di addio su smartphone (ex.jpg è un ritaglio quadrato, non scontornato) — https://www.pexels.com/photo/7277987/
+- **generator/buca** — ragazza sul divano che scrive sorridendo (buca.png è il ritaglio quadrato scontornato) — https://www.pexels.com/photo/7556573/
+- **generator/annunci** — uomo sbalordito davanti al telefono con la carta in mano (annunci.png è il ritaglio quadrato scontornato; annunci-og.jpg la foto intera su fondo sfocato) — https://www.pexels.com/photo/5198280/
 - **generator/locali** — Aperol Spritz — https://www.pexels.com/photo/34621095/
 - **generator/antiveg** — uomo che sbraita (nessuna carne) — https://www.pexels.com/photo/33715992/
 - **story/poveri-maschi** — uomo triste, maglietta rossa — https://www.pexels.com/photo/3769746/

@@ -47,24 +47,30 @@ public static class SharedContent
     // vivono nello stesso posto e non possono divergere: un refuso lo becca il compilatore.
     // Gli assemblaggi per il motore vivono in una classe file-scoped dentro RuntimeBuilder.cs: privati.
 
-    /// <summary>Social network esistenti: brand reali, non coniabile (il conio riguarda solo nomi e cognomi).</summary>
+    /// <summary>Social network esistenti: brand reali, non coniabile (il conio riguarda solo nomi e cognomi).
+    /// Divisi per uso, perché non si scambiano: si hanno follower, bio e reel su <see cref="Profili"/>, si
+    /// scrive in privato su <see cref="Chat"/>, si apre un thread su <see cref="Forum"/>. <see cref="Pubblici"/>
+    /// è dove si pubblica qualcosa che tutti leggono (profili e forum), <see cref="Any"/> tutto, per un
+    /// generico "su X" ("l'ha saputo su X").</summary>
     internal static class Social
     {
-        public static readonly Tag Any = new("social")
+        /// <summary>Profili pubblici: follower, post, bio, reel, foto profilo.</summary>
+        public static readonly Tag Profili = new("social-profili")
         {
-            "Instagram",
-            "TikTok",
-            "Facebook",
-            "Twitter (o X)",
-            "LinkedIn",
-            "YouTube",
-            "WhatsApp",
-            "Telegram",
-            "Snapchat",
-            "Reddit",
-            "Twitch",
-            "Pinterest",
+            "Instagram", "TikTok", "Facebook", "Twitter (o X)", "LinkedIn", "YouTube", "Snapchat", "Twitch", "Pinterest",
         };
+
+        /// <summary>Messaggistica: chat e gruppi, niente follower.</summary>
+        public static readonly Tag Chat = new("social-chat") { "WhatsApp", "Telegram", "Messenger", "Signal" };
+
+        /// <summary>Forum e thread.</summary>
+        public static readonly Tag Forum = new("social-forum") { "Reddit", "4chan", "Discord" };
+
+        /// <summary>Dove si pubblica per tutti: profili e forum.</summary>
+        public static readonly Tag Pubblici = Tag.Unione("social-pubblici", Profili, Forum);
+
+        /// <summary>Qualunque social, per un generico "su X".</summary>
+        public static readonly Tag Any = Tag.Unione("social", Profili, Chat, Forum);
     }
 
     /// <summary>Città e paesi italiani reali: toponimi veri, non coniabile (il conio riguarda solo nomi e cognomi).</summary>
@@ -1172,6 +1178,45 @@ public static class SharedContent
     /// nome è sempre giusto. Attenzione al genere ("la domenica"): negli incastri usare forme neutre
     /// tipo <c>"solo di {Giorni.Any}"</c>, che concordano con tutti.
     /// </summary>
+    /// <summary>
+    /// Volti noti della TV e dello spettacolo italiano, da usare come soggetto ("Bruno Vespa ha…") o
+    /// complemento ("con Gerry Scotti"): nomi propri senza articolo, oppure con l'articolo già dentro
+    /// ("il Gabibbo"), così reggono in qualunque posizione tranne dopo una preposizione articolata.
+    /// Non coniabile: sono persone vere, il conio li renderebbe irriconoscibili.
+    /// </summary>
+    internal static class Vip
+    {
+        public static readonly Tag Any = new("vip")
+        {
+            "Bruno Vespa", "Gerry Scotti", "Maria De Filippi", "il Gabibbo", "Mago Otelma",
+            "Wanna Marchi", "Al Bano", "Gigi D'Alessio", "Rita De Crescenzo", "Alberto Angela",
+            "Carlo Conti", "Amadeus", "Barbara D'Urso", "Fabrizio Corona", "Cristiano Malgioglio",
+            "Orietta Berti", "Iva Zanicchi", "Enzo Miccio", "Giucas Casella", "Red Ronnie",
+        };
+    }
+
+    /// <summary>
+    /// App di incontri. Divise per pubblico perché non sono intercambiabili in bocca a chiunque: il
+    /// maschio basico non sta su Grindr. <see cref="Any"/> per chi non ha un pubblico preciso.
+    /// </summary>
+    internal static class AppIncontri
+    {
+        /// <summary>Le app "generaliste", quelle che usa l'etero medio.</summary>
+        public static readonly Tag Etero = new("app-incontri-etero")
+        {
+            "Tinder", "Bumble", "Hinge", "Badoo", "Happn", "Meetic", "Lovoo",
+        };
+
+        /// <summary>Le app di nicchia: queer o per gusti particolari.</summary>
+        public static readonly Tag Altre = new("app-incontri-altre")
+        {
+            "Grindr", "Feeld", "Her", "Raya",
+        };
+
+        /// <summary>Qualunque app di incontri.</summary>
+        public static readonly Tag Any = Tag.Unione("app-incontri", Etero, Altre);
+    }
+
     internal static class Giorni
     {
         public static readonly Tag Any = CostruisciGiorni();
@@ -1182,6 +1227,23 @@ public static class SharedContent
             foreach (var nome in CulturaIt.DateTimeFormat.DayNames)
                 giorni.Add(nome);
             return giorni;
+        }
+    }
+
+    /// <summary>
+    /// I dodici mesi, dal FRAMEWORK (cultura it-IT) come i <see cref="Giorni"/>: minuscoli, senza
+    /// articolo, quindi "a {Mesi.Any}", "entro {Mesi.Any}", "da {Mesi.Any} in poi".
+    /// </summary>
+    internal static class Mesi
+    {
+        public static readonly Tag Any = CostruisciMesi();
+
+        private static Tag CostruisciMesi()
+        {
+            var mesi = new Tag("mese");
+            foreach (var nome in CulturaIt.DateTimeFormat.MonthNames)
+                if (nome.Length > 0) mesi.Add(nome);   // il 13° mese dei calendari lunari è vuoto
+            return mesi;
         }
     }
 
@@ -1222,12 +1284,14 @@ public static class SharedContent
             };
     }
 
-    /// <summary>Fascia oraria interpolabile: genera un orario "HH:mm di &lt;fascia&gt;" (es. "03:47 di notte").
+    /// <summary>Fascia oraria interpolabile: genera un orario "HH:mm", con " di &lt;fascia&gt;" solo fra l'1 e le 11
+    /// (es. "03:47 di notte", ma "20:34": a 24 ore la sera si capisce da sé).
     /// Usa così nei generatori: <c>{TimeSlot.Mattina}</c>. <see cref="Locuzione"/> è la parola detta accanto
     /// all'orario. Le fasce PRINCIPALI coprono l'INTERA giornata senza buchi, alla convenzione italiana:
     /// notte 1-4, mattina 5-12, pomeriggio 13-18, sera 19→1 (19:00 fino a mezzanotte inclusa, 00:xx —
     /// l'ora 24 fa il giro di boa a 00 via modulo nel motore). <see cref="Serata"/> è una fascia AGGIUNTIVA
-    /// che si sovrappone (aperitivo/dopocena, 17-21): essendo una forzatura nostra, la sua locuzione è "sera".</summary>
+    /// che si sovrappone (aperitivo, 17-21): essendo una forzatura nostra, la sua locuzione è "sera". Sottoinsiemi
+    /// delle principali, per quando l'ordine fra due orari conta: <see cref="PrimoMattino"/> e <see cref="Dopocena"/>.</summary>
     /// <param name="Nome">Nome della fascia (identità del token <c>[time-nome]</c>).</param>
     /// <param name="OraMin">Ora minima inclusa.</param>
     /// <param name="OraMax">Ora massima inclusa (24 = mezzanotte, resa 00 col modulo).</param>
@@ -1244,6 +1308,12 @@ public static class SharedContent
         public static readonly TimeSlot Sera = new("sera", 19, 24, "sera");
         /// <summary>Serata (aperitivo/dopocena): 17-21, si sovrappone a pomeriggio/sera. Forzatura nostra → locuzione "sera".</summary>
         public static readonly TimeSlot Serata = new("serata", 17, 21, "sera");
+        /// <summary>Primo mattino: 5-8 → "di mattina". Un sottoinsieme della mattina per ciò che comincia
+        /// presto (un turno, una sveglia): non sconfina mai nel mezzogiorno.</summary>
+        public static readonly TimeSlot PrimoMattino = new("primo-mattino", 5, 8, "mattina");
+        /// <summary>Dopocena: 19-23 → "di sera". Come <see cref="Sera"/>, ma senza il giro di mezzanotte:
+        /// niente "00:59 di sera", per ciò che finisce o comincia a un'ora ancora serale.</summary>
+        public static readonly TimeSlot Dopocena = new("dopocena", 19, 23, "sera");
 
         /// <summary>Token per il <c>Raw</c> (identità della frase); l'orario vero lo genera il motore.</summary>
         public override string ToString() => $"[time-{Nome}]";
@@ -1344,16 +1414,16 @@ public static class SharedContent
     {
         /// <summary>Generazione sotto (nipote, cuginetto…).</summary>
         public static readonly FasciaParente Giovane = new(
-            new("parente-giovane-m") { "nipote", "nipotino", "cuginetto", "figlioccio", "figlio", "figliastro", "pronipote", "bisnipote", "genero", "nipotastro", "cuginetto piccolo", "figlio del cugino", "nipote acquisito", "figlio di primo letto", "erede designato" },
-            new("parente-giovane-f") { "nipote", "nipotina", "cuginetta", "figlioccia", "figlia", "figliastra", "pronipote", "bisnipote", "nuora", "nipotastra", "cuginetta piccola", "figlia del cugino", "nipote acquisita", "figlia di primo letto", "erede designata" });
+            new("parente-giovane-m") { "nipote", "nipotino", "cuginetto", "figlioccio", "figlio", "figliastro", "pronipote", "bisnipote", "genero", "nipote alla lontana", "cuginetto piccolo", "cuginetto di secondo grado", "nipote acquisito", "figlio di primo letto", "erede designato" },
+            new("parente-giovane-f") { "nipote", "nipotina", "cuginetta", "figlioccia", "figlia", "figliastra", "pronipote", "bisnipote", "nuora", "nipote alla lontana", "cuginetta piccola", "cuginetta di secondo grado", "nipote acquisita", "figlia di primo letto", "erede designata" });
         /// <summary>Stessa generazione (cugino, fratello, cognato…).</summary>
         public static readonly FasciaParente Pari = new(
-            new("parente-pari-m") { "cugino", "fratello", "cognato", "fratellastro", "gemello", "marito", new($"cugino di {2..5}° grado"), "cugino alla lontana", "consuocero", "cugino acquisito", "fratello di latte", "cognato del cognato", "cugino emigrato in Germania", "quasi-cognato", "cugino di campagna", "cognato juventino" },
-            new("parente-pari-f") { "cugina", "sorella", "cognata", "sorellastra", "gemella", "moglie", new($"cugina di {2..5}° grado"), "cugina alla lontana", "consuocera", "cugina acquisita", "sorella di latte", "cognata della cognata", "cugina emigrata in Germania", "quasi-cognata", "cugina di campagna", "cognata juventina" });
+            new("parente-pari-m") { "cugino", "fratello", "cognato", "fratellastro", "gemello", "marito", new($"cugino di {2..5}° grado"), "cugino alla lontana", "consuocero", "cugino acquisito", "fratello di latte", "ex cognato", "cugino emigrato in Germania", "quasi-cognato", "cugino di campagna", "cognato juventino" },
+            new("parente-pari-f") { "cugina", "sorella", "cognata", "sorellastra", "gemella", "moglie", new($"cugina di {2..5}° grado"), "cugina alla lontana", "consuocera", "cugina acquisita", "sorella di latte", "ex cognata", "cugina emigrata in Germania", "quasi-cognata", "cugina di campagna", "cognata juventina" });
         /// <summary>Generazione sopra (zio, suocero, nonno…).</summary>
         public static readonly FasciaParente Anziano = new(
-            new("parente-anziano-m") { "zio", "suocero", "nonno", "prozio", "bisnonno", "trisnonno", "patrigno", "padrino", "nonnastro", "zio acquisito", "zio d'America", "prozio del Molise", "nonno materno", "suocero in pensione", "zio scapolo" },
-            new("parente-anziano-f") { "zia", "suocera", "nonna", "prozia", "bisnonna", "trisnonna", "matrigna", "madrina", "nonnastra", "zia acquisita", "zia d'America", "prozia del Molise", "nonna materna", "suocera in pensione", "zia zitella" });
+            new("parente-anziano-m") { "zio", "suocero", "nonno", "prozio", "bisnonno", "trisnonno", "patrigno", "padrino", "nonno acquisito", "zio acquisito", "zio d'America", "prozio del Molise", "nonno materno", "suocero in pensione", "zio scapolo" },
+            new("parente-anziano-f") { "zia", "suocera", "nonna", "prozia", "bisnonna", "trisnonna", "matrigna", "madrina", "nonna acquisita", "zia acquisita", "zia d'America", "prozia del Molise", "nonna materna", "suocera in pensione", "zia zitella" });
         /// <summary>Tutte le fasce: la fonte unica da cui si deriva il resto.</summary>
         public static readonly FasciaParente[] Fasce = [Giovane, Pari, Anziano];
 
@@ -1516,6 +1586,22 @@ public sealed record Etichetta(string Testo)
     public static implicit operator string(Etichetta etichetta) => etichetta.Testo;
     /// <inheritdoc />
     public override string ToString() => Testo;
+
+    /// <summary>Segno delle etichette «in apertura» (<see cref="InApertura(Tag)"/>), in testa al testo.</summary>
+    internal const char Apertura = '^';
+
+    /// <summary>
+    /// Etichetta che vale solo per le frasi che APRONO con il tag fissato (<c>{X.Fissato}</c> come primo
+    /// pezzo del template): una sola frase così per testo. Serve quando lo stesso valore deve poter
+    /// tornare a metà frase («il lavoro da idraulico l'ha perso…») ma non aprire due frasi, che
+    /// suonerebbero come due presentazioni («idraulico di 40 anni…; idraulico che…»).
+    /// </summary>
+    public static Etichetta InApertura(Tag tag) => new($"{Apertura}[${tag.Key}]");
+
+    /// <summary>Vero se l'etichetta <paramref name="testo"/> aggancia il template <paramref name="raw"/>:
+    /// in testa per un'etichetta in apertura, ovunque per le altre.</summary>
+    internal static bool Aggancia(string testo, string raw) =>
+        testo.Length > 0 && testo[0] == Apertura ? raw.StartsWith(testo[1..], StringComparison.Ordinal) : raw.Contains(testo, StringComparison.Ordinal);
 }
 
 /// <summary>

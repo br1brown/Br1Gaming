@@ -17,10 +17,10 @@
 
 @if (loading()) {
 <!-- Scheletro durante il caricamento: evita il flash del messaggio "vuoto" prima che l'elenco arrivi. -->
-<div class="row g-3 placeholder-glow" aria-hidden="true">
+<div class="row g-3 placeholder-glow" [class]="rowClass" aria-hidden="true">
     @for (n of skeletonSlots; track n) {
-    <div [class]="itemColClass()">
-        <div class="card" style="min-height: 9rem">
+    <div class="col">
+        <div class="card" style="aspect-ratio: 4 / 6">
             <div class="card-body">
                 <span class="placeholder col-7 mb-2 d-block"></span>
                 <span class="placeholder col-10 d-block"></span>
@@ -33,5 +33,5 @@
 @if (cards().length === 0) {
 <app-empty-state titleKey="hubNessunGeneratore" icon="fa-solid fa-dice" />
 }
-<app-card-grid [items]="cards()" [itemColClass]="itemColClass()" />
+<app-card-grid [items]="cards()" itemColClass="col" [rowClass]="rowClass" />
 }

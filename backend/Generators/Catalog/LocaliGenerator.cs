@@ -123,26 +123,37 @@ public sealed class LocaliGenerator : GeneratorBase
         ("Grill", 2),
     };
 
-    // Vie, luoghi, proprietà. Le preposizioni restano minuscole (del Corso, all'angolo).
+    // Le figure da targa stradale: con o senza numero civico ("Bar Mazzini", "Bar Cavour 42").
+    internal static readonly Tag Patriota = new("patriota-bar")
+    {
+        "Mazzini", "Garibaldi", "Cavour", "D'Azeglio", "Vittorio Emanuele", "Tolomeo",
+        "Verdi", "Manzoni", "Matteotti", "Oberdan", "Dante",
+    };
+
+    // Vie, luoghi, proprietà. Le preposizioni restano minuscole (del Corso, all'angolo). Le città vengono
+    // dalla lista condivisa ("Bar Lecce", "Trattoria Cremona"), come le insegne vere.
     internal static readonly Tag Toponimo = new("toponimo-bar")
     {
-        ("Mazzini", 2),
-        ("Garibaldi", 2),
-        ("Cavour", 2),
+        new($"{Patriota}", 2),
+        new($"{Patriota} {3..180}", 3),
+        new($"Civico {3..180}", 3),
+        new($"{City.Any}", 2),
         ("Dolomiti", 2),
-        ("Venezia", 2),
         ("Italia", 2),
-        ("Tolomeo", 2),
         ("Centrale", 2),
         ("Moderno", 2),
         ("del Corso", 2),
         ("all'angolo", 2),
         ("al crocevia", 2),
-        new($"D'Azeglio {3..180}", 3),
-        new($"Civico {3..180}", 3),
-        ("Roma", 2),
         ("dei Mille", 2),
-        new($"Vittorio Emanuele {3..180}", 3),
+        ("della Stazione", 2),
+        ("del Porto", 2),
+    };
+
+    // Le qualità dei sapori, dopo "Sapori" (già capitalizzate).
+    internal static readonly Tag Sapori = new("sapori-bar")
+    {
+        "Antichi", "Autentici", "di Casa", "Ritrovati", "del Borgo", "di una Volta", "Nostrani",
     };
 
     // Nomi d'atmosfera italiani, già capitalizzati.
@@ -150,8 +161,7 @@ public sealed class LocaliGenerator : GeneratorBase
     {
         ("Carpe Diem", 2),
         ("Mille Idee", 2),
-        ("Sapori Antichi", 2),
-        ("Sapori Autentici", 2),
+        new($"Sapori {Sapori}", 2),
         ("Il Ritrovo", 2),
         ("Il Bivio", 2),
         ("Il Profano", 2),
@@ -168,6 +178,10 @@ public sealed class LocaliGenerator : GeneratorBase
         ("delle Bontà", 2),
         ("LUME", 2),
         ("Roxy", 2),
+        ("Dolce Vita", 2),
+        ("La Sosta", 2),
+        ("Al Solito Posto", 3),
+        ("Quattro Chiacchiere", 3),
     };
 
     // Giochi di parole sulla brace (solo con titoli-griglia).
@@ -294,6 +308,12 @@ public sealed class LocaliGenerator : GeneratorBase
         ("Kebabci", 2),
     };
 
+    // Le città "d'oriente" da insegna, senza articolo ("di Smirne"): niente nomi col "Il" dentro.
+    internal static readonly Tag CittaEst = new("citta-est-kebab")
+    {
+        "Istanbul", "Ankara", "Smirne", "Antalya", "Damasco", "Beirut", "Baghdad", "Marrakech", "Bursa", "Konya",
+    };
+
     // Nomi d'atmosfera stranieri: chiave PROPRIA (non "evocativo-bar"), volutamente diversa da quella
     // italiana — sono due pool di parole incompatibili tra loro (vedi doc di classe).
     internal static readonly Tag EvocativoKebab = new("evocativo-kebab")
@@ -312,7 +332,7 @@ public sealed class LocaliGenerator : GeneratorBase
         ("dello Sceicco", 3),
         ("del Bosforo", 3),
         ("delle Piramidi", 3),
-        ("di Istanbul", 2),
+        new($"di {CittaEst}", 2),
     };
 
     internal static readonly Tag Sovrano = new("sovrano-kebab")
@@ -362,7 +382,7 @@ public sealed class LocaliGenerator : GeneratorBase
     {
         Order = 8,
         Name = "Nomi Locali sulle Vie del Centro",
-        Description = "Stai andando in centro? Ecco il locale che potresti trovarci",
+        Description = "Stai andando in centro? Ecco il locale che potresti trovarci.",
     };
 
     /// <inheritdoc />
@@ -383,6 +403,7 @@ public sealed class LocaliGenerator : GeneratorBase
         new($"{Titoli} {Evocativo}", 2, "italiano"),
         new($"{Titoli} da {Nome.Any}", 3, "italiano"),
         new($"{Titoli} {Nome.Any}", 2, "italiano"),
+        new($"{Titoli} da {Nome.Any} e {Nome.Any}", 2, "italiano"),
         new($"{TitoliGriglia} {Grigliata}", 3, "italiano"),
 
         // ── Straniero ──

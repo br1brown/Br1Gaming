@@ -1,65 +1,51 @@
-/* Copertina fotografica + scrim: stessa tecnica di dilemma-section (storie) e sim-tile
-   (simulatori) — un solo linguaggio visivo per le card di contenuto del sito. Senza immagine
-   (o mentre carica prima dell'errore) resta una card di superficie normale, tema-coerente. */
-.content-card-cover {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-    gap: .35rem;
-    padding: 1.1rem 2.5rem 1.1rem 1.1rem;
-    isolation: isolate;
-    border-radius: var(--elevazioneRaggio);
-    min-height: 9rem;
+/* Copertina sopra e testo sotto, su superficie del tema. La copertina è verticale (4:5), come la
+   maggior parte delle immagini dei generatori: un'immagine quadrata perde poco ai lati, una alta
+   perde il fondo, non il soggetto (object-position verso l'alto, dove stanno i volti). */
+.content-card {
     color: var(--colorSurfaceText);
-    transition: background-color .15s ease, transform .15s ease;
+    transition: background-color var(--movimentoMicro);
 }
 
-/* Sollevamento: .lift-on-hover (Engine, nel template); qui solo il fondo che cambia. */
-.content-card-cover:focus-visible {
+.content-card:focus-visible {
     background-color: var(--colorSurfaceHover);
 }
 
 @media (hover: hover) {
-    .content-card-cover:hover {
+    .content-card:hover {
         background-color: var(--colorSurfaceHover);
     }
 }
 
-/* Con copertina il testo siede sopra la foto: bordo tema spento, bianco fisso — il contrasto
-   lo garantisce lo scrim, non il colore di superficie sottostante (stesso criterio di dilemma-card). */
-.content-card-cover.has-image {
-    border-color: transparent;
-    color: #fff;
+.content-card-media {
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+    background-color: var(--colorSurface);
 }
 
-.content-card-bg {
-    position: absolute;
-    inset: 0;
-    z-index: -2;
+.content-card-img {
+    display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
+    object-position: center 20%;
     transition: transform .4s ease;
 }
 
-.content-card-cover:focus-visible .content-card-bg {
+.content-card:focus-visible .content-card-img {
     transform: scale(1.03);
 }
 
-/* Effetto al passaggio solo con un puntatore (hover: hover): su touch l'hover resterebbe "incollato"
-   al tap. Stesso gating delle utility dell'Engine (.zoom-on-hover, .fab). */
 @media (hover: hover) {
-    .content-card-cover:hover .content-card-bg {
+    .content-card:hover .content-card-img {
         transform: scale(1.03);
     }
 }
 
-.content-card-scrim {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: linear-gradient(180deg, rgba(10, 12, 14, 0.1) 0%, rgba(10, 12, 14, 0.55) 60%, rgba(10, 12, 14, 0.88) 100%);
+.content-card-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    padding: var(--space-3);
 }
 
 .content-card-title {
@@ -72,21 +58,14 @@
     margin: 0;
 }
 
-.content-card-cover.has-image .content-card-desc {
-    color: rgba(255, 255, 255, 0.82);
-}
-
+/* In fondo a destra, nel flusso: niente margine riservato accanto al testo. */
 .content-card-arrow {
-    position: absolute;
-    right: 1.1rem;
-    bottom: 1.1rem;
+    align-self: flex-end;
+    margin-top: auto;
+    padding-top: var(--space-2);
     color: var(--bs-secondary-color);
 }
 
-.content-card-cover.has-image .content-card-arrow {
-    color: rgba(255, 255, 255, 0.82);
-}
-
 @media (prefers-reduced-motion: reduce) {
-    .content-card-bg { transition: none; }
+    .content-card, .content-card-img { transition: none; }
 }
