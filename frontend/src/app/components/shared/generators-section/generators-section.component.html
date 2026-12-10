@@ -1,4 +1,12 @@
+<!-- In pagina dedicata è il titolo della pagina (h1); in home sta sotto l'h1 del sito (h2). -->
+@if (headingLevel() === 1) {
 <h1 class="h4 fw-bold mb-3 section-heading-scrim">{{ 'generatori' | translate }}</h1>
+} @else {
+<h2 class="h4 fw-bold mb-1 section-heading-scrim">{{ 'generatori' | translate }}</h2>
+}
+@if (subtitleKey(); as key) {
+<p class="text-body-secondary mb-3">{{ key | translate }}</p>
+}
 
 <!-- Call-to-action verso i Piaciuti in cima: sono la scorciatoia più usata, non un "in fondo alla
      lista" che nessuno raggiunge. Compatta, una riga. -->

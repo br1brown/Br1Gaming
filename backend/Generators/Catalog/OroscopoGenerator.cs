@@ -436,7 +436,7 @@ public sealed class OroscopoGenerator : GeneratorBase
     /// <inheritdoc />
     public override GeneratorInfo Info { get; } = new()
     {
-        Order = 6,
+        Order = 10,
         Name = "Oroscopo del Giorno",
         Description = "Scopri che giornata meravigliosa sarà oggi!",
     };

@@ -24,6 +24,10 @@ export class GeneratorsSectionComponent {
     readonly itemColClass = input('col-12 col-md-6');
     /** Mostra la CTA verso i Piaciuti. Default: true (vivono accanto ai generatori). */
     readonly showPiaciutiCta = input(true);
+    /** Livello del titolo: 1 nella pagina dedicata, 2 dove la pagina ha già il suo h1 (la home). */
+    readonly headingLevel = input<1 | 2>(1);
+    /** Riga facoltativa sotto il titolo (chiave i18n). */
+    readonly subtitleKey = input<string | null>(null);
 
     /** Per il link interno nel template (CTA verso i Piaciuti). */
     protected readonly PageType = PageType;

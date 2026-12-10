@@ -367,8 +367,8 @@ public sealed class AntivegGenerator : GeneratorBase
 
     /// <inheritdoc />
     public override GeneratorInfo Info { get; } = new() {
-        Order = 4,
-        Name = "Sfogo casuale copntro i Vegani",
+        Order = 5,
+        Name = "Sfogo casuale contro i Vegani",
         Description = "Cosa si sente dire un vegano appena menziona questa sua scelta di vita?" };
 
     /// <inheritdoc />

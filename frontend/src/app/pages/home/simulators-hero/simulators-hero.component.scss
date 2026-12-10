@@ -1,6 +1,6 @@
 @use 'engine/base/lib' as lib;
 
-/* Tre "sportelli" affiancati da desktop (Burocrazia, Umarell, Generatori), impilati su mobile.
+/* Tre "sportelli" affiancati da desktop (Burocrazia, Umarell, Etero in Affitto), impilati su mobile.
    Altezza generosa: è il blocco dominante della viewport (BR1-UI §3.A) — non una card come le altre. */
 .sim-grid {
     display: grid;
@@ -22,7 +22,9 @@
 
 .sim-tile {
     position: relative;
-    display: block;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
     overflow: hidden;
     isolation: isolate;
     border-radius: var(--elevazioneRaggio, 1.5rem);
@@ -47,44 +49,13 @@
     to   { opacity: 1; transform: none; }
 }
 
-/* 4/3, non 16/11: con tre colonne (non più due) uno sportello più largo che alto avrebbe
-   schiacciato troppo il testo del body. */
+/* Da md, tre colonne strette: niente proporzione fissa, che con titolo su due righe e tagline
+   lascerebbe il testo fuori dal riquadro. Un'altezza minima, e il riquadro cresce col testo. */
 @media (min-width: #{lib.$bp-md}) {
-    .sim-tile { aspect-ratio: 4 / 3; min-height: 0; }
+    .sim-tile { aspect-ratio: auto; min-height: 20rem; }
 }
 
 /* Sollevamento al passaggio: .lift-on-hover (Engine, nel template). */
-
-/* Variante senza cover fotografica (Generatori: non è un "gioco", nessuna immagine da mostrare) —
-   sfondo pieno color brand invece dello scrim su foto, stessa struttura LED/body sopra. */
-.sim-tile--flat {
-    background: linear-gradient(160deg, var(--colorPrimary, #2a2a2a) 0%, color-mix(in srgb, var(--colorPrimary, #2a2a2a) 60%, black) 100%);
-}
-
-.sim-tile-robot {
-    position: absolute;
-    top: 34%;
-    left: 50%;
-    width: clamp(5rem, 34%, 8rem);
-    aspect-ratio: 1;
-    transform: translate(-50%, -50%);
-    color: rgba(255, 255, 255, 0.9);
-    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35));
-    transition: transform .3s ease;
-}
-
-.sim-tile-robot-led {
-    animation: sim-robot-blink 1.6s ease-in-out infinite;
-}
-
-@keyframes sim-robot-blink {
-    0%, 100% { opacity: 1; }
-    50% { opacity: .25; }
-}
-
-@media (hover: hover) {
-    .sim-tile:hover .sim-tile-robot { transform: translate(-50%, -50%) rotate(-4deg) scale(1.05); }
-}
 
 .sim-tile-bg {
     position: absolute;
@@ -116,9 +87,7 @@
 }
 
 .sim-tile-body {
-    position: absolute;
-    inset-inline: 0;
-    bottom: 0;
+    position: relative;
     padding: 1.25rem 1.5rem 1.5rem;
     display: flex;
     flex-direction: column;
@@ -144,7 +113,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .sim-tile-bg, .sim-tile, .sim-tile-robot { transition: none; }
-    .sim-tile-robot-led { animation: none; }
+    .sim-tile-bg, .sim-tile { transition: none; }
     .sim-tile { animation: none; }
 }

@@ -432,7 +432,7 @@ public sealed class ComplottoGenerator : GeneratorBase
     /// <inheritdoc />
     public override GeneratorInfo Info { get; } = new()
     {
-        Order = 3,
+        Order = 6,
         Name = "Le verità che non ti dicono",
         Description = "Le cose vere che nessuno ti dice che però trovi qui"
     };

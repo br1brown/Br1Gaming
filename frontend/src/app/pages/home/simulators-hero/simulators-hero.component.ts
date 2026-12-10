@@ -5,20 +5,16 @@ import { PageDirective } from '../../../core/engine/directives/page.directive';
 import { PageType } from '../../../site';
 
 /**
- * Una "cabina": i due simulatori pesi massimi PIÙ l'accesso ai Generatori nella stessa riga — tre
- * launcher pari peso, non due grandi e uno strizzato sotto. `imageId` assente (caso Generatori:
- * non è un "gioco", non ha una cover) → niente `<img>`, il tile usa `.sim-tile--flat` (illustrazione, non
- * fotografia) invece di lasciare `[appAsset]` senza sorgente.
+ * Una "cabina": i due simulatori pesi massimi più la parodia Etero in Affitto nella stessa riga, tre
+ * launcher pari peso. I Generatori non stanno più qui: hanno la loro griglia completa in cima alla
+ * home, e un quarto sportello che ci rimanda sarebbe un doppione.
  */
 interface SimulatorTile {
     slug: string;
     titleKey: string;
-    /** Assente per Generatori: nessun testo da tenere sincronizzato con un numero che cambia. */
-    taglineKey?: string;
+    taglineKey: string;
     ctaKey: string;
-    imageId?: string;
-    /** Solo per i tile senza immagine: illustrazione SVG inline nel template (robot dei Generatori). */
-    art?: 'robot';
+    imageId: string;
     pageType: PageType;
 }
 
@@ -40,17 +36,18 @@ const SIMULATORS: SimulatorTile[] = [
         pageType: PageType.GameUmarell,
     },
     {
-        slug: 'generatori',
-        titleKey: 'generatori',
-        ctaKey: 'heroApri',
-        art: 'robot',
-        pageType: PageType.Generatori,
+        slug: 'etero-in-affitto',
+        titleKey: 'homeAppTitolo',
+        taglineKey: 'homeAppTagline',
+        ctaKey: 'homeAppCta',
+        imageId: 'app.eteroinaffitto.banner',
+        pageType: PageType.AppEteroInAffitto,
     },
 ];
 
 /**
- * Sezione "I Pesi Massimi": i due simulatori (Burocrazia, Umarell) più l'accesso ai Generatori,
- * tre cabine/schermi pronti all'avvio nella stessa riga — il blocco dominante della home. Il bundle
+ * Sezione "I Pesi Massimi": i due simulatori (Burocrazia, Umarell) più la parodia Etero in Affitto,
+ * tre cabine/schermi pronti all'avvio nella stessa riga, subito sotto la griglia dei generatori. Il bundle
  * di gioco (canvas, sprite) resta lazy: qui c'è solo il launcher (link + immagine di copertina o
  * icona), il componente vero si carica al click sulla sua rotta (`component: () => import(...)` in
  * app.pages.ts) — nessun import pesante qui.

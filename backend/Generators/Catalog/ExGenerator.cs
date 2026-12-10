@@ -571,6 +571,7 @@ public sealed class ExGenerator : GeneratorBase
     /// <inheritdoc />
     public override GeneratorInfo Info { get; } = new()
     {
+        Order = 4,
         Name = "Il ritorno dell'ex",
         Description = "Messaggi di ex tossici che sono romantici. circa.",
     };

@@ -390,7 +390,7 @@ public sealed class AnnunciGenerator : GeneratorBase
     /// <inheritdoc />
     public override GeneratorInfo Info { get; } = new()
     {
-        Order = 10,
+        Order = 3,
         Name = "Annunci di lavoro all'italiana",
         Description = "Ambiente giovane e dinamico, tanta voglia di crescere e 1,60 € l'ora: l'annuncio si scrive da solo.",
     };
