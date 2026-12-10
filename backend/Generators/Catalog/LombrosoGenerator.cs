@@ -304,7 +304,7 @@ public sealed class LombrosoGenerator : GeneratorBase, IHiddenGenerator
         Opt("coachforum", "Coach di looksmaxxing certificato da un forum", "Diploma auto-rilasciato, gonial angle misurato con un righello dell'IKEA: stessa serietà del calibro, zero credenziali in più."),
         Opt("affiliato3", "Affiliato di terzo livello in una piramide di corsi motivazionali", "Presentazione da quaranta slide, unico guadagno reale quello di chi gliel'ha venduta."),
         Opt("cryptoidolo", "Investitore nella criptovaluta lanciata dal suo idolo da \"red pill\"", "Convinto sia \"la prossima Bitcoin\": portafoglio già a -97%, canthal tilt inalterato."),
-        Opt("bootcamp", "Ex allievo del bootcamp \"Alpha Transformation Weekend\"", "Certificato plastificato in tasca, prognatismo da chi sostiene ancora sia valso i 1.500€."),
+        Opt("bootcamp", "Ex allievo del bootcamp \"Alpha Transformation Weekend\"", "Felpa del corso ancora addosso, prognatismo da chi sostiene ancora che valesse i 1.500€."),
         Opt("scout", "Sostenitore instancabile degli scout", "Nodo Savoia già pronto nel taschino, mandibola quadrata da capo-reparto: fedeltà al giglio rilevata anche a quarant'anni suonati."),
         Opt("postonlibero", "Occupante di un parcheggio non ancora libero", "Piedi piantati sulla striscia bianca: gonial angle da guardiano non retribuito, il posto è già suo."),
         Opt("incontinente", "Incontinente verbale cronico", "Midface iperattivo, nessuna pausa articolatoria rilevata dallo scanner: il flusso prosegue anche in assenza di ascoltatori."),

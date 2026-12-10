@@ -95,7 +95,7 @@ public sealed class AnnunciGenerator : GeneratorBase
         new($"ritiro da scuola di {Nome.F}, {Parente.Giovane.F} del {Capo}"), "piccole riparazioni idrauliche",
         "volantinaggio nel weekend", "centralino personale del capo",
         new($"spesa per {Nome.F}, {Parente.Anziano.F} del {Capo}"), new($"compagnia a {Nome.M}, {Parente.Anziano.M} del {Capo}"),
-        new($"inventario, che si fa alle {TimeSlot.Notte}"), new($"assistenza clienti su {Social.Chat}, anche a Natale"),
+        new($"inventario alle {TimeSlot.Notte}"), new($"assistenza clienti su {Social.Chat}, anche a Natale"),
         new($"resi su {Marketplace.Any}"), "pulizia settimanale delle stanze chiuse a chiave",
     };
 
@@ -331,7 +331,7 @@ public sealed class AnnunciGenerator : GeneratorBase
     internal static readonly Tag Astenersi = new("astenersi_annunci")
     {
         "perditempo", "sognatori", "chi guarda la mezz'ora in più", "prime donne", "chi chiede quanto si guadagna",
-        "chi ha già un altro lavoro, o una vita", "chi pensa che il weekend sia un diritto",
+        "chi ha già un altro lavoro (o una vita)", "chi pensa che il weekend sia un diritto",
         "ragazze appariscenti", "sognatrici che aspettano il principe azzurro", "principesse",
         new($"chi ha superato i {27..32} anni"), "chi ha figli, o intende averne", "chi chiede il contratto per iscritto",
     };

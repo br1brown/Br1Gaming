@@ -141,7 +141,8 @@ public sealed class OroscopoGenerator : GeneratorBase
     // Previsioni: predicati (minuscoli) che seguono un'apertura d'ambito. La LUNGHEZZA è mista di
     // proposito (corte secche, medie, lunghe): così i paragrafi dell'oroscopo non hanno tutti lo
     // stesso ritmo. I riferimenti temporali usano "{giorno} della {ordinale} settimana" (mai "al {giorno}").
-    internal static readonly Tag Previsione = new("previsione")
+    // Previsioni GENERICHE: reggono dietro qualunque {Ambito} ("in amore, …", "con la dieta, …").
+    internal static readonly Tag PrevisioneGenerica = new("previsione-generica")
     {
         ("andrà così così, ma con un certo stile", 2),
         ("poco da segnalare, e per una volta ci sta", 2),
@@ -151,27 +152,14 @@ public sealed class OroscopoGenerator : GeneratorBase
         ("le stelle consigliano di restare a letto e fingersi irreperibile", 2),
         ("arriva una svolta, o forse una conferma: dipende da come la leggi", 2),
         ("qualcuno ti deluderà con la puntualità di un orologio svizzero", 2),
-        ("una spesa imprevista si farà viva col suo solito tempismo impeccabile", 2),
-        ("riceverai un messaggio che leggerai senza mai rispondere", 2),
-        ("il tuo capo fingerà di apprezzarti fino alle 18:00", 3),
         ("meglio non prendere decisioni, e nemmeno alzarsi", 2),
         ("l'universo cospira, ma con scarsa organizzazione", 3),
         ("qualcosa andrà un filo storto, ma nessuno se ne accorgerà", 2),
         ("troverai la forza di rimandare tutto a domani", 2),
         new($"il destino bussa, ma tu {Irreperibile}", 3),
-        new($"giornata ideale per {GiornataIdeale}", 2),
-        new($"{VecchiaConoscenza} ti scriverà solo per {SecondoFine}", 4),
         ("scoprirai di aver ragione, ma con giorni di ritardo", 3),
-        ("un imprevisto ti salverà da un impegno che detestavi", 3),
-        new($"la pazienza verrà messa alla prova da {Attesa}", 2),
         ("ti verrà voglia di cambiare vita, poi passerà entro pranzo", 3),
-        new($"un impegno ti aspetta {Giorni.Any} della {Ordinale} settimana: previsione sicura, ogni settimana ne ha uno", 3),
-        new($"dovrai dare una risposta entro {Giorni.Any} della {Ordinale} settimana, ma continuerai a rimandare", 3),
-        ("una serie di piccoli imprevisti cospirerà per farti arrivare tardi dove non volevi andare", 5),
         ("qualcuno di solito affidabile oggi si prende un giorno di ferie dall'esserlo", 4),
-        new($"qualcuno userà {CosaTua} senza nemmeno ringraziare", 6),
-        new($"rimpiangerai un carrello abbandonato su {Marketplace.Any} tre mesi fa", 6),
-        new($"una notifica ti rovinerà l'unica giornata perfetta del mese: {Giorni.Any} della {Ordinale} settimana", 7),
         ("accadrà un non-evento di cui, giustamente, non ti accorgerai", 3),
         ("succederà qualcosa, oppure no", 3),
         ("qualcosa andrà inaspettatamente bene: approfittane prima che se ne accorgano", 3),
@@ -180,6 +168,27 @@ public sealed class OroscopoGenerator : GeneratorBase
         ("oggi hai un certo magnetismo, sprecalo in cose meravigliosamente inutili", 3),
         ("ti capiterà una coincidenza fortunata: fai finta di essertela meritata", 3),
     };
+
+    // Previsioni SITUATE: portano già il loro contesto (il capo, una notifica, un ritardo), quindi
+    // non vanno mai dietro un {Ambito}: "con la dieta, il tuo capo fingerà…" non regge.
+    internal static readonly Tag PrevisioneSituata = new("previsione-situata")
+    {
+        ("una spesa imprevista si farà viva col suo solito tempismo impeccabile", 2),
+        ("riceverai un messaggio che leggerai senza mai rispondere", 2),
+        ("il tuo capo fingerà di apprezzarti fino alle 18:00", 3),
+        new($"giornata ideale per {GiornataIdeale}", 2),
+        new($"{VecchiaConoscenza} ti scriverà solo per {SecondoFine}", 4),
+        ("un imprevisto ti salverà da un impegno che detestavi", 3),
+        new($"la pazienza verrà messa alla prova da {Attesa}", 2),
+        new($"un impegno ti aspetta {Giorni.Any} della {Ordinale} settimana: previsione sicura, ogni settimana ne ha uno", 3),
+        new($"dovrai dare una risposta entro {Giorni.Any} della {Ordinale} settimana, ma continuerai a rimandare", 3),
+        ("una serie di piccoli imprevisti cospirerà per farti arrivare tardi dove non volevi andare", 5),
+        new($"qualcuno userà {CosaTua} senza nemmeno ringraziare", 6),
+        new($"rimpiangerai un carrello abbandonato su {Marketplace.Any} tre mesi fa", 6),
+        new($"una notifica ti rovinerà l'unica giornata perfetta del mese: {Giorni.Any} della {Ordinale} settimana", 7),
+    };
+
+    internal static readonly Tag Previsione = Tag.Unione("previsione", PrevisioneGenerica, PrevisioneSituata);
 
     // Consigli delle stelle: imperativi che vanno a chiudere la frase; iniziale minuscola e niente
     // punto finale (li mette il motore). Punteggio = rarità: i più scontati pesano 1, i più arguti/
@@ -493,13 +502,13 @@ public sealed class OroscopoGenerator : GeneratorBase
     /// <inheritdoc />
     public override List<Frase> Core { get; } =
     [
-        new($"{Ambito}, {Previsione}", 2),
-        new($"{Ambito}, {Previsione}. Le stelle aggiungono un consiglio — {Consiglio}", 3),
-        new($"{Ambito}, {Previsione}", 2),
+        new($"{Ambito}, {PrevisioneGenerica}", 2),
+        new($"{Ambito}, {PrevisioneGenerica}. Le stelle aggiungono un consiglio — {Consiglio}", 3),
+        new($"{Ambito}, {PrevisioneGenerica}", 2),
         new($"{Previsione}. Nient'altro", 2),                                      // corta, secca
-        new($"{Ambito}, {Previsione}", 3),                                          // ex "doppia previsione", spezzata:
+        new($"{Ambito}, {PrevisioneGenerica}", 3),                                          // ex "doppia previsione", spezzata:
         new($"{Previsione}", 3),                                                     // ogni Core ha un solo tag Previsione
-        new($"In ufficio, una collega di nome {Nome.F} ti metterà in difficoltà, senza accorgersene", 3),
+        new($"in ufficio, una collega di nome {Nome.F} ti metterà in difficoltà, senza accorgersene", 3),
         new($"occhio a un {Professioni.M} conosciuto {DoveConosciuto}. {Previsione}", 3),
         new($"occhio a una {Professioni.F} conosciuta {DoveConosciuto}. {Previsione}", 3),
         new($"ti verrà voglia di una gita verso {City.Any}, ma la rimanderai come tutto il resto", 3),
@@ -520,7 +529,7 @@ public sealed class OroscopoGenerator : GeneratorBase
         new($"numeri fortunati: {1..90} e {1..90}. Non ci prenderai comunque", 2),
         new($"attenzione agli acquisti d'impulso su {Marketplace.Any}: {Nome.M} lo scoprirà", 3),
         new($"le stelle prevedono una sfiga precisa: oggi {Sventura}", 4),
-        new($"{Ambito}, sarà una giornata storta: {Sventura}", 3),
+        new($"sarà una giornata storta: {Sventura}", 3),
         new($"occhio, perché {Sventura}", 4),
         new($"oggi incrocerai {TipoMolesto}: sorridi e sopravvivi", 4),
         new($"attenzione: oggi c'è {TipoMolesto}. Gli astri tifano per te, ma distrattamente", 4),

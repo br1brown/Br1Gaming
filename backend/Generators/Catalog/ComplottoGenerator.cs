@@ -442,21 +442,30 @@ public sealed class ComplottoGenerator : GeneratorBase
     {
         MinPhrases = 3,
         MaxPhrases = 4,
-        Separators = ["! ", "... ", ". ", ". Oltretutto ", "; ", ".\n"],
+        Separators = ["! ", "... ", ". E guarda caso, ", ". Coincidenze? Non credo. ", ". Oltretutto ", ". E tutto torna, perché ", ".\n"],
         MinScore = 10,
         MarkovChaos = 0
     };
 
     /// <inheritdoc />
     public override List<Etichetta>? UniqueLabels { get; } =
-    [Personalita, Istituzioni, Sostanze, Vettori, Aziende, Precedente];
+    [Personalita, Istituzioni, Aziende, Precedente];
 
     /// <inheritdoc />
     public override List<string>? ExclusiveGroups { get; } =
-        [Social.Profili.Key, Scopi.Key, Effetti.Key, Sostanze.Key, Vettori.Key];
+        [Social.Profili.Key, Cattivi.Key, Scopi.Key, Effetti.Key, Sostanze.Key, Vettori.Key];
 
     /// <inheritdoc />
-    public override Frase? Chiusura => ".";
+    public override Frase? Chiusura => new($". {Filo}");
+
+    /// <summary>La chiusa che riannoda il testo: il mandante è fissato (gruppo esclusivo), quindi è lo stesso di ogni frase.</summary>
+    internal static readonly Tag Filo = new("filo_complotto")
+    {
+        new($"Il filo che lega tutto? Sempre lo stesso: {Cattivi}."),
+        new($"Chi c'è dietro a tutto questo? Indovinate: {Cattivi}."),
+        new($"Unite i puntini e il nome è uno solo: {Cattivi}."),
+        new($"Seguite i soldi e arrivate sempre lì: {Cattivi}."),
+    };
 
     // ── CORE (FRASI DI PARTENZA) ─────────────────────────────────────────────────────
     /// <inheritdoc />
