@@ -6,7 +6,7 @@
         <li class="col">
             <div class="card h-100 border-3 rounded-top-4 rounded-bottom-0 shadow lift-on-hover text-center">
                 <!-- Insegna luminosa: il nome del gioco, ed è il link -->
-                <div class="card-header text-bg-{{ c.insegna }} fw-bold font-monospace text-uppercase small py-2 rounded-top-4">
+                <div class="card-header text-bg-warning fw-bold font-monospace text-uppercase small py-2 rounded-top-4">
                     <a [appPage]="c.pageType" class="stretched-link text-reset text-decoration-none">{{ c.nome | translate }}</a>
                 </div>
 
@@ -26,7 +26,7 @@
 
                 <!-- Gettoniera -->
                 <div class="card-footer font-monospace small text-body-secondary text-nowrap px-1 py-2" aria-hidden="true">
-                    <i class="fa-solid fa-coins text-warning me-1"></i>{{ c.gettoniera | translate }}
+                    <i class="fa-solid fa-coins text-warning me-1"></i>{{ 'salaInsertCoin' | translate }}
                 </div>
             </div>
         </li>

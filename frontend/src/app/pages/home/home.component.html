@@ -17,7 +17,7 @@
             <app-citofono />
         </section>
 
-        <!-- A. La sala giochi: un cabinato per gioco (registro GIOCHI), poi strumenti e app. -->
+        <!-- A. La sala giochi: un cabinato per gioco (registro GIOCHI). -->
         <section class="bento-cell bento-full">
             @defer (hydrate on viewport) {
             <app-sala-giochi />
@@ -35,6 +35,17 @@
             } @placeholder {
             <div class="placeholder-glow" aria-hidden="true">
                 <span class="placeholder col-12 d-block rounded-4" style="height: 18rem"></span>
+            </div>
+            }
+        </section>
+
+        <!-- C. Le televendite della notte: strumenti e app. -->
+        <section class="bento-cell bento-full">
+            @defer (hydrate on viewport) {
+            <app-televendite />
+            } @placeholder {
+            <div class="placeholder-glow" aria-hidden="true">
+                <span class="placeholder col-12 d-block rounded-4" style="height: 24rem"></span>
             </div>
             }
         </section>

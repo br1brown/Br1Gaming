@@ -1,0 +1,32 @@
+<section aria-labelledby="televendite-titolo">
+    <h2 id="televendite-titolo" class="h3 fw-bold mb-3">{{ 'televenditeTitolo' | translate }}</h2>
+
+    <ul class="row row-cols-1 row-cols-md-2 g-4 list-unstyled mb-0">
+        @for (t of televendite; track t.pageType) {
+        <li class="col">
+            <div class="card h-100 border-3 border-warning rounded-4 shadow lift-on-hover overflow-hidden">
+                <div class="position-relative">
+                    <img [appAsset]="t.copertina" [appAssetWidth]="640" alt="" class="card-img-top" loading="lazy">
+                    <span class="badge text-bg-danger fs-6 text-uppercase position-absolute top-0 start-0 m-2 shadow">
+                        {{ 'televenditaChiamateOra' | translate }}
+                    </span>
+                </div>
+                <div class="card-body d-flex flex-column">
+                    <h3 class="h4 fw-bold mb-1">
+                        <a [appPage]="t.pageType" class="stretched-link link-body-emphasis text-decoration-none">{{ t.nome | translate }}</a>
+                    </h3>
+                    <p class="text-body-secondary mb-3">{{ t.slogan | translate }}</p>
+                    <div class="d-flex flex-wrap align-items-baseline gap-2 mt-auto">
+                        <span class="text-body-secondary">{{ 'televenditaNonPiu' | translate }} <del>{{ t.prima }}</del></span>
+                        <span class="fs-2 fw-bold text-warning">{{ t.ora | translate }}</span>
+                    </div>
+                </div>
+                <div class="card-footer d-flex flex-wrap justify-content-between gap-2 font-monospace small" aria-hidden="true">
+                    <span><i class="fa-solid fa-phone me-1 text-success"></i>{{ 'televenditaNumero' | translate }}</span>
+                    <span class="text-body-secondary">{{ 'televenditaOperatori' | translate }}</span>
+                </div>
+            </div>
+        </li>
+        }
+    </ul>
+</section>
