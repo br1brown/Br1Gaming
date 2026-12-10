@@ -3,33 +3,39 @@
 <!-- La placca: un campanello per generatore, dal più caustico al più innocuo. Su desktop due
      colonne che si leggono dall'alto in basso, come una pulsantiera di condominio. -->
 <div class="card card-body shadow p-2 p-md-3" role="group" aria-labelledby="citofono-titolo">
-    <div class="row row-cols-1 row-cols-md-2 g-2 g-md-3">
-        @if (loading() && generatori().length === 0) {
-        @for (colonna of [0, 1]; track colonna) {
-        <div class="col">
-            <div class="list-group placeholder-glow" aria-hidden="true">
-                @for (n of segnaposto; track n) {
-                <span class="list-group-item py-3"><span class="placeholder col-8"></span></span>
-                }
-            </div>
-        </div>
+    @if (loading() && generatori().length === 0) {
+    <div class="list-group placeholder-glow" aria-hidden="true">
+        @for (n of segnaposto; track n) {
+        <span class="list-group-item py-3"><span class="placeholder col-8"></span></span>
         }
-        } @else {
+    </div>
+    } @else {
+    <!-- Da mobile una colonna sola, come un citofono vero; da desktop la pulsantiera in due colonne. -->
+    <ul class="list-group mb-0 d-md-none">
+        @for (g of generatori(); track g.slug) {
+        <ng-container *ngTemplateOutlet="campanello; context: { $implicit: g }" />
+        }
+    </ul>
+    <div class="row row-cols-2 g-3 d-none d-md-flex">
         @for (colonna of colonne(); track $index) {
         <div class="col">
             <ul class="list-group mb-0">
-                @for (c of colonna; track c.gen.slug) {
-                <li class="list-group-item p-0">
-                    <button #b type="button" class="list-group-item-action border-0 bg-transparent d-flex align-items-center gap-2 gap-md-3 w-100 px-2 px-md-3 py-2 text-start" (click)="suona(c.gen, b)">
-                        <img [appAsset]="'generator.' + c.gen.slug" [appAssetWidth]="125" alt="" width="44" height="44" class="rounded-circle object-fit-contain bg-body-tertiary flex-shrink-0" loading="lazy">
-                        <span class="font-monospace fw-bold">{{ c.gen.name }}</span>
-                    </button>
-                </li>
+                @for (g of colonna; track g.slug) {
+                <ng-container *ngTemplateOutlet="campanello; context: { $implicit: g }" />
                 }
             </ul>
         </div>
         }
-        }
     </div>
+    }
     <p class="font-terminale small text-body-secondary text-center border-top pt-3 mt-3 mb-0" aria-hidden="true">{{ 'citofonoParla' | translate }}</p>
 </div>
+
+<ng-template #campanello let-g>
+    <li class="list-group-item p-0">
+        <button #b type="button" class="list-group-item-action border-0 bg-transparent d-flex align-items-center gap-2 gap-md-3 w-100 px-2 px-md-3 py-2 text-start" (click)="suona(g, b)">
+            <img [appAsset]="'generator.' + g.slug" [appAssetWidth]="125" alt="" width="44" height="44" class="rounded-circle object-fit-contain bg-body-tertiary flex-shrink-0" loading="lazy">
+            <span class="font-monospace fw-bold">{{ g.name }}</span>
+        </button>
+    </li>
+</ng-template>

@@ -1,5 +1,5 @@
 import { Component, DestroyRef, computed, inject } from '@angular/core';
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/engine/services/notification.service';
 import { TranslateService } from '../../../core/engine/services/translate.service';
@@ -19,7 +19,7 @@ import { GeneratorPlayComponent } from '../../../components/shared/generator-pla
  */
 @Component({
     selector: 'app-citofono',
-    imports: [AssetDirective, TranslatePipe],
+    imports: [AssetDirective, TranslatePipe, NgTemplateOutlet],
     templateUrl: './citofono.component.html',
 })
 export class CitofonoComponent {
@@ -32,15 +32,15 @@ export class CitofonoComponent {
     private readonly resource = this.api.generatorsResource();
     readonly loading = this.resource.isLoading;
     readonly generatori = computed<GeneratorInfo[]>(() => this.resource.value() ?? []);
-    /** Le due colonne della pulsantiera, da leggere dall'alto in basso: la prima metà a sinistra, il
-     *  resto a destra. */
+    /** Le due colonne della pulsantiera da desktop, da leggere dall'alto in basso: la prima metà a
+     *  sinistra, il resto a destra. Da mobile la colonna è una sola. */
     protected readonly colonne = computed(() => {
-        const tutti = this.generatori().map(gen => ({ gen }));
+        const tutti = this.generatori().slice();
         const meta = Math.ceil(tutti.length / 2);
         return [tutti.slice(0, meta), tutti.slice(meta)].filter(c => c.length > 0);
     });
-    /** Campanelli finti durante il caricamento, per colonna: la placca ha già la sua altezza. */
-    protected readonly segnaposto = Array.from({ length: 5 }, (_, i) => i);
+    /** Campanelli finti durante il caricamento: la placca ha già la sua altezza. */
+    protected readonly segnaposto = Array.from({ length: 10 }, (_, i) => i);
 
     protected suona(gen: GeneratorInfo, bottone: HTMLElement): void {
         this.notify.modal(GeneratorPlayComponent, {
