@@ -482,7 +482,7 @@ public sealed class StartupGenerator : GeneratorBase
     };
 
     // La chiusa facoltativa: tre volte su quattro niente (vuote ripetute apposta, come in {Dettaglio}).
-    internal static readonly Tag ChiusaNodo = new("chiusa_nodo") { "", "", "", ", e per lui la questione è chiusa" };
+    internal static readonly Tag ChiusaNodo = new("chiusa_nodo") { "", "", "", ", e considera la questione chiusa" };
 
     internal static readonly Tag Nodo = new("nodo")
     {
@@ -616,7 +616,7 @@ public sealed class StartupGenerator : GeneratorBase
         // fissa da solo (stesso valore in ogni frase), quindi due Core con {Competenza} finivano nello
         // stesso testo con la stessa competenza ripetuta. Le due formulazioni condividono la parola
         // "dettagli", che è una UniqueLabel: il compositore non le ammette mai insieme. ──
-        new($"Sulla parte tecnica {Competenza}, e per lui i dettagli sono già coperti", 4),
+        new($"Sulla parte tecnica {Competenza}, e i dettagli, dice, sono già coperti", 4),
         new($"Le competenze tecniche non sono un problema: {Competenza}, il resto sono dettagli", 4),
         // ── I TEMPI: l'MVP in un weekend (gruppo "tempi") ──
         new($"{Tempi}", 4),

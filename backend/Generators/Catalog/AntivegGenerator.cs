@@ -447,9 +447,11 @@ public sealed class AntivegGenerator : GeneratorBase
         new($"non è ideologia, è guardare i dati reali invece dei documentari, {Rincaro}", 20),
         new($"la quinoa arriva in aereo dal Perù, altro che impatto zero, {Rincaro}", 20),
         new($"non sono complottista, ma chiediti chi ci guadagna a venderti il {Concetto}", 5),
-        // Appello all'autorità professionale, dentro il corpo del rant (non solo nella firma finale).
-        new($"lo dico da {Professioni.M}: la carne fa bene, lo vedo ogni giorno al lavoro", 5),
-        new($"da {Professioni.F} ve lo garantisco: la carne fa bene, ne so qualcosa per mestiere", 5),
+        // Appello all'autorità professionale, dentro il corpo del rant. In prima persona il mestiere NON si
+    // nomina: lo dice la firma, pescata a parte (genere compreso), e un «da parrucchiera» firmato da un
+    // poliziotto si contraddirebbe. Così la competenza vantata la smentisce la firma, che è la battuta.
+        new($"lo dico da professionista: la carne fa bene, lo vedo ogni giorno al lavoro", 5),
+        new($"da addetto ai lavori ve lo garantisco: la carne fa bene, ne so qualcosa per mestiere", 5),
         new($"conosco un {Professioni.M} che lo dice: senza carne ti si spegne il cervello", 5),
         new($"una {Professioni.F} me l'ha detto in faccia: senza carne il cervello va in standby", 5),
         new($"non ho niente contro le diete a base di {Ortaggi}, però certi entusiasmi a tavola restano un mistero", 6),

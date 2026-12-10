@@ -284,7 +284,7 @@ public sealed class MbebGenerator : GeneratorBase
         ("il generale Vannacci", 3),
         new($"quel tizio che fa i video su {TemaVideo}", 4),
         new($"quel tizio di {City.Any} che fa i video su {TemaVideo}", 2),
-        new($"il suo {Professioni.Neutre}", 2),
+        new($"il {Professioni.Neutre} del quartiere", 2),
     };
 
     internal static readonly Tag Ossessioni = new("ossessioni")
@@ -498,7 +498,7 @@ public sealed class MbebGenerator : GeneratorBase
         ("roba da chiamare un esorcista", 3),
         new($"e intanto se la prende con {Hating}", 3),
         new($"e lo scrive pure {Chat}", 3),
-        new($"e ancora si chiede perché la {Donne} lo abbia lasciato", 3),
+        new($"e ancora si chiede perché la {Donne} non gli risponda più", 3),
         new($"e lo ripete a {Pubblico}", 3),
         new($"e nemmeno il suo {Professioni.Neutre} lo prende più sul serio", 3),
         ("e pretende pure gli si dia ragione", 3),
