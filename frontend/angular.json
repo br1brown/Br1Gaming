@@ -54,7 +54,8 @@
             },
             "polyfills": [],
             "allowedCommonJsDependencies": [
-              "qrcode"
+              "qrcode",
+              "phaser"
             ]
           },
           "configurations": {
