@@ -34,6 +34,9 @@ import { ShareService, shareResultNotice } from '../../core/engine/services/shar
            altezza cappata in base alla viewport così le immagini strane si vedono tutte senza dominare. */
         .story-cover { background: var(--bs-tertiary-bg); }
         .story-cover img { display: block; max-height: clamp(220px, 38vh, 420px); }
+        /* Palco: fermo accanto al testo, sotto la navbar fissa; l'immagine sta tutta nella finestra. */
+        .story-palco { position: sticky; top: calc(var(--navOffset, 0px) + 1rem); }
+        .story-palco img { max-height: calc(100vh - var(--navOffset, 0px) - 2rem); }
     `],
 })
 export class StoryPlayerComponent extends PageBaseComponent<StorySummary> {
@@ -60,6 +63,11 @@ export class StoryPlayerComponent extends PageBaseComponent<StorySummary> {
     readonly coverAssetId = computed(() => {
         const slug = this.facade.snapshot()?.storySlug;
         return slug ? `story.${slug}` : null;
+    });
+    /** Immagine del palco (da lg): l'immagine del finale quando ce n'è una, altrimenti la copertina. */
+    readonly palco = computed(() => {
+        const snap = this.facade.snapshot();
+        return (snap?.isEnding && snap.endingImageId) || this.coverAssetId();
     });
 
     // ── Lettore a paragrafi ───────────────────────────────────────────

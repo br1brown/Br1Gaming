@@ -1,4 +1,18 @@
-<div class="col-12 col-md-10 offset-md-1 col-lg-8 offset-lg-2 col-xl-6 offset-xl-3 d-flex flex-column gap-4 py-3">
+<div class="col-12">
+<div class="row g-4 g-xl-5 py-3 justify-content-center">
+
+<!-- Palco (da lg): l'immagine della storia resta ferma accanto al testo mentre si legge, come in
+     una visual novel; al finale diventa l'immagine del finale. Sotto lg non c'è: la copertina
+     sta in cima, solo all'inizio, e l'immagine del finale nella sua card. -->
+@if (palco(); as img) {
+<aside class="d-none d-lg-block col-lg-6 col-xl-5">
+    <div class="story-palco story-cover rounded-4 shadow overflow-hidden">
+        <img [appAsset]="img" [appAssetWidth]="1024" alt="" class="w-100 object-fit-contain">
+    </div>
+</aside>
+}
+
+<div class="col-12 col-md-10 col-lg-6 d-flex flex-column gap-4">
 
     @if (facade.error()) {
     <div class="alert alert-danger rounded-4 shadow-sm">
@@ -6,12 +20,12 @@
     </div>
     }
 
-    <header class="text-center">
+    <header class="text-center text-lg-start">
         <!-- Cover solo all'inizio, prima della prima scelta: poi la scena è il centro della pagina.
              Immagine INTERA (object-fit: contain) con altezza cappata; mancante/rotta: decorativa,
              AssetDirective la nasconde e il contenitore la segue (regola :has nel css). -->
         @if (coverAssetId() && choicesMade() === 0) {
-        <div class="story-cover rounded-4 shadow-sm overflow-hidden mb-3">
+        <div class="story-cover rounded-4 shadow-sm overflow-hidden mb-3 d-lg-none">
             <img [appAsset]="coverAssetId()!"
                  [appAssetWidth]="1024"
                  alt=""
@@ -65,13 +79,14 @@
         </button>
     </div>
     } @else if (!facade.snapshot()!.isEnding) {
-    <ol class="list-unstyled d-grid gap-2 mb-0">
+    <!-- Risposte a riquadri, come in un quiz: 2×2 dove c'è spazio (md, e da xl accanto al palco). -->
+    <ol class="list-unstyled row row-cols-1 row-cols-md-2 row-cols-lg-1 row-cols-xl-2 g-2 mb-0">
         @for (choice of facade.snapshot()!.choices; track choice.id; let i = $index) {
-        <li>
-            <button type="button" class="btn btn-outline-secondary w-100 text-start d-flex align-items-baseline gap-3 py-3 px-3"
+        <li class="col">
+            <button type="button" class="btn btn-outline-secondary w-100 h-100 text-start d-flex align-items-start gap-3 p-3 rounded-4"
                     [attr.data-scelta]="i === 0 ? '' : null"
                     (click)="choose(choice.id)">
-                <span class="fw-semibold text-body-secondary" aria-hidden="true">{{ i + 1 }}.</span>
+                <span class="h4 mb-0 lh-1" aria-hidden="true">{{ i + 1 }}</span>
                 <span class="fw-normal">{{ choice.text }}</span>
             </button>
         </li>
@@ -121,6 +136,8 @@
     </div>
     }
 </div>
+</div>
+</div>
 
 <!-- Renderer condiviso di un elemento della timeline (cronologia e blocco corrente).
      `corrente` = è la scena/il finale che si sta leggendo: allora mostra solo i paragrafi rivelati. -->
@@ -145,8 +162,9 @@
     @if (item.type === 'ending') {
     <div class="card rounded-4 overflow-hidden shadow">
         @if (item.imageId) {
-        <!-- Stesso trattamento della cover: immagine INTERA (contain) su sfondo morbido, niente crop. -->
-        <div class="story-cover">
+        <!-- Stesso trattamento della cover: immagine INTERA (contain) su sfondo morbido, niente crop.
+             Da lg l'immagine del finale è sul palco: qui solo sotto. -->
+        <div class="story-cover d-lg-none">
             <img [appAsset]="item.imageId"
                  [appAssetWidth]="1024"
                  alt=""
