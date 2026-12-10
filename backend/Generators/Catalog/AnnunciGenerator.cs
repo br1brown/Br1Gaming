@@ -29,6 +29,48 @@ namespace Backend.Generators.Catalog;
 /// </remarks>
 public sealed class AnnunciGenerator : GeneratorBase
 {
+    // ══ 0. I PEZZI PICCOLI che variano dentro le frasi: chi comanda, con cosa, quanto ══════════
+
+    /// <summary>Chi comanda: maschile singolare, dopo "del", "al", "il".</summary>
+    internal static readonly Tag Capo = new("capo_annunci")
+    {
+        "titolare", "capo", "fondatore", "socio di maggioranza", "responsabile di sede", "commendatore",
+    };
+
+    internal static readonly Tag AppChat = new("app_chat_annunci") { "WhatsApp", "Telegram", "Messenger", "Signal" };
+
+    internal static readonly Tag Lingua = new("lingua_annunci")
+    {
+        "inglese", "tedesco", "cinese mandarino", "giapponese", "arabo", "russo", "norvegese",
+    };
+
+    internal static readonly Tag Competenza = new("competenza_annunci")
+    {
+        "C++", "Photoshop", "muletto", "Excel avanzato", "SAP", "contabilità in partita doppia", "sushi",
+        "saldatura a TIG", "Python", "potatura degli ulivi", "AutoCAD",
+    };
+
+    internal static readonly Tag Attestato = new("attestato_annunci")
+    {
+        "attestato HACCP", "patente C", "brevetto da bagnino", "patentino del muletto", "abilitazione BLSD",
+        "porto d'armi", "certificazione Scrum Master", "licenza di pesca", "brevetto da sub",
+    };
+
+    internal static readonly Tag Sistema = new("sistema_annunci") { "Windows XP", "Windows 95", "Windows Vista", "un Linux del 2009" };
+
+    /// <summary>Ciò che sparisce dal bagno: dopo "i ladri di".</summary>
+    internal static readonly Tag Consumabile = new("consumabile_annunci")
+    {
+        "carta igienica", "sapone", "asciugamani di carta", "deodorante per ambienti", "bustine di zucchero",
+    };
+
+    /// <summary>Cosa porta il capo a chi è in malattia.</summary>
+    internal static readonly Tag VisitaMalattia = new("visita_malattia_annunci")
+    {
+        "un mazzo di fiori e un cronometro", "un brodo caldo e un termometro suo", "una torta e il suo medico di fiducia",
+        "un cesto di frutta e un modulo di dimissioni", "un'arancia e una telecamera",
+    };
+
     // ══ 1. IL RUOLO: base, titolo gonfiato all'inglese, mansioni che si aggiungono ══════════════
 
     /// <summary>Il lavoro vero, invariabile o con la doppia desinenza.</summary>
@@ -51,10 +93,10 @@ public sealed class AnnunciGenerator : GeneratorBase
     {
         "pulizie", "magazzino", "apertura e chiusura", "contabilità", new($"gestione del profilo {Social.Any} dell'azienda"),
         new($"consegne col proprio motorino nel raggio di {10..40} km"),
-        "passeggiate del cane del titolare", new($"ritiro da scuola di {Nome.M}, {Parente.Giovane.M} del titolare"),
-        new($"ritiro da scuola di {Nome.F}, {Parente.Giovane.F} del capo"), "piccole riparazioni idrauliche",
+        new($"passeggiate del cane del {Capo}"), new($"ritiro da scuola di {Nome.M}, {Parente.Giovane.M} del {Capo}"),
+        new($"ritiro da scuola di {Nome.F}, {Parente.Giovane.F} del {Capo}"), "piccole riparazioni idrauliche",
         "volantinaggio nel weekend", "centralino personale del capo",
-        new($"spesa per {Nome.F}, {Parente.Anziano.F} del titolare"), new($"compagnia a {Nome.M}, {Parente.Anziano.M} del capo"),
+        new($"spesa per {Nome.F}, {Parente.Anziano.F} del {Capo}"), new($"compagnia a {Nome.M}, {Parente.Anziano.M} del {Capo}"),
         new($"inventario, che si fa alle {TimeSlot.Notte}"), "assistenza clienti su WhatsApp, anche a Natale",
         new($"resi su {Marketplace.Any}"), "pulizia settimanale delle stanze chiuse a chiave",
     };
@@ -109,13 +151,13 @@ public sealed class AnnunciGenerator : GeneratorBase
         new($"un'età massima di {Eta.Giovane} anni, con almeno {8..15} anni di esperienza nel ruolo", 3),
         new($"un passato da {Professioni.Neutre}, {Professioni.Neutre} e psicologo/a"),
         new($"un profilo {Social.Any} curato, con almeno {2..10}.000 follower"),
-        "inglese fluente scritto e parlato", new($"conoscenza di {3..5} lingue, di cui una morta"),
+        new($"{Lingua} fluente scritto e parlato"), new($"conoscenza di {3..5} lingue, di cui una morta e una inventata"),
         "padronanza del pacchetto Office, tutto", "laurea magistrale (per lo stage)", "automunita/o (benzina a carico tuo)",
         new($"residenza entro {2..5} km dalla sede di {City.Any.Fissato}"), "disponibilità immediata, anche da ieri", "bella presenza",
         "capacità di lavorare sotto pressione (tanta)", "mentalità imprenditoriale, ma senza pretese",
         "massima serietà", "partita IVA aperta", "disponibilità nei weekend e nei festivi", "nessuna esigenza personale",
-        "pazienza, calma e niente pretese sulla mezz'ora in più", "conoscenza base di C++, Photoshop e muletto",
-        "attestato HACCP, patente C e brevetto da bagnino", "voglia di crescere (lo stipendio no)",
+        "pazienza, calma e niente pretese sulla mezz'ora in più", new($"conoscenza base di {Competenza}, {Competenza} e {Competenza}"),
+        new($"{Attestato}, {Attestato} e {Attestato}"), "voglia di crescere (lo stipendio no)",
     };
 
     /// <summary>La selezione per origine, stato civile, aspetto e famiglia, presa dagli annunci veri: frasi
@@ -124,7 +166,7 @@ public sealed class AnnunciGenerator : GeneratorBase
     {
         "molto apprezzate origini meridionali, meglio se calabresi o siciliane",
         "cerchiamo donne modeste, serie e sposate, perché le rotture si hanno già in famiglia",
-        "no categorico a ragazze appariscenti, perché la moglie del titolare passa spesso",
+        new($"no categorico a ragazze appariscenti, perché la moglie del {Capo} passa spesso"),
         new($"preferibilmente italiana e oltre i {30..35} anni, ma con l'energia di una ventenne"),
         "solo ragazze di buona famiglia (la famiglia va allegata al curriculum)",
         "cerchiamo uomini decisi, di poche parole e di prestanza fisica, possibilmente ex culturisti o ex galeotti",
@@ -134,12 +176,12 @@ public sealed class AnnunciGenerator : GeneratorBase
         new($"nati e cresciuti a {City.Any.Fissato} da tre generazioni, perché chi viene da fuori non capisce come lavoriamo"),
         new($"altezza minima 1,{75..89} m, anche per il centralino"),
         new($"taglia massima {38..42}, perché la divisa è una sola e l'ha già usata la ragazza di prima"),
-        "la fede calcistica deve essere quella del titolare, e anche quella religiosa",
+        new($"la fede calcistica deve essere quella del {Capo}, e anche quella religiosa"),
         new($"si richiede una foto recente, scattata dopo le {TimeSlot.Dopocena}, in costume"),
         "sposata sì, ma con un marito che non chiami in orario di lavoro",
         "accento del posto obbligatorio, ma senza dialetto davanti ai clienti",
         "allegare al curriculum le analisi del sangue e l'ultimo estratto conto dei genitori",
-        "nessun fidanzato o fidanzata geloso, il titolare è molto espansivo",
+        new($"nessun fidanzato o fidanzata geloso, il {Capo} è molto espansivo"),
         new($"età apparente massima {Eta.Giovane} anni, quella vera non ci interessa"),
         "disponibilità a dormire in magazzino nei periodi di picco, cioè sempre",
         "lettera di dimissioni firmata e senza data, la teniamo noi per sicurezza",
@@ -166,7 +208,7 @@ public sealed class AnnunciGenerator : GeneratorBase
     internal static readonly Tag Orario = new("orario_annunci")
     {
         new($"dalle {TimeSlot.PrimoMattino} alle {TimeSlot.Dopocena}, pausa pranzo di {10..20} minuti in piedi", 3),
-        new($"dalle {TimeSlot.PrimoMattino} alle {TimeSlot.Dopocena}, pausa a discrezione del titolare", 2),
+        new($"dalle {TimeSlot.PrimoMattino} alle {TimeSlot.Dopocena}, pausa a discrezione del {Capo}", 2),
         new($"spezzato, dalle {TimeSlot.PrimoMattino} alle {TimeSlot.Pomeriggio} e poi dalle {TimeSlot.Dopocena} a chiusura", 3),
         new($"da apertura a chiusura, cioè dalle {TimeSlot.PrimoMattino} alle {TimeSlot.Notte}", 2),
         new($"dalle {TimeSlot.Pomeriggio} alle {TimeSlot.Notte}, e si riapre alle {TimeSlot.PrimoMattino}", 2),
@@ -192,7 +234,7 @@ public sealed class AnnunciGenerator : GeneratorBase
         "Rimborso spese, spese escluse", new($"Paga settimanale di {60..120} €, spostamenti esclusi: se mi va te la do"),
         new($"Vitto e alloggio a {City.Any.Fissato}, con piccolo compenso mensile di {50..150} €"), "Pagamento in visibilità e tanta esperienza", "Lauti compensi, da concordare dopo",
         "Il compenso lo stabiliamo in base alla bravura: se sei bravo ti paghiamo di più, se no di meno",
-        "Pagamento in contanti, dopo aver verificato la serenità del titolare",
+        new($"Pagamento in contanti, dopo aver verificato la serenità del {Capo}"),
         "Pagamento in contanti, dopo aver chiesto ai bambini se gli sei piaciuta",
     };
 
@@ -200,18 +242,18 @@ public sealed class AnnunciGenerator : GeneratorBase
 
     internal static readonly Tag Prova = new("prova_annunci")
     {
-        "Il primo mese non è retribuito: prima vogliamo vedere come lavori",
+        new($"I primi {2..3} mesi non sono retribuiti: prima vogliamo vedere come lavori"), "Il primo mese non è retribuito: prima vogliamo vedere come lavori",
         new($"Stage formativo non retribuito di {3..6} mesi, ma è tutta esperienza"),
-        "450 € per i primi due mesi, poi 600, sempre stessi orari",
-        "Contratto di 3 mesi. E dopo i 3 mesi? Via",
+        new($"{Stipendio} € per i primi {2..4} mesi, poi {Stipendio}, sempre stessi orari"),
+        new($"Contratto di {2..6} mesi. E dopo? Via"),
         new($"Prova non retribuita di {2..3} settimane, con possibilità di prova successiva"),
         new($"Colloquio di gruppo {Giorni.Any} alle {TimeSlot.Dopocena}, con prova pratica fino a chiusura (non pagata, è un colloquio)"),
         new($"Si comincia a {Mesi.Any}, il primo stipendio arriva a {Mesi.Any}, se tutto va bene"),
-        "Contratto di 4 ore al giorno, ma se ne lavorano 12: il resto è passione",
-        "Assunzione regolare come stagista, a 43 anni e per 7 anni di fila",
-        "La busta paga dice 1.200 €, il bonifico 1.200 €, poi 500 si restituiscono in contanti",
+        new($"Contratto di {2..4} ore al giorno, ma se ne lavorano {11..14}: il resto è passione"),
+        new($"Assunzione regolare come stagista, a {38..56} anni e per {5..9} anni di fila"),
+        new($"La busta paga dice 1.{100..500} €, il bonifico pure, poi {400..700} € si restituiscono in contanti"),
         "Iniziale periodo di formazione gratuito, in cui la formazione la fai tu al nuovo arrivato",
-        "300 € per i primi due mesi (non al mese: per i due mesi)",
+        new($"{Stipendio} € per i primi {2..3} mesi (non al mese: in tutto)"),
     };
 
     // ══ 6. I COSTI a carico di chi lavora ════════════════════════════════════════════════════
@@ -220,13 +262,13 @@ public sealed class AnnunciGenerator : GeneratorBase
     {
         "il pranzo lo porti tu", new($"la divisa si compra in sede ({45..120} €)"), "le spese di trasporto non sono incluse",
         new($"la divisa si ordina su {Marketplace.Any}, a spese tue"),
-        new($"il corso di formazione obbligatorio costa {190..490} €"), "il parcheggio è a pagamento, per i dipendenti",
+        new($"il corso di formazione obbligatorio costa {190..490} €"), new($"il parcheggio costa {2..5} € l'ora, solo per i dipendenti"),
         new($"le trasferte a {City.Any} sono a carico tuo, ma il viaggio è formativo"),
-        "gli ammanchi di cassa si coprono di tasca propria, anche quelli del titolare",
+        new($"gli ammanchi di cassa si coprono di tasca propria, anche quelli del {Capo}"),
         new($"la cauzione per le chiavi del locale è di {300..800} €, in contanti"),
         "i piatti rotti si pagano a prezzo di listino, quello dei clienti",
         "la mancia va lasciata in cassa, è un benefit aziendale",
-        "il caffè della macchinetta è gratuito, la cialda no", "il telefono aziendale è il tuo",
+        "il caffè della macchinetta è gratuito, la cialda no", "il telefono aziendale è il tuo", new($"il caffè con i colleghi si paga {1..2} € al {Capo}"),
     };
 
     internal static readonly Tag Costi = new("costi_annunci")
@@ -240,20 +282,20 @@ public sealed class AnnunciGenerator : GeneratorBase
 
     internal static readonly Tag Benefit = new("benefit_annunci")
     {
-        "accesso ai servizi igienici mantenuti puliti", "una postazione condivisa con quattro colleghi",
-        "il riscaldamento", "la pausa pranzo, da 15 a 45 minuti", "i giorni di malattia",
-        "lo stipendio puntuale nella valuta corrente", "un PC aziendale con Windows XP",
-        "internet fino a 500 MB al giorno", "lo smart working", "i buoni pasto, esclusi i giorni in smart working",
-        "una sedia con tutte e cinque le rotelle", new($"la visibilità sul nostro profilo {Social.Any}"),
-        "il WiFi, Sky e le bibite fresche (la TV in camera è da comprare)", "le ferie, da concordare con il titolare",
-        "la luce naturale, dalla finestra del bagno", "la frutta il venerdì (una mela, da dividere)",
+        "accesso ai servizi igienici mantenuti puliti", new($"una postazione condivisa con {3..7} colleghi"),
+        "il riscaldamento", new($"la pausa pranzo, da {5..15} a {40..45} minuti"), "i giorni di malattia",
+        "lo stipendio puntuale nella valuta corrente", new($"un PC aziendale con {Sistema}"),
+        new($"internet fino a {50..500} MB al giorno"), "lo smart working", "i buoni pasto, esclusi i giorni in smart working",
+        new($"una sedia con {3..4} rotelle su 5"), new($"la visibilità sul nostro profilo {Social.Any}"),
+        "il WiFi, Sky e le bibite fresche (la TV in camera è da comprare)", new($"le ferie, da concordare con il {Capo}"),
+        "la luce naturale, dalla finestra del bagno", new($"la frutta il {Giorni.Any} (una mela, da dividere in {4..9})"),
     };
 
     internal static readonly Tag Clausola = new("clausola_annunci")
     {
         "compatibilmente con le esigenze di presidio", "previo allineamento ai KPI",
         "secondo cadenza amministrativa prevista", "in conformità ai requisiti di decoro",
-        "previa concessione del titolare", "nel perimetro operativo di riferimento",
+        new($"previa concessione del {Capo}"), "nel perimetro operativo di riferimento",
         "a fronte di compliance comportamentale e assenza di segnalazioni", "su base volontaria obbligatoria",
         "entro finestra autorizzata", "salvo picchi di lavoro, cioè sempre",
     };
@@ -269,13 +311,13 @@ public sealed class AnnunciGenerator : GeneratorBase
 
     internal static readonly Tag Sorveglianza = new("sorveglianza_annunci")
     {
-        "In sede sono presenti telecamere, quindi niente furbetti al telefono",
+        new($"In sede sono presenti {4..12} telecamere, quindi niente furbetti al telefono"),
         "In sede ci sono telecamere e un piccolo megafono, quindi niente furbetti che frugano nei cassetti",
-        "Le telecamere ci sono anche in bagno, per dissuadere i ladri di carta igienica: il rotolo si chiede al titolare, a strappi contati",
-        "Il GPS sul telefono resta acceso anche nel weekend, così sappiamo se ti stai riposando troppo",
-        "Il titolare legge le chat WhatsApp dei dipendenti, ma solo per il loro bene",
-        "Le pause sigaretta vengono detratte dallo stipendio, anche per chi non fuma",
-        "Chi va in malattia riceve la visita del titolare a casa, con un mazzo di fiori e un cronometro",
+        new($"Le telecamere ci sono anche in bagno, per dissuadere i ladri di {Consumabile}: si chiede al {Capo}, a dosi contate"),
+        new($"Il GPS sul telefono resta acceso anche di {Giorni.Any}, così sappiamo se ti stai riposando troppo"),
+        new($"Il {Capo} legge le chat {AppChat} dei dipendenti, ma solo per il loro bene"),
+        new($"Le pause sigaretta costano {1..3} € l'una, anche per chi non fuma"),
+        new($"Chi va in malattia riceve la visita del {Capo} a casa, con {VisitaMalattia}"),
         new($"Il bagno si usa solo dalle {TimeSlot.PrimoMattino} alle {TimeSlot.Pomeriggio}: fuori orario ci si organizza"),
         "Il sindacato è benvenuto, ma all'esterno della sede e preferibilmente in un'altra regione",
         "Il telefono si consegna all'ingresso e si ritira all'uscita",
@@ -283,7 +325,7 @@ public sealed class AnnunciGenerator : GeneratorBase
         new($"Reperibilità richiesta fino alle {TimeSlot.Notte}, anche di {Giorni.Any}"),
         "Divieto assoluto di portare estranei, uomini compresi; eventuali amiche solo in orario diurno",
         "Alcune stanze restano chiuse a chiave: non fare domande",
-        "Il titolare può chiamarti a qualsiasi ora: si chiama reperibilità, ed è un'opportunità",
+        new($"Il {Capo} può chiamarti a qualsiasi ora: si chiama reperibilità, ed è un'opportunità"),
     };
 
     // ══ 9. LA CHIUSURA: come candidarsi e chi non deve farlo ═════════════════════════════════
@@ -299,13 +341,13 @@ public sealed class AnnunciGenerator : GeneratorBase
     internal static readonly Tag Invio = new("invio_annunci")
     {
         "Inviare CV con foto intera, solo in PDF: altri formati non saranno accettati",
-        "Inviare CV con foto e lettera motivazionale di almeno due pagine",
-        "Telefonare solo la mattina, tranne domenica e lunedì",
+        new($"Inviare CV con foto e lettera motivazionale di almeno {2..6} pagine"),
+        new($"Telefonare solo la mattina, tranne {Giorni.Any}"),
         new($"Telefonare solo di {Giorni.Any}, alle {TimeSlot.Mattina} precise: un minuto dopo non rispondiamo"),
         new($"Candidature solo tramite messaggio vocale di massimo {20..45} secondi"),
         new($"Candidature solo in DM su {Social.Any}, con un reel di presentazione"),
         new($"Presentarsi direttamente in sede, a {City.Any.Fissato}, di {Giorni.Any} alle {TimeSlot.Mattina}"),
-        new($"Chiedere di {Nome.F}, la moglie del titolare, che decide tutto"),
+        new($"Chiedere di {Nome.F}, la moglie del {Capo}, che decide tutto"),
     };
 
     // ══ L'ANNUNCIO, in ordine: azienda, requisiti, paga sempre; il resto c'è o non c'è ═══════
