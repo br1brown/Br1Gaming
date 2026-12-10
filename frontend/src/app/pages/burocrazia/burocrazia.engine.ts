@@ -986,6 +986,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         clockMin += cost; queueMin += cost; hooks.onFlash(); emitClock();
         // Salva il progresso a ogni timbro (non all'ultimo: lì la pratica è conclusa e endGame pulisce).
         if (gotStamp && !winPending) saveRun();
+        pendingBurst = gotStamp ? { oid, big: winPending } : null;   // la festa parte quando si chiude la finestra (ora coprirebbe la mappa)
         hooks.onServe({ header: t('buroServeHeader'), office: officeFull(oid), lines, cost: t('buroCost', Math.round(cost), hhmm(clockMin)), next });
     }
     // Tappa a casa: recuperi il documento mancante e torni all'ufficio. Nessun timbro, piccolo costo.
@@ -1003,6 +1004,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
     function dismissServe(): void {
         if (!serveOpen) return;
         serveOpen = false; hooks.onServe(null); paused = false;
+        if (pendingBurst) { const o = OFFICES[pendingBurst.oid]; burst(o.bx, o.by, pendingBurst.big); pendingBurst = null; }
         if (winPending) { endGame(true); return; }
         if (clockMin >= CLOSE_MIN) { endGame(false); return; }
         updatePrat();
@@ -1451,6 +1453,49 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         for (let i = textN; i < texts.length; i++) if (texts[i].visible) texts[i].setVisible(false);
     }
 
+    // ---- zoom fluido ----
+    // Rotella e bottoni spostano un BERSAGLIO; lo zoom lo raggiunge in ~0,2 s tenendo fermo il centro dello
+    // schermo (prima saltava di colpo e la camera recuperava a strappi).
+    let zoomTarget = zoom;
+    function setZoom(z: number): void {
+        const cx = (camX + W / 2) / zoom, cy = (camY + H / 2) / zoom;   // punto del mondo al centro dello schermo
+        zoom = z; camX = cx * zoom - W / 2; camY = cy * zoom - H / 2; clampCamera();
+    }
+    function easeZoom(dt: number): void {
+        if (zoom === zoomTarget) return;
+        const k = 1 - Math.exp(-Math.min(dt, 0.1) * 16), z = zoom + (zoomTarget - zoom) * k;
+        setZoom(Math.abs(zoomTarget - z) < 0.002 ? zoomTarget : z);
+    }
+
+    // ---- festa del timbro (particelle Phaser) ----
+    // Coriandoli che schizzano dallo sportello appena timbrato; più fitti e dorati sull'ultimo timbro.
+    // Niente con meno movimento: il riscontro resta la scritta e il suono.
+    let pendingBurst: { oid: number; big: boolean } | null = null;
+    // Un fotogramma per colore (non il tint: il renderer Canvas2D di Phaser lo ignora e uscirebbero bianchi).
+    const CONFETTI_GOLD = ['#FFD23F', '#FFE7A6', '#F2B441'], CONFETTI_MIX = ['#9CE37D', '#38E1C6', '#FFD23F', '#F58CC1', '#B084F5'];
+    let confetti: PhaserT.GameObjects.Particles.ParticleEmitter | null = null;
+    function burst(x: number, y: number, big: boolean): void {
+        if (!scene || reduceMotion) return;
+        const all = [...CONFETTI_GOLD, ...CONFETTI_MIX];
+        if (!confetti) {
+            if (!scene.textures.exists('buro.confetti')) {
+                const off = document.createElement('canvas'); off.width = 8 * all.length; off.height = 5;
+                const c = off.getContext('2d'); if (!c) return;
+                all.forEach((col, i) => { c.fillStyle = col; c.fillRect(i * 8, 0, 8, 5); });
+                const tex = scene.textures.addCanvas('buro.confetti', off);
+                all.forEach((_, i) => tex?.add(String(i), 0, i * 8, 0, 8, 5));
+            }
+            confetti = scene.add.particles(0, 0, 'buro.confetti', {
+                emitting: false, lifespan: { min: 800, max: 1400 }, speed: { min: 140, max: 380 }, angle: { min: 205, max: 335 },
+                gravityY: 480, rotate: { min: 0, max: 360 }, scale: { start: 1.3, end: 0.5 }, alpha: { start: 1, end: 0 },
+            }).setDepth(D_OVER - 1);
+        }
+        const from = big ? 0 : CONFETTI_GOLD.length, n = big ? CONFETTI_GOLD.length : CONFETTI_MIX.length;
+        confetti.setEmitterFrame(Array.from({ length: n }, (_, i) => String(from + i)));   // oro sull'ultimo timbro, colori sugli altri
+        const r = raw(x, y);
+        confetti.explode(big ? 110 : 50, r.x, r.y - 30 / ZOOM_BASE);
+    }
+
     // ---- loop (quello di Phaser) ----
     let prevCrit = false;
     // Qualità adattiva: misura il tempo-frame (EMA) e, se il device resta sotto ~33fps per qualche secondo
@@ -1462,7 +1507,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         // Auto-riparazione: se una race SSR/hydration ha lasciato il canvas non dimensionato
         // (stage cresciuto ma ResizeObserver non scattato), ridimensiona qui invece di disegnare nel nulla.
         if (stageEl.clientWidth !== W || stageEl.clientHeight !== H) setupCanvas();
-        update(Math.min(0.05, rawMs / 1000)); render();
+        easeZoom(rawMs / 1000); update(Math.min(0.05, rawMs / 1000)); render();
         const frameMs = rawMs > 120 ? frameEMA : rawMs;   // ignora spike isolati (tab nascosta/GC)
         frameEMA += (frameMs - frameEMA) * 0.08; warmupMs += frameMs;
         if (!lite && warmupMs > 2500) {                    // valuta solo dopo il warmup di caricamento
@@ -1531,7 +1576,8 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         setPalette: (p: Palette) => { pal = p; visCache.clear(); vecCache.clear(); scene?.cameras.main.setBackgroundColor(p.void); },   // i colori "visibili" dei prop dipendono dal terreno → ricalcolo al cambio tema
         setReduceMotion: (v: boolean) => { reduceMotion = v; },
         // Limite di zoom-out = "mappa intera" (fitAllZoom, sotto ZOOM_MIN); zoom-in fino a ZOOM_MAX.
-        zoomBy: (factor: number) => { zoom = clamp(zoom * factor, Math.min(ZOOM_MIN, fitAllZoom()), ZOOM_MAX); clampCamera(); hooks.onZoom(zoom); },
+        // Lo zoom va verso il bersaglio con un'animazione breve (vedi easeZoom), subito con meno movimento.
+        zoomBy: (factor: number) => { zoomTarget = clamp(zoomTarget * factor, Math.min(ZOOM_MIN, fitAllZoom()), ZOOM_MAX); if (reduceMotion) setZoom(zoomTarget); hooks.onZoom(zoomTarget); },
         doAction: () => { Sound.unlock(); doAction(); },
         doDismount: () => { Sound.unlock(); doDismount(); },
         confirmStart: () => { Sound.unlock(); if (tut === 3) openIntro(); },
