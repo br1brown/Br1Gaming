@@ -164,6 +164,10 @@ export const AppPages = {
     GeneratoreCondiviso: 'app.generatore.condiviso',
     // Un solo PageType per tutte le storie (/avventura/:slug), stesso motivo.
     Storia: 'app.avventura.storia',
+    // Pagine indice delle sezioni senza una pagina propria: /avventura, /utility, /app.
+    Storie: 'app.avventura.indice',
+    Utility: 'app.utility.indice',
+    App: 'app.parodia.indice',
     GameDuceNonDuce: 'app.gioco.ducenonduce',
     GameBurocrazia: 'app.gioco.burocrazia',
     GameUmarell: 'app.gioco.umarell',
@@ -374,6 +378,14 @@ export const appPagesDecl: SitePageInput[] = [
         path: 'avventura',
         title: 'avventura',
         children: [
+            // Index del gruppo: `/avventura` rende il palinsesto delle storie, come pagina a sé.
+            {
+                path: '',
+                title: 'storie',
+                description: 'Le avventure interattive a bivi di Br1: scegli tu come va a finire.',
+                pageType: AppPages.Storie,
+                component: () => import('./storie/storie.component').then(m => m.StorieComponent),
+            },
             {
                 path: ':slug',
                 title: 'avventura',
@@ -395,16 +407,35 @@ export const appPagesDecl: SitePageInput[] = [
     ...GIOCHI.map(({ nome: _nome, copertina: _copertina, ...pagina }) => pagina),
 
     // ── Strumenti e app: generati dal registro STRUMENTI sopra ──
-    // Parent senza component: fanno solo da prefisso di path (/utility/translator, /app/etero-in-affitto).
+    // Ogni categoria ha la sua pagina indice (/utility, /app: le televendite di quella categoria),
+    // poi le pagine degli strumenti (/utility/translator, /app/etero-in-affitto).
     {
         path: 'utility',
         title: 'utility',
-        children: STRUMENTI.filter(s => s.categoria === 'utility').map(soloPagina),
+        children: [
+            {
+                path: '',
+                title: 'utility',
+                description: 'Gli strumenti di Br1: utili, più o meno.',
+                pageType: AppPages.Utility,
+                component: () => import('./strumenti/strumenti.component').then(m => m.StrumentiComponent),
+            },
+            ...STRUMENTI.filter(s => s.categoria === 'utility').map(soloPagina),
+        ],
     },
     {
         path: 'app',
         title: 'appFinte',
-        children: STRUMENTI.filter(s => s.categoria === 'app').map(soloPagina),
+        children: [
+            {
+                path: '',
+                title: 'appFinte',
+                description: 'Le app finte di Br1: parodie delle app nate con un prompt.',
+                pageType: AppPages.App,
+                component: () => import('./strumenti/strumenti.component').then(m => m.StrumentiComponent),
+            },
+            ...STRUMENTI.filter(s => s.categoria === 'app').map(soloPagina),
+        ],
     },
 
     // ── Checkout condiviso ───────────────────────────────────────
