@@ -8,8 +8,8 @@ import { PageType } from '../../../site';
 
 /**
  * Sezione "Generatori": titolo, CTA verso i Piaciuti in cima (ne raccolgono gli output) e griglia
- * completa dei generatori. È la "lista di generatori" riusabile sia in home sia nella pagina
- * dedicata `/generatori`: recupera da sé l'elenco (resource reattiva, attiva anche in SSR) e fa il
+ * completa dei generatori. È la "lista di generatori" riusabile nella pagina dedicata
+ * `/generatori`: recupera da sé l'elenco (resource reattiva, attiva anche in SSR) e fa il
  * mapping slug→card/rotta — chi la ospita non deve passarle i dati.
  */
 @Component({
@@ -25,10 +25,6 @@ export class GeneratorsSectionComponent {
     protected readonly rowClass = 'row-cols-2 row-cols-lg-5';
     /** Mostra la CTA verso i Piaciuti. Default: true (vivono accanto ai generatori). */
     readonly showPiaciutiCta = input(true);
-    /** Livello del titolo: 1 nella pagina dedicata, 2 dove la pagina ha già il suo h1 (la home). */
-    readonly headingLevel = input<1 | 2>(1);
-    /** Riga facoltativa sotto il titolo (chiave i18n). */
-    readonly subtitleKey = input<string | null>(null);
 
     /** Per il link interno nel template (CTA verso i Piaciuti). */
     protected readonly PageType = PageType;

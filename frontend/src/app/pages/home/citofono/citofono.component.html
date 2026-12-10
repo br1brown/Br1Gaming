@@ -1,0 +1,25 @@
+<h2 id="citofono-titolo" class="h4 fw-bold mb-3 section-heading-scrim">{{ 'generatori' | translate }}</h2>
+
+<!-- La placca: un campanello per generatore, in colonna dal più caustico al più innocuo (su desktop
+     due colonne che si leggono dall'alto in basso, come una pulsantiera di condominio). -->
+<div class="citofono" role="group" aria-labelledby="citofono-titolo">
+    <ul class="citofono-pulsanti">
+        @if (loading() && generatori().length === 0) {
+        @for (n of segnaposto; track n) {
+        <li class="placeholder-glow" aria-hidden="true"><span class="placeholder citofono-segnaposto"></span></li>
+        }
+        } @else {
+        @for (g of generatori(); track g.slug; let i = $index) {
+        <li>
+            <button #b type="button" class="citofono-campanello" (click)="suona(g, b)">
+                <span class="citofono-piano" aria-hidden="true">{{ i + 1 }}</span>
+                <img [appAsset]="'generator.' + g.slug" [appAssetWidth]="125" alt="" class="citofono-foto" loading="lazy">
+                <span class="citofono-targhetta">{{ g.name }}</span>
+                <span class="citofono-tasto" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
+            </button>
+        </li>
+        }
+        }
+    </ul>
+    <p class="citofono-griglia small mb-0" aria-hidden="true">{{ 'citofonoParla' | translate }}</p>
+</div>

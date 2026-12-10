@@ -1,0 +1,125 @@
+@use 'engine/base/lib' as lib;
+
+/* La placca del citofono: una superficie del tema con bordo e ombra, i campanelli in colonna.
+   Colori per ruolo (superficie, testo, primary): segue tono e design system. */
+.citofono {
+    padding: var(--space-3);
+    border-radius: var(--elevazioneRaggio);
+    border: 1px solid var(--colorSurfaceBorder);
+    background: var(--colorSurface);
+    color: var(--colorSurfaceText);
+    box-shadow: var(--shadowElevated);
+}
+
+.citofono-pulsanti {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* Da desktop due colonne che si leggono dall'alto in basso: l'ordine resta quello del catalogo. */
+@media (min-width: #{lib.$bp-md}) {
+    .citofono-pulsanti {
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: repeat(5, auto);
+        grid-auto-flow: column;
+        column-gap: var(--space-3);
+    }
+}
+
+.citofono-campanello {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    inline-size: 100%;
+    min-block-size: 3.5rem;
+    padding: var(--space-2);
+    border: 1px solid var(--colorSurfaceBorder);
+    border-radius: var(--elevazioneRaggio);
+    background: transparent;
+    color: inherit;
+    text-align: start;
+    transition: background-color var(--movimentoMicro);
+}
+
+@media (hover: hover) {
+    .citofono-campanello:hover {
+        background-color: color-mix(in srgb, currentColor var(--velatura), transparent);
+    }
+}
+
+.citofono-piano {
+    flex: 0 0 auto;
+    inline-size: 1.75rem;
+    font-family: var(--bs-font-terminale);
+    font-size: var(--fs-sm);
+    color: var(--bs-secondary-color);
+    text-align: center;
+}
+
+.citofono-foto {
+    flex: 0 0 auto;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    border-radius: 50%;
+    object-fit: cover;
+    object-position: center 20%;
+}
+
+/* La targhetta col cognome: il nome del generatore, nel carattere da terminale del sito. */
+.citofono-targhetta {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    font-family: var(--bs-font-terminale);
+    font-weight: 700;
+}
+
+/* Il tasto rotondo: si «preme» al tocco. */
+.citofono-tasto {
+    flex: 0 0 auto;
+    display: inline-grid;
+    place-items: center;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    border-radius: 50%;
+    background: var(--colorPrimary);
+    color: var(--colorPrimaryText);
+    box-shadow: inset 0 -3px 0 color-mix(in srgb, black 25%, transparent);
+    transition: transform var(--movimentoMicro), box-shadow var(--movimentoMicro);
+}
+
+.citofono-campanello:active .citofono-tasto {
+    transform: translateY(2px);
+    box-shadow: inset 0 -1px 0 color-mix(in srgb, black 25%, transparent);
+}
+
+.citofono-tasto i { transition: transform var(--movimentoMicro); }
+
+@media (hover: hover) {
+    .citofono-campanello:hover .citofono-tasto i { transform: translateX(2px); }
+}
+
+.citofono-segnaposto {
+    display: block;
+    block-size: 3.5rem;
+    border-radius: var(--elevazioneRaggio);
+}
+
+/* La griglia dell'altoparlante sotto i campanelli, con la scritta. */
+.citofono-griglia {
+    margin-block-start: var(--space-3);
+    padding-block-start: var(--space-3);
+    border-block-start: 1px dashed var(--colorSurfaceBorder);
+    font-family: var(--bs-font-terminale);
+    color: var(--bs-secondary-color);
+    text-align: center;
+    letter-spacing: var(--ls-wide);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .citofono-campanello, .citofono-tasto { transition: none; }
+    .citofono-tasto i { transition: none; }
+}
