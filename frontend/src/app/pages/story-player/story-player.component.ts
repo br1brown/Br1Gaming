@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { LoadingComponent } from '../../core/engine/components/loading/loading.component';
-import { afterNextRender, Component, computed, inject, signal } from '@angular/core';
+import { afterNextRender, Component, computed, inject } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router } from '@angular/router';
 import { StoryPlayerFacade } from '../../core/services/story-player.facade';

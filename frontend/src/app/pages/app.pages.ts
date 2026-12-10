@@ -132,7 +132,7 @@ function checkoutContentLoader(): ContentLoader {
  *  `ContentLoaderContext.params` (solo i `:segmenti` della rotta, questa non ne ha): letto qui dal
  *  Router. Riusata anche per il ricaricato client al cambio filtro, vedi piaciuti.component.ts. */
 function piaciutiContentLoader(): ContentLoader {
-    return (ctx) => {
+    return () => {
         const api = inject(ApiService);
         const router = inject(Router);
         return (async (): Promise<ContentLoaderResult> => {
