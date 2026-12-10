@@ -1,22 +1,18 @@
 <section aria-labelledby="sala-giochi-titolo">
     <h2 id="sala-giochi-titolo" class="h3 fw-bold mb-3">{{ 'giochi' | translate }}</h2>
 
-    <ul class="row row-cols-2 row-cols-md-3 row-cols-xl-4 g-3 g-md-4 list-unstyled mb-0">
+    <ul class="row row-cols-1 row-cols-lg-2 row-cols-xl-4 g-4 list-unstyled mb-0">
         @for (c of cabinati; track c.pageType) {
         <li class="col">
             <div class="card h-100 border-3 rounded-4 shadow lift-on-hover text-center overflow-hidden">
                 <!-- Insegna luminosa: il nome del gioco, ed è il link -->
-                <div class="card-header text-bg-warning fw-bold font-monospace text-uppercase small py-2 rounded-top-4">
+                <div class="card-header text-bg-warning fw-bold font-monospace text-uppercase small py-2 rounded-top-4 flex-grow-1 d-flex align-items-center justify-content-center">
                     <a [appPage]="c.pageType" class="stretched-link text-reset text-decoration-none">{{ c.nome | translate }}</a>
                 </div>
 
-                <div class="card-body bg-body-tertiary p-2 p-md-3 d-flex flex-column justify-content-end">
-                    <!-- Schermo -->
-                    <div class="border border-4 rounded-3 overflow-hidden shadow-sm">
-                        <img [appAsset]="c.copertina" [appAssetWidth]="480" alt="" class="img-fluid d-block" loading="lazy">
-                    </div>
-                </div>
-
+                <!-- La copertina OG, a filo della card. L'insegna sopra cresce (flex-grow-1): se un nome va
+                     su due righe le altre si allungano in giallo, e le immagini restano allineate. -->
+                <img [appAsset]="c.copertina" [appAssetWidth]="640" alt="" class="card-img-bottom" loading="lazy">
             </div>
         </li>
         }
