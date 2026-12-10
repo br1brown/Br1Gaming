@@ -35,7 +35,12 @@
     <li class="list-group-item p-0">
         <button #b type="button" class="list-group-item-action border-0 bg-transparent d-flex align-items-center gap-2 gap-md-3 w-100 px-2 px-md-3 py-2 text-start" (click)="suona(g, b)">
             <img [appAsset]="'generator.' + g.slug" [appAssetWidth]="125" alt="" width="44" height="44" class="rounded-circle object-fit-contain bg-body-tertiary flex-shrink-0" loading="lazy">
-            <span class="font-monospace fw-bold">{{ g.name }}</span>
+            <span class="d-flex flex-column">
+                <span class="font-monospace fw-bold">{{ g.name }}</span>
+                @if (g.description) {
+                <span class="small text-body-secondary">{{ g.description }}</span>
+                }
+            </span>
         </button>
     </li>
 </ng-template>
