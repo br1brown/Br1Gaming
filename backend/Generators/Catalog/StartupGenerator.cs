@@ -486,7 +486,7 @@ public sealed class StartupGenerator : GeneratorBase
     internal static readonly Tag ChiusaNodo = new("chiusa_nodo")
     {
         "", ", e considera la questione chiusa", ", e per lui il discorso finisce lì",
-        ", ma lo archivia come un dettaglio", ", e passa al punto successivo",
+        ", e lo archivia come un dettaglio", ", e passa al punto successivo",
     };
 
     internal static readonly Tag Nodo = new("nodo")
