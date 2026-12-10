@@ -1283,7 +1283,8 @@ public static class SharedContent
     /// all'orario. Le fasce PRINCIPALI coprono l'INTERA giornata senza buchi, alla convenzione italiana:
     /// notte 1-4, mattina 5-12, pomeriggio 13-18, sera 19→1 (19:00 fino a mezzanotte inclusa, 00:xx —
     /// l'ora 24 fa il giro di boa a 00 via modulo nel motore). <see cref="Serata"/> è una fascia AGGIUNTIVA
-    /// che si sovrappone (aperitivo/dopocena, 17-21): essendo una forzatura nostra, la sua locuzione è "sera".</summary>
+    /// che si sovrappone (aperitivo, 17-21): essendo una forzatura nostra, la sua locuzione è "sera". Sottoinsiemi
+    /// delle principali, per quando l'ordine fra due orari conta: <see cref="PrimoMattino"/> e <see cref="Dopocena"/>.</summary>
     /// <param name="Nome">Nome della fascia (identità del token <c>[time-nome]</c>).</param>
     /// <param name="OraMin">Ora minima inclusa.</param>
     /// <param name="OraMax">Ora massima inclusa (24 = mezzanotte, resa 00 col modulo).</param>
@@ -1300,6 +1301,12 @@ public static class SharedContent
         public static readonly TimeSlot Sera = new("sera", 19, 24, "sera");
         /// <summary>Serata (aperitivo/dopocena): 17-21, si sovrappone a pomeriggio/sera. Forzatura nostra → locuzione "sera".</summary>
         public static readonly TimeSlot Serata = new("serata", 17, 21, "sera");
+        /// <summary>Primo mattino: 5-8 → "di mattina". Un sottoinsieme della mattina per ciò che comincia
+        /// presto (un turno, una sveglia): non sconfina mai nel mezzogiorno.</summary>
+        public static readonly TimeSlot PrimoMattino = new("primo-mattino", 5, 8, "mattina");
+        /// <summary>Dopocena: 19-23 → "di sera". Come <see cref="Sera"/>, ma senza il giro di mezzanotte:
+        /// niente "00:59 di sera", per ciò che finisce o comincia a un'ora ancora serale.</summary>
+        public static readonly TimeSlot Dopocena = new("dopocena", 19, 23, "sera");
 
         /// <summary>Token per il <c>Raw</c> (identità della frase); l'orario vero lo genera il motore.</summary>
         public override string ToString() => $"[time-{Nome}]";

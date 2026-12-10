@@ -1,4 +1,3 @@
-using System.Globalization;
 using City = Backend.Generators.SharedContent.City;
 using Cognome = Backend.Generators.SharedContent.Cognome;
 using Eta = Backend.Generators.SharedContent.Eta;
@@ -136,7 +135,7 @@ public sealed class AnnunciGenerator : GeneratorBase
         new($"altezza minima 1,{75..89} m, anche per il centralino"),
         new($"taglia massima {38..42}: la divisa è una sola, e l'ha già usata la ragazza di prima"),
         "la fede calcistica deve essere quella del titolare, e anche quella religiosa",
-        new($"si richiede una foto recente, scattata dopo le {TimeSlot.Serata}, in costume"),
+        new($"si richiede una foto recente, scattata dopo le {TimeSlot.Dopocena}, in costume"),
         "sposata sì, ma con un marito che non chiami in orario di lavoro",
         "accento del posto obbligatorio, ma senza dialetto davanti ai clienti",
         new($"preferibilmente sotto i {22..26} anni: con l'età poi si cominciano a chiedere i contributi"),
@@ -151,40 +150,35 @@ public sealed class AnnunciGenerator : GeneratorBase
         new($"Indispensabili: {Requisito} e {Requisito}. Titolo preferenziale: {Requisito}", 2),
     };
 
-    // ══ 4. LA PAGA: cifra mensile tonda, orari, e il conto all'ora fatto dal narratore ═══════
-    // Le voci si costruiscono qui sotto da tutte le combinazioni di stipendio, ore e giorni, così il
-    // conto è sempre giusto: 450 € per 14 ore al giorno, 5 su 7, fanno 1,60 € l'ora (4,33 settimane al mese).
+    // ══ 4. LA PAGA: cifra mensile tonda, orari pescati dalle fasce, e il conto lasciato a te ════
+    // Gli orari escono dalle fasce condivise, in un ordine che le fasce stesse garantiscono (primo
+    // mattino < pomeriggio < dopocena < notte): un turno non finisce mai prima di cominciare. La paga
+    // oraria non si scrive: con orari a caso non si può calcolare qui, e lasciarla a chi legge è più
+    // spocchioso.
 
-    private static readonly int[] Stipendi = [300, 350, 400, 450, 500, 600, 650];
-    private static readonly (int Ore, string Orario)[] Turni =
-    [
-        (8, "dalle 9 alle 17, pausa pranzo di 15 minuti in piedi"),
-        (10, "dalle 8 alle 18, con pausa a discrezione del titolare"),
-        (11, "dalle 9:30 alle 20:30, pausa pranzo alle 12 per 30 minuti"),
-        (12, "dalle 8 alle 20, pausa dalle 12 alle 13"),
-        (13, "spezzato, dalle 7 alle 14 e dalle 17 alle 23"),
-        (14, "dalle 8 alle 22, un'ora di pausa se c'è poca gente"),
-        (15, "dalle 7 alle 14 e poi dalle 16 alle 24"),
-    ];
-    private static readonly int[] GiorniLavorati = [5, 6, 7];
+    internal static readonly Tag Stipendio = new("stipendio_annunci") { "300", "350", "400", "450", "500", "600", "650" };
 
-    internal static readonly Tag Paga = CreaPaga();
-
-    private static Tag CreaPaga()
+    internal static readonly Tag Orario = new("orario_annunci")
     {
-        var it = CultureInfo.GetCultureInfo("it-IT");
-        var tag = new Tag("paga_annunci");
-        foreach (var euro in Stipendi)
-            foreach (var (ore, orario) in Turni)
-                foreach (var giorni in GiorniLavorati)
-                {
-                    var oreMese = ore * giorni * 4.33;
-                    var allOra = (euro / oreMese).ToString("0.00", it);
-                    var giornate = giorni == 7 ? "7 giorni su 7" : $"{giorni} giorni su 7";
-                    tag.Add($"Retribuzione: {euro} € al mese. Orario: {orario}, {giornate}. Fatti due conti: {allOra} € l'ora");
-                }
-        return tag;
-    }
+        new($"dalle {TimeSlot.PrimoMattino} alle {TimeSlot.Dopocena}, pausa pranzo di {10..20} minuti in piedi", 3),
+        new($"dalle {TimeSlot.PrimoMattino} alle {TimeSlot.Dopocena}, pausa a discrezione del titolare", 2),
+        new($"spezzato, dalle {TimeSlot.PrimoMattino} alle {TimeSlot.Pomeriggio} e poi dalle {TimeSlot.Dopocena} a chiusura", 3),
+        new($"da apertura a chiusura, cioè dalle {TimeSlot.PrimoMattino} alle {TimeSlot.Notte}", 2),
+        new($"dalle {TimeSlot.Pomeriggio} alle {TimeSlot.Notte}, e si riapre alle {TimeSlot.PrimoMattino}", 2),
+    };
+
+    internal static readonly Tag Conto = new("conto_annunci")
+    {
+        "Fatti due conti", "La paga oraria calcolala tu: è la prima prova del colloquio",
+        "Il conto all'ora non lo scriviamo, per pudore", "Fatti due conti, noi li abbiamo già fatti",
+        "Se fai il conto all'ora, non sei la persona giusta",
+    };
+
+    internal static readonly Tag Paga = new("paga_annunci")
+    {
+        new($"Retribuzione: {Stipendio} € al mese. Orario: {Orario}, {5..7} giorni su 7. {Conto}"),
+        new($"Retribuzione: {Stipendio} € al mese, sì, a {City.Any.Fissato}. Orario: {Orario}, {5..7} giorni su 7. {Conto}"),
+    };
 
     /// <summary>Come si presenta la paga quando non è un numero.</summary>
     internal static readonly Tag PagaVaga = new("paga_vaga_annunci")
@@ -206,7 +200,7 @@ public sealed class AnnunciGenerator : GeneratorBase
         "450 € per i primi due mesi, poi 600, sempre stessi orari",
         "Contratto di 3 mesi. E dopo i 3 mesi? Via",
         new($"Prova non retribuita di {2..3} settimane, con possibilità di prova successiva"),
-        new($"Colloquio di gruppo {Giorni.Any} alle {TimeSlot.Serata}, con prova pratica fino a chiusura (non pagata, è un colloquio)"),
+        new($"Colloquio di gruppo {Giorni.Any} alle {TimeSlot.Dopocena}, con prova pratica fino a chiusura (non pagata, è un colloquio)"),
         new($"Si comincia a {Mesi.Any}, il primo stipendio arriva a {Mesi.Any}, se tutto va bene"),
         "Iniziale periodo di formazione gratuito, in cui la formazione la fai tu al nuovo arrivato",
         "300 € per i primi due mesi (non al mese: per i due mesi)",
@@ -300,7 +294,7 @@ public sealed class AnnunciGenerator : GeneratorBase
 
     internal static readonly Tag Retribuzione = new("retribuzione_annunci")
     {
-        new($"{Paga}"), new($"{Paga}. Sì, a {City.Any.Fissato}"), new($"{PagaVaga}"),
+        new($"{Paga}", 2), new($"{PagaVaga}"),
     };
     internal static readonly Tag ConMansioni = new("con_mansioni_annunci")
     {
