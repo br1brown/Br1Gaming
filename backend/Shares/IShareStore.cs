@@ -22,7 +22,4 @@ public interface IShareStore
     /// <param name="limit">Numero massimo di voci.</param>
     /// <param name="slug">Se valorizzato, restringe al solo generatore con quello slug.</param>
     IReadOnlyList<ShareEntry> GetRecent(int limit, string? slug = null);
-
-    /// <summary>Numero di generazioni condivise per ciascun generatore (slug → conteggio).</summary>
-    IReadOnlyDictionary<string, int> Counts();
 }

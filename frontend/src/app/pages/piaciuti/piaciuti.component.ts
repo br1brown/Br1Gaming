@@ -13,9 +13,6 @@ import { ContestoSito, PageType } from '../../site';
 import { applyPathParams } from '../../core/engine/siteBuilder';
 import { injectIsBrowser } from '../../core/engine/utils/platform';
 
-// Quante generazioni mostrare per generatore nella panoramica prima del link "Vedi tutte".
-const PREVIEW_LIMIT = 6;
-
 interface PiaciutoCard {
     id: string;
     markdown: string;
@@ -32,19 +29,15 @@ interface PiaciutoGroup {
     /** Path REALE (già risolto sullo slug) del playground del generatore: `${path}/${card.id}` è il
      *  link diretto alla singola voce. */
     path: string;
-    /** Carte mostrate (in panoramica sono troncate a PREVIEW_LIMIT). */
+    /** Tutte le carte caricate per questo generatore: niente anteprima né "Vedi tutte". */
     cards: PiaciutoCard[];
-    /** Totale caricato per questo generatore (per il contatore di "Vedi tutte"). */
-    total: number;
-    /** true se ci sono più generazioni di quelle mostrate (panoramica). */
-    hasMore: boolean;
 }
 
 /**
  * Raccolta pubblica dei piaciuti, con due modalità distinte dal query param `?gen=<slug>` (bind via
  * withComponentInputBinding):
- *  - panoramica (senza `gen`): una sezione per generatore, in ordine di catalogo, con anteprima
- *    troncata e link "Vedi tutte" verso la modalità filtrata;
+ *  - panoramica (senza `gen`): una sezione per generatore, in ordine di catalogo, con tutte le
+ *    generazioni caricate (le 200 più recenti), senza anteprima né "Vedi tutte";
  *  - per generatore (`?gen=auto`): la lista completa di quel solo generatore (filtrata server-side).
  * Entrambe indicizzate: risolte in SSR via `piaciutiContentLoader` (app.pages.ts), non più caricate
  * lato client — a differenza della SINGOLA frase condivisa (`/generatori/<slug>/:id`), sempre
@@ -115,9 +108,6 @@ export class PiaciutiComponent extends PageBaseComponent<PiaciutiPageContent> {
     private readonly entries = signal<ShareEntry[] | null>(null);
     /** Catalogo dei generatori in ordine, per raggruppare e dare i nomi. */
     private readonly generators = signal<GeneratorInfo[]>([]);
-    /** Conteggio reale per generatore (slug → totale): la panoramica carica solo un'anteprima,
-     *  quindi il numero in "Vedi tutte (N)" viene da qui, non dalle voci caricate. */
-    private readonly counts = signal<Record<string, number>>({});
 
     /** Slug del generatore attualmente filtrato (modalità per-generatore), o null (panoramica). */
     readonly filterSlug = computed(() => this.gen() || null);
@@ -149,25 +139,15 @@ export class PiaciutiComponent extends PageBaseComponent<PiaciutiPageContent> {
         const sources = this.generators().filter(g =>
             bySlug.has(g.slug) && (!filtered || g.slug === filtered));
 
-        const counts = this.counts();
         // Un solo PageType per tutti i generatori (/generatori/:slug): il path REALE (per il link
         // da copiare negli appunti) si risolve qui, sostituendo :slug.
         const generatorPath = ContestoSito.getPath(PageType.Generatore) ?? '/generatori/:slug';
-        return sources.map(g => {
-            const all = bySlug.get(g.slug)!;
-            // In panoramica si tronca all'anteprima; in modalità filtrata si mostra tutto.
-            const cards = filtered ? all : all.slice(0, PREVIEW_LIMIT);
-            // Totale reale dai conteggi (panoramica); in modalità filtrata sono già tutte caricate.
-            const total = filtered ? all.length : (counts[g.slug] ?? all.length);
-            return {
-                slug: g.slug,
-                name: g.name,
-                path: applyPathParams(generatorPath, { slug: g.slug }, 'PiaciutiComponent'),
-                cards,
-                total,
-                hasMore: !filtered && total > cards.length,
-            };
-        });
+        return sources.map(g => ({
+            slug: g.slug,
+            name: g.name,
+            path: applyPathParams(generatorPath, { slug: g.slug }, 'PiaciutiComponent'),
+            cards: bySlug.get(g.slug)!,
+        }));
     });
 
     constructor() {
@@ -179,10 +159,9 @@ export class PiaciutiComponent extends PageBaseComponent<PiaciutiPageContent> {
             if (!content) return;
             this.entries.set(content.shares);
             this.generators.set(content.generators);
-            this.counts.set(content.counts);
         });
 
-        // Cambio di `?gen=` a pagina già montata (link "Vedi tutte"/"Tutti i generatori"): la
+        // Cambio di `?gen=` a pagina già montata (link "Tutti i generatori", o dalla pagina di un generatore): la
         // resource generica di PageBaseComponent osserva solo pageType/lang/:slug di rotta, non i
         // query param, quindi non si ri-esegue da sola per questo — richiamiamo qui lo STESSO
         // resolver (nessuna logica di fetch duplicata). Il valore iniziale di `gen` arriva già
@@ -203,6 +182,5 @@ export class PiaciutiComponent extends PageBaseComponent<PiaciutiPageContent> {
         if (!content) return;
         this.entries.set(content.shares);
         this.generators.set(content.generators);
-        this.counts.set(content.counts);
     }
 }

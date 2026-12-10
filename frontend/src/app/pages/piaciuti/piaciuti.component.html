@@ -20,16 +20,9 @@
         } @else {
             @for (group of list; track group.slug) {
             <section class="mb-5">
-                <div class="d-flex justify-content-between align-items-baseline mb-3">
-                    <h2 class="h5 fw-bold mb-0">
-                        <a [appPage]="generatorPageType" [appPageParams]="{ slug: group.slug }" class="text-decoration-none">{{ group.name }}</a>
-                    </h2>
-                    @if (group.hasMore) {
-                    <a class="small text-decoration-none" [appPage]="PageType.Piaciuti" [appPageQueryParams]="{ gen: group.slug }">
-                        {{ 'condivisiVediTutte' | translate }} ({{ group.total }})
-                    </a>
-                    }
-                </div>
+                <h2 class="h5 fw-bold mb-3">
+                    <a [appPage]="generatorPageType" [appPageParams]="{ slug: group.slug }" class="text-decoration-none">{{ group.name }}</a>
+                </h2>
                 <div class="row g-3">
                     @for (card of group.cards; track card.id) {
                     <div class="col-12 col-md-6 col-lg-4">

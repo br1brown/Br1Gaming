@@ -71,12 +71,6 @@ public sealed class FileShareStore : IShareStore
             .Take(limit)
             .ToList();
 
-    /// <inheritdoc />
-    public IReadOnlyDictionary<string, int> Counts() =>
-        _entries.Values
-            .GroupBy(e => e.Slug)
-            .ToDictionary(g => g.Key, g => g.Count());
-
     // Id content-addressed: stesso testo → stesso id → niente doppioni (è il dedup richiesto).
     private static string HashId(string markdown)
     {
