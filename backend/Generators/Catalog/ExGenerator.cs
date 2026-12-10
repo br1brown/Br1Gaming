@@ -614,7 +614,7 @@ public sealed class ExGenerator : GeneratorBase
         new($"Se stasera resti zitta, vuol dire che {2..7} anni insieme non ti importano più. {Scuse}. {Preghiera}", 5),
         new($"Se non rispondi capirò che non ti importa più niente di quello che abbiamo passato insieme per {2..7} anni. L'ho scritto anche sotto al tuo ultimo post su {Social.Profili.Fissato}, tanto per sicurezza, e {Testimoni}, ha messo like", 5),
         new($"Ho parlato con uno psicologo (una volta, ma conta): dice che soffrire così tanto è normale. {Scuse}. {Promesse}, e {Testimoni}, era in sala d'attesa e conferma", 6),
-        new($"Ho già prenotato {Luoghi} per dopodomani e ho pure avvisato {Testimoni}, nel caso ti serva un secondo parere. {Promesse}", 6),
+        new($"Per dopodomani ho già prenotato {Luoghi}, e ho pure avvisato {Testimoni}, nel caso ti serva un secondo parere. {Promesse}", 6),
         new($"A {City.Any} c'è un posticino che mi hai detto ti piaceva: {Testimoni}, dice che dovrei portarti lì. {Preghiera}", 5),
         new($"{Colpa}. {Scuse}. {Promesse}", 5),
         new($"{Promesse}. Se non mi credi, chiedi pure a {Testimoni}", 6),

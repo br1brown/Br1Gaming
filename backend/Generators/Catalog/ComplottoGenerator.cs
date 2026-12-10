@@ -417,7 +417,7 @@ public sealed class ComplottoGenerator : GeneratorBase
         new($"l’attivazione del sistema di riconoscimento facciale globale a partire dalle {TimeSlot.Mattina}"),
         "chiudere i giochi prima dell'inversione programmata dei poli magnetici",
         new($"la sostituzione totale del contante tramite {Vettori}"),
-        new($"preparare il rilascio di una nuova variante sintetica nei condotti di ventilazione {Luoghi}"),
+        new($"preparare il rilascio di una nuova variante sintetica nei condotti di ventilazione delle scuole"),
         new($"sfruttare il blackout elettrico coordinato di {5..13} giorni"),
         new($"attendere che {Precedente} proietti il falso Messia nei cieli"),
         new($"la transizione alimentare obbligatoria a {Sostanze}"),

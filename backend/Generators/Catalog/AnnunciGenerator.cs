@@ -276,17 +276,26 @@ public sealed class AnnunciGenerator : GeneratorBase
     };
 
     // ══ 7. I BENEFIT: un diritto, e la clausola che lo svuota ════════════════════════════════
+    // Due famiglie. Un diritto che il datore può negare (ferie, pausa, malattia) regge una clausola
+    // che lo svuota; un «benefit» che è già una presa in giro da sé (la sedia senza rotelle, la luce
+    // dalla finestra del bagno) va da solo: una clausola dopo non avrebbe niente da revocare.
     // La clausola è invariabile: regge benefit di ogni genere e numero.
 
-    internal static readonly Tag Benefit = new("benefit_annunci")
+    internal static readonly Tag BenefitRevocabile = new("benefit_revocabile_annunci")
     {
-        "accesso ai servizi igienici mantenuti puliti", new($"una postazione condivisa con {3..7} colleghi"),
-        "il riscaldamento", new($"la pausa pranzo, da {5..15} a {40..45} minuti"), "i giorni di malattia",
-        "lo stipendio puntuale nella valuta corrente", new($"un PC aziendale con {Sistema}"),
-        new($"internet fino a {50..500} MB al giorno"), "lo smart working", "i buoni pasto, esclusi i giorni in smart working",
+        "l'accesso ai servizi igienici mantenuti puliti", "il riscaldamento",
+        new($"la pausa pranzo, da {5..15} a {40..45} minuti"), "i giorni di malattia",
+        "lo stipendio puntuale nella valuta corrente", new($"internet fino a {50..500} MB al giorno"),
+        "lo smart working", "i buoni pasto, esclusi i giorni in smart working", "le ferie",
+        "i permessi per visite mediche", "la tredicesima",
+    };
+
+    internal static readonly Tag BenefitBeffa = new("benefit_beffa_annunci")
+    {
+        new($"una postazione condivisa con {3..7} colleghi"), new($"un PC aziendale con {Sistema}"),
         new($"una sedia con {3..4} rotelle su 5"), new($"la visibilità sul nostro profilo {Social.Profili}"),
-        "il WiFi, Sky e le bibite fresche (la TV in camera è da comprare)", new($"le ferie, da concordare con il {Capo}"),
-        "la luce naturale, dalla finestra del bagno", new($"la frutta il {Giorni.Any} (una mela, da dividere in {4..9})"),
+        "il WiFi, Sky e le bibite fresche (la TV in camera è da comprare)",
+        "la luce naturale, dalla finestra del bagno", new($"la frutta di {Giorni.Any} (una mela, da dividere in {4..9})"),
     };
 
     internal static readonly Tag Clausola = new("clausola_annunci")
@@ -300,8 +309,10 @@ public sealed class AnnunciGenerator : GeneratorBase
 
     internal static readonly Tag Benefits = new("benefits_annunci")
     {
-        new($"Offriamo: {Benefit}, {Clausola}", 4),
-        new($"Tra i benefit: {Benefit}, {Clausola}", 3),
+        new($"Offriamo: {BenefitRevocabile}, {Clausola}", 4),
+        new($"Tra i benefit: {BenefitRevocabile}, {Clausola}", 3),
+        new($"Offriamo: {BenefitBeffa}", 3),
+        new($"Tra i benefit: {BenefitBeffa}", 3),
         new($"Bonus «Bisestile»: un giorno di paga in più ogni quattro anni, {Clausola}", 2),
     };
 
