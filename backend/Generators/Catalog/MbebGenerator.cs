@@ -1,5 +1,6 @@
 
 // Alias tipizzati per i contenuti condivisi: niente stringhe magiche nei segnaposto.
+using AppIncontri = Backend.Generators.SharedContent.AppIncontri;
 using City = Backend.Generators.SharedContent.City;
 using Cognome = Backend.Generators.SharedContent.Cognome;
 using Eta = Backend.Generators.SharedContent.Eta;
@@ -450,7 +451,7 @@ public sealed class MbebGenerator : GeneratorBase
         new($"pensa che la {Donne} lo adori, ma in realtà lei ha capito che è solo {Vibes}", 6),
         new($"il suo barbiere dice che è il cliente più {DifettiSociali} che abbia mai avuto", 4),
         new($"il suo personal trainer lo considera {Vibes} e per questo gli fa pagare il doppio", 10),
-        new($"il suo ultimo appuntamento su Tinder lo ha definito _‘{Vibes}, {DifettiSociali}’_, ben diverso dalla bio: _‘{City.Any} - {Professioni.M.Fissato} :-) {Percezione}’_", 7),
+        new($"il suo ultimo appuntamento su {AppIncontri.Etero} lo ha definito _‘{Vibes}, {DifettiSociali}’_, ben diverso dalla bio: _‘{City.Any} - {Professioni.M.Fissato} :-) {Percezione}’_", 7),
         new($"a nessuno piace che faccia il {Professioni.M.Fissato}, e lui se ne vanta", 4),
         new($"nonostante sia {Vibes}, si crede ancora un Don Giovanni e su {Social.Any} si definisce _‘{Percezione} - {City.Any}’_", 7),
         new($"e non stupisce sapere che è {DifettiSociali}", 3),

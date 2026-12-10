@@ -1172,6 +1172,45 @@ public static class SharedContent
     /// nome è sempre giusto. Attenzione al genere ("la domenica"): negli incastri usare forme neutre
     /// tipo <c>"solo di {Giorni.Any}"</c>, che concordano con tutti.
     /// </summary>
+    /// <summary>
+    /// Volti noti della TV e dello spettacolo italiano, da usare come soggetto ("Bruno Vespa ha…") o
+    /// complemento ("con Gerry Scotti"): nomi propri senza articolo, oppure con l'articolo già dentro
+    /// ("il Gabibbo"), così reggono in qualunque posizione tranne dopo una preposizione articolata.
+    /// Non coniabile: sono persone vere, il conio li renderebbe irriconoscibili.
+    /// </summary>
+    internal static class Vip
+    {
+        public static readonly Tag Any = new("vip")
+        {
+            "Bruno Vespa", "Gerry Scotti", "Maria De Filippi", "il Gabibbo", "Mago Otelma",
+            "Wanna Marchi", "Al Bano", "Gigi D'Alessio", "Rita De Crescenzo", "Alberto Angela",
+            "Carlo Conti", "Amadeus", "Barbara D'Urso", "Fabrizio Corona", "Cristiano Malgioglio",
+            "Orietta Berti", "Iva Zanicchi", "Enzo Miccio", "Giucas Casella", "Red Ronnie",
+        };
+    }
+
+    /// <summary>
+    /// App di incontri. Divise per pubblico perché non sono intercambiabili in bocca a chiunque: il
+    /// maschio basico non sta su Grindr. <see cref="Any"/> per chi non ha un pubblico preciso.
+    /// </summary>
+    internal static class AppIncontri
+    {
+        /// <summary>Le app "generaliste", quelle che usa l'etero medio.</summary>
+        public static readonly Tag Etero = new("app-incontri-etero")
+        {
+            "Tinder", "Bumble", "Hinge", "Badoo", "Happn", "Meetic", "Lovoo",
+        };
+
+        /// <summary>Le app di nicchia: queer o per gusti particolari.</summary>
+        public static readonly Tag Altre = new("app-incontri-altre")
+        {
+            "Grindr", "Feeld", "Her", "Raya",
+        };
+
+        /// <summary>Qualunque app di incontri.</summary>
+        public static readonly Tag Any = Tag.Unione("app-incontri", Etero, Altre);
+    }
+
     internal static class Giorni
     {
         public static readonly Tag Any = CostruisciGiorni();
@@ -1182,6 +1221,23 @@ public static class SharedContent
             foreach (var nome in CulturaIt.DateTimeFormat.DayNames)
                 giorni.Add(nome);
             return giorni;
+        }
+    }
+
+    /// <summary>
+    /// I dodici mesi, dal FRAMEWORK (cultura it-IT) come i <see cref="Giorni"/>: minuscoli, senza
+    /// articolo, quindi "a {Mesi.Any}", "entro {Mesi.Any}", "da {Mesi.Any} in poi".
+    /// </summary>
+    internal static class Mesi
+    {
+        public static readonly Tag Any = CostruisciMesi();
+
+        private static Tag CostruisciMesi()
+        {
+            var mesi = new Tag("mese");
+            foreach (var nome in CulturaIt.DateTimeFormat.MonthNames)
+                if (nome.Length > 0) mesi.Add(nome);   // il 13° mese dei calendari lunari è vuoto
+            return mesi;
         }
     }
 

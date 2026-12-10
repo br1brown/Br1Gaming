@@ -328,6 +328,8 @@ file static class Condivisi
             SharedContent.Professioni.SoloM, SharedContent.Professioni.SoloF, SharedContent.Professioni.Neutre,
             SharedContent.Piatti.M, SharedContent.Piatti.F,
             SharedContent.Marketplace.Any, SharedContent.Giorni.Any,
+            SharedContent.Vip.Any, SharedContent.AppIncontri.Etero, SharedContent.AppIncontri.Altre,
+            SharedContent.Mesi.Any,
             SharedContent.Dinamici.DataOggi.Any,
             .. SharedContent.Parente.Fasce.SelectMany(fascia => new[] { fascia.M, fascia.F }),
         ];
@@ -353,6 +355,7 @@ file static class Condivisi
         SharedContent.Nome.Any, SharedContent.Piatti.Any,
         SharedContent.Professioni.M, SharedContent.Professioni.F, SharedContent.Professioni.Any,
         SharedContent.Parente.M, SharedContent.Parente.F, SharedContent.Parente.Any,
+        SharedContent.AppIncontri.Any,
         .. SharedContent.Parente.Fasce.Select(fascia => fascia.Any),
     ];
 

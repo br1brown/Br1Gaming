@@ -1,5 +1,6 @@
 
 // Alias tipizzati per i contenuti condivisi: niente stringhe magiche nei segnaposto.
+using AppIncontri = Backend.Generators.SharedContent.AppIncontri;
 using City = Backend.Generators.SharedContent.City;
 using Eta = Backend.Generators.SharedContent.Eta;
 using Gruppi = Backend.Generators.SharedContent.Gruppi;
@@ -173,7 +174,7 @@ public sealed class IncelGenerator : GeneratorBase
         ("le ragazze _‘che la danno a tutti’_", 3),
         ("le femmine di oggi", 3),
         ("tutte le donne", 3),
-        ("le _‘tipe di Tinder’_", 3),
+        new($"le _‘tipe di {AppIncontri.Etero}’_", 3),
         ("le donne che cercano solo soldi", 3),
         ("i chad", 2),
         ("i simp", 2),

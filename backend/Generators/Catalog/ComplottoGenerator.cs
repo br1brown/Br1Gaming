@@ -27,7 +27,9 @@ public sealed class ComplottoGenerator : GeneratorBase
         "Christine Lagarde", "Anthony Fauci", "Mario Draghi", "Hillary Clinton",
         "il presidente francese", "Re Carlo", "il Papa", "Henry Kissinger",
         "J. K. Rowling", "Licio Gelli", "il Papa nero", "l’eminenza grigia",
-        "il Gabibbo", "Wanna Marchi", "Mago Otelma", "Roberto da Crema",
+        "Roberto da Crema",
+        // I volti della TV vengono dalla lista condivisa: un burattinaio qualunque, scelto fra tanti.
+        new($"{Vip.Any}", 3),
         "il clone di Elvis", "JFK Jr. (ancora vivo)", "Yuval Noah Harari",
         "Peter Thiel", "Marina Abramović"
     };
