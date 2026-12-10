@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import { AssetDirective } from '../../../core/engine/directives/asset.directive';
 import { PageDirective } from '../../../core/engine/directives/page.directive';
@@ -14,7 +15,7 @@ import { STRUMENTI, type Strumento } from '../../app.pages';
  */
 @Component({
     selector: 'app-televendite',
-    imports: [AssetDirective, PageDirective, TranslatePipe],
+    imports: [NgTemplateOutlet, AssetDirective, PageDirective, TranslatePipe],
     templateUrl: './televendite.component.html',
 })
 export class TelevenditeComponent {

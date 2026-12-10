@@ -18,9 +18,13 @@
                     }
                 </div>
                 <div class="card-body d-flex flex-column">
-                    <h3 class="h4 fw-bold mb-1">
-                        <a [appPage]="t.pageType" class="stretched-link link-body-emphasis text-decoration-none">{{ t.nome | translate }}</a>
-                    </h3>
+                    <!-- Un livello sotto il titolo della sezione: h3 in home (sotto l'h2), h2 nella pagina indice (sotto l'h1). -->
+                    <ng-template #nome><a [appPage]="t.pageType" class="stretched-link link-body-emphasis text-decoration-none">{{ t.nome | translate }}</a></ng-template>
+                    @if (pagina()) {
+                    <h2 class="h4 fw-bold mb-1"><ng-container *ngTemplateOutlet="nome" /></h2>
+                    } @else {
+                    <h3 class="h4 fw-bold mb-1"><ng-container *ngTemplateOutlet="nome" /></h3>
+                    }
                     <p class="text-body-secondary mb-0">{{ t.slogan | translate }}</p>
                 </div>
             </div>
