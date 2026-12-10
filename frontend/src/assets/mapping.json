@@ -17,8 +17,6 @@
   "generator.oroscopo.og": "generator/oroscopo-og.jpg",
   "generator.ex": "generator/ex.jpg",
   "generator.ex.og": "generator/ex-og.jpg",
-  "generator.buca": "generator/buca.jpg",
-  "generator.buca.og": "generator/buca-og.jpg",
   "generator.complotto": "generator/complotto.png",
   "generator.complotto.og": "generator/complotto-og.jpg",
   "game.burocrazia": "game/burocrazia.png",
