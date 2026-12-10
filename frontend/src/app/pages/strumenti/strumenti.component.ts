@@ -13,7 +13,7 @@ import { AppPages } from '../app.pages';
     imports: [TelevenditeComponent],
     template: `
         <div class="col-12 col-md-10 offset-md-1 col-lg-10 offset-lg-1">
-            <app-televendite [categoria]="categoria()" [titolo]="titolo()" [titoloPagina]="true" />
+            <app-televendite [categoria]="categoria()" [titolo]="titolo()" [pagina]="true" />
         </div>
     `,
 })

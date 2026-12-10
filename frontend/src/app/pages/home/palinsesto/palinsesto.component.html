@@ -1,12 +1,14 @@
 <section aria-labelledby="palinsesto-titolo">
-    @if (titoloPagina()) {
+    @if (pagina()) {
     <h1 id="palinsesto-titolo" class="h3 fw-bold mb-3">{{ 'storie' | translate }}</h1>
     } @else {
     <h2 id="palinsesto-titolo" class="h3 fw-bold mb-3">{{ 'storie' | translate }}</h2>
     }
 
-    <div class="card border-3 rounded-4 shadow overflow-hidden">
+    <div class="card rounded-4 shadow overflow-hidden" [class.border-3]="!pagina()">
+        @if (!pagina()) {
         <div class="card-header text-bg-primary fw-bold text-uppercase py-2">{{ 'palinsestoTitolo' | translate }}</div>
+        }
 
         <ol class="list-group list-group-flush list-unstyled mb-0">
             @for (s of storie(); track s.slug) {

@@ -18,8 +18,9 @@ import { PageType } from '../../../site';
 export class PalinsestoComponent {
     private readonly api = inject(ApiService);
     protected readonly PageType = PageType;
-    /** true quando il componente è l'intera pagina: il titolo diventa l'h1. */
-    readonly titoloPagina = input(false);
+    /** true quando il componente è l'intera pagina: il titolo diventa l'h1 e spariscono i vezzi
+     *  della home (bollino «Chiamate ora!», bordo giallo, «Stasera in TV»), che restano solo lì. */
+    readonly pagina = input(false);
 
     private readonly resource = this.api.storiesResource();
     protected readonly storie = computed(() => (this.resource.value() ?? []).map(s => ({

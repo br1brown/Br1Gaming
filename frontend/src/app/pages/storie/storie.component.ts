@@ -11,7 +11,7 @@ import { PalinsestoComponent } from '../home/palinsesto/palinsesto.component';
     imports: [PalinsestoComponent],
     template: `
         <div class="col-12 col-md-10 offset-md-1 col-lg-10 offset-lg-1">
-            <app-palinsesto [titoloPagina]="true" />
+            <app-palinsesto [pagina]="true" />
         </div>
     `,
 })

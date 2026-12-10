@@ -22,8 +22,9 @@ export class TelevenditeComponent {
     readonly categoria = input<Strumento['categoria']>();
     /** Chiave i18n del titolo della sezione. */
     readonly titolo = input('televenditeTitolo');
-    /** true quando il componente è l'intera pagina: il titolo diventa l'h1. */
-    readonly titoloPagina = input(false);
+    /** true quando il componente è l'intera pagina: il titolo diventa l'h1 e spariscono i vezzi
+     *  della home (bollino «Chiamate ora!», bordo giallo, «Stasera in TV»), che restano solo lì. */
+    readonly pagina = input(false);
 
     protected readonly televendite = computed(() => {
         const categoria = this.categoria();
