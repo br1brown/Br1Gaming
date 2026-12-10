@@ -5,6 +5,7 @@ import { TranslateService } from './core/engine/services/translate.service';
 import { ApiService } from './core/services/api.service';
 import type { GeneratorInfo } from './core/dto/generator.dto';
 import type { StorySummary } from './core/dto/story.dto';
+import { GIOCHI, STRUMENTI } from './pages/app.pages';
 
 // Navigazione di header/footer: dato, non struttura del sito (per questo vive qui e non in
 // site.ts — vedi ShellNavResolver in core/engine/shell-nav.ts).
@@ -22,35 +23,28 @@ export const navResolver: ShellNavResolver = {
             api.getStories().catch((): StorySummary[] => []),
         ]);
 
+        // Stesse sezioni della home, con lo stesso nome e nello stesso ordine: chi le vede lì le
+        // ritrova qui. Gli indirizzi restano quelli di sempre (/utility, /app, /avventura, giochi
+        // alla radice): il menu punta ai PageType, non ai path.
+        // Televendite e giochi vengono dai registri di app.pages.ts, generatori e storie dal
+        // backend: una voce nuova compare nel menu da sola.
+        nav.addGroup('televenditeTitolo', (g) => {
+            STRUMENTI.forEach(s => g.addPage(s.pageType, { label: s.nome }));
+        });
         nav.addGroup('generatori', (g) => {
-            // I generatori veri e propri stanno in un sottogruppo annidato, così i Piaciuti
-            // (che raccolgono i loro output) vivono accanto a loro senza sembrare un generatore.
             // Un solo PageType per tutti (playground /generatori/:slug).
-            g.addGroup('tuttiIGeneratori', (gg) => {
-                generators.forEach(gen =>
-                    gg.addPage(PageType.Generatore, { params: { slug: gen.slug }, label: gen.name }));
-            });
-            g.addPage(PageType.Piaciuti);
+            generators.forEach(gen =>
+                g.addPage(PageType.Generatore, { params: { slug: gen.slug }, label: gen.name }));
+        });
+        nav.addGroup('storie', (g) => {
+            stories.forEach(story =>
+                g.addPage(PageType.Storia, { params: { slug: story.slug }, label: story.title }));
         });
         nav.addGroup('giochi', (g) => {
-            // Le storie (avventure a bivi) in un sottogruppo annidato; gli altri giochi restano fuori.
-            g.addGroup('storie', (gg) => {
-                stories.forEach(story =>
-                    gg.addPage(PageType.Storia, { params: { slug: story.slug }, label: story.title }));
-            });
-            g.addPage(PageType.GameDuceNonDuce);
-            g.addPage(PageType.GameBurocrazia);
-            g.addPage(PageType.GameUmarell);
-            g.addPage(PageType.GameLombroso);
+            GIOCHI.forEach(c => g.addPage(c.pageType, { label: c.nome }));
         });
-        // Utility: strumenti che non sono giochi (traduttore ITA→ESP).
-        nav.addGroup('utility', (g) => {
-            g.addPage(PageType.UtilityTranslator);
-        });
-        // Parodie delle app nate col vibe coding.
-        nav.addGroup('appFinte', (g) => {
-            g.addPage(PageType.AppEteroInAffitto);
-        });
+        // I Piaciuti raccolgono l'output di tutti i generatori: voce a sé, non dentro un gruppo.
+        nav.addPage(PageType.Piaciuti);
     },
 
     // Le pagine legali sono gestite automaticamente da `footer.component` in una fascia
