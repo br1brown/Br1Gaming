@@ -5,44 +5,91 @@ using TimeSlot = Backend.Generators.SharedContent.TimeSlot;
 using Giorni = Backend.Generators.SharedContent.Giorni;
 using Parente = Backend.Generators.SharedContent.Parente;
 using Professioni = Backend.Generators.SharedContent.Professioni;
+using Marketplace = Backend.Generators.SharedContent.Marketplace;
 
 namespace Backend.Generators.Catalog;
 
 /// <summary>Il ritorno dell'ex: messaggi di un ex che si crede romantico.</summary>
 public sealed class ExGenerator : GeneratorBase
 {
+    // ── I PEZZI DEI LUOGHI: il posto appartato, perché è "perfetto", la scusa per presentarsi sotto casa.
+    // Il disagio sta nel motivo dichiarato con candore (le telecamere, il telefono che non prende), mai in
+    // una minaccia: il non detto fa il resto.
+
+    /// <summary>Un posto poco frequentato, con la preposizione dentro; segue sempre "di {City}".</summary>
+    internal static readonly Tag PostoIsolato = new("posto_isolato_ex")
+    {
+        "su un sentiero del parco", "in un locale", "dietro la stazione", "nel parcheggio del centro commerciale",
+        "in un'area di sosta della tangenziale", "sul lungofiume",
+    };
+
+    /// <summary>Perché quel posto è "ideale": invariabile, regge dopo qualunque posto.</summary>
+    internal static readonly Tag Isolamento = new("isolamento_ex")
+    {
+        "senza telecamere, a me le telecamere mettono ansia",
+        "che ho trovato su Google Maps cercando \"posti isolati\", odio il rumore",
+        "dove non passa mai nessuno, così stiamo tranquilli",
+        "dove non prende il telefono, così ci concentriamo su di noi",
+        "lontano da occhi indiscreti, sai che sono una persona riservata",
+    };
+
+    /// <summary>Il pregio del bar, dopo "dove": la seconda voce porta il nome dell'amico-testimone.</summary>
+    internal static readonly Tag PregioBar = new("pregio_bar_ex")
+    {
+        "non prende il telefono, così ci concentriamo su di noi",
+        new($"lavora {Nome.M}, un mio amico, così ho già un testimone"),
+        "il barista non fa domande",
+        "il wi-fi non va, così non guardi il telefono",
+        "abbassano le luci dopo le dieci",
+        "c'è un tavolino in fondo che sembra fatto apposta per noi",
+    };
+
+    /// <summary>Cosa fingo di doverti restituire (dopo "la scusa di restituirti").</summary>
+    internal static readonly Tag Restituzione = new("restituzione_ex")
+    {
+        "una felpa", "il caricabatterie", "lo spazzolino che hai lasciato da me", "un libro che non hai mai letto",
+        "la tua tazza preferita", "una forcina trovata nel divano",
+    };
+
     // Posti "appartati": ogni voce porta già la preposizione (come i Luoghi di ComplottoGenerator),
     // così {Luoghi} si usa nudo in posizione di complemento mai come soggetto di una frase.
     internal static readonly Tag Luoghi = new("luoghi_ex")
     {
-        new($"in un bar chiamato «{Genera("locali")}» a {City.Any} dove non prende il telefono, così ci concentriamo su di noi", 4),
+        new($"in un bar chiamato «{Genera("locali")}» a {City.Any} dove {PregioBar}", 8),
         new($"nel parco giochi dove andavi da bambina, «ci sono i bambini, cosa vuoi che succeda»", 4),
         ("a casa mia, «tanto i vicini a quest'ora dormono, e c'è il divano nuovo»", 4),
-        ("sotto casa tua, in macchina con le luci spente «così risparmio la batteria»", 5),
-        new($"in un locale di {City.Any} trovato su Google Maps cercando \"posti isolati\", odio il rumore", 5),
+        ("sotto casa tua, in macchina con le luci spente «così risparmio la batteria»", 4),
+        new($"sotto casa tua, con la scusa di restituirti {Restituzione}", 5),
+        new($"{PostoIsolato} di {City.Any}, {Isolamento}", 10),
         new($"nel parcheggio del centro commerciale di {City.Any} dove ci siamo lasciati, ma stavolta alle {TimeSlot.Notte}", 4),
-        new($"in un bar chiamato «{Genera("locali")}» a {City.Any} dove lavora {Nome.M}, un mio amico, così ho già un testimone", 4),
-        ("sotto casa tua, con la scusa di restituirti una felpa", 5),
         ("in un posto \"neutro\" che ti dirò solo all'ultimo, per email di sicurezza", 3),
         ("nel retro del locale dove ci siamo conosciuti, chiuso apposta per noi", 4),
-        new($"su un sentiero del parco di {City.Any}, senza telecamere, a me le telecamere mettono ansia", 5),
     };
 
-    // Le formule di invito che incorporano il luogo problematico per variare la chiusura.
+    // Le formule di invito = la supplica + l'appuntamento + il luogo problematico, per variare la chiusura.
+    // Il motore pesca le voci di una lista con la stessa probabilità (il numero accanto è il punteggio,
+    // non il peso): per questo Inviti ha una voce sola e le due formule lunghe stanno dentro Supplica,
+    // altrimenti uscirebbero una volta su tre ciascuna.
+
+    /// <summary>La premessa dell'invito, senza punteggiatura finale (la virgola la mette l'invito).</summary>
+    internal static readonly Tag Supplica = new("supplica_ex")
+    {
+        "Ti prego", "Dai", "Ho bisogno di guardarti negli occhi", "Non ce la faccio più a stare così",
+        "Ti scongiuro", "Sto malissimo, ti prego", "Dimostrami che un po' ci tieni ancora",
+        "Ho un nodo allo stomaco, ti prego", "Se mi vuoi ancora un minimo di bene",
+        "Chiudiamo questa storia di persona", "Facciamolo per i vecchi tempi", "Ti chiedo solo questo",
+        new($"Solo {10..20} minuti, non ti chiedo altro"), "L'unico modo per farmi stare meglio è vederti",
+    };
+
+    /// <summary>L'appuntamento, imperativo o presente: il luogo (con la sua preposizione) segue nudo.</summary>
+    internal static readonly Tag Appuntamento = new("appuntamento_ex")
+    {
+        "vediamoci", "vieni", "ti aspetto", "raggiungimi", "ci vediamo", "fatti trovare", "passa",
+    };
+
     internal static readonly Tag Inviti = new("inviti_ex")
     {
-        new($"Ti prego, vediamoci {Luoghi}", 5),
-        new($"Dai, vieni {Luoghi}", 5),
-        new($"Ho bisogno di guardarti negli occhi, ti aspetto {Luoghi}", 5),
-        new($"Non ce la faccio più a stare così, raggiungimi {Luoghi}", 5),
-        new($"Ti scongiuro, ci vediamo {Luoghi}", 5),
-        new($"Sto malissimo, ti prego vieni {Luoghi}", 5),
-        new($"Solo {10..20} minuti, non ti chiedo altro. Vediamoci {Luoghi}", 5),
-        new($"Dimostrami che un po' ci tieni ancora, fatti trovare {Luoghi}", 5),
-        new($"Ho un nodo allo stomaco, ti prego raggiungimi {Luoghi}", 5),
-        new($"Se mi vuoi ancora un minimo di bene, ci vediamo {Luoghi}", 5),
-        new($"L'unico modo per farmi stare meglio è vederti {Luoghi}", 5),
-        new($"Chiudiamo questa storia di persona, ti aspetto {Luoghi}", 5),
+        new($"{Supplica}, {Appuntamento} {Luoghi}", 5),
     };
 
     // I "torti" e le loro "scusanti": due tag che si combinano in {Scuse} ("torto, ma scusante"), il cuore
@@ -53,41 +100,124 @@ public sealed class ExGenerator : GeneratorBase
     // durano anche più giorni), così regge dopo un connettivo, dopo "solo perché" e dopo i due punti.
     // I tradimenti restano voci intere in {Scuse}, dove la parte stupida è già dentro.
     // Vanno dichiarati PRIMA di {Scuse}: gli inizializzatori statici girano nell'ordine del file.
+    // ── I PEZZI DEI TORTI: le tue cose, il pubblico, le occasioni. Oggetti, mai animali (un animale
+    // "buttato via" sarebbe violenza): il gatto resta una voce intera.
+
+    /// <summary>Cose tue, con l'articolo e il possessivo (dopo "ho buttato via", "mi sono tenuto").</summary>
+    internal static readonly Tag TueCose = new("tue_cose_ex")
+    {
+        "le tue piante", "i tuoi vinili", "la tua collezione di tazze", "le tue lettere", "il tuo cuscino preferito",
+        "la tua bici", "i tuoi trucchi", "il tuo diario delle medie",
+    };
+
+    /// <summary>Davanti a chi, con la preposizione dentro.</summary>
+    internal static readonly Tag Davanti = new("davanti_ex")
+    {
+        "davanti ai tuoi amici", "davanti ai tuoi genitori", "davanti al tuo capo", "davanti a tutto il ristorante",
+        "al matrimonio di tua cugina", "in fila alle Poste",
+    };
+
+    /// <summary>A chi l'ho detto, con la preposizione articolata già composta.</summary>
+    internal static readonly Tag Confidenti = new("confidenti_ex")
+    {
+        "ai tuoi amici", "ai tuoi colleghi", "al tuo capo", "a tutto il condominio", "al tuo parrucchiere",
+    };
+
+    /// <summary>Perché ti ho svegliata di notte (all'infinito, dopo "per").</summary>
+    internal static readonly Tag MotivoSveglia = new("motivo_sveglia_ex")
+    {
+        ("litigare", 2), "chiederti se mi amavi ancora", "chiederti se eri sveglia", "farti ascoltare una canzone triste",
+        "discutere di una cosa che avevi detto tre anni prima",
+    };
+
+    /// <summary>Dove ti ho lasciata sola, con la preposizione dentro.</summary>
+    internal static readonly Tag Occasione = new("occasione_ex")
+    {
+        "alla cena dei tuoi", "al matrimonio di tua cugina", "alla tua festa di laurea", "in autogrill",
+        "all'IKEA, con il carrello pieno", "a metà di un concerto",
+    };
+
+    /// <summary>Un momento lungo e condiviso (dopo "per tutto").</summary>
+    internal static readonly Tag Tragitto = new("tragitto_ex")
+    {
+        "il viaggio in macchina", "il pranzo di Natale", "il weekend al mare", "il volo per Londra",
+        new($"il weekend a {City.Any}"),
+    };
+
+    /// <summary>Una ricorrenza tua o nostra, al maschile (dopo "ho dimenticato").</summary>
+    internal static readonly Tag Ricorrenza = new("ricorrenza_ex")
+    {
+        ("il tuo compleanno", 3), "il nostro anniversario", "San Valentino", "il tuo onomastico",
+    };
+
+    /// <summary>Un progetto insieme, rimandato (con articolo e possessivo).</summary>
+    internal static readonly Tag Rimandato = new("rimandato_ex")
+    {
+        "la nostra vacanza", "la cena con i tuoi", "il trasloco insieme", "il nostro weekend romantico",
+        "la presentazione ai miei",
+    };
+
     internal static readonly Tag Torti = new("torti_ex")
     {
         new($"Ti ho bloccata ovunque per {3..9} mesi"),
         "Ti ho lasciata fuori di casa",
         new($"Ti ho tolto la parola per {3..9} giorni"),
         "Ho controllato i tuoi messaggi mentre dormivi",
-        "Mi sono arrabbiato con te davanti ai tuoi amici",
-        new($"Ti ho svegliata alle {TimeSlot.Notte} per litigare"),
-        "Ho detto ai tuoi amici che eri instabile",
-        "Ho buttato via le tue piante",
+        new($"Mi sono arrabbiato con te {Davanti}"),
+        new($"Ti ho svegliata alle {TimeSlot.Notte} per {MotivoSveglia}"),
+        new($"Ho detto {Confidenti} che eri instabile"),
+        new($"Ho buttato via {TueCose}"),
+        new($"Ho messo in vendita {TueCose} su {Marketplace.Any}"),
         "Ti ho fatto la cacca sul letto",
         "Ho cambiato la password del Wi-Fi mentre eri fuori",
         "Ti ho fatto sentire in colpa per aver visto la tua amica",
-        "Non ti ho parlato per tutto il viaggio in macchina",
-        new($"Ho dimenticato il tuo compleanno {2..4} anni di fila"),
+        new($"Non ti ho parlato per tutto {Tragitto}"),
+        new($"Ho dimenticato {Ricorrenza} {2..4} anni di fila"),
         "Ti ho ghostata il giorno dopo averti chiesto di trasferirti per me",
         "Mi sono tenuto il tuo gatto dopo la rottura",
+        new($"Mi sono tenuto {TueCose} dopo la rottura"),
         "Ti ho chiamata con il nome della mia ex",
-        "Ti ho lasciata sola alla cena dei tuoi",
-        new($"Ho rimandato la nostra vacanza {2..4} volte"),
+        new($"Ti ho lasciata sola {Occasione}"),
+        new($"Ho rimandato {Rimandato} {2..4} volte"),
+    };
+
+    /// <summary>Uno stato d'animo al maschile (dopo "ero"): il soggetto è sempre l'ex.</summary>
+    internal static readonly Tag Stato = new("stato_ex")
+    {
+        ("stanco morto", 2), ("arrabbiato", 2), "nervoso per il fantacalcio", "a dieta da due giorni",
+        "sotto antibiotico", "in ansia per il colloquio",
+    };
+
+    /// <summary>Un videogioco (dopo "a"): nomi propri, nessun articolo.</summary>
+    internal static readonly Tag Videogioco = new("videogioco_ex")
+    {
+        "FIFA", "Fortnite", "Call of Duty", "Clash Royale", "Elden Ring", "Mario Kart",
+    };
+
+    /// <summary>L'evento sacro in tv (dopo "c'era").</summary>
+    internal static readonly Tag Partita = new("partita_ex")
+    {
+        ("la partita", 3), "il derby", "la Champions", "il Gran Premio", "la finale di MasterChef",
+    };
+
+    /// <summary>Il dettaglio con cui mi hai "provocato" (dopo "con"), col dimostrativo già accordato.</summary>
+    internal static readonly Tag Tono = new("tono_ex")
+    {
+        "quel tono", "quella faccia", "quel \"va bene\" secco", "quel messaggio senza emoji", "quel sospiro",
     };
 
     internal static readonly Tag Scusanti = new("scusanti_ex")
     {
-        "ero stanco morto",
-        "stavo giocando ai videogiochi e non potevo mettere in pausa",
+        new($"ero {Stato}", 3),
+        new($"stavo giocando a {Videogioco} e non potevo mettere in pausa"),
         "avevo una scadenza al lavoro",
         "avevo dormito poco",
-        "c'era la partita e lo sai come sono fatto",
-        "mi avevi messo ansia con quel tono",
+        new($"c'era {Partita} e lo sai come sono fatto"),
+        new($"mi avevi messo ansia con {Tono}"),
         "pensavo avessi capito da sola",
-        "stavo finendo un livello, mancava pochissimo",
+        new($"stavo finendo una partita a {Videogioco}, mancava pochissimo"),
         "non pensavo ci tenessi così tanto",
         "ero nel mezzo di una cosa importante",
-        "ero arrabbiato",
         "mi avevi provocato",
         "lo facevo per il tuo bene",
         "mi sembrava la cosa giusta in quel momento",
@@ -99,6 +229,13 @@ public sealed class ExGenerator : GeneratorBase
     // Il connettivo avversativo: solo quelli che reggono qualunque scusante (niente "anche se", "tuttavia").
     internal static readonly Tag Ma = new("ma_ex") { "ma", "però", "solo che", "ma la verità è che" };
 
+    /// <summary>Il difetto imperdonabile di un'amica tua, al presente (dopo "una di loro").</summary>
+    internal static readonly Tag Difetto = new("difetto_ex")
+    {
+        "non si toglie la giacca a tavola", "mette il parmigiano sul pesce", "applaude quando atterra l'aereo",
+        "dice \"piuttosto che\" per dire \"oppure\"", "risponde ai vocali con altri vocali", "spoilera i finali delle serie",
+    };
+
     // Le "scuse": sproporzionate per costruzione, mai un motivo plausibile e basta. Due registri: l'assurdo
     // che un manipolatore potrebbe comunque giustificare (il gatto, il compleanno) e i meccanismi
     // riconoscibili (minimizzare, rovesciare la colpa, sorvegliare "per preoccupazione", isolare). Frasi complete in
@@ -109,14 +246,14 @@ public sealed class ExGenerator : GeneratorBase
         ("Ho detto a tutti gli amici comuni che la pazza eri tu, solo perché avevi messo il latte prima dei cereali", 5),
         new($"Ho messo like alla proposta di matrimonio di {Nome.F}, la mia nuova storia, mentre ti scrivevo di notte", 5),
         new($"Ho venduto il nostro gatto senza dirtelo e per {2..4} anni ho detto che era scappato", 5),
-        new($"Ho dimenticato il tuo compleanno {2..4} anni di fila e ora me ne pento su {Social.Any.Fissato}, con {5..9} slide", 4),
+        new($"Ho dimenticato {Ricorrenza} {2..4} anni di fila e ora me ne pento su {Social.Any.Fissato}, con {5..9} slide", 4),
         new($"Ho raccontato agli amici comuni che la vittima sono io, per {6..14} mesi", 5),
         new($"Ho controllato i tuoi movimenti su {Social.Any.Fissato} da un profilo falso, dicendoti di essermi \"fatto una vita\"", 6),
         ("Ho chiesto scusa alla ex prima di te, e a quella prima ancora, con lo stesso messaggio", 6),
         ("Sì, ti ho urlato contro, ma solo perché sei entrata in un negozio senza di me", 6),
         new($"Se ti sei sentita soffocata è come l'hai vissuta tu: ti chiamavo solo {4..9} volte al giorno, per amore", 6),
         ("Ho controllato il tuo telefono solo perché temevo che ti si scaricasse la batteria", 6),
-        ("Quelle amiche non ti vogliono bene come me, e una di loro non si toglie la giacca a tavola", 5),
+        new($"Quelle amiche non ti vogliono bene come me, e una di loro {Difetto}", 5),
         // Torto + scusante: le forme si alternano, i due tag danno le combinazioni.
         new($"{Torti}, {Ma} {Scusanti}", 6),
         new($"{Torti} solo perché {Scusanti}", 6),
@@ -129,27 +266,85 @@ public sealed class ExGenerator : GeneratorBase
         new($"{Torti}. Lo so, {Ma} {Scusanti}", 6),
     };
 
+    // ── I PEZZI DELLA PREGHIERA: il fioretto, il santo, il "gesto estremo" che si sgonfia nel ridicolo
+    // (mai un'allusione vera a farsi del male: il ricatto emotivo si smonta da solo).
+
+    /// <summary>Il voto in cambio di una risposta (dopo "se rispondi"), al presente in prima persona.</summary>
+    internal static readonly Tag Fioretto = new("fioretto_ex")
+    {
+        ("cambio vita da domani", 2), new($"smetto di giocare a {Videogioco}"), "vendo la PlayStation",
+        "mi taglio il codino", "vado a messa tutte le domeniche, anche quella di Ferragosto",
+    };
+
+    /// <summary>Su cosa si giura (dopo "Giuro su"), con l'articolo dove serve.</summary>
+    internal static readonly Tag Sacro = new("sacro_ex")
+    {
+        ("la Madonna", 3), "San Gennaro", "padre Pio", "la mia PlayStation", "la maglia autografata di Totti",
+    };
+
+    /// <summary>Il "gesto estremo" dopo una rottura: un passato prossimo innocuo e ridicolo.</summary>
+    internal static readonly Tag GestoEstremo = new("gesto_estremo_ex")
+    {
+        ("ho comprato un canotto", 2), "mi sono fatto la permanente", "ho adottato un furetto",
+        "mi sono iscritto a un corso di salsa", "ho scritto un romanzo di ottocento pagine, tutto su di te",
+        "mi sono tatuato la data sbagliata del nostro anniversario",
+    };
+
+    /// <summary>Il minimo segno di vita che mi basta (prima di "anche per insultarmi").</summary>
+    internal static readonly Tag Segnale = new("segnale_ex")
+    {
+        ("un tuo vocale, anche di dieci secondi", 2), "un messaggio, anche solo \"ok\"", "una tua email, anche dal lavoro",
+        "un pollice in su", "una tua chiamata persa",
+    };
+
+    /// <summary>Le conseguenze del troppo ascolto, frase al passato prossimo.</summary>
+    internal static readonly Tag Reazione = new("reazione_ex")
+    {
+        ("i vicini hanno protestato", 2), "Spotify mi ha chiesto se sto bene", "il cane è uscito dalla stanza",
+        "le casse hanno smesso di funzionare", "pure il mio coinquilino adesso piange",
+    };
+
     // Escalation da disperato: la preghiera, l'esclusività ("nessuno ti capirà come me") e il ricatto emotivo. Frasi complete in prima persona.
     internal static readonly Tag Preghiera = new("preghiera_ex")
     {
         ("Ti prego in ginocchio, non ti chiedo altro", 5),
         ("Ti prego in ginocchio, ho pure acceso una candela in chiesa stamattina", 5),
         new($"Ho chiesto la benedizione di don {Nome.M} apposta per questo messaggio", 5),
-        new($"Ti scongiuro sulla tomba di mio {Parente.Anziano.M} (che sta benissimo, l'ho sentito ieri)", 5),
+        new($"Ti scongiuro sulla tomba di mio {Parente.Anziano.M} (che sta benissimo, l'ho sentito ieri)", 3),
+        new($"Ti scongiuro sulla tomba di mia {Parente.Anziano.F} (che sta benissimo, l'ho sentita ieri)", 3),
         ("Ho fatto una novena di nove giorni solo per trovare il coraggio di scriverti", 4),
         ("Ho acceso un cero per ogni mese di silenzio, ormai in chiesa mi conoscono di vista", 4),
-        ("Ho giurato a Dio che se rispondi cambio vita da domani", 4),
-        new($"Giuro sulla Madonna che stavolta è diverso, come le altre {3..6} volte", 5),
+        new($"Ho giurato a Dio che se rispondi {Fioretto}", 4),
+        new($"Giuro su {Sacro} che stavolta è diverso, come le altre {3..6} volte", 5),
         new($"Ho giurato al prete di smettere di controllarti su {Social.Any.Fissato}, appena mi rispondi", 5),
         ("Nessuno ti capirà mai come ti capisco io, nemmeno il tuo dentista", 6),
         ("Da quando te ne sei andata non riesco più a lavorare, ho dimenticato come si usa la stampante", 5),
-        ("Non so cosa faccio se anche tu mi lasci, l'ultima volta ho comprato un canotto", 5),
+        new($"Non so cosa faccio se anche tu mi lasci, l'ultima volta {GestoEstremo}", 5),
         ("Non ti chiedo di rispondere subito, ti chiedo solo di guardare i tre puntini che scrivo da un'ora", 5),
         ("Se non vuoi parlarmi metti almeno un cuore, così stanotte dormo", 5),
-        ("Mi basta un tuo vocale, anche di dieci secondi, anche per insultarmi", 5),
+        new($"Mi basta {Segnale}, anche per insultarmi", 5),
         ("Ho già scritto la risposta che vorrei da te: devi solo copiarla e mandarla", 5),
         ("Senza di te il mio oroscopo non ha più senso, e io all'oroscopo credo", 4),
-        new($"Ho riascoltato la nostra canzone {5..20} volte di fila, i vicini hanno protestato", 5),
+        new($"Ho riascoltato la nostra canzone {5..20} volte di fila, {Reazione}", 5),
+    };
+
+    /// <summary>Un libro di crescita personale, mai finito (con articolo o titolo).</summary>
+    internal static readonly Tag Libro = new("libro_ex")
+    {
+        ("un libro sull'amore consapevole", 2), "un manuale di intelligenza emotiva", "\"L'arte di amare\" di Fromm",
+        "un libro intitolato \"Smettere di essere tossici in 30 giorni\"",
+    };
+
+    /// <summary>Una pratica di benessere (dopo "Ho iniziato"), con la preposizione "a".</summary>
+    internal static readonly Tag Pratica = new("pratica_ex")
+    {
+        ("a meditare", 2), "a fare yoga", "a scrivere un diario della gratitudine", "a fare respirazione profonda",
+    };
+
+    /// <summary>Il vizio (dopo "Ho smesso di"), all'infinito.</summary>
+    internal static readonly Tag Vizio = new("vizio_ex")
+    {
+        ("bere", 2), "fumare", "giocare alle scommesse", "comprare sneakers", "ordinare sushi a mezzanotte",
     };
 
     // Buoni propositi che durano il tempo di scriverli: il "sono cambiato" smontato dal dettaglio.
@@ -161,12 +356,12 @@ public sealed class ExGenerator : GeneratorBase
         ("Ho cancellato il numero di tutte le altre (tranne quelle nel cloud, quelle non contano)", 6),
         new($"Prometto che stavolta ti ascolto davvero, come le altre {2..5} volte", 5),
         ("Ho buttato la felpa \"non sono tossico\" per dimostrarti che sono cambiato", 5),
-        new($"Ho iniziato un libro sull'amore consapevole: sono a pagina {3..12}", 4),
+        new($"Ho iniziato {Libro}: sono a pagina {3..12}", 4),
         new($"Ho smesso di controllarti su {Social.Any.Fissato}, te lo scrivo tre minuti dopo aver guardato il tuo ultimo post", 6),
         ("Ho fatto una lista dei miei difetti e l'ho postata con #crescitapersonale", 5),
         ("Ho disinstallato l'app di incontri (l'ho reinstallata dopo un'ora, per vedere se funzionava ancora)", 5),
-        ("Ho iniziato a meditare: dieci secondi, poi ho riguardato i tuoi post", 5),
-        ("Ho smesso di bere, tranne nei weekend, alle feste e quando penso a te", 5),
+        new($"Ho iniziato {Pratica}: {10..40} secondi, poi ho riguardato i tuoi post", 5),
+        new($"Ho smesso di {Vizio}, tranne nei weekend, alle feste e quando penso a te", 5),
         ("Ho scritto sul frigo \"sii una persona migliore\" e mi sono ricordato di leggerlo una volta", 5),
         new($"Ho preso una pianta per imparare a prendermi cura di qualcuno: dopo {2..6} giorni era già secca", 5),
         ("Ho tolto il tuo nome dal mio nickname, ora c'è solo la tua iniziale", 4),
@@ -180,22 +375,58 @@ public sealed class ExGenerator : GeneratorBase
         ("mia madre, già pronta a sostenere che sei stata tu a rovinare tutto", 5),
         ("il mio migliore amico, pronto a confermare qualunque cosa io dica", 5),
         ("mia sorella, che nel gruppo di famiglia ti ha già definita \"quella difficile\"", 5),
-        new($"un {Professioni.M} conosciuto da {2..4} settimane, ma già aggiornato su tutta la nostra storia", 4),
+        new($"un {Professioni.Neutre} conosciuto da {2..4} settimane, ma già aggiornato su tutta la nostra storia", 4),
+        new($"{Nome.M} del calcetto, che ha sentito solo la mia versione ed è convintissimo", 4),
         ("il barista del bar sotto casa mia, che mi consola ogni sera con la stessa identica versione", 4),
         new($"mio {Parente.Anziano.M}, che va in terapia da anni e mi ha dato un \"parere spassionato\"", 5),
         ("il gruppo di chat dei miei amici, che vota se devo scriverti o no", 5),
         new($"il terapeuta di mio {Parente.Pari.M}, sentito una volta per un \"parere spassionato\"", 4),
     };
 
+    // ── I PEZZI DEI SEGNALI DI CONTROLLO: le fonti, i regalini, i criteri della cartella. Sempre
+    // patetici, mai un metodo che funzioni davvero.
+
+    /// <summary>A chi ho chiesto, con la preposizione dentro (dopo "Ho chiesto").</summary>
+    internal static readonly Tag TuoiInformatori = new("tuoi_informatori_ex")
+    {
+        ("a tua madre", 2), "a tua sorella", "al tuo portinaio", "al tuo ex coinquilino", "al tuo parrucchiere",
+    };
+
+    /// <summary>Il pensierino "innocente" (con l'articolo indeterminativo).</summary>
+    internal static readonly Tag Regalino = new("regalino_ex")
+    {
+        ("un fiore", 2), "una cartolina", "un barattolo della mia marmellata", "una lettera scritta a mano",
+        "un mazzo di rose, una per ogni mese di silenzio",
+    };
+
+    /// <summary>Da dove so che esci (dopo "ho visto").</summary>
+    internal static readonly Tag Fonte = new("fonte_ex")
+    {
+        ("il commento dell'amica di un'amica", 2), "la storia di tua cugina", "il meteo nella tua zona",
+        "il check-in di tuo cugino al ristorante",
+    };
+
+    /// <summary>Come è ordinata la cartella "ricordi" (dopo "ordinata per").</summary>
+    internal static readonly Tag Criterio = new("criterio_ex")
+    {
+        ("data", 2), "luce", "colore del maglione", "quanto sembravi felice con me", "taglio di capelli",
+    };
+
+    /// <summary>Cosa ho scritto su una foto (con l'articolo indeterminativo).</summary>
+    internal static readonly Tag Opera = new("opera_ex")
+    {
+        ("una poesia", 2), "una canzone", "un sonetto in rima baciata", "un haiku", "un monologo di venti minuti",
+    };
+
     // Le ammissioni di controllo: mai un metodo vero, solo il dettaglio patetico che si autodenuncia.
     // Frasi complete in prima persona.
     internal static readonly Tag SegnaliControllo = new("segnali_controllo_ex")
     {
-        ("Ho chiesto a tua madre il tuo nuovo indirizzo, solo per mandarti un fiore", 6),
-        new($"So che {Giorni.Any.Fissato} esci: ho visto il commento dell'amica di un'amica", 5),
-        ("Ho salvato le tue foto in una cartella \"ricordi\", ordinata per data", 5),
+        new($"Ho chiesto {TuoiInformatori} il tuo nuovo indirizzo, solo per mandarti {Regalino}", 6),
+        new($"So che {Giorni.Any.Fissato} esci: ho visto {Fonte}", 5),
+        new($"Ho salvato le tue foto in una cartella \"ricordi\", ordinata per {Criterio}", 5),
         new($"Ho controllato il tuo ultimo accesso {4..14} volte al giorno, è solo curiosità", 5),
-        new($"Ho visto la tua nuova foto profilo su {Social.Any.Fissato} e ci ho scritto una poesia", 5),
+        new($"Ho visto la tua nuova foto profilo su {Social.Any.Fissato} e ci ho scritto {Opera}", 5),
         new($"So a che ora esci dal lavoro: me l'hai detto tu, {2..3} anni fa", 5),
         ("Ho un promemoria per ogni nostro anniversario, anche quelli festeggiati da solo", 4),
     };
@@ -265,10 +496,22 @@ public sealed class ExGenerator : GeneratorBase
         ("Voglio solo rimediare", 5),
     };
 
+    /// <summary>Lei, quella a cui ho scritto (dopo "quella": solo voci che iniziano per consonante).</summary>
+    internal static readonly Tag Collega = new("collega_ex")
+    {
+        ("collega", 2), "barista della palestra", "tipa conosciuta su Tinder", "vicina del terzo piano", "personal trainer",
+    };
+
+    /// <summary>L'attesa insopportabile (dopo "per").</summary>
+    internal static readonly Tag Attesa = new("attesa_ex")
+    {
+        ("un'ora intera", 2), "venti minuti", "tutta la pausa pranzo", "il tempo di una doccia", "un intero episodio di una serie",
+    };
+
     internal static readonly Tag Colpa = new("colpa_ex")
     {
         ("È colpa tua se sono uscito con la tua migliore amica: mi hai abbandonato tu, sparendo senza avvisarmi", 5),
-        ("Se ho scritto a quella collega è perché tu non mi hai risposto per un'ora intera", 5),
+        new($"Se ho scritto a quella {Collega} è perché tu non mi hai risposto per {Attesa}", 5),
         ("Non è colpa mia se mi sono presentato al tuo corso di yoga: mi hai bloccato ovunque, cos'altro potevo fare", 5),
         ("Se ho pianto in pubblico è perché mi hai lasciato senza un vero motivo, cioè il mio", 5),
     };
@@ -279,6 +522,23 @@ public sealed class ExGenerator : GeneratorBase
         ("Nessuno mi capisce come mi capisci tu", 5),
         ("Con te non ho mai dovuto fingere, lo sai", 5),
         ("Tu sai chi sono davvero, meglio di tutti", 5),
+    };
+
+    /// <summary>Il saluto d'attacco, prima del nome: sempre una scusa che non è una scusa.</summary>
+    internal static readonly Tag Attacco = new("attacco_ex")
+    {
+        ("Scusa se ti scrivo", 4), "So che non dovrei scriverti", "Scusa l'ora", "Lo so che è passato un po'",
+        "Ti scrivo da un numero nuovo", "Non ti spaventare",
+    };
+
+    /// <summary>La didascalia finale fra parentesi, dopo l'orario.</summary>
+    internal static readonly Tag Bozze = new("bozze_ex")
+    {
+        new($"salvato nelle bozze {3..7} volte prima di premere invio", 4),
+        new($"riscritto {3..7} volte, la prima versione era di {4..9} pagine"),
+        "dopo due birre e una canzone di Ultimo",
+        new($"cancellato e riscritto {10..30} volte"),
+        "con il telefono al 2%",
     };
 
     /// <inheritdoc />
@@ -302,12 +562,12 @@ public sealed class ExGenerator : GeneratorBase
     };
 
     /// <inheritdoc />
-    public override Frase? Apertura => new($"Scusa se ti scrivo, {Nome.F}\n");
+    public override Frase? Apertura => new($"{Attacco}, {Nome.F}\n");
 
     /// <inheritdoc />
     public override Frase? Chiusura =>
         // Spostiamo la richiesta di incontro qui, rendendola strutturalmente OBBLIGATORIA e variabile.
-        new($"\n\n{Inviti}.\n\n*(scritto alle {TimeSlot.Notte}, salvato nelle bozze {3..7} volte prima di premere invio)*");
+        new($"\n\n{Inviti}.\n\n*(scritto alle {TimeSlot.Notte}, {Bozze})*");
 
     /// <inheritdoc />
     public override List<Frase> Core { get; } =

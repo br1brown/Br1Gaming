@@ -24,31 +24,106 @@ public sealed class AcquirentiGenerator : GeneratorBase, IHiddenGenerator
     /// </summary>
     internal static readonly Tag Piano = new("acquirenti-piano") { "Piano" };
 
+    // ── I PEZZI: verbo d'acquisto, occasione di famiglia, chi fa le domande. I verbi sono tutti al
+    // passato prossimo con "avere" o al presente progressivo, quindi non si accordano col genere del
+    // nome (Nome.Any) né del parente (suo/sua): ogni pezzo regge con ogni soggetto.
+
+    /// <summary>Il verbo d'acquisto, prima di "il {Piano}".</summary>
+    internal static readonly Tag Acquisto = new("acquirenti-acquisto")
+    {
+        ("ha appena sottoscritto", 3), ("ha scelto", 2), "ha appena attivato", "ha preso al volo",
+        "ha messo nel carrello", "ha comprato d'impulso",
+    };
+
+    /// <summary>Quando e come è successo, in coda all'acquisto.</summary>
+    internal static readonly Tag Momento = new("acquirenti-momento")
+    {
+        "dalla sala d'attesa del dentista", "dal telefono, in bagno", "in pausa pranzo", "dal parcheggio del supermercato",
+        "mentre la zia chiamava",
+    };
+
+    /// <summary>Il verbo di chi si organizza per un'occasione, prima di "il {Piano}".</summary>
+    internal static readonly Tag Prenotazione = new("acquirenti-prenotazione")
+    {
+        "ha prenotato", "ha attivato", "ha prenotato di corsa", "ha bloccato in anticipo",
+    };
+
+    /// <summary>L'occasione di famiglia da affrontare, con la preposizione dentro (dopo il piano).</summary>
+    internal static readonly Tag Occasione = new("acquirenti-occasione")
+    {
+        ("per il pranzo di Natale", 2), ("per la domenica dai suoceri", 2), "per il cenone di Capodanno",
+        "per la grigliata di Pasquetta", "per il matrimonio della cugina", "per le vacanze con i genitori",
+        new($"per il compleanno di sua {Parente.Anziano.F}"),
+        new($"per la cresima di suo {Parente.Giovane.M}"),
+    };
+
+    /// <summary>Il rinnovo, quante volte e come.</summary>
+    internal static readonly Tag Rinnovo = new("acquirenti-rinnovo")
+    {
+        ("(di nuovo)", 2), "per la terza volta", "senza leggere le condizioni", "prima ancora che scadesse",
+    };
+
+    /// <summary>Chi faceva le domande (dopo "le domande"), con la preposizione articolata già composta.</summary>
+    internal static readonly Tag Interroganti = new("acquirenti-interroganti")
+    {
+        ("dei parenti", 2), "della nonna", "dei colleghi", "del gruppo WhatsApp di famiglia", "del parrucchiere",
+    };
+
     /// <summary>Cosa fa il singolo acquirente.</summary>
     internal static readonly Tag Azione = new("acquirenti-azione")
     {
-        new($"ha appena abbonato il {Piano.Fissato}", 3),
-        new($"ha scelto il {Piano.Fissato}", 2),
-        new($"ha rinnovato il {Piano.Fissato} (di nuovo)", 2),
+        new($"{Acquisto} il {Piano.Fissato}", 5),
+        new($"{Acquisto} il {Piano.Fissato} {Momento}", 3),
+        new($"ha rinnovato il {Piano.Fissato} {Rinnovo}", 2),
         new($"sta guardando il {Piano.Fissato} proprio adesso", 2),
-        new($"ha prenotato il {Piano.Fissato} per il pranzo di Natale"),
-        new($"ha attivato il {Piano.Fissato} per la domenica dai suoceri"),
+        new($"{Prenotazione} il {Piano.Fissato} {Occasione}", 3),
         new($"sta confrontando il {Piano.Fissato} con quello gratuito, senza convincersi"),
         new($"ha lasciato cinque stelle al {Piano.Fissato}"),
         new($"ha chiesto il rimborso del {Piano.Fissato}, poi ci ha ripensato"),
-        "ha appena smesso di rispondere alle domande dei parenti",
+        new($"ha appena smesso di rispondere alle domande {Interroganti}"),
+    };
+
+    /// <summary>La domanda che il parente non fa più (dopo "non chiede più").</summary>
+    internal static readonly Tag Domanda = new("acquirenti-domanda")
+    {
+        ("se c'è qualcuna", 2), "se c'è qualcuno", "quando ti sposi", "«e la fidanzatina?»", "perché sei ancora single",
+    };
+
+    /// <summary>Il messaggio del parente (con l'articolo indeterminativo).</summary>
+    internal static readonly Tag Messaggio = new("acquirenti-messaggio")
+    {
+        ("un messaggio di approvazione", 2), "un vocale commosso di quattro minuti", "un cuore rosso nel gruppo di famiglia",
+        "una catena di Sant'Antonio per festeggiare",
+    };
+
+    /// <summary>Cosa si tira fuori per le grandi occasioni (con l'articolo).</summary>
+    internal static readonly Tag Riserva = new("acquirenti-riserva")
+    {
+        ("il vino buono", 2), "il servizio di piatti del matrimonio", "l'album delle foto", "le lasagne della domenica, di martedì",
+    };
+
+    /// <summary>L'esclamazione di sollievo, dentro le caporali.</summary>
+    internal static readonly Tag Sollievo = new("acquirenti-sollievo")
+    {
+        ("finalmente", 2), "era ora", "lo sapevo io", "meno male",
     };
 
     /// <summary>Cosa fa il parente di un acquirente (nessun piano: è l'effetto).</summary>
     internal static readonly Tag EffettoParente = new("acquirenti-effetto-parente")
     {
         "ha appena smesso di fare domande",
-        "non chiede più se c'è qualcuna",
+        new($"non chiede più {Domanda}", 2),
         "ha chiesto di conoscere il partner",
-        "ha mandato un messaggio di approvazione",
-        "ha detto «finalmente» e ha cambiato argomento",
-        "ha tirato fuori il vino buono",
+        new($"ha mandato {Messaggio}", 2),
+        new($"ha detto «{Sollievo}» e ha cambiato argomento", 2),
+        new($"ha tirato fuori {Riserva}", 2),
         "per la prima volta in vent'anni non ha commentato",
+    };
+
+    /// <summary>Le feste a cui aggiungere un posto (con la preposizione dentro).</summary>
+    internal static readonly Tag Festa = new("acquirenti-festa")
+    {
+        "per Natale", "per Pasqua", "per Ferragosto", "per la cresima del nipote", "per tutte le domeniche",
     };
 
     /// <summary>Cosa fa una famiglia intera.</summary>
@@ -57,7 +132,8 @@ public sealed class AcquirentiGenerator : GeneratorBase, IHiddenGenerator
         "ha appena smesso di fare domande",
         "ha riaperto la discussione sui fidanzati",
         new($"ha scoperto il {Piano.Fissato} e non ne parla d'altro"),
-        "ha prenotato il tavolo per sei, più uno",
+        new($"ha prenotato il tavolo per {4..9}, più uno"),
+        new($"ha aggiunto un posto a tavola {Festa}"),
     };
 
     /// <inheritdoc />
