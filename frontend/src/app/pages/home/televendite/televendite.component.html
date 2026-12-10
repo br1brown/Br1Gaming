@@ -1,7 +1,7 @@
 <section aria-labelledby="televendite-titolo">
     <h2 id="televendite-titolo" class="h3 fw-bold mb-3">{{ 'televenditeTitolo' | translate }}</h2>
 
-    <ul class="row row-cols-1 row-cols-md-2 g-4 list-unstyled mb-0" [class.row-cols-lg-3]="televendite.length >= 3">
+    <ul class="row row-cols-1 row-cols-lg-2 g-4 list-unstyled mb-0" [class.row-cols-lg-3]="televendite.length >= 3">
         @for (t of televendite; track t.pageType) {
         <li class="col">
             <div class="card h-100 border-3 border-warning rounded-4 shadow lift-on-hover overflow-hidden">
