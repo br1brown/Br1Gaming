@@ -28,6 +28,18 @@ namespace Backend.Generators.Catalog;
 /// </remarks>
 public sealed class BucaGenerator : GeneratorBase
 {
+    // ══ 0. IL DESTINATARIO: la cornice che fissa la variante «A chi dai buca?» ═══════════════
+    // Le voci qui sotto sono solo il ripiego per la validazione al boot: a runtime le sovrascrivono i
+    // Seeds dell'opzione scelta (vedi Variant in fondo), e si usano sempre .Fissato, così saluto, evento
+    // e firma restano dello stesso destinatario in tutto il messaggio. Tutti i destinatari si danno del
+    // tu (anche il capo: è un capo da startup), così il resto della scusa regge con chiunque.
+
+    internal static readonly Tag Saluto = new("saluto_buca") { "Ciao" };
+    internal static readonly Tag Evento = new("evento_buca") { "stasera" };
+    internal static readonly Tag Firma = new("firma_buca") { "Un abbraccio" };
+    /// <summary>Il rinvio su misura del destinatario: entra nel <see cref="Rinvio"/> come una voce fra le altre.</summary>
+    internal static readonly Tag RinvioMirato = new("rinvio_mirato_buca") { "Recuperiamo presto" };
+
     // ══ 1. L'INTRODUZIONE = premessa + connettivo, o una formula che sta da sola ═══════════════
 
     /// <summary>La premessa: cosa si mette avanti prima di dire la cosa. Senza punteggiatura finale.</summary>
@@ -332,6 +344,7 @@ public sealed class BucaGenerator : GeneratorBase
     internal static readonly Tag Rinvio = new("rinvio_buca")
     {
         new($"{Proposta} {Quando}, {Giuramento}", 8),
+        new($"{RinvioMirato.Fissato}", 5),
         "Ci aggiorniamo, eh",
         "Salutami tutti",
         "Scusa ancora, davvero",
@@ -349,6 +362,53 @@ public sealed class BucaGenerator : GeneratorBase
         Description = "Devi disdire? Un colpevole, una disgrazia e una promessa di recuperare: la scusa si scrive da sola.",
     };
 
+    /// <inheritdoc />
+    public override GeneratorVariant? Variant { get; } = new("destinatario", "A chi dai buca?",
+    [
+        Opt("amico", "A un amico",
+            saluti: ["Bro", "Fra", "Amico mio", "Vecchio mio"],
+            eventi: ["la pizza di stasera", "l'aperitivo", "la serata giochi", "il tuo compleanno", "il trasloco"],
+            firme: ["Bevi anche per me", "Ti voglio bene, eh", "Un abbraccio, fra", "Non dire niente agli altri"],
+            rinvii: ["Offro io il prossimo giro, giuro", "Il prossimo aperitivo lo pago io", "Ti devo una birra, anzi due"]),
+        Opt("capo", "Al capo",
+            saluti: ["Ciao capo", "Capo", "Buongiorno capo", "Ehi capo"],
+            eventi: ["la riunione delle 9", "la call di allineamento", "la presentazione del trimestre", "il team building", "l'onboarding del nuovo stagista"],
+            firme: ["Resto reperibile (no)", "Cordiali saluti", "Sent from my iPhone", "Ci aggiorniamo su Slack"],
+            rinvii: ["Recupero le ore sabato", "Ti mando comunque un riepilogo via mail", "Mi segno tutto e lo porto al prossimo allineamento", "Facciamo un punto lunedì"]),
+        Opt("appuntamento", "All'appuntamento di Tinder",
+            saluti: ["Ciao", "Ehi", "Ciao ciao", "Heyy"],
+            eventi: ["il nostro primo appuntamento", "l'aperitivo di stasera", "la cena di sabato", "il cinema"],
+            firme: ["Un abbraccio", "Baci", "😘", "A presto (forse)"],
+            rinvii: ["Magari ci riscriviamo su un'altra app", "Comunque il tuo profilo mi piaceva tanto", "Ti lascio il like, intanto", "Ci rivediamo nella prossima stagione di Tinder"]),
+        Opt("suoceri", "Ai suoceri",
+            saluti: ["Cara suocera", "Caro suocero", "Carissima", "Buongiorno suocera"],
+            eventi: ["il pranzo della domenica", "la grigliata di Pasquetta", "la cena di Natale", "il battesimo del nipotino"],
+            firme: ["Un bacio a tutti", "Salutami il cane", "Con affetto, il genero preferito", "Con affetto, la nuora preferita"],
+            rinvii: ["Il vino lo porto la prossima volta", "La prossima volta porto io il dolce", "Le lasagne mangiatele anche per me", "A Natale ci sono, promesso"]),
+        Opt("calcetto", "Al calcetto",
+            saluti: ["Mister", "Bomber", "Capitano", "Ciao bomber"],
+            eventi: ["la partita di stasera", "il torneo aziendale", "l'allenamento", "la finale del torneo"],
+            firme: ["Forza ragazzi", "Vincete per me", "Il portiere lo trovate su WhatsApp", "Sempre forza"],
+            rinvii: ["Il pallone lo porto la prossima volta", "La quota del campo la pago lo stesso", "Mi metto in porta la prossima, giuro", "Settimana prossima gioco anche infortunato"]),
+    ]);
+
+    /// <summary>Un'opzione del destinatario: i quattro pool di cornice diventano i Seeds dei tag fissati.</summary>
+    private static GeneratorVariantOption Opt(string key, string label,
+        string[] saluti, string[] eventi, string[] firme, string[] rinvii)
+        => new(key, label, new Dictionary<string, IReadOnlyList<string>>
+        {
+            [Saluto.Key] = saluti,
+            [Evento.Key] = eventi,
+            [Firma.Key] = firme,
+            [RinvioMirato.Key] = rinvii,
+        });
+
+    /// <inheritdoc />
+    public override Frase? Apertura => new($"{Saluto.Fissato},\n\n");
+
+    /// <inheritdoc />
+    public override Frase? Chiusura => new($"\n\n{Firma.Fissato}");
+
     // Una scusa per volta: è un messaggio da mandare, non un muro di testo.
     /// <inheritdoc />
     public override GenerationSettings? PhraseSettings { get; } = new()
@@ -362,6 +422,8 @@ public sealed class BucaGenerator : GeneratorBase
     public override List<Frase> Core { get; } =
     [
         new($"{Intro} {Colpevole} {Disgrazia}, {Conseguenza}. {Rinvio}.", 6),
+        new($"Per {Evento.Fissato} devo darti buca: {Colpevole} {Disgrazia}, {Conseguenza}. {Rinvio}.", 4),
+        new($"Ci tenevo tantissimo a {Evento.Fissato}, {Ma} {Colpevole} {Disgrazia}. {Rinvio}.", 2),
         new($"{Intro} {Colpevole} {Disgrazia}. {Rinvio}.", 3),
         new($"{Intro} {Colpevole} {Disgrazia} e poi {Colpevole} {Disgrazia}, {Conseguenza}. {Rinvio}.", 2),
     ];
