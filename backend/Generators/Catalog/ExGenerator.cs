@@ -547,16 +547,6 @@ public sealed class ExGenerator : GeneratorBase
         "Ti scrivo da un numero nuovo", "Non ti spaventare",
     };
 
-    /// <summary>La didascalia finale fra parentesi, dopo l'orario.</summary>
-    internal static readonly Tag Bozze = new("bozze_ex")
-    {
-        new($"salvato nelle bozze {3..7} volte prima di premere invio", 4),
-        new($"riscritto {3..7} volte, la prima versione era di {4..9} pagine"),
-        "dopo due birre e una canzone di Ultimo",
-        new($"cancellato e riscritto {10..30} volte"),
-        "con il telefono al 2%",
-    };
-
     /// <inheritdoc />
     public override string Slug => "ex";
 
@@ -583,7 +573,7 @@ public sealed class ExGenerator : GeneratorBase
     /// <inheritdoc />
     public override Frase? Chiusura =>
         // Spostiamo la richiesta di incontro qui, rendendola strutturalmente OBBLIGATORIA e variabile.
-        new($"\n\n{Inviti}.\n\n*(scritto alle {TimeSlot.Notte}, {Bozze})*");
+        new($"\n\n{Inviti}.");
 
     /// <inheritdoc />
     public override List<Frase> Core { get; } =

@@ -534,7 +534,7 @@ public sealed class IncelGenerator : GeneratorBase
         new($"ha calcolato l'angolo della sua mandibola con un goniometro cinese e lo paragona a quello dei modelli su {Social.Profili}", 35),
         new($"conserva una cartella criptata {Dispositivo} con le foto delle mani di altri uomini per fare confronti", 35),
         new($"ha comprato delle solette rialzanti da {2..5} cm su {Marketplace.Any} per sembrare più alto", 15),
-        new($"si atteggia a _‘{Percezione}’_ con tutti, ma la sua più grande paura è {TerroriQuotidiani}", 12),
+        new($"si atteggia a _‘{Percezione}’_ in pubblico, ma la sua più grande paura è {TerroriQuotidiani}", 12),
         new($"nella sua testa è un alfa intoccabile, nella realtà è terrorizzato da una cosa: {TerroriQuotidiani}", 12),
         new($"si definisce {UnaPercezioneCitata} su {Social.Profili}, eppure va nel panico al solo pensiero di {TerroriQuotidiani}", 9),
         // NB: DateRangeSlot rende già "dal … al …" per i range → il template NON premette "dal"/"durante".

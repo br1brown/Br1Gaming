@@ -188,11 +188,11 @@ public sealed class AnnunciGenerator : GeneratorBase
 
     internal static readonly Tag Requisiti = new("requisiti_annunci")
     {
-        new($"Requisiti: {Requisito}; {Requisito}; {Requisito}. Chiariamolo subito: {Discriminazione}", 3),
-        new($"Il profilo ideale: {Requisito}; {Requisito}. Ci teniamo a precisare: {Discriminazione}", 3),
-        new($"Requisiti: {Requisito}; {Requisito}; {Requisito}", 4),
-        new($"Il profilo ideale: {Requisito}; {Requisito}; soprattutto, {Requisito}", 3),
-        new($"Indispensabili: {Requisito}; {Requisito}. Titolo preferenziale: {Requisito}", 2),
+        new($"Requisiti: {Requisito}; {Requisito}. Chiariamolo subito: {Discriminazione}", 3),
+        new($"Il profilo ideale: {Requisito}. Ci teniamo a precisare: {Discriminazione}", 3),
+        new($"Requisiti: {Requisito}; {Requisito}", 4),
+        new($"Il profilo ideale: {Requisito}; soprattutto, {Requisito}", 3),
+        new($"Indispensabili: {Requisito}. Titolo preferenziale: {Requisito}", 2),
     };
 
     // ══ 4. LA PAGA: cifra mensile tonda, orari pescati dalle fasce, e il conto lasciato a te ════
@@ -300,7 +300,7 @@ public sealed class AnnunciGenerator : GeneratorBase
 
     internal static readonly Tag Benefits = new("benefits_annunci")
     {
-        new($"Offriamo: {Benefit}, {Clausola}; {Benefit}, {Clausola}", 4),
+        new($"Offriamo: {Benefit}, {Clausola}", 4),
         new($"Tra i benefit: {Benefit}, {Clausola}", 3),
         new($"Bonus «Bisestile»: un giorno di paga in più ogni quattro anni, {Clausola}", 2),
     };
@@ -348,21 +348,26 @@ public sealed class AnnunciGenerator : GeneratorBase
         new($"Chiedere di {Nome.F}, la moglie del {Capo}, che decide tutto"),
     };
 
-    // ══ L'ANNUNCIO, in ordine: azienda, requisiti, paga sempre; il resto c'è o non c'è ═══════
-    // Le voci vuote rendono facoltativa una sezione (selezione uniforme: una vuota su due = metà delle volte).
+    // ══ L'ANNUNCIO, in ordine: azienda, requisiti e paga sempre, poi due sezioni in più ═════════
 
     internal static readonly Tag Retribuzione = new("retribuzione_annunci")
     {
         new($"{Paga}", 2), new($"{PagaVaga}"),
     };
-    internal static readonly Tag ConMansioni = new("con_mansioni_annunci")
+    internal static readonly Tag Mansioni = new("mansioni_annunci")
     {
-        "", new($"Già che c'è, la risorsa si occuperà anche di {Mansione}, {Mansione} e {Mansione}.\n"),
+        new($"Già che c'è, la risorsa si occuperà anche di {Mansione} e {Mansione}"),
     };
-    internal static readonly Tag ConProva = new("con_prova_annunci") { "", new($"{Prova}.\n") };
-    internal static readonly Tag ConCosti = new("con_costi_annunci") { "", new($"{Costi}.\n") };
-    internal static readonly Tag ConBenefits = new("con_benefits_annunci") { "", new($"{Benefits}.\n") };
-    internal static readonly Tag ConSorveglianza = new("con_sorveglianza_annunci") { "", new($"{Sorveglianza}.\n") };
+
+    /// <summary>Le sezioni in più: due per annuncio, nell'ordine dell'annuncio. Poche ma forti, invece di
+    /// tutte a metà: un annuncio che elenca tutto diluisce la battuta migliore.</summary>
+    internal static readonly Tag Extra = new("extra_annunci")
+    {
+        new($"{Mansioni}.\n{Prova}.\n"), new($"{Mansioni}.\n{Costi}.\n"), new($"{Mansioni}.\n{Benefits}.\n"),
+        new($"{Mansioni}.\n{Sorveglianza}.\n"), new($"{Prova}.\n{Costi}.\n"), new($"{Prova}.\n{Benefits}.\n"),
+        new($"{Prova}.\n{Sorveglianza}.\n"), new($"{Costi}.\n{Benefits}.\n"), new($"{Costi}.\n{Sorveglianza}.\n"),
+        new($"{Benefits}.\n{Sorveglianza}.\n"),
+    };
 
     /// <inheritdoc />
     public override string Slug => "annunci";
@@ -388,6 +393,6 @@ public sealed class AnnunciGenerator : GeneratorBase
     /// <inheritdoc />
     public override List<Frase> Core { get; } =
     [
-        new($"{Azienda}.\n{Requisiti}.\n{ConMansioni}{Retribuzione}.\n{ConProva}{ConCosti}{ConBenefits}{ConSorveglianza}"),
+        new($"{Azienda}.\n{Requisiti}.\n{Retribuzione}.\n{Extra}"),
     ];
 }
