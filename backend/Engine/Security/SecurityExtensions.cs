@@ -78,6 +78,13 @@ public static class SecurityExtensions
                 // scaduto (401), non resta valido fino a scadenza.
                 options.Events = new JwtBearerEvents
                 {
+                    // Dal browser il token arriva nel cookie HttpOnly; un client che manda Authorization: Bearer usa quello.
+                    OnMessageReceived = context =>
+                    {
+                        if (string.IsNullOrEmpty(context.Request.Headers.Authorization))
+                            context.Token = SessionCookie.Read(context.Request);
+                        return Task.CompletedTask;
+                    },
                     OnTokenValidated = async context =>
                     {
                         var services = context.HttpContext.RequestServices;

@@ -30,13 +30,14 @@ public sealed class EngineDataPrivacyController : EngineProtectedController
 
     /// <summary>Cancella/anonimizza i dati, account incluso (vedi <see cref="IPersonalDataStore.EraseAsync"/>), poi revoca la sessione:
     /// ogni token emesso fino a questo istante per questa sessione è respinto con 401 al prossimo uso (<see cref="ISessionRevocation"/>),
-    /// così nessuna scrittura successiva può registrare di nuovo l'id dell'utente. Il frontend scarta comunque il token alla risposta 204.</summary>
+    /// così nessuna scrittura successiva può registrare di nuovo l'id dell'utente. Il cookie della sessione sparisce con la risposta 204.</summary>
     [HttpDelete]
     public async Task<IActionResult> Erase(CancellationToken cancellationToken)
     {
         await _store.EraseAsync(User, cancellationToken);
         // Dati già cancellati: la revoca va scritta anche se il client si è disconnesso nel frattempo.
         await _revocation.RevokeAsync(User, CancellationToken.None);
+        SessionCookie.Delete(Response);
         return NoContent();
     }
 }

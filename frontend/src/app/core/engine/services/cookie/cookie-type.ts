@@ -90,7 +90,7 @@ export const CONSENT_COOKIE_MAP = {
 
 /**
  * Voci built-in del MOTORE, su qualsiasi mezzo (`storage`): cookie (SW, memorie del
- * consenso) e Web Storage (consent_log, bearerToken). Mappa unica → la stessa logica di policy,
+ * consenso, sessione) e Web Storage (consent_log, sessione). Mappa unica → la stessa logica di policy,
  * gate e pulizia le tratta tutte; il mezzo lo decide il campo `storage` di ogni voce.
  */
 export const ENGINE_COOKIE_MAP = {
@@ -108,12 +108,19 @@ export const ENGINE_COOKIE_MAP = {
         storage: 'local',
         descriptionKey: 'consentLogDescrizioneListaCookie',
     },
-    /** localStorage. Token di autenticazione (TokenService). Incluso solo se è configurato un login.
-     *  ESSENZIALE → elencato in policy ma mai cancellato dalla revoca. */
-    bearerToken: {
+    /** Cookie HttpOnly scritto dal backend: il token di autenticazione (`SessionCookie` in C#). Gli script non lo leggono né lo
+     *  cancellano: lo toglie il logout. Incluso solo se è configurato un login. ESSENZIALE → elencato in policy, mai toccato dalla revoca. */
+    '__Host-session': {
+        category: ConsentCategory.Technical,
+        descriptionKey: 'sessioneCookieDescrizioneListaCookie',
+        durationKey: 'durataAccessoListaCookie',
+    },
+    /** localStorage. Stato della sessione (SessionStateService): nome e ruoli per ridisegnare subito la pagina, non autentica.
+     *  Incluso solo se è configurato un login. ESSENZIALE → elencato in policy ma mai cancellato dalla revoca. */
+    sessione: {
         category: ConsentCategory.Technical,
         storage: 'local',
-        descriptionKey: 'bearerTokenDescrizioneListaCookie',
+        descriptionKey: 'sessioneDescrizioneListaCookie',
         durationKey: 'durataAccessoListaCookie',
     },
     /** localStorage. Preferenza dell'utente: effetto di sfondo animato in pausa (`AppearanceService.setSmokePaused`). Scelta esplicita dell'utente
@@ -141,4 +148,4 @@ export type EngineCookieKey = keyof typeof ENGINE_COOKIE_MAP;
 
 /** Chiavi delle voci essenziali del motore su Web Storage: elencate in policy ma MAI cancellate
  *  alla revoca (ultima scelta di consenso + autenticazione). */
-export const ESSENTIAL_ENGINE_STORAGE_KEYS = ['consent_log', 'bearerToken', 'smokePaused', 'tonoScelto'] as const;
+export const ESSENTIAL_ENGINE_STORAGE_KEYS = ['consent_log', 'sessione', 'smokePaused', 'tonoScelto'] as const;

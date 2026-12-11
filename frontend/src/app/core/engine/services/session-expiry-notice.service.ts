@@ -2,7 +2,7 @@ import { DestroyRef, Injectable, effect, inject, untracked } from '@angular/core
 import { Router } from '@angular/router';
 import { ContestoSito, type PageType } from '../../../site';
 import { environment } from '../../../../environments/environment';
-import { TokenService } from './token.service';
+import { SessionStateService } from './session-state.service';
 import { SessionRefreshService } from './session-refresh.service';
 import { returnUrlParam } from '../login-return';
 import { NotificationService } from './notification.service';
@@ -13,13 +13,13 @@ import { injectIsBrowser } from '../utils/platform';
  *  (token brevi di sviluppo, o sessione ripristinata all'ultimo): si passa direttamente alla scadenza. */
 const AVVISO_PRIMA_MS = 2 * 60 * 1000;
 
-/** Toast due minuti prima della scadenza del token, con «Resta connesso» (`POST /session/refresh`), e uno alla scadenza che da una pagina
- *  riservata porta al login col ritorno; lo stesso quando il server respinge il token (sessione revocata). Un logout voluto
- *  (token tolto prima della scadenza) non mostra niente. */
+/** Toast due minuti prima della scadenza della sessione, con «Resta connesso» (`POST /session/refresh`), e uno alla scadenza che da una pagina
+ *  riservata porta al login col ritorno; lo stesso quando il server respinge la sessione (revocata). Un logout voluto
+ *  (sessione tolta prima della scadenza) non mostra niente. */
 @Injectable({ providedIn: 'root' })
 export class SessionExpiryNoticeService {
     private readonly isBrowser = injectIsBrowser();
-    private readonly token = inject(TokenService);
+    private readonly token = inject(SessionStateService);
     private readonly notify = inject(NotificationService);
     private readonly translate = inject(TranslateService);
     private readonly router = inject(Router);

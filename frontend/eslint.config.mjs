@@ -78,12 +78,11 @@ export default defineConfig(
   },
 
   // ── Eccezioni alla guardia Web Storage ────────────────────────────────────
-  // Solo il dispatcher del consenso e l'infrastruttura di autenticazione (modulo foglia) possono
-  // toccare lo storage grezzo; tutto il resto passa dall'API gated.
+  // Solo il dispatcher del consenso tocca lo storage grezzo; tutto il resto, sessione compresa,
+  // passa dall'API gated.
   {
     files: [
       "**/core/engine/services/cookie-consent.service.ts",
-      "**/core/engine/services/token.service.ts",
     ],
     rules: { "no-restricted-globals": "off" },
   }

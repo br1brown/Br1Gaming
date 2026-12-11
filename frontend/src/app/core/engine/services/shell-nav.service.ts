@@ -23,7 +23,7 @@ import {
     type ShellNavResolver,
 } from '../shell-nav';
 import { TranslateService } from './translate.service';
-import { TokenService } from './token.service';
+import { SessionStateService } from './session-state.service';
 import { IdentityService } from './identity.service';
 import { LocalizationService } from './localization.service';
 import type { Identity } from '../dto/identity.dto';
@@ -57,7 +57,7 @@ interface ShellState {
 export class ShellNavService {
     private readonly resolver = inject(SHELL_NAV_RESOLVER);
     private readonly translate = inject(TranslateService);
-    private readonly tokenService = inject(TokenService);
+    private readonly sessionState = inject(SessionStateService);
     private readonly identityService = inject(IdentityService);
     private readonly localization = inject(LocalizationService);
     // Il resolver del progetto gira in questo contesto, ma solo fino al primo await: un `inject()` dopo lancia NG0203.
@@ -72,7 +72,7 @@ export class ShellNavService {
         // e poi ricomporre farebbe comparire i suoi gruppi in un secondo momento.
         !this.translate.catalogLoaded() || this.identityService.loading() ? undefined : {
             lang: this.translate.currentLang(),
-            loggedIn: this.sessionVisible() && this.tokenService.isLoggedIn(),
+            loggedIn: this.sessionVisible() && this.sessionState.isLoggedIn(),
             identity: this.identityService.identity(),
         });
 

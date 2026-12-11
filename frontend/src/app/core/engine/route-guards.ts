@@ -3,7 +3,7 @@ import { inject } from '@angular/core';
 import { ContestoSito } from '../../site';
 import { environment } from '../../../environments/environment';
 import { NotificationService } from './services/notification.service';
-import { TokenService } from './services/token.service';
+import { SessionStateService } from './services/session-state.service';
 import { TranslateService } from './services/translate.service';
 import { LeaveGuardService } from './services/leave-guard.service';
 import { returnUrlParam } from './login-return';
@@ -19,12 +19,12 @@ export const leaveGuard: CanDeactivateFn<unknown> = () => inject(LeaveGuardServi
  * Se l'utente non è loggato: rediregere al login (se configurato) o mostrare una modale di errore.
  */
 export const authGuard: CanActivateFn = (route, state) => {
-    const tokenService = inject(TokenService);
+    const sessionState = inject(SessionStateService);
     const router = inject(Router);
     const notification = inject(NotificationService);
     const translate = inject(TranslateService);
 
-    if (tokenService.isLoggedIn()) {
+    if (sessionState.isLoggedIn()) {
         return true; // loggato: nessun blocco, il resto della funzione non gira nemmeno.
     }
 
@@ -68,6 +68,6 @@ export const roleGuard: CanActivateFn = (route) => {
     if (!required) return inject(Router).createUrlTree(['/error/403']);
 
     // Solo `roles` del payload (utils/session-roles.ts, la stessa regola di menu e `injectHasRole`).
-    const roles = sessionRoles(inject(TokenService).session<unknown>());
+    const roles = sessionRoles(inject(SessionStateService).session<unknown>());
     return required.some(r => roles.includes(r)) ? true : inject(Router).createUrlTree(['/error/403']);
 };

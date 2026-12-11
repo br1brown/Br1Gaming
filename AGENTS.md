@@ -429,7 +429,7 @@ Un registro (`COOKIE_MAP` in `core/services/cookie-registry.ts`), un'API, gated 
 this.consent.set('mioSalvataggio', { x: 1 });   // gated dal consenso; in SSR è no-op (Web Storage browser-only)
 const v = this.consent.get('mioSalvataggio');    // → tipo da valueType | null
 ```
-Mai `localStorage`/`sessionStorage` diretti (lo vieta una regola ESLint, eccetto `CookieConsentService`/`TokenService`): tutto passa dal gate, l'inventario in policy resta completo. Su una voce `match: 'prefix'` (famiglia di chiavi di un SDK terzo) il gating sta a te: carica l'SDK dopo il consenso della sua categoria, mai prima, altrimenti scrive le sue chiavi prima che tu riesca a pulirle.
+Mai `localStorage`/`sessionStorage` diretti (lo vieta una regola ESLint, eccetto `CookieConsentService`): tutto passa dal gate, l'inventario in policy resta completo. Su una voce `match: 'prefix'` (famiglia di chiavi di un SDK terzo) il gating sta a te: carica l'SDK dopo il consenso della sua categoria, mai prima, altrimenti scrive le sue chiavi prima che tu riesca a pulirle.
 
 #### Google Consent Mode v2 (obbligatorio se usi GA4/Google Ads su utenti UE/UK — non un extra opzionale)
 È un requisito di Google per il traffico UE/UK: senza, un account perde remarketing e conversion modeling su quel traffico. Ricetta completa (snippet interi) in [frontend/README.md](frontend/README.md) §"Google Consent Mode v2". Qui la mappa di proprietà, perché è quella che conta per non romperla al prossimo merge:
@@ -784,7 +784,7 @@ var admin = session?.Roles.Contains(Ruoli.Admin) == true;
 `AuthController.Login` emette già un `ClaimTypes.Role` per ogni voce di `session.Roles`, e così `[Authorize(Roles = Ruoli.Admin)]` funziona nativamente (`Ruoli` in `Models/Ruoli.cs`, gemello di quello del frontend: mai la stringa scritta a mano, il confronto è esatto): i ruoli li governi da `SessionInfo.Roles` (in `AccountService`), non toccando il controller. `session.Roles` resta anche leggibile via `User.GetSession<SessionInfo>()` per un enforce puntuale (`session.Roles.Contains("admin")` → `ForbiddenException`). Le due nozioni di "ruolo" sono spiegate in [backend/README.md](backend/README.md) §"Sistema di Login e Sessioni JWT".
 
 #### Revocare una sessione (logout con effetto sul server)
-Il JWT è stateless, ma l'Engine sa respingere i token emessi prima di un istante. Il logout vale già sul server: `AuthService.logout()` chiama `SessionLogoutService` (`POST /session/logout`), che chiude il login di questo dispositivo e lascia gli altri. `DELETE /me/data` chiude tutte le sessioni dell'utente da sé. Un cambio password del progetto fa lo stesso (ricetta «Cambio password» sotto). Per un «esci dagli altri dispositivi» si chiudono tutte e chi l'ha chiesto riceve un token nuovo:
+Il JWT è stateless, ma l'Engine sa respingere i token emessi prima di un istante. Il logout vale già sul server: `AuthService.logout()` chiama `SessionLogoutService` (`POST /session/logout`), che chiude il login di questo dispositivo e lascia gli altri. `DELETE /me/data` chiude tutte le sessioni dell'utente da sé. Un cambio password del progetto fa lo stesso (ricetta «Cambio password» sotto). Per un «esci dagli altri dispositivi» si chiudono tutte e chi l'ha chiesto riceve un token nuovo nel cookie:
 ```csharp
 [Route("account")]
 public class AccountController : EngineProtectedController
@@ -796,15 +796,15 @@ public class AccountController : EngineProtectedController
     [HttpPost("logout-others")]
     public async Task<IActionResult> LogoutOthers(CancellationToken ct)
     {
-        var token = await _auth.RevokeOtherSessionsAsync(User, ct);   // gli altri token rispondono 401; null = tetto di durata, nuovo login
-        return Ok(new { token });                                      // il client lo salva con TokenService.store
+        var stato = await _auth.RevokeOtherSessionsAsync(User, Response, ct);   // gli altri token rispondono 401; null = tetto di durata, nuovo login
+        return Ok(stato);                                                       // il client lo salva con this.sessionState.store
     }
 }
 ```
 Da sapere prima di contarci:
 - **La chiave è il payload di sessione** (claim `session`, il tuo `SessionInfo`): deve restare deterministico per utente, solo dati identificativi, com'è già per contratto. Un timestamp o un nonce nel payload rende ogni token una sessione a sé, e la revoca coprirebbe solo il token che l'ha chiesta.
 - **`loginTime` lo scrive `AuthService`**: un token emesso in altro modo, senza quel claim, viene respinto se la sua sessione è revocata.
-- **Nel browser non c'è niente da scrivere**: il primo `401` su una chiamata autenticata toglie il token (`TokenService.clear('rejected')` nell'interceptor dell'Engine) e vale come una scadenza, con l'avviso e, da una pagina riservata, il ritorno al login.
+- **Nel browser non c'è niente da scrivere**: il token sta nel cookie HttpOnly, e il primo `401` su una chiamata partita da loggati toglie lo stato della sessione (`SessionStateService.clear('rejected')` nell'interceptor dell'Engine) e vale come una scadenza, con l'avviso e, da una pagina riservata, il ritorno al login.
 - **Il default è in memoria, per processo** (`MemorySessionRevocation`): regge un backend solo, anche con frontend su un altro server e dietro reverse proxy, perché la revoca vive dove si validano i token. Non regge due istanze del backend dietro un bilanciatore, e un riavvio la perde (i token emessi prima tornano validi fino a `exp`, al massimo `Security.Token.ExpirationSeconds`). Oltre l'istanza singola registri la tua, come per `IIdentityStore`. Con gli account nel database estendi `CachedSessionRevocation`: tre metodi (`AccountKey`, `LoadStateAsync`, `SaveValidFromAsync`), e cache per account, confronto con l'istante di emissione e account disabilitato o inesistente = token respinto sono già fatti. Per Redis o altro implementi `ISessionRevocation` riusando `SessionRevocation.SessionKey`/`LoginTimeMs`:
 ```csharp
 // Store/AccountSessionRevocation.cs — il codice completo è in backend/README.md «Logout e revoca della sessione»
@@ -830,14 +830,14 @@ public async Task<IActionResult> CambiaPassword([FromBody] CambioPassword req, C
     // le tue regole sulla nuova (lunghezza, riuso) → un'ApiException 400 col motivo
     account!.PasswordHash = PasswordHasher.Hash(req.Nuova!);
     await _accounts.SaveAsync(account, ct);
-    return Ok(new { token = await _auth.RevokeOtherSessionsAsync(User, ct) });   // null = tetto di durata, serve un nuovo login
+    return Ok(await _auth.RevokeOtherSessionsAsync(User, Response, ct));   // token nuovo nel cookie; null = tetto di durata, serve un nuovo login
 }
 ```
 ```typescript
-// core/services/auth.service.ts (Dominio) — la sottoclasse salva il token nuovo
+// core/services/auth.service.ts (Dominio) — la sottoclasse salva lo stato della sessione nuova (il token è già nel cookie)
 async cambiaPassword(attuale: string, nuova: string): Promise<void> {
-    const { token } = await this.api_post<{ token: string | null }>('account/password', { attuale, nuova }, { silent: true });
-    if (!token || !this.tokenService.store(token)) this.tokenService.clear();   // senza token si rientra dal login
+    const stato = await this.api_post<SessionState | null>('account/password', { attuale, nuova }, { silent: true });
+    if (!this.sessionState.store(stato)) this.sessionState.clear();   // null = tetto di durata: si rientra dal login
 }
 // la modale: this.notify.modal(CambioPasswordComponent, { title, actions: [{ label: 'Salva', variant: 'primary', closes: true, action: () => ref.instance?.invia() }] })
 // un'azione che restituisce false tiene aperta la modale (password attuale sbagliata, errore sotto il campo)

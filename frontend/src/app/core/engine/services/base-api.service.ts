@@ -3,7 +3,7 @@ import { HttpClient, HttpContext, HttpContextToken, HttpHeaders, HttpParams, htt
 import type { HttpResourceRef } from '@angular/common/http';
 import { firstValueFrom, type Observable } from 'rxjs';
 import { TranslateService } from './translate.service';
-import { TokenService } from './token.service';
+import { SessionStateService } from './session-state.service';
 import { NotificationConnection } from './notification-connection';
 import { API_PREFIX } from '../asset-config';
 
@@ -73,7 +73,7 @@ export interface ApiCallOptions {
 
 /** Opzioni di `api_resource`. */
 export interface ApiResourceOptions {
-    /** `false`: la richiesta parte senza `Authorization` e un login/logout non la ripete, per le risorse pubbliche (es. l'identità). Default `true`. */
+    /** `false`: un login/logout non ripete la richiesta, per le risorse pubbliche (es. l'identità). Default `true`. */
     auth?: boolean;
 }
 
@@ -101,7 +101,7 @@ export abstract class BaseApiService {
     // un ApiError tipizzato. La notifica automatica è dell'apiErrorInterceptor.
     protected readonly http = inject(HttpClient);
     protected readonly translate = inject(TranslateService);
-    protected readonly tokenService = inject(TokenService);
+    protected readonly sessionState = inject(SessionStateService);
     // Holder inerte: leggerlo NON apre lo stream SSE (lo popola il NotificationStreamService quando
     // il campanellino è attivo). Così l'header X-Connection-Id parte solo se le notifiche servono.
     private readonly connection = inject(NotificationConnection);
@@ -258,7 +258,7 @@ export abstract class BaseApiService {
         return this.buildHeaders(true, aggiunte);
     }
 
-    /** Header comuni; `auth: false` omette `Authorization`. Letti dentro la factory di `api_resource`, lingua e token sono dipendenze reattive. */
+    /** Header comuni. Letti dentro la factory di `api_resource`, lingua e (salvo `auth: false`) sessione sono dipendenze reattive. */
     private buildHeaders(auth: boolean, aggiunte?: { [key: string]: string }): HttpHeaders {
         let headers = new HttpHeaders()
             .set('Accept-Language', this.translate.currentLang());
@@ -269,10 +269,9 @@ export abstract class BaseApiService {
             headers = headers.set('X-Api-Key', this.ssrApiKey);
         }
 
-        // Aggiunge il Bearer Token se l'utente ha effettuato l'accesso.
-        if (auth && this.tokenService.isLoggedIn()) {
-            headers = headers.set('Authorization', `Bearer ${this.tokenService.token()}`);
-        }
+        // La sessione viaggia nel cookie HttpOnly, che il browser manda da sé. Letta qui, dentro la factory di `api_resource`,
+        // fa ripartire le risorse `auth` a ogni login e logout.
+        if (auth) this.sessionState.isLoggedIn();
 
         // X-Connection-Id: presente solo se lo stream notifiche è connesso (campanellino attivo).
         // Permette agli endpoint di notificare "questa scheda" senza che il connectionId entri nelle

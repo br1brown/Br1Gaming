@@ -30,11 +30,11 @@ public class AuthController : EngineAuthController
 
     /// <summary>
     /// Endpoint di login. Valida l'input, delega la verifica delle credenziali ad
-    /// <see cref="AccountService"/> e restituisce un token JWT.
+    /// <see cref="AccountService"/>, mette il token JWT nel cookie HttpOnly e restituisce lo stato della sessione.
     /// </summary>
     [HttpPost("login")]
     [EnableRateLimiting(SecurityDefaults.LoginRateLimitPolicy)]
-    public async Task<ActionResult<LoginResult>> Login([FromBody] LoginRequest request)
+    public async Task<ActionResult<SessionState>> Login([FromBody] LoginRequest request)
     {
         var validation = await _validator.ValidateAsync(request);
         if (!validation.IsValid)
@@ -62,6 +62,6 @@ public class AuthController : EngineAuthController
         var claims = new List<Claim> { SessionPayload.Claim(session) };
         claims.AddRange(session.Roles.Select(role => new Claim(ClaimTypes.Role, role)));
 
-        return Ok(new LoginResult(true, Token: Auth.GenerateToken(claims)));
+        return Ok(SignIn(claims));
     }
 }

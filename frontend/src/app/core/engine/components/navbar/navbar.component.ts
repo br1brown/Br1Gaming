@@ -17,7 +17,7 @@ import { filterNavByAuth, isNavGroup, navLinkKey, NavLink } from '../../shell-na
 import { ShellNavService } from '../../services/shell-nav.service';
 import { AssetDirective } from '../../directives/asset.directive';
 import { NotificationBellComponent } from '../notification-bell/notification-bell.component';
-import { TokenService } from '../../services/token.service';
+import { SessionStateService } from '../../services/session-state.service';
 import { injectDismiss } from '../../utils/dismiss';
 import { observeHeight } from '../../utils/element-height';
 import { NavMenuState } from '../../nav-menu-state';
@@ -67,7 +67,7 @@ export class NavbarComponent {
     private readonly elRef = inject(ElementRef);
     private readonly destroyRef = inject(DestroyRef);
     private readonly injector = inject(Injector);
-    private readonly tokenService = inject(TokenService);
+    private readonly sessionState = inject(SessionStateService);
     private readonly shellNav = inject(ShellNavService);
     private readonly menuState = inject(NavMenuState);
     private readonly isBrowser = injectIsBrowser();
@@ -86,7 +86,7 @@ export class NavbarComponent {
     /** Menu reso: toglie le voci che la sessione non può aprire (login e ruoli, anche dichiarati sulla pagina). In SSR l'utente
      *  è sempre sloggato, quindi anche i bot vedono solo le voci pubbliche. */
     readonly menuItems = computed(() =>
-        filterNavByAuth(this.rawMenuItems(), this.tokenService.isLoggedIn(), sessionRoles(this.tokenService.session<unknown>())));
+        filterNavByAuth(this.rawMenuItems(), this.sessionState.isLoggedIn(), sessionRoles(this.sessionState.session<unknown>())));
     /** Navbar agganciata in cima (`RouteChrome.navbarFissa ?? navbar.fissa`, calcolato da `AppComponent`). */
     readonly fissa = input<boolean>(ContestoSito.config.aspetto.navbar.fissa);
     /** Navbar sopra l'apertura della pagina (`RouteChrome.navbarSopra`): trasparente col velo finché la pagina è in cima. */
@@ -329,7 +329,7 @@ export class NavbarComponent {
         // resolver async può leggere transitoriamente vuoto dopo l'idratazione).
         effect(() => {
             this.translate.currentLang();
-            this.tokenService.isLoggedIn();
+            this.sessionState.isLoggedIn();
             this.menuItems();
             afterNextRender(() => this.recomputeOverflow(), { injector: this.injector });
         });

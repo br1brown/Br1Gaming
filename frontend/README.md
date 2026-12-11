@@ -258,7 +258,7 @@ Per l'URL canonico della pagina corrente (condivisioni, link assoluti, `<link re
 
 ## 🔐 Sistema di Autenticazione (JWT)
 
-**Scadenza della sessione.** Il JWT ha una durata (`Security.Token.ExpirationSeconds`) e allo scadere `TokenService` lo scarta. `SessionExpiryNoticeService` (Engine, attivato da `app.config.ts`) la rende visibile: due minuti prima un avviso con il pulsante **«Resta connesso»** (WCAG 2.2.1: il limite di tempo lo prolunga l'utente), che chiama `POST /session/refresh` (`SessionRefreshService`) e sostituisce il token con uno nuovo, stessi dati e nuova scadenza; il toast resta finché non si sceglie. Il rinnovo ha un tetto, `ExpirationSeconds × 9,5` dal login (7 ore e 55 con i 50 minuti di serie, non configurabile: segue la durata del token): oltre, il backend risponde `403` e l'avviso dice di salvare e accedere di nuovo. Alla scadenza un toast e, se la pagina corrente è `requiresAuth`, lo stesso redirect al login del guard, con `returnUrl` (si torna alla pagina, parametri compresi). Un token che il server respinge (`401` su una chiamata autenticata: sessione revocata da `DELETE /me/data` o da un logout con effetto sul server) vale come una scadenza: `apiErrorInterceptor` lo toglie con `TokenService.clear('rejected')`, e seguono lo stesso toast e lo stesso ritorno al login. In quel caso la modale d'errore 401 non compare: l'avviso di scadenza basta, anche per le altre chiamate in volo respinte subito dopo. Un logout voluto non produce niente; con una vita residua sotto i due minuti l'avviso è saltato. Testi `sessioneScadeTraAvviso` (con `{0}` = minuti), `sessioneProlunga`, `sessioneProlungata`, `sessioneNonProlungabile`, `sessioneProlungaErrore`, `sessioneScadutaAvviso`.
+**Scadenza della sessione.** Il JWT ha una durata (`Security.Token.ExpirationSeconds`): il cookie scade con lui e allo scadere `SessionStateService` toglie lo stato della sessione. `SessionExpiryNoticeService` (Engine, attivato da `app.config.ts`) la rende visibile: due minuti prima un avviso con il pulsante **«Resta connesso»** (WCAG 2.2.1: il limite di tempo lo prolunga l'utente), che chiama `POST /session/refresh` (`SessionRefreshService`) e mette nel cookie un token nuovo, stessi dati e nuova scadenza; il toast resta finché non si sceglie. Il rinnovo ha un tetto, `ExpirationSeconds × 9,5` dal login (7 ore e 55 con i 50 minuti di serie, non configurabile: segue la durata del token): oltre, il backend risponde `403` e l'avviso dice di salvare e accedere di nuovo. Alla scadenza un toast e, se la pagina corrente è `requiresAuth`, lo stesso redirect al login del guard, con `returnUrl` (si torna alla pagina, parametri compresi). Una sessione che il server respinge (`401` su una chiamata partita da loggati: sessione revocata da `DELETE /me/data` o da un logout con effetto sul server) vale come una scadenza: `apiErrorInterceptor` la toglie con `SessionStateService.clear('rejected')`, e seguono lo stesso toast e lo stesso ritorno al login. In quel caso la modale d'errore 401 non compare: l'avviso di scadenza basta, anche per le altre chiamate in volo respinte subito dopo. Un logout voluto non produce niente; con una vita residua sotto i due minuti l'avviso è saltato. Testi `sessioneScadeTraAvviso` (con `{0}` = minuti), `sessioneProlunga`, `sessioneProlungata`, `sessioneNonProlungabile`, `sessioneProlungaErrore`, `sessioneScadutaAvviso`.
 
 Il login è opzionale e si accende in `Features` di `global-settings.json` (letto a compilazione e scritto in `environment.features`), con `Security.Token.SecretKey` (`global-settings.local.json`) come requisito:
 - `Features.Login`: login riservato agli amministratori. La pagina esiste ma non è linkata in navbar, e la Privacy Policy non ne parla.
@@ -316,7 +316,7 @@ protected readonly isAdmin = injectHasRole(Ruoli.Admin);   // Signal<boolean>, i
 
 ### Leggere la Sessione in una Pagina
 
-`AuthService` (Dominio, `core/services/auth.service.ts`) è una riga: estende `EngineAuthService<SessionInfo>`, che fa il lavoro (login, logout, ripristino all'avvio) e lo tipizza sul tuo payload. L'Engine non lo importa: guard, footer e navbar leggono `TokenService`, il form di login e `appLogout` chiedono `EngineAuthService` e ricevono questa stessa istanza (la collega `app.config.ts`), quindi un metodo ridefinito qui vale ovunque. Espone segnali reattivi:
+`AuthService` (Dominio, `core/services/auth.service.ts`) è una riga: estende `EngineAuthService<SessionInfo>`, che fa il lavoro (login, logout, ripristino all'avvio) e lo tipizza sul tuo payload. L'Engine non lo importa: guard, footer e navbar leggono `SessionStateService`, il form di login e `appLogout` chiedono `EngineAuthService` e ricevono questa stessa istanza (la collega `app.config.ts`), quindi un metodo ridefinito qui vale ovunque. Espone segnali reattivi:
 
 ```typescript
 readonly auth = inject(AuthService);
@@ -337,7 +337,7 @@ I contratti di autenticazione vivono fuori da `core/engine/**` (`src/app/core/dt
 | DTO | File | Cos'è |
 | :--- | :--- | :--- |
 | `SessionInfo` | `core/dto/session.dto.ts` | Payload del claim `session` del JWT, decodificato da `AuthService`. Corrisponde al record C# `SessionInfo` (`backend/Models/SessionInfo.cs`): i due vanno tenuti in sincronia **a mano** (niente codegen). |
-| `LoginRequest` / `LoginResult` | `core/engine/dto/auth.dto.ts` (Engine), riesportati da `core/dto/auth.dto.ts` | Body e risposta del login (`POST /auth/login`): la forma la fissa l'Engine, che invia e legge. |
+| `LoginRequest` / `SessionState` | `core/engine/dto/auth.dto.ts` (Engine), riesportati da `core/dto/auth.dto.ts` | Body del login (`POST /auth/login`) e risposta di login e rinnovo (payload di sessione e scadenza; il token resta nel cookie): la forma la fissa l'Engine, che invia e legge. |
 
 Aggiungere un campo al profilo di sessione (es. `brandColor`) è un'unica modifica coordinata: il campo nel record C# e lo stesso campo qui in `SessionInfo`.
 
@@ -386,7 +386,7 @@ Il menu a tendina della demo è suo: un `signal` per l'apertura e `injectDismiss
 
 ### Cambio password
 
-Non è dell'Engine: dipende da come sono fatti gli account (un account solo, nessuna mail per il recupero, un provider esterno). Chi lo vuole scrive endpoint e modale nel progetto, con `notify.modal` per la modale e la sottoclasse `AuthService` che salva il token nuovo (`this.tokenService.store`): ricetta «Cambio password» in [AGENTS.md](../AGENTS.md).
+Non è dell'Engine: dipende da come sono fatti gli account (un account solo, nessuna mail per il recupero, un provider esterno). Chi lo vuole scrive endpoint e modale nel progetto, con `notify.modal` per la modale e la sottoclasse `AuthService` che salva lo stato di sessione restituito (`this.sessionState.store`): ricetta «Cambio password» in [AGENTS.md](../AGENTS.md).
 
 ### Personalizzare il Login: `BaseLoginFormComponent`
 
@@ -411,11 +411,13 @@ export class LoginFormComponent extends BaseLoginFormComponent {}
 
 Per cambiare anche la logica (un altro endpoint, un campo aggiuntivo nel form, una validazione diversa) non estendere: il `@Directive()` non è `sealed`, ma a quel punto conviene un componente di Dominio autonomo che non estende nulla. La base serve a chi vuole un markup diverso a parità di comportamento.
 
-### Ciclo di Vita del Token
+### Ciclo di vita della sessione
 
-Il token sta in `localStorage` (chiave `bearerToken`), come fanno i siti con sessione persistente: sopravvive a F5, nuove schede e chiusura del browser, e all'avvio ogni scheda lo rilegge da lì (`AuthService.restoreSession()`), senza che le schede si parlino. Vale finché il JWT non scade (`Security.Token.ExpirationSeconds`, 50 minuti di serie, prolungabile dall'utente con «Resta connesso» fino a `ExpirationSeconds × 9,5` dal login, vedi «Scadenza della sessione») o l'utente esce. `TokenService` (Engine, intoccabile) avvia un timer che esegue il logout allo scadere dell'`exp` del JWT, e gestisce il limite JavaScript di 24 giorni con un rescheduling ricorsivo.
+Il token sta nel cookie `__Host-session`, scritto dal backend al login e al rinnovo: `HttpOnly` (nessuno script della pagina lo legge, nemmeno uno iniettato), `Secure`, `SameSite=Strict`, e il backend lo accetta solo da una richiesta della stessa origine (`Sec-Fetch-Site`). Il browser lo manda da sé a ogni chiamata `/api`, quindi nel client non c'è un header da scrivere. Al browser il backend restituisce lo stato della sessione (`SessionState`: il payload `SessionInfo` e la scadenza), che `SessionStateService` (Engine) ricorda in `localStorage` (voce `sessione` di `ENGINE_COOKIE_MAP`, scritta da `CookieConsentService` come ogni altra): sopravvive a F5, nuove schede e chiusura del browser, e all'avvio ogni scheda lo rilegge da lì (`AuthService.restoreSession()`) per disegnare subito navbar e guard, e lo fa confermare al server (`GET /session`, solo se ricorda una sessione: un visitatore anonimo non fa richieste in più). Lo stato non autentica niente: senza il cookie vale zero, e la conferma o il primo `401` lo tolgono, con l'avviso di sessione scaduta. Vale finché il JWT non scade (`Security.Token.ExpirationSeconds`, 50 minuti di serie, prolungabile dall'utente con «Resta connesso» fino a `ExpirationSeconds × 9,5` dal login, vedi «Scadenza della sessione») o l'utente esce. `SessionStateService` avvia un timer che toglie lo stato alla scadenza, e gestisce il limite JavaScript di 24 giorni con un rescheduling ricorsivo. Un client che non è il browser del sito (un'app, uno script) può ancora mandare il token in `Authorization: Bearer`: lo ottiene da `AuthService.GenerateToken` in un endpoint del progetto.
 
-> Più schede: la scadenza in una scheda non slogga le altre già aperte, che tengono il token in memoria fino alla sua `exp` (e al loro prossimo avvio non lo trovano più). È il compromesso di non far parlare le schede tra loro. Il logout invece le raggiunge alla prima chiamata autenticata: il server respinge il token (`POST /session/logout`, `SessionLogoutService`) e la scheda lo tratta come una scadenza. Un login fatto in una scheda non viene cancellato dalla scadenza di un token più vecchio tenuto da un'altra. Il token sta in chiaro in `localStorage`, leggibile da qualsiasi script della pagina: la difesa è la CSP (`security-headers.json`) e la breve durata. Una sessione oltre il tetto di `ExpirationSeconds × 9,5`, o fuori dalla portata di uno script (cookie `HttpOnly`), va oltre `TokenService`.
+> Logout senza rete: la pagina esce subito, ma il cookie lo toglie solo il server. Finché `POST /session/logout` non arriva, `SessionLogoutService` tiene il logout in sospeso (chiave `sessione`) e lo riprova a tempo (da 15 secondi a 5 minuti), al ritorno della rete e alla prossima apertura del sito.
+
+> Più schede: il cookie è uno per tutto il browser, lo stato in memoria uno per scheda. Il logout raggiunge le altre schede alla loro prima chiamata: il cookie non c'è più, il server risponde `401` e la scheda lo tratta come una scadenza. Un login fatto in una scheda non viene cancellato dalla scadenza di uno stato più vecchio tenuto da un'altra. Una sessione oltre il tetto di `ExpirationSeconds × 9,5` va oltre l'Engine.
 
 ### Gestione Errori di Login
 
@@ -564,7 +566,7 @@ this.consent.reject();
 - L'avviso nel banner compare per le categorie che il segnale tiene spente e nomina quelle presenti nel sito (chiavi `gpcRilevatoAnalyticsBannerCookie`, `gpcRilevatoProfilazioneBannerCookie`, `gpcRilevatoBannerCookie` per entrambe).
 
 ### Dichiarazione Cookie in Policy
-La Cookie Policy mostra, dopo la sua `intro` (dopo il testo, con uno slot `markdown`), l'elenco per categorie che unisce le voci dell'Engine che il sito usa davvero (i cookie che ricordano il consenso e `consent_log` quando c'è una categoria da accettare, `ngsw-worker.js` con `isWebApp`, `bearerToken` quando il login è acceso, anche riservato, `smokePaused` con lo smoke acceso, `tonoScelto` con `tono.sito: 'scelta'`) e quelle di `COOKIE_MAP`. Le parti di testo legate a una funzione (`login`, `form`, `analytics`…) sono in «Pagine legali (`legal`)».
+La Cookie Policy mostra, dopo la sua `intro` (dopo il testo, con uno slot `markdown`), l'elenco per categorie che unisce le voci dell'Engine che il sito usa davvero (i cookie che ricordano il consenso e `consent_log` quando c'è una categoria da accettare, `ngsw-worker.js` con `isWebApp`, il cookie `__Host-session` e lo stato `sessione` quando il login è acceso, anche riservato, `smokePaused` con lo smoke acceso, `tonoScelto` con `tono.sito: 'scelta'`) e quelle di `COOKIE_MAP`. Le parti di testo legate a una funzione (`login`, `form`, `analytics`…) sono in «Pagine legali (`legal`)».
 
 ### Google Consent Mode v2
 Con GA4 o Ads:
@@ -2202,7 +2204,7 @@ header: (h) => {
 }
 ```
 
-È un filtro della vista, non una protezione: il guard protegge la rotta, il backend i dati. Il menu si ricalcola a login, logout e cambio di sessione (`TokenService`).
+È un filtro della vista, non una protezione: il guard protegge la rotta, il backend i dati. Il menu si ricalcola a login, logout e cambio di sessione (`SessionStateService`).
 
 #### Footer: mattoncini e contenuti oltre i link (`addField`/`addText`/`addSocialLink`/`addCustom`)
 
@@ -2240,7 +2242,7 @@ export const navResolver: ShellNavResolver = {
 
 Senza `footer` in `nav.ts` vale il footer di serie dell'Engine (`defaultFooterResolver` in `shell-nav.ts`), con le colonne in quest'ordine: **Dati societari** (ragione sociale, sede legale, P.IVA/C.F., registro imprese, REA, albo professionale, codice SDI, rappresentante legale: chi è la società), **Dati legali** (capitale, socio unico, liquidazione), **Contatti** (telefono, email, PEC, orari), **Protezione dei dati** (titolare del trattamento e DPO, quando l'identità li dichiara) e, se l'identità li ha, i **Social**. Una colonna senza dati non compare. Un `footer` di progetto lo sostituisce per intero; per aggiungere una colonna e tenere il resto, il `footer` chiama prima `defaultFooterResolver(f, ctx)` e poi aggiunge i suoi gruppi. La riga "small print" in fondo si cambia con `footerCopyright: (ctx) => string` (sincrona o `async`), un campo di `ShellNavResolver` accanto a `header`/`footer`; il testo passa da `markdownLite` (`[testo](url)` e `**grassetto**`). Default: `defaultFooterCopyright` (`© anno **appName** | diritti riservati`).
 
-`ctx` (`ShellNavContext`, lo stesso per header e footer) porta `lang`, `getPath(type, lang)`, `legalPages` (le pagine della fascia di serie) e `identity: Identity | null`, risolta una volta insieme al resto; lo stato di login si legge da `TokenService`/`AuthService`. `identity` serve a filtrare `identity.social` come nell'esempio sopra, senza una seconda chiamata API.
+`ctx` (`ShellNavContext`, lo stesso per header e footer) porta `lang`, `getPath(type, lang)`, `legalPages` (le pagine della fascia di serie) e `identity: Identity | null`, risolta una volta insieme al resto; lo stato di login si legge da `SessionStateService`/`AuthService`. `identity` serve a filtrare `identity.social` come nell'esempio sopra, senza una seconda chiamata API.
 
 Icona di brand nella navbar (`brandIcon`): campo opzionale di `ShellNavResolver`, sincrono o `async` come `header`/`footer`, risolto una volta insieme a loro. Restituisce una stringa: assente → `favIcon`, altrimenti lo stesso valore che passeresti ad `[appAsset]` (chiave di `mapping.json` o slug di un blob), per un'icona diversa dal favicon nell'header. È un dato risolto a runtime e dipende anche da un'API. Questo campo decide QUALE icona; SE comparire lo decide `navbar.marchio.icona` del ruolo, o quello del design system se il ruolo non lo nomina (vedi «Ruoli di Pagina (`layout.role`)»).
 

@@ -2,6 +2,24 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### La sessione nel cookie HttpOnly, il token fuori dalla portata degli script (breaking)
+
+- Il JWT non sta più in `localStorage`, dove ogni script della pagina, anche uno iniettato, lo leggeva e poteva portarlo via. Il backend lo scrive nel cookie `__Host-session` (`SessionCookie`): `HttpOnly`, `Secure`, `SameSite=Strict`, con la scadenza del token. Il browser lo manda da sé alle chiamate `/api`, e il client non scrive più l'header `Authorization`.
+- Il middleware JWT legge il cookie solo da una richiesta della stessa origine (`Sec-Fetch-Site` assente o `same-origin`): una richiesta da un altro sito, anche dello stesso dominio, non usa la sessione. Il login risponde `403` a una richiesta che dichiara un altro sito: nessuna pagina esterna fa entrare il visitatore in un account. Un client che non è il browser del sito (un'app, uno script) manda ancora il token in `Authorization: Bearer`, che vince sul cookie: lo ottiene da `AuthService.GenerateToken` in un endpoint del progetto.
+- Login, rinnovo e «esci dagli altri dispositivi» rispondono `SessionState` (`{ session, expiresAt }`): il payload `SessionInfo` e la scadenza in millisecondi. Il token non torna più nel corpo della risposta. Il logout (`POST /session/logout`) e `DELETE /me/data` tolgono il cookie. Siccome il cookie lo toglie solo il server, un logout fatto senza rete resta in sospeso e il frontend lo riprova a tempo, al ritorno della rete e alla prossima apertura del sito.
+- `AuthService` (backend) ha `SignIn(Response, claims)` e `SignOut(Response)`. `Refresh` e `RevokeOtherSessionsAsync` prendono la `HttpResponse` e rendono `SessionState?`; `EngineAuthController` ha `SignIn(claims)` per il controller del login. `SessionRefreshResult` non esiste più.
+- Nel frontend `TokenService` diventa `SessionStateService` (`services/session-state.service.ts`): tiene lo stato della sessione, non un token, e lo ricorda in `localStorage` (voce `sessione`) passando da `CookieConsentService`, senza più l'eccezione ESLint che lasciava a `TokenService` lo storage diretto, per ridisegnare subito navbar e guard alla riapertura. Lo stato non autentica niente: all'avvio chi lo ricorda lo fa confermare dal server (`GET /session`, nuovo), e uno stato rimasto senza cookie, ritoccato o contraffatto sparisce subito, con l'avviso di sessione scaduta; lo stesso fa il primo `401` di una chiamata partita da loggati. `BaseApiService.tokenService` diventa `sessionState`; `EngineAuthService.token` non esiste più; `LoginResult` (`auth.dto.ts`) lascia il posto a `SessionState`.
+- Nella Cookie Policy la voce `bearerToken` diventa due voci tecniche: il cookie `__Host-session` e lo stato `sessione`, con le chiavi `sessioneCookieDescrizioneListaCookie` e `sessioneDescrizioneListaCookie` al posto di `bearerTokenDescrizioneListaCookie`.
+
+Al merge
+- Si esce tutti: al primo avvio dopo il merge nessuno trova più la sessione e serve un nuovo login. La vecchia chiave `bearerToken` in `localStorage` resta inutilizzata fino alla sua scadenza.
+- `Controllers/AuthController.cs`: il login restituisce `Ok(SignIn(claims))` con tipo `ActionResult<SessionState>` (`using Backend.Security`) invece di `Ok(new LoginResult(true, Token: Auth.GenerateToken(claims)))`. `LoginResult` in `Services/LoginRequest.cs` va tolto.
+- Un endpoint del progetto che rendeva un token (cambio password, «esci dagli altri dispositivi») passa `Response` a `RevokeOtherSessionsAsync(User, Response, ct)` e restituisce lo stato che rende; nel client lo salva con `this.sessionState.store(stato)` invece di `this.tokenService.store(token)`. Ricette aggiornate in AGENTS.md («Revocare una sessione», «Cambio password»).
+- Codice di progetto che leggeva `TokenService` o `auth.token()`: `SessionStateService` (stessi `isLoggedIn`, `session<T>()`, `expiresAt`, `store`, `clear`) e `auth.session()`. Un header `Authorization` scritto a mano verso il proprio backend non serve più.
+- `core/dto/auth.dto.ts` riesporta `SessionState` invece di `LoginResult`.
+- Una chiave `bearerTokenDescrizioneListaCookie` ridefinita in `addon.<lang>.json` va riscritta sulle due chiavi nuove; un testo di Cookie Policy o di Privacy Policy che parla del token in `localStorage` va aggiornato.
+- Il sito deve girare in HTTPS (o su `localhost`): un cookie `Secure` su `http://` non viene salvato, e il login non regge.
+
 ### Footer ripensato: mattoncini e colonne, titoli, landmark, social e marchio (breaking)
 
 Struttura e semantica del footer
