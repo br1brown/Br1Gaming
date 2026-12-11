@@ -10,6 +10,7 @@ import { tonoFisso } from './core/engine/design-system-presets';
 import { SSR_BACKEND_ORIGIN, SSR_API_KEY } from './core/engine/services/base-api.service';
 import { SSR_REQUEST_TIMEOUT } from './core/engine/interceptors/ssr-timeout.interceptor';
 import { LEGAL_FILE_READER } from './core/engine/pages/content.resolver';
+import { ogDesignHash } from './core/engine/server/og-design';
 import { SSR_PREVIEW_ENCRYPT_FN, SSR_FRONTEND_ORIGIN } from './core/engine/services/page-meta.service';
 import { computePaletteCached, siteOverrides } from './core/engine/color-system';
 import { serverEnv, getBr1Settings, computeLegalFacts } from './core/engine/server/server-env';
@@ -187,7 +188,8 @@ const serverConfig: ApplicationConfig = {
             }
         }), {
             provide: SSR_PREVIEW_ENCRYPT_FN,
-            useFactory: () => (p: Record<string, string>) => PreviewCrypto.encrypt(p),
+            // `d`: l'impronta dell'aspetto delle og:image (design system, impaginazioni, icona, font): un cambio cambia l'URL.
+            useFactory: () => (p: Record<string, string>) => PreviewCrypto.encrypt({ ...p, d: ogDesignHash(p['ru']) }),
         }, {
             provide: SSR_FRONTEND_ORIGIN,
             useValue: serverEnv.site.baseUrl,

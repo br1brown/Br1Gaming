@@ -106,6 +106,9 @@ export interface SiteConfig {
     errore: Readonly<{ suggerimenti: readonly PageType[]; pagina: (() => Promise<Type<unknown>>) | null }>;
     /** Chrome del ruolo 'error', già risolta dal design system: `routing.ts` la applica alle rotte di errore (404/401...), che restano nell'Engine e non passano dalla DSL delle pagine. */
     errorChrome: ChromePiatta;
+    /** L'aspetto da cui nasce l'og:image di ogni ruolo (di serie e del design system): `aspetto` col pannello e la navbar che il
+     *  ruolo spegne e il suo gruppo `og` fuso sopra quello del sito. Un ruolo assente qui vale `default`. */
+    ogRuoli: Readonly<Record<string, Aspetto>>;
     /** Pagina a cui reindirizzare l'utente se non autenticato; senza, la guard mostra una modale d'errore. */
     loginPage?: PageType | null;
     /** Pagina home usata dal logo nella navbar. */
@@ -210,18 +213,12 @@ export type ParentPageInput = BasePageInput & {
 /** Immagine di anteprima social: `id` = asset statico (mapping.json); `blobGuid` = immagine
  *  caricata nel backend, risolta a runtime. Entrambi valorizzati → vince `blobGuid`.
  *  `soloSfondo`: `true` = immagine intatta, senza titolo né favicon; `false` = con titolo e favicon;
- *  omesso = vale `configSEO.ogImage.soloSfondo` di `site.ts`. Ha effetto solo con un'immagine (`id` o `blobGuid`). */
+ *  omesso = vale `og.soloFoto` del design system (o del ruolo della pagina). Ha effetto solo con un'immagine (`id` o `blobGuid`). */
 export type OgImageRef = { id?: string; blobGuid?: string; soloSfondo?: boolean };
 
-/** Configurazione SEO di sito (`SiteDefinition.configSEO`): valori che valgono per tutto il sito.
- *  `ogImage.soloSfondo` si cambia per una pagina con `otherSEO.ogImage.soloSfondo`. */
+/** Configurazione SEO di sito (`SiteDefinition.configSEO`): valori che valgono per tutto il sito. L'aspetto dell'og:image
+ *  (anche se le foto portano il titolo) sta nel gruppo `og` del design system. */
 export interface ConfigSEO {
-    /** Anteprima social generata. */
-    ogImage?: {
-        /** `true` = og:image con l'immagine intatta, senza titolo né favicon. Default `false`.
-         *  Una pagina lo cambia con `otherSEO.ogImage.soloSfondo` ({@link OgImageRef}). */
-        soloSfondo?: boolean;
-    };
     /** Personalizza il tag `<title>` (e og:title/twitter:title/og:image:alt). Default: `"${pageTitle} | ${appName}"`. */
     formatBrowserTitle?: (pageTitle: string, appName: string) => string;
     /** Quali dati facoltativi di `identity` finiscono nel JSON-LD del brand. */
@@ -232,7 +229,6 @@ export interface ConfigSEO {
 
 /** {@link ConfigSEO} con ogni default applicato. */
 export interface ConfigSEORisolta {
-    ogImage: { soloSfondo: boolean };
     formatBrowserTitle?: (pageTitle: string, appName: string) => string;
     jsonld: JsonLdContactExposure;
     dynamicSitemapCache: boolean;
@@ -772,6 +768,33 @@ function resolveRuoloPagina(role: PageRole, ruoli: RuoliDelSito): ChromePiatta {
     return { ...spec, showApertura, navbarSopra: showApertura && spec.navbarSopra === true };
 }
 
+/** L'aspetto dell'og:image di un ruolo: pannello e navbar come li lascia il ruolo (un ruolo spegne e basta, `fitViewport` toglie
+ *  il pannello), e il suo `og` sopra quello del sito. Il tono resta quello del sito: l'og:image ne ha uno solo. */
+function aspettoOgDiRuolo(role: PageRole, ruoli: RuoliDelSito): Aspetto {
+    const { aspetto } = ruoli;
+    const chrome = resolveRuoloPagina(role, ruoli);
+    // Il default di Engine del ruolo (`'legal'` in `editoriale`) sotto quello che il design system scrive per lui.
+    const og = role === 'naked' ? undefined : { ...chromeDiSerie(role).og, ...definiti(specDi(ruoli, role)?.og) };
+    return {
+        ...aspetto,
+        pannello: aspetto.pannello && chrome.showPanel !== false && chrome.fitViewport !== true,
+        navbar: { ...aspetto.navbar, show: aspetto.navbar.show && chrome.showNav !== false },
+        og: {
+            ...aspetto.og,
+            tipo: og?.tipo ?? aspetto.og.tipo,
+            fondo: og?.fondo ?? aspetto.og.fondo,
+            marchio: { ...aspetto.og.marchio, ...definiti(og?.marchio) },
+            soloFoto: og?.soloFoto ?? aspetto.og.soloFoto,
+            descrizione: og?.descrizione ?? aspetto.og.descrizione,
+        },
+    };
+}
+
+/** Copia senza i campi `undefined`: un campo assente nel ruolo segue il sito. */
+function definiti<T extends object>(obj: T | undefined): Partial<T> {
+    return Object.fromEntries(Object.entries(obj ?? {}).filter(([, v]) => v !== undefined)) as Partial<T>;
+}
+
 /** Un ruolo con `navbar.sopra` in un sito senza `shell.apertura`: la barra non avrebbe niente sopra cui stare. */
 function assertNavbarSopraConApertura(ruoli: RuoliDelSito): void {
     if (ruoli.apertura) return;
@@ -801,13 +824,18 @@ function funzioneSEO<F extends (...args: never[]) => unknown>(percorso: string, 
 /** Risolve `SiteDefinition.configSEO` con ogni default applicato. */
 function risolviConfigSEO(definition: SiteDefinition): ConfigSEORisolta {
     const seo = definition.configSEO;
-    for (const [percorso, valore] of [['configSEO', seo], ['configSEO.ogImage', seo?.ogImage], ['configSEO.jsonld', seo?.jsonld]] as const) {
+    if (seo && Object.hasOwn(seo, 'ogImage')) {
+        throw new Error(
+            `[SiteBuilder] configSEO.ogImage non c'è più: l'aspetto dell'og:image sta nel design system. configSEO: { ogImage: ` +
+            `{ soloSfondo } } diventa og: { soloFoto } nel design system (extendDesignSystem), e un ruolo lo cambia con ` +
+            `ruoloPagina.<ruolo>.og.soloFoto; otherSEO.ogImage.soloSfondo della pagina resta com'è.`);
+    }
+    for (const [percorso, valore] of [['configSEO', seo], ['configSEO.jsonld', seo?.jsonld]] as const) {
         if (valore !== undefined && (typeof valore !== 'object' || valore === null || Array.isArray(valore))) {
             throw new Error(`[SiteBuilder] ${percorso}=${JSON.stringify(valore)} deve essere un oggetto.`);
         }
     }
     return {
-        ogImage: { soloSfondo: booleanoSEO('configSEO.ogImage.soloSfondo', seo?.ogImage?.soloSfondo, false) },
         formatBrowserTitle: funzioneSEO('configSEO.formatBrowserTitle', seo?.formatBrowserTitle),
         jsonld: {
             email: booleanoSEO('configSEO.jsonld.email', seo?.jsonld?.email, false),
@@ -856,6 +884,7 @@ function buildFinalConfig(definition: SiteDefinition): { config: SiteConfig; ruo
         menuUtente: shell.menuUtente ?? null,
         errore: { suggerimenti: definition.errore?.suggerimenti ?? [], pagina: definition.errore?.pagina ?? null },
         errorChrome: resolveRuoloPagina('error', ruoli),
+        ogRuoli: Object.fromEntries([...RUOLI_DI_SERIE, ...Object.keys(ruoli.ruoloPagina)].map(r => [r, aspettoOgDiRuolo(r, ruoli)])),
         loginPage: login.page,
         homePage: definition.slot?.home ?? null,
         legalPages,

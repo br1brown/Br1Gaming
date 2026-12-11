@@ -64,13 +64,23 @@ export class AssetHandler {
         if (fileName) res.setHeader('Content-Disposition', inlineContentDisposition(fileName));
         // Niente Last-Modified: l'mtime della copia cambia a ogni hit (LRU sopra) e farebbe
         // sembrare nuova la risposta a ogni rivalidazione. Decide l'ETag.
-        res.sendFile(path, { lastModified: false });
+        res.sendFile(path, { lastModified: false }, err => AssetHandler.erroreInvio(res, err));
+    }
+
+    /** Un invio fallito (Range fuori dal file, copia sparita dalla cache) risponde col suo stato e un testo nudo, senza gli
+     *  header dell'immagine e senza la pagina d'errore di Express. */
+    private static erroreInvio(res: Response, err: Error | undefined): void {
+        if (!err || res.headersSent) return;
+        for (const h of ['ETag', 'Content-Disposition', 'Content-Type', 'Cache-Control']) res.removeHeader(h);
+        const stato = (err as { status?: number }).status;
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(stato && stato >= 400 && stato < 600 ? stato : 500).type('text/plain').send(stato === 416 ? 'Range Not Satisfiable' : 'Not available');
     }
 
     /** Spedisce un file non-immagine (PDF, ecc) mantenendo il formato originale, col nome `fileName` (`inline`). */
     static serveFile(res: Response, path: string, etag: string, fileName?: string): void {
         AssetHandler.setCacheHeaders(res, etag);
         if (fileName) res.setHeader('Content-Disposition', inlineContentDisposition(fileName));
-        res.sendFile(path);
+        res.sendFile(path, err => AssetHandler.erroreInvio(res, err));
     }
 }

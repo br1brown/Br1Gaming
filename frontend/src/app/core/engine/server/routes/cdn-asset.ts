@@ -7,7 +7,7 @@ import { ALLOWED_WIDTHS } from '../../asset-config';
 import { cacheDir } from '../server-paths';
 import { resolveAssetPath } from '../asset-mapping';
 import { AssetHandler, cleanFileName, withExtension } from '../asset-handler';
-import { backendBlobStillPresent, defaultBlobUrl, defaultBlobUrlRaw, fetchBackendImage } from '../backend-blob';
+import { backendBlobStillPresent, blobIdValido, defaultBlobUrl, defaultBlobUrlRaw, fetchBackendImage } from '../backend-blob';
 import { dropCachedImages, ensureCachedImage } from '../image-cache';
 import { contentFingerprint, fileFingerprint } from '../asset-fingerprint';
 import { fileExists } from '../fs-utils';
@@ -20,11 +20,6 @@ const SHARP_TIMEOUT = { seconds: 15 };
  *  (2: orientamento EXIF applicato) non riusa le copie fatte prima. */
 const DERIVATIVE_VERSION = 2;
 
-/** Forma di un id di blob prima di chiederlo al backend: con la convenzione di serie lo slug di
- *  `EngineBlobController` (GUID senza trattini, estensione facoltativa); con `backend.blobUrl` un id
- *  qualunque purché innocuo in un percorso. Un id d'altra forma non esiste, e il backend non lo vede. */
-const DEFAULT_BLOB_SLUG = /^[0-9a-f]{32}(\.[A-Za-z0-9]{1,16})?$/i;
-const SAFE_BLOB_ID = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/;
 
 /** Id di blob a cui il backend ha appena risposto «non c'è»: per un minuto non glieli si richiede.
  *  Limitata (le voci più vecchie escono per prime), così una raffica di id inventati non la gonfia. */
@@ -49,7 +44,7 @@ function rememberMissing(id: string): void {
 /** Indirizzo backend del blob `id`, se ha la forma giusta e non è già noto come assente. */
 function blobUrl(id: string): string | null {
     const override = ContestoSito.config.blobUrl;
-    if (!(override ? SAFE_BLOB_ID : DEFAULT_BLOB_SLUG).test(id) || isKnownMissing(id)) return null;
+    if (!blobIdValido(id, !!override) || isKnownMissing(id)) return null;
     return override?.(id) ?? defaultBlobUrl(id);
 }
 

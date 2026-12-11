@@ -57,6 +57,10 @@ export interface SpecRuoloPagina {
     apertura?: boolean;
     /** Vista full-bleed senza pannello/container né footer. Default `false`. */
     fitViewport?: boolean;
+    /** L'og:image delle pagine di questo ruolo, come il gruppo `og` del design system e fusa sopra di lui campo per campo
+     *  (es. `{ tipo: 'scheda' }`). Pannello e navbar spenti dal ruolo spariscono anche dall'og:image. `og.testo` resta del
+     *  sito. Di serie `'legal'` è `editoriale`. */
+    og?: { tipo?: OgTipo; fondo?: OgFondo; marchio?: { icona?: boolean; nome?: boolean }; soloFoto?: boolean; descrizione?: boolean };
 }
 
 /** Un ruolo in forma piatta, come lo legge la shell (`RouteChrome`): ottenuto da `SpecRuoloPagina` con
@@ -105,8 +109,8 @@ export const NAKED_CHROME: SpecRuoloPagina = { navbar: { show: false }, footer: 
 /** Default di Engine per `'error'` — niente pannello né apertura, scostabile mappando `ruoloPagina.error`. */
 export const ERROR_CHROME_DEFAULT: SpecRuoloPagina = { pannello: false, apertura: false };
 
-/** Default di Engine per `'legal'` — niente smoke decorativo né apertura, scostabile mappando `ruoloPagina.legal`. */
-export const LEGAL_CHROME_DEFAULT: SpecRuoloPagina = { smoke: false, apertura: false };
+/** Default di Engine per `'legal'` — niente smoke decorativo né apertura, og:image `editoriale`, scostabile mappando `ruoloPagina.legal`. */
+export const LEGAL_CHROME_DEFAULT: SpecRuoloPagina = { smoke: false, apertura: false, og: { tipo: 'editoriale' } };
 
 /** Il default di Engine di un ruolo, prima di `ruoloPagina`: `'error'` e `'legal'` ne hanno uno, gli altri partono vuoti
  *  (`'naked'` è fisso e non passa da qui: `NAKED_CHROME`). Una fonte sola per chi risolve i ruoli e per chi li valida. */
@@ -265,19 +269,39 @@ export const PULSAZIONE_TIERS: Record<PulsazioneAttiva, number> = { assente: 0, 
 /** Input di `DesignSystemPreset.og.testo` — testo e font correnti dell'immagine OG, PRIMA
  *  di un'eventuale personalizzazione. */
 export interface OgTextTransformInput {
+    /** Il titolo che l'immagine mostrerà: in home, con `copertina` o `editoriale`, il nome del sito. */
     title: string;
+    /** La descrizione della pagina, o `''`. */
     subtitle: string;
-    /** Font del corpo del sito, già risolto: mai assente (`font.principale` è obbligatorio). */
+    /** Font dei titoli del sito, già risolto (`font.titoli`, o `font.principale`). */
     font: ResolvedFontChoice;
+    /** Lingua della pagina (`it`, `en`…). */
+    lang: string;
+    /** La pagina è la home (`slot.home`). */
+    home: boolean;
+    /** Nome del sito. */
+    appName: string;
+    /** L'impaginazione scelta per questa immagine. */
+    tipo: OgTipo;
+    /** La descrizione del sito nella lingua della pagina: la `copertina` della home la mostra sotto il titolo, le altre no. */
+    descrizioneSito: string;
 }
 
 /** Esito di `DesignSystemPreset.og.testo` — vedi il campo per il contratto su `font`. */
 export interface OgTextTransformResult {
     title: string;
     subtitle: string;
-    /** Assente: resta il font del sito. */
+    /** Assente: resta il font dei titoli. */
     font?: FontChoice;
+    /** `undefined` = invariata, `''` = nessuna. */
+    descrizioneSito?: string;
 }
+
+/** Le tre impaginazioni dell'og:image: `copertina` (centrata, per l'identità), `editoriale` (in alto a sinistra, regge i
+ *  titoli lunghi), `scheda` (marchio in alto e titolo sotto; con una foto, la foto intera). */
+export type OgTipo = 'copertina' | 'editoriale' | 'scheda';
+/** Fondo dell'og:image: `'tema'` le superfici del sito, `'brand'` il colore del brand con testo nero o bianco. */
+export type OgFondo = 'tema' | 'brand';
 
 /** Un colore esadecimale come lo scrive un design system: il `#` lo controlla `tsc`, il resto la validazione. */
 export type Hex = `#${string}`;
@@ -367,7 +391,8 @@ export interface DesignSystemPreset {
     };
     colori?: {
         /** Il colore del brand (hex): da qui nascono superfici, link, testo attenuato e, salvo `palette.primary`,
-         *  il primary; tale e quale è il colore d'identità di og:image, QR, icone dell'app e manifest. Default
+         *  il primary; tale e quale è il colore d'identità di QR, icone dell'app e manifest, e il fondo dell'og:image con
+         *  `og.fondo: 'brand'` (di serie l'og:image usa le superfici del sito, col brand nell'accento). Default
          *  `'#0d6efd'`, il blu di serie di Bootstrap. Con un campionario dev'esserne parte (`brand: c.bordeaux`). */
         brand?: string;
         /** Quanto le superfici prendono il colore del brand. Default `'neutra'`. Con `'piena'` di solito il contenuto sta
@@ -510,9 +535,26 @@ export interface DesignSystemPreset {
         scala?: number;
     };
     og?: {
-        /** Testo/font della sola og:image. Il font ammesso è una voce di `SystemFont` o un font custom
-         *  scritto nel gruppo `font` (riconosciuto per `key`); un valore diverso è ignorato
-         *  (resta il font del sito) con un avviso per ogni valore distinto. */
+        /** Lo stile dell'og:image, lo stesso con e senza foto: `copertina` (grande e centrata; con una foto, la foto a tutta
+         *  pagina sotto un velo), `editoriale` (testo in alto sul lato d'inizio; con una foto, foto da un lato) o `scheda`
+         *  (icona e titolo in alto; con una foto, la foto intera e il titolo su un badge). Default `'copertina'`; un ruolo lo
+         *  cambia per le sue pagine (`ruoloPagina.<ruolo>.og.tipo`). */
+        tipo?: OgTipo;
+        /** Default `'tema'`: fondo, riquadro e fascia come il sito, col brand nell'accento. `'brand'`: il brand pieno, senza
+         *  riquadro né fascia. */
+        fondo?: OgFondo;
+        /** Icona e nome del sito sull'og:image. Default quelli di `navbar.marchio`, fusi campo per campo. */
+        marchio?: { icona?: boolean; nome?: boolean };
+        /** `true`: le og:image con una foto mostrano la foto e basta, senza titolo né icona. Default `false`. Un ruolo lo cambia
+         *  per le sue pagine; una pagina per la sua immagine (`otherSEO.ogImage.soloSfondo`, es. una locandina col testo già
+         *  scritto). Senza foto non conta: la card generata ha sempre il titolo. */
+        soloFoto?: boolean;
+        /** `false`: l'og:image mostra il titolo e basta, senza la descrizione della pagina né quella del sito. Default `true`; un
+         *  ruolo lo cambia per le sue pagine (`ruoloPagina.<ruolo>.og.descrizione`). Vale anche su ciò che restituisce `og.testo`. */
+        descrizione?: boolean;
+        /** Testo/font della sola og:image, composto in SSR con la pagina (non usare `inject()`). Il font ammesso è una voce di
+         *  `SystemFont` o un font custom scritto nel gruppo `font` (riconosciuto per `key`); un valore diverso è ignorato
+         *  (resta il font dei titoli) con un avviso per ogni valore distinto. */
         testo?: (input: OgTextTransformInput) => OgTextTransformResult;
     };
     /** Comportamento per ruolo di pagina (dizionario aperto: una chiave nuova registra il ruolo). `'naked'` è fisso e non si mappa. */
@@ -700,7 +742,14 @@ const REGOLE_GRUPPI: { [G in Gruppo]: Record<keyof NonNullable<DesignSystemPrese
     breadcrumb: { show: 'boolean', stile: valoriDi(BREADCRUMB_SEPARATORE), maxVoci: 'a parte' },
     fab: { tornaSuSoglia: valoriDi(BACK_TO_TOP_SOGLIA_PX), cookie: valoriDi<CookieReopenStile>({ discreto: 1, standard: 1 }) },
     font: { principale: 'a parte', mono: 'a parte', titoli: 'a parte', aggiuntivi: 'a parte', stile: 'a parte', scala: 'a parte' },
-    og: { testo: 'function' },
+    og: {
+        tipo: valoriDi<OgTipo>({ copertina: 1, editoriale: 1, scheda: 1 }),
+        fondo: valoriDi<OgFondo>({ tema: 1, brand: 1 }),
+        marchio: { icona: 'boolean', nome: 'boolean' },
+        soloFoto: 'boolean',
+        descrizione: 'boolean',
+        testo: 'function',
+    },
     smoke: { enable: 'boolean', color: 'a parte', opacity: 'a parte', intensita: valoriDi(SMOKE_INTENSITY) },
 };
 
@@ -717,6 +766,7 @@ const REGOLE_RUOLO: Record<keyof SpecRuoloPagina, RegolaCampo> = {
     breadcrumb: { show: 'boolean' },
     impaginazione: { larghezza: valoriDi(CONTENT_WIDTH_CLASSES) },
     pannello: 'boolean', smoke: 'boolean', fade: 'boolean', apertura: 'boolean', fitViewport: 'boolean',
+    og: { tipo: REGOLE_GRUPPI.og.tipo, fondo: REGOLE_GRUPPI.og.fondo, marchio: REGOLE_GRUPPI.og.marchio, soloFoto: 'boolean', descrizione: 'boolean' },
 };
 
 function isOggetto(value: unknown): value is Record<string, unknown> {
@@ -1181,7 +1231,14 @@ export interface Aspetto {
         stile: Readonly<Record<string, Readonly<Record<string, string>>>>;
         scala: number;
     };
-    og: { testo?: (input: OgTextTransformInput) => OgTextTransformResult };
+    og: {
+        tipo: OgTipo;
+        fondo: OgFondo;
+        marchio: { icona: boolean; nome: boolean };
+        soloFoto: boolean;
+        descrizione: boolean;
+        testo?: (input: OgTextTransformInput) => OgTextTransformResult;
+    };
 }
 
 /** 0 = nero/bianco appena tinto, 1 = superfici con la lucentezza del brand, 0.5 a metà strada. */
@@ -1245,7 +1302,14 @@ export function risolviAspetto(p: DesignSystemPreset): Aspetto {
             stile: stileFontCss(p.font?.stile),
             scala: p.font?.scala ?? 1,
         },
-        og: { testo: p.og?.testo },
+        og: {
+            tipo: p.og?.tipo ?? 'copertina',
+            fondo: p.og?.fondo ?? 'tema',
+            marchio: { icona: p.og?.marchio?.icona ?? p.navbar?.marchio?.icona ?? true, nome: p.og?.marchio?.nome ?? p.navbar?.marchio?.nome ?? true },
+            soloFoto: p.og?.soloFoto ?? false,
+            descrizione: p.og?.descrizione ?? true,
+            testo: p.og?.testo,
+        },
     };
 }
 
@@ -1274,8 +1338,14 @@ function mergeDesignSystemPreset(base: DesignSystemPreset, patch: Partial<Design
         if (base[gruppo] || patch[gruppo]) merged[gruppo] = { ...base[gruppo], ...definiti(patch[gruppo]) };
     }
     const result = merged as DesignSystemPreset;
-    if (base.navbar?.marchio || patch.navbar?.marchio) {
+    // Un sottogruppo si fonde solo se la patch è un oggetto: un `false` o una stringa passano così come sono, e la validazione
+    // li rifiuta qualunque sia la base.
+    const fondibile = (v: unknown): boolean => v === undefined || (typeof v === 'object' && v !== null && !Array.isArray(v));
+    if ((base.navbar?.marchio || patch.navbar?.marchio) && fondibile(patch.navbar?.marchio)) {
         result.navbar = { ...result.navbar, marchio: { ...base.navbar?.marchio, ...definiti(patch.navbar?.marchio) } };
+    }
+    if ((base.og?.marchio || patch.og?.marchio) && fondibile(patch.og?.marchio)) {
+        result.og = { ...result.og, marchio: { ...base.og?.marchio, ...definiti(patch.og?.marchio) } };
     }
     if (base.colori?.palette || patch.colori?.palette) {
         result.colori = { ...result.colori, palette: { ...base.colori?.palette, ...definiti(patch.colori?.palette) } as Palette };

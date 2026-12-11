@@ -2,6 +2,33 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### og:image ricavate dal design system (breaking)
+
+L'og:image era il brand pieno con un testo bianco o nero, e la favicon finiva sotto il fondo. Ora prende l'aspetto del sito.
+
+- **L'aspetto viene dal design system.** Fondo e tono della pagina, il pannello come riquadro col suo raggio e la sua ombra, la navbar come fascia quando è del colore del brand (con l'ombra delle barre), titolo e testo coi colori della superficie su cui stanno, un accento a 3:1 (il brand, o il primary del tono), il font dei titoli col suo `font.stile.titoli`. Nessun colore scelto apposta.
+- **Tre stili**, nel nuovo `og.tipo`, ognuno con e senza foto: `copertina` (centrata; in home il nome e la descrizione del sito; con una foto, la foto a tutta pagina sotto un velo), `editoriale` (testo in alto sul lato d'inizio; con una foto, foto accanto), `scheda` (il layout di prima, coi colori del tema). Di serie `'copertina'`, le pagine legali `'editoriale'`. Una foto si ritaglia solo se è opaca, larga almeno 1000px e fra 1.2:1 e 2.6:1; altrimenti va intera sopra una sua copia sfocata, nello stesso stile. Sulla `copertina` con foto il velo, della superficie del tema e nel tono delle altre og:image, è il minimo che porta il testo a soglia, misurato sulla foto.
+- **`og.fondo`** (`'tema'` di serie, `'brand'` il brand pieno) e **`og.marchio`** (`{ icona, nome }`, di serie quello di `navbar.marchio`).
+- **`og.soloFoto` torna nel design system** (breaking): foto con o senza titolo e favicon è aspetto, e sta col resto del gruppo `og`, sovrascrivibile per ruolo (`ruoloPagina.<ruolo>.og.soloFoto`). `configSEO.ogImage` non c'è più e ferma il build con l'indicazione di cosa scrivere. `otherSEO.ogImage.soloSfondo` della pagina resta: è l'eccezione per un'immagine col testo già scritto.
+- **Per ruolo di design.** L'og:image segue il ruolo della pagina: pannello e navbar che il ruolo spegne spariscono anche dall'immagine, e il nuovo `ruoloPagina.<ruolo>.og` (`tipo`, `fondo`, `marchio`) si fonde sopra il gruppo `og` del sito (es. `ruoloPagina.legal.og.tipo`). Tono e `og.testo` restano del sito.
+- **L'icona del sito sta sopra il fondo**, e su una chip quando meno di metà dei suoi pixel regge 3:1 su ciò che ha sotto (sopra una foto, sempre). Prima il fondo la copriva.
+- **Misure minime e regole di testo.** Testo mai sotto 26px, icona mai sotto 48px; si va a capo per grafemi preferendo meno righe; un trattino spaziato resta con la parola prima; le lingue da destra a sinistra si specchiano.
+- **`og.testo` gira nell'SSR della pagina**, non più nel server delle immagini; `og:image:alt` resta il titolo prima di `og.testo`. Riceve in più `lang`, `home`, `appName`, `tipo` e `descrizioneSito`, e può restituire `descrizioneSito`. `font` in ingresso è il font dei titoli (prima il principale).
+- **URL e cache.** Il payload porta i testi finali, l'impaginazione e `d`, l'impronta dell'aspetto (design system ricavato, impaginazioni, icona, font del progetto): un cambio a uno di questi cambia l'URL, e i social riscaricano l'anteprima. La cache su disco usa i valori risolti, colori compresi anche per le anteprime con foto (prima solo la versione del sito le separava).
+- **Testi e immagini ostili.** Caratteri di controllo e di uso privato tolti, al più tre segni combinanti in fila, un titolo senza niente di visibile ripiega sul nome del sito; il maiuscolo segue la lingua della pagina (campo `l` del payload). Sulla `copertina` il velo è verificato sull'immagine come la riceve un social (JPEG ricompresso) e sale finché il testo regge. Un'immagine sottilissima non gonfia più la memoria. Un `og.testo` che lancia non ferma la pagina.
+- **Backend irraggiungibile:** un'og:image da blob risponde 503 senza cache (i crawler riprovano), non più 404; un `blobGuid` d'altra forma non arriva al backend. Un invio fallito (Range fuori dal file) risponde col suo stato in testo nudo.
+- **Nuovo controllo `og-check.sh`** in CI e in `run-all.sh`: ogni preset con tre brand difficili in tono chiaro e scuro, i testi e gli sfondi di prova (scacchiera, immagine sottilissima, titolo ostile compresi); ferma testo fuori dal suo spazio, contrasto sotto soglia (sulla foto, nel JPEG ricodificato), icona sotto 3:1, misure sotto i minimi. `OG_CHECK_FONTS=1` prova anche i 27 `SystemFont`, `OG_CHECK_OUT=<cartella>` salva un campione da guardare.
+- **`og.descrizione`** (default `true`), anche in `ruoloPagina.<ruolo>.og`: `false` lascia il solo titolo, senza descrizione della pagina né del sito, anche su ciò che restituisce `og.testo`.
+- **Le pagine d'errore non dichiarano più la home.** Un indirizzo che non esiste (o `/error/…`) usciva col guscio di `index.html`: og:image, `og:url`, canonico e descrizione del sito, e `robots` a `index`. Ora il server ne filtra l'`<head>` (`server/error-head.ts`): niente anteprima, canonico, descrizione, hreflang né JSON-LD, `noindex` nel meta e in `X-Robots-Tag`, card `summary`. Nel browser `ErrorPageComponent` passa da `PageMetaService.setErrorMeta`, che scrive il titolo dell'errore e toglie anche i meta lasciati dalla pagina da cui si arriva.
+
+Al merge
+- Un `errore.pagina` di progetto che non estende `ErrorPageComponent` scrive i suoi meta da sé: `inject(PageMetaService).setErrorMeta(titolo)`.
+- Le og:image cambiano aspetto e URL: i social le riscaricano alla prossima condivisione; per vederle subito, i loro strumenti (Sharing Debugger di Facebook, Post Inspector di LinkedIn). In un ritaglio quadrato (WhatsApp, Telegram) regge la `copertina`; `editoriale` e `scheda` perdono l'inizio delle righe. Per tenere quello di prima: `og: { tipo: 'scheda', fondo: 'brand' }` nel design system.
+- `configSEO: { ogImage: { soloSfondo } }` in `site.ts` diventa `og: { soloFoto }` nel design system del progetto (`extendDesignSystem`); chi aveva `false` lo toglie e basta. Il codice che leggeva `ContestoSito.config.configSEO.ogImage.soloSfondo` legge `ContestoSito.config.aspetto.og.soloFoto`. `site.ts` è Dominio: se il figlio ha toccato le righe di `configSEO` il merge va in conflitto, e vince il figlio, togliendo `ogImage`.
+- Un `og.testo` che usava `font` in ingresso ora riceve il font dei titoli: se contava sul principale, lo legge da `font.principale`.
+- In home l'og:image mostra il nome del sito invece del titolo della pagina, salvo `scheda` o un titolo dato dal `contentLoader`.
+- `scripts/test/og-check.sh` è nuovo (Scaffold): vince il template.
+
 ### Design system per sottrazione: un nome per colore, un campo per il tono, il motore colore fuori dal browser (breaking)
 
 Il design system faceva a mano cose che Bootstrap fa già, e teneva due nomi per lo stesso colore. Tolte.

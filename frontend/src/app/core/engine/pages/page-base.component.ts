@@ -5,7 +5,7 @@ import { AssetService } from '../services/asset.service';
 import { NotificationService } from '../services/notification.service';
 import { TranslateService } from '../services/translate.service';
 import { PageMetaService } from '../services/page-meta.service';
-import { PageType } from '../../../site';
+import { ContestoSito, PageType } from '../../../site';
 import type { ResolvedPage } from './content.resolver';
 
 /** Base comune per tutte le pagine. Il generic T è il tipo del contenuto caricato dal resolver
@@ -85,6 +85,7 @@ export abstract class PageBaseComponent<T> {
                 updatedTime: this.pageUpdatedOn() ?? info.updatedOn ?? null,
                 structuredData,
                 noindex: info.noindex,
+                og: { home: this.pageType() === ContestoSito.config.homePage, lang: this.lang(), titleFromLoader: resolved?.titleFromLoader ?? false },
             });
         });
     }

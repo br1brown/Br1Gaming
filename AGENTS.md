@@ -45,7 +45,7 @@ Documenti: nel figlio sparisce un file e uno soltanto, questo README, perché è
 - **Frontend:** `cd frontend && npm install && npm run start` — **Backend:** `cd backend && dotnet run` (`/health` anonimo; senza `Security.ApiConfig.Keys` nel `.local`, ogni chiamata risponde `401`). Il template ha `Features.PublicLogin` acceso per la demo, che vuole la `SecretKey` nel `.local`: se il file manca, lo crea con chiavi generate il primo che parte fra `generate:statics` e il backend (solo Development), come `node setup.mjs`.
 - **Tema e file generati:** `start`, `dev`, `build` e `watch` eseguono prima `npm run generate:statics` (e `generate:icons`, le icone dell'app), che compila il tema (`src/styles/engine/generated/_theme.scss`) e l'elenco dei testi legali. `ng serve` lanciato a mano vuole prima `npm run generate:statics`. Il tema si compila all'avvio: dopo aver cambiato design system (colori compresi) o i file in `src/assets/legal/` con il dev server acceso, riavvialo.
 - **Nuovo progetto figlio:** `node setup.mjs "Nome Progetto"`.
-- **Qualità (gate = CI, GitHub Actions):** lint, i18n, tsc, dipendenze circolari, ruoli allineati fra backend e frontend (`ruoli-check.sh`), endpoint system-font (`system-font-check.sh`), invarianti SiteBuilder, audit live Pa11y+Lighthouse, **accessibilità live** (`a11y-check.sh`: `axe` in tema chiaro e scuro, contrasto del focus da tastiera ≥ 3:1 e dialoghi con nome, X e Escape), `npm audit`, vulnerabilità NuGet, gitleaks, CodeQL. In locale on-demand: `./scripts/test/run-all.sh`. Niente hook pre-push: non re-introdurlo. I test unitari sono privati di ogni progetto.
+- **Qualità (gate = CI, GitHub Actions):** lint, i18n, tsc, dipendenze circolari, ruoli allineati fra backend e frontend (`ruoli-check.sh`), endpoint system-font (`system-font-check.sh`), invarianti SiteBuilder, og:image su ogni preset (`og-check.sh`: brand difficili, due toni, testi e foto di prova; `OG_CHECK_FONTS=1` prova anche i 27 `SystemFont`), audit live Pa11y+Lighthouse, **accessibilità live** (`a11y-check.sh`: `axe` in tema chiaro e scuro, contrasto del focus da tastiera ≥ 3:1 e dialoghi con nome, X e Escape), `npm audit`, vulnerabilità NuGet, gitleaks, CodeQL. In locale on-demand: `./scripts/test/run-all.sh`. Niente hook pre-push: non re-introdurlo. I test unitari sono privati di ogni progetto.
 
 ## Commit
 
@@ -533,7 +533,7 @@ Esempio reale, stesso pattern: `components/shared/design-systems/example.design-
 
 Due regole da tenere a mente:
 - **Nomi in `colori.palette`**: camelCase ASCII (`^[a-z][a-zA-Z0-9]*$`, es. `oroChiaro`); le classi escono in kebab-case (`.btn-oro-chiaro`). Nomi che collidono con classi, variabili o token di Bootstrap e con i token dell'Engine (`sm`, `center`, `borderWidth`…) sono rifiutati; un nome che diventa una classe dell'Engine (`touch` → `.btn-touch`) è ammesso con un avviso al build, e quella classe ne prende il colore; `primary`, `secondary`, `info`, `success`, `warning` e `danger` sostituiscono quelli di serie (anche nei colori della validazione dei moduli). `primary` è un hex solo, uguale nei due toni, o `{ chiaro: '#…', scuro: '#…' }` quando il brand vuole un colore diverso per tono (un giallo chiaro: scuro sul pannello bianco, pieno sul fondo nero).
-- **Ruoli di pagina**: sugli interruttori del sito (navbar, footer, pannello, breadcrumb, smoke, fade) un ruolo (`ruoloPagina.<ruolo>`) spegne e basta. Ciò che il design system risolto non accende (breadcrumb assente, smoke spento, `movimento: 'fermo'`, `elevazione.pannello: 'superficie'`) nessuna pagina lo riaccende; `fitViewport` lo decide il ruolo. Icona e nome del marchio, navbar fissa e larghezza invece sono default: il ruolo li cambia nei due versi. Un ruolo si scrive con gli stessi gruppi del design system: `{ navbar: { show: false, marchio: { nome: false } }, breadcrumb: { show: false }, impaginazione: { larghezza: 'colonna' }, pannello: false, smoke: false, fade: false, apertura: false }`.
+- **Ruoli di pagina**: sugli interruttori del sito (navbar, footer, pannello, breadcrumb, smoke, fade) un ruolo (`ruoloPagina.<ruolo>`) spegne e basta. Ciò che il design system risolto non accende (breadcrumb assente, smoke spento, `movimento: 'fermo'`, `elevazione.pannello: 'superficie'`) nessuna pagina lo riaccende; `fitViewport` lo decide il ruolo. Icona e nome del marchio, navbar fissa e larghezza invece sono default: il ruolo li cambia nei due versi. Un ruolo si scrive con gli stessi gruppi del design system: `{ navbar: { show: false, marchio: { nome: false } }, breadcrumb: { show: false }, impaginazione: { larghezza: 'colonna' }, pannello: false, smoke: false, fade: false, apertura: false, og: { tipo: 'scheda' } }` (`og` è l'og:image delle sue pagine).
 
 Nessuno spec da scrivere: `validateDesignSystemPreset` gira a ogni resolve del design system attivo (in `buildSite` e in `generate:statics`) e rifiuta, con un messaggio in italiano, valori fuori elenco, campi sconosciuti, nomi di palette e font non validi. Il contrasto WCAG di una palette specifica non si testa qui: è contenuto che cambi a piacere, incluso quello degli 8 preset pronti. Il tema si compila in build: dopo un cambio al design system, riavvia il dev server.
 
@@ -638,9 +638,21 @@ Dichiara `businessType` (sottotipo schema.org) in `data/identity.json`: l'entit�
 ```
 
 #### SEO: l'anteprima social (og:image) di una pagina, con o senza scritte
-`configSEO.ogImage.soloSfondo` in `site.ts` guida tutto il sito (titolo e favicon sull'og:image sì o no); una pagina può farne un'eccezione dentro `ogImage`, insieme a `id`/`blobGuid`, in entrambe le direzioni:
+L'aspetto dell'og:image lo ricava l'Engine dal design system (fondo, pannello, navbar, titoli, accento, font): non si scrive un colore apposta. Si sceglie solo l'impaginazione e poco altro, nel gruppo `og`:
 ```typescript
-otherSEO: { ogImage: { id: 'img4k', soloSfondo: true } }   // false = scritte anche a sito solo sfondo; omesso = vale `configSEO` di site.ts
+og: { tipo: 'copertina',                  // il default: lo stile, uguale con e senza foto ('editoriale', 'scheda')
+      fondo: 'tema',                       // 'brand' = il brand pieno, senza riquadro né fascia
+      marchio: { icona: true, nome: false } }   // di serie quello della navbar
+```
+Un ruolo di design cambia l'og:image delle sue pagine: pannello e navbar spenti dal ruolo spariscono anche lì, e `ruoloPagina.<ruolo>.og` (stessi campi, senza `testo`) si fonde sopra il gruppo del sito:
+```typescript
+ruoloPagina: { legal: { og: { tipo: 'scheda', fondo: 'brand' } } }   // le pagine legali (di serie `editoriale`): scheda sul brand pieno
+```
+Il look di prima (brand pieno, tutto `scheda`) è `og: { tipo: 'scheda', fondo: 'brand' }`. Una home con uno stile diverso dalle altre pagine è una home con un ruolo suo. Tabella delle regole in [frontend/README.md](frontend/README.md) «og:image generata».
+
+Solo il titolo, senza descrizione: `og.descrizione: false`, nel design system o in `ruoloPagina.<ruolo>.og`. Foto con o senza titolo e favicon è `og.soloFoto` del design system (default `false`), che un ruolo cambia con `ruoloPagina.<ruolo>.og.soloFoto`; una pagina ne fa un'eccezione dentro `ogImage`, insieme a `id`/`blobGuid`, in entrambe le direzioni (un'immagine col testo già scritto):
+```typescript
+otherSEO: { ogImage: { id: 'img4k', soloSfondo: true } }   // false = scritte anche se il sito o il ruolo è soloFoto; omesso = vale `og.soloFoto`
 ```
 Tutto il resto di `ogImage` (`id`, `blobGuid`, `false`) è in [frontend/README.md](frontend/README.md) «`OgImageRef`».
 

@@ -1,6 +1,6 @@
 import express, { type Request, type Response } from 'express';
 import compression from 'compression';
-import { Readable, pipeline } from 'node:stream';
+import { Readable, type Transform, pipeline } from 'node:stream';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
 import { ContestoSito } from '../../../site';
@@ -23,6 +23,7 @@ import { loadAssetMapping } from './asset-mapping';
 import { immutableAssetPattern } from './asset-handler';
 import { htmlSecurityHeaders, defaultCsp, eventReplayScriptSrc, shouldSendHsts, strictTransportSecurity } from './security-headers';
 import { injectCspNonceIntoAppRoot } from './csp';
+import { filtraHeadPaginaErrore } from './error-head';
 import { apiProxyHandler } from './routes/api-proxy';
 import { cdnAssetHandler } from './routes/cdn-asset';
 import { ogPreviewHandler } from './routes/og-preview';
@@ -33,6 +34,7 @@ import { systemFontHandler } from './routes/system-font';
 import { prepareCustomWebFonts } from './custom-web-fonts';
 import { customFontFacePath } from './font-paths';
 import { PreviewBuilder } from './preview-builder';
+import { preparaOgDesign } from './og-design';
 import type { SsrRequestContext } from './request-context';
 
 /** Alias sulla sezione server senza requireEnv, valutata al caricamento del modulo */
@@ -417,10 +419,13 @@ app.use(async (request: Request, response: Response, next) => {
         // 503 = "adesso no, riprova": Retry-After è l'indicazione che crawler e client si aspettano
         // con quello status (RFC 9110 §10.2.3); per gli altri codici d'errore non è definito.
         if (seoStatus === 503) response.setHeader('Retry-After', '60');
+        // Una pagina d'errore (rotta solo-client: il guscio di index.html) non va indicizzata e non dichiara anteprima,
+        // canonico né descrizione del sito: il suo <head> si filtra prima di uscire.
+        const paginaErrore = seoStatus !== null && seoStatus >= 400;
         response.setHeader('Cache-Control', 'no-cache');
 
         // Header noindex per pagine protette o escluse da SEO
-        if (isKnownPagePath(normalizePagePath(decodePagePath(request.path)), noindexPagePaths)) {
+        if (paginaErrore || isKnownPagePath(normalizePagePath(decodePagePath(request.path)), noindexPagePaths)) {
             response.setHeader('X-Robots-Tag', 'noindex, nofollow');
         }
 
@@ -453,8 +458,11 @@ app.use(async (request: Request, response: Response, next) => {
             };
             // Propaga il nonce al bootstrap client (RenderMode.Client, requiresAuth, navigazioni
             // successive): senza, gli <style> di encapsulation restano bloccati da style-src-elem.
-            if (nonce) pipeline(stream, injectCspNonceIntoAppRoot(nonce), response, done);
-            else pipeline(stream, response, done);
+            const filtri: Transform[] = [
+                ...(paginaErrore ? [filtraHeadPaginaErrore()] : []),
+                ...(nonce ? [injectCspNonceIntoAppRoot(nonce)] : []),
+            ];
+            pipeline([stream, ...filtri, response], done);
         } else {
             response.end();
         }
@@ -516,6 +524,10 @@ if (isMainModule(import.meta.url)) {
     // Pulizia periodica della cache immagini
     pruneImageCache();
     setInterval(pruneImageCache, CACHE_SWEEP_INTERVAL_MS).unref();
+
+    // Impronte dell'icona e dei font del progetto per l'URL delle og:image (`d`), pochi millisecondi: il server ascolta
+    // dopo, così la prima pagina servita ha già il `d` definitivo.
+    await preparaOgDesign();
 
     const server = app.listen(nodeCfg.port, (error?: Error) => {
         // Express 5 passa qui l'errore di ascolto (porta occupata, permessi): senza server non c'è niente da servire.

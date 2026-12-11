@@ -27,6 +27,15 @@ export interface BackendImage {
  *  `x-forwarded-for`, che limita le richieste per IP. Un 4xx è una risposta (blob inesistente,
  *  formato non ricodificabile); backend irraggiungibile, timeout e 5xx finiscono nel log,
  *  altrimenti diventerebbero un 404 muto. Il chiamante decide il fallback. */
+/** Forma di un id di blob prima di chiederlo al backend: con la convenzione di serie lo slug di
+ *  `EngineBlobController` (GUID senza trattini, estensione facoltativa); con `backend.blobUrl` (`personalizzato`) un id
+ *  qualunque purché innocuo in un percorso. Un id d'altra forma non esiste, e il backend non lo vede. */
+const DEFAULT_BLOB_SLUG = /^[0-9a-f]{32}(\.[A-Za-z0-9]{1,16})?$/i;
+const SAFE_BLOB_ID = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/;
+export function blobIdValido(id: string, personalizzato: boolean): boolean {
+    return (personalizzato ? SAFE_BLOB_ID : DEFAULT_BLOB_SLUG).test(id);
+}
+
 export async function fetchBackendImage(path: string, clientIp?: string): Promise<BackendImage> {
     try {
         const url = `${serverEnv.backend.origin}${path.startsWith('/') ? path : `/${path}`}`;

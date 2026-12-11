@@ -40,6 +40,9 @@ export interface ResolvedPage<T = unknown> {
     info: PageInfo | null;
     /** JSON-LD dinamico da un `contentLoader` di pagina; ha precedenza sullo `structuredData` statico di `site.ts`, omesso → resta quello statico. */
     structuredData?: StructuredDataInput | null;
+    /** Il titolo di `info` l'ha messo il `contentLoader` e non la dichiarazione statica della pagina: in home l'og:image
+     *  mostra allora quel titolo invece del nome del sito. */
+    titleFromLoader?: boolean;
 }
 
 /** Carica i contenuti di pagina senza conoscere i PageType: le legali qui (`getLegalPage`/`tryLoadPolicy`),
@@ -63,6 +66,7 @@ export class ContentResolver {
         let content: unknown = null;
         let structuredData: StructuredDataInput | null = null;
         let info = ContestoSito.getPageInfo(pageType, language);
+        let titleFromLoader = false;
 
         try {
             // Le pagine legali sono risolte in modo generico dalla loro ricetta (sezione `legal` di
@@ -76,6 +80,7 @@ export class ContentResolver {
                     const result = await runInInjectionContext(this.injector, () => loader({ lang: language, params, query }));
                     content = result.content;
                     structuredData = result.structuredData ?? null;
+                    titleFromLoader = typeof result.info?.title === 'string' && result.info.title.trim() !== '';
                     if (result.info && info) {
                         // `updatedOn` arriva come Date o stringa, e `ogImage` si fonde con quello statico: vedi `mergeLoaderInfo`.
                         info = mergeLoaderInfo(info, result.info, (campo, valore) => avvisaInfoScartata(pageType, campo, valore));
@@ -93,7 +98,7 @@ export class ContentResolver {
             content = null;
         }
 
-        return { content, info, structuredData };
+        return { content, info, structuredData, titleFromLoader };
     }
 
     /** Pagina con `markdown`: il suo file e basta. Pagina composta: `intro`, le parti contestuali attive (o

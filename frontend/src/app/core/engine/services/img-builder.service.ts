@@ -438,7 +438,7 @@ export class ImgBuilderService {
     }
 
     /** Risolve il `colorRole` nel colore del tema. Default (nessun `colorRole`) = brand puro
-     *  (`colorTema`), allineato alle og:image; `primary` è il colore delle azioni, che può differire dal brand. */
+     *  (`colorTema`); `primary` è il colore delle azioni, che può differire dal brand. */
     private roleColors(colorRole?: 'primary' | 'secondary'): [string, string] {
         if (colorRole === 'secondary') return [this.theme.colorSecondary(), this.theme.colorSecondaryText()];
         if (colorRole === 'primary') return [this.theme.colorPrimary(), this.theme.colorPrimaryText()];
@@ -904,7 +904,8 @@ export class ImgBuilderService {
             // Riga vuota → spazio singolo per preservare la spaziatura verticale
             if (!p) return [' '];
 
-            const parole: string[] = p.split(/\s+/);
+            // Gli spazi non separabili (NBSP, spazio stretto, spazio delle cifre) tengono unite le parole: «10 km», «« Bonjour »».
+            const parole: string[] = p.split(/[^\S   ]+/);
             const righe: string[] = [];
             let rigaCorrente = '';
 
@@ -912,14 +913,18 @@ export class ImgBuilderService {
                 // Parola più lunga della riga: spezzala grafema per grafema (mai a metà di un'emoji composta o di una bandiera)
                 if (measure(parola) > maxWidthPx) {
                     if (rigaCorrente) { righe.push(rigaCorrente); rigaCorrente = ''; }
-                    for (const char of ImgBuilderService.graphemes(parola)) {
-                        const candidato = rigaCorrente ? rigaCorrente + char : char;
-                        if (measure(candidato) > maxWidthPx && rigaCorrente) {
-                            righe.push(rigaCorrente);
-                            rigaCorrente = char;
-                        } else {
-                            rigaCorrente = candidato;
+                    // Quanti grafemi stanno in una riga si cerca per bisezione: provarli uno a uno misurerebbe prefissi sempre più
+                    // lunghi, e un testo senza spazi (cinese, giapponese) costerebbe il quadrato della sua lunghezza.
+                    let resto = ImgBuilderService.graphemes(parola);
+                    while (resto.length) {
+                        let lo = 1, hi = resto.length;
+                        while (lo < hi) {
+                            const mid = (lo + hi + 1) >> 1;
+                            if (measure(resto.slice(0, mid).join('')) <= maxWidthPx) lo = mid; else hi = mid - 1;
                         }
+                        const pezzo = resto.slice(0, lo).join('');
+                        resto = resto.slice(lo);
+                        if (resto.length) righe.push(pezzo); else rigaCorrente = pezzo;
                     }
                     continue;
                 }
@@ -972,7 +977,7 @@ export class ImgBuilderService {
             .normalize('NFC')
             .replace(/\r\n/g, '\n')
             .split('\n')
-            .map(riga => riga.replace(/\s+/g, ' ').trim())
+            .map(riga => riga.replace(/[^\S   ]+/g, ' ').trim())
             .join('\n');
     }
 }

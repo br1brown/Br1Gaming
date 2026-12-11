@@ -1,12 +1,12 @@
 import { Component, computed, effect, inject, input } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Title } from '@angular/platform-browser';
 import { isAvailabilityError, RETRY_QUERY_PARAM } from '../../pages/content.resolver';
 import { TranslateService } from '../../services/translate.service';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { PageDirective } from '../../directives/page.directive';
 import { ContestoSito } from '../../../../site';
 import { injectIsBrowser } from '../../utils/platform';
+import { PageMetaService } from '../../services/page-meta.service';
 
 /**
  * Pagina d'errore di serie per qualsiasi codice HTTP (404, 403, 500, offline…): titolo e testo per codice, «Riprova» dove
@@ -23,7 +23,7 @@ import { injectIsBrowser } from '../../utils/platform';
 })
 export class ErrorPageComponent {
     private readonly translate = inject(TranslateService);
-    private readonly titleService = inject(Title);
+    private readonly pageMeta = inject(PageMetaService);
     private readonly router = inject(Router);
     private readonly isBrowser = injectIsBrowser();
     /** URL interno da ritentare, dal query param messo dal resolver (`availabilityErrorPath`): solo un
@@ -35,12 +35,9 @@ export class ErrorPageComponent {
     })();
 
     constructor() {
-        // document.title tradotto: stesso schema di PageMetaService.setPageMeta (usato da
-        // PageBaseComponent per ogni altra pagina), ridotto al solo titolo — una pagina d'errore è
-        // sempre noindex, niente canonical/OG/structured data da aggiornare qui.
-        effect(() => {
-            this.titleService.setTitle(`${this.errorInfo()} | ${ContestoSito.config.appName}`);
-        });
+        // Titolo tradotto, noindex, e nessuna og:image, canonical o dato strutturato: né quelli di index.html né
+        // quelli della pagina da cui si arriva navigando.
+        effect(() => this.pageMeta.setErrorMeta(this.errorInfo()));
     }
 
     /** Pagina home dal contesto (`slot.home`): il pulsante "torna alla home" compare solo se valorizzata. */

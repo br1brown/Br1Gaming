@@ -39,7 +39,7 @@ export const appPagesDecl: SitePageInput[] = [
         title: 'cheFaccioNav',
         pageType: AppPages.CheFaccio,
         description: 'homeDesc',
-        // `soloSfondo: true`: eccezione a `configSEO.ogImage.soloSfondo` di site.ts, solo per questa pagina
+        // `soloSfondo: true`: eccezione a `og.soloFoto` del design system, solo per questa pagina
         // (anteprima con l'immagine intatta, senza titolo né favicon). `false` farebbe l'eccezione opposta.
         otherSEO: { ogImage: { id: 'img4k', soloSfondo: true } },
         component: () => import('./che-faccio/che-faccio.component').then(m => m.CheFaccioComponent),

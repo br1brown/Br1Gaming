@@ -8,13 +8,14 @@ import { applyPathParams, pickLocaleText, CHROME_DATA_KEY, type OgImageRef, type
 import { encodePath } from './sitemap-xml';
 import { CdnCgi } from './asset.service';
 import { tryParseUrl } from '../utils/url-parse';
-import { toOpenGraphLocale } from '../utils/lang-tag';
+import { normalizeLangTag, toOpenGraphLocale } from '../utils/lang-tag';
 import { TranslateService } from './translate.service';
 import { IdentityService } from './identity.service';
 import { type Identity, type Address, type DayName } from '../dto/identity.dto';
 import { type StructuredDataInput, buildStructuredDataGraph } from './structured-data';
 import { BreadcrumbService, toJsonLdTrail } from './breadcrumb';
 import { hasText, isValidOpeningInterval } from '../identity-format';
+import { CODICE_TIPO, componiTestiOg } from '../og-derivato';
 
 /** Input di {@link PageMetaService.setPageMeta}. Tutti i campi tranne `title` sono opzionali. */
 export interface PageMetaInput {
@@ -32,6 +33,8 @@ export interface PageMetaInput {
     structuredData?: StructuredDataInput | null;
     /** Se true, emette `<meta name="robots" content="noindex, nofollow">`. */
     noindex?: boolean | null;
+    /** Per i testi dell'og:image: la pagina è la home, la sua lingua, e se il titolo l'ha messo il `contentLoader`. */
+    og?: { home: boolean; lang: string; titleFromLoader: boolean };
 }
 
 /** Titolo del tag `<title>` (riusato da og:title/twitter:title/og:image:alt): applica `configSEO.formatBrowserTitle` se dichiarato, altrimenti `"${pageTitle} | ${appName}"`. Funzione pura, testabile senza TestBed. */
@@ -81,6 +84,14 @@ export class PageMetaService {
      *  meta per il browser che idrata una pagina SSR): torna su ogni pagina senza una data propria, così una
      *  navigazione non si porta dietro quella della pagina precedente. */
     private buildUpdatedTime: string | null | undefined;
+
+    /** Legge una volta il valore di build di `og:updated_time`: dal `data-build` se il server ha già scritto lì sopra la
+     *  data di una pagina (SSR + idratazione), altrimenti dal contenuto (index.html di build, render client). */
+    private leggiDataBuild(): void {
+        if (this.buildUpdatedTime !== undefined) return;
+        const tag = this.meta.getTag('property="og:updated_time"');
+        this.buildUpdatedTime = tag?.getAttribute('data-build') || tag?.content || null;
+    }
 
     /** Titolo browser dell'ultima navigazione per annunci aria-live. */
     readonly announcedTitle = signal('');
@@ -150,12 +161,8 @@ export class PageMetaService {
 
         // Override per-pagina di og:updated_time. Se assente vale il valore globale di build (segnale di
         // refresh per gli scraper social a ogni deploy), ripristinato: non quello della pagina precedente.
-        // Il valore di build si prende alla prima pagina: dal `data-build` se il server ha già scritto lì sopra
-        // la data di una pagina (SSR + idratazione), altrimenti dal contenuto (index.html di build, render client).
-        if (this.buildUpdatedTime === undefined) {
-            const tag = this.meta.getTag('property="og:updated_time"');
-            this.buildUpdatedTime = tag?.getAttribute('data-build') || tag?.content || null;
-        }
+        // Il valore di build si prende alla prima pagina.
+        this.leggiDataBuild();
         const effectiveUpdatedTime = updatedTime || this.buildUpdatedTime;
         if (effectiveUpdatedTime) {
             this.meta.updateTag({
@@ -171,22 +178,40 @@ export class PageMetaService {
 
         // Anteprima social: in SSR cifra il payload e genera l'URL
         let imageUrl: string | null = null;
+        let ogAlt = browserTitle;
         if (imgId === false) {
             this.meta.removeTag('property="og:image"');
             this.meta.removeTag('name="twitter:image"');
             this.removeImageDimensionTags();
             this.meta.updateTag({ name: 'twitter:card', content: 'summary' });
         } else if (this.encryptFn) {
-            const payload: Record<string, string> = { title: pageTitle };
-            if (description) payload['subtitle'] = description;
+            const hasImage = !!(imgId?.blobGuid || imgId?.id);
+            const lang = input.og?.lang ?? this.translate.currentLang();
+            // Il ruolo di design della pagina: l'og:image segue il suo pannello, la sua navbar e il suo gruppo `og`.
+            const ruolo = this.ruoloCorrente();
+            const aspetto = ContestoSito.config.ogRuoli[ruolo] ?? ContestoSito.config.aspetto;
+            // I testi si compongono qui, prima di cifrarli: quello che l'immagine mostra è nell'URL, e un testo cambiato cambia l'URL.
+            const testi = componiTestiOg({
+                aspetto, appName, pageTitle, description: description ?? null,
+                descrizioneSito: pickLocaleText(ContestoSito.config.description, lang),
+                lang, home: input.og?.home ?? false, titleFromLoader: input.og?.titleFromLoader ?? false,
+            });
+            ogAlt = testi.alt;
+            const payload: Record<string, string> = { title: testi.title, t: CODICE_TIPO[testi.tipo] };
+            if (testi.subtitle) payload['subtitle'] = testi.subtitle;
+            if (testi.descrizioneSito) payload['ds'] = testi.descrizioneSito;
+            if (testi.fontKey) payload['f'] = testi.fontKey;
+            if (testi.rtl) payload['r'] = '1';
+            if (ruolo !== 'default') payload['ru'] = ruolo;
+            const lingua = normalizeLangTag(lang);
+            if (lingua) payload['l'] = lingua;
             // Campi distinti nel payload, non un unico valore da reinterpretare: blobGuid vince se
             // sono valorizzati entrambi (stessa precedenza di OgImageRef, vedi siteBuilder.ts).
             if (imgId?.blobGuid) payload['blobGuid'] = imgId.blobGuid;
             else if (imgId?.id) payload['id'] = imgId.id;
-            const hasImage = !!(imgId?.blobGuid || imgId?.id);
-            // `soloSfondo` della pagina se è un booleano, altrimenti `configSEO.ogImage.soloSfondo` di site.ts.
+            // `soloSfondo` della pagina se è un booleano, altrimenti `og.soloFoto` del design system (o del ruolo della pagina).
             // Un altro tipo (es. la stringa `"false"` da un `ogImage` in JSON) non conta.
-            const soloSfondo = typeof imgId?.soloSfondo === 'boolean' ? imgId.soloSfondo : ContestoSito.config.configSEO.ogImage.soloSfondo;
+            const soloSfondo = typeof imgId?.soloSfondo === 'boolean' ? imgId.soloSfondo : aspetto.og.soloFoto;
             if (soloSfondo) payload['plain'] = 'true';
             // version nel payload: l'IV di PreviewCrypto è deterministico sul payload (URL stabili e
             // cacheable), quindi senza questo campo un bump di versione non cambierebbe mai l'URL
@@ -201,8 +226,8 @@ export class PageMetaService {
             this.meta.updateTag({ property: 'og:image:width', content: '1200' });
             this.meta.updateTag({ property: 'og:image:height', content: '630' });
             this.meta.updateTag({ property: 'og:image:type', content: hasImage ? 'image/jpeg' : 'image/png' });
-            this.meta.updateTag({ property: 'og:image:alt', content: browserTitle });
-            this.meta.updateTag({ name: 'twitter:image:alt', content: browserTitle });
+            this.meta.updateTag({ property: 'og:image:alt', content: ogAlt });
+            this.meta.updateTag({ name: 'twitter:image:alt', content: ogAlt });
             if (imageUrl.startsWith('https:')) {
                 this.meta.updateTag({ property: 'og:image:secure_url', content: imageUrl });
             }
@@ -211,6 +236,34 @@ export class PageMetaService {
 
         // Aggiorna JSON-LD structured data (usa la description risolta, coerente con i meta tag)
         this.updateStructuredData(pageTitle || appName, metaDescription, imageUrl, canonicalUrl, structuredData, updatedTime);
+    }
+
+    /** Metadati di una pagina d'errore (404, 403, 500, offline…): titolo dell'errore, `noindex` e nessuna dichiarazione
+     *  che la pagina non può fare. Niente og:image, canonical, og:url, hreflang, description né dati strutturati: un
+     *  indirizzo che non esiste non è la home, e non ha un'anteprima da mostrare. Toglie anche quelli lasciati dalla
+     *  pagina precedente in una navigazione dentro il sito. */
+    setErrorMeta(errorTitle: string): void {
+        const { appName, configSEO: { formatBrowserTitle } } = ContestoSito.config;
+        const browserTitle = resolveBrowserTitle(errorTitle, appName, formatBrowserTitle);
+        this.title.setTitle(browserTitle);
+        this.announcedTitle.set(resolveAnnouncedTitle(browserTitle, appName));
+        this.resolvedTitle.set(errorTitle || appName);
+
+        this.meta.updateTag({ name: 'robots', content: 'noindex, nofollow' });
+        this.meta.updateTag({ property: 'og:title', content: browserTitle });
+        this.meta.updateTag({ name: 'twitter:title', content: browserTitle });
+        this.meta.updateTag({ name: 'twitter:card', content: 'summary' });
+        // La data di build si legge prima di togliere il tag: una pagina d'errore aperta per prima non la perde per le
+        // pagine visitate dopo.
+        this.leggiDataBuild();
+        for (const sel of ['property="og:image"', 'name="twitter:image"', 'property="og:url"', 'name="description"',
+            'property="og:description"', 'name="twitter:description"', 'property="og:updated_time"']) {
+            this.meta.removeTag(sel);
+        }
+        this.removeImageDimensionTags();
+        this.document.querySelector('link[rel="canonical"]')?.remove();
+        this.document.querySelectorAll('link[rel="alternate"][hreflang], meta[property="og:locale:alternate"], meta[property^="article:"], script[type="application/ld+json"][data-br1-jsonld]')
+            .forEach(el => el.remove());
     }
 
     /** Aggiorna i meta tag Open Graph `article:*`. */
@@ -486,6 +539,13 @@ export class PageMetaService {
     private getSiteUrl(canonicalUrl: string): string {
         const origin = this.getCanonicalOrigin(canonicalUrl);
         return origin ? `${origin}/` : '/';
+    }
+
+    /** Il ruolo di design della pagina corrente, fra quelli che il sito conosce; altrimenti `'default'`. */
+    private ruoloCorrente(): string {
+        const chrome = (PageMetaService.getLeaf(this.router.routerState.snapshot).data[CHROME_DATA_KEY] ?? {}) as RouteChrome;
+        const ruolo = chrome.ruolo;
+        return ruolo && Object.hasOwn(ContestoSito.config.ogRuoli, ruolo) ? ruolo : 'default';
     }
 
     /** Il breadcrumb è visibile sulla pagina corrente: stesso interruttore della shell (design system, poi il ruolo della pagina che può solo spegnerlo). */
