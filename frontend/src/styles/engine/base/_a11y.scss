@@ -50,10 +50,10 @@
     transform: translateX(-50%);
     z-index: var(--z-skip-link);
     padding: var(--space-2) var(--space-4);
-    background: var(--colorPrimary, #212529);
-    color: var(--colorPrimaryText, #fff);
+    background: var(--bs-primary, #212529);
+    color: var(--tone-primary-color, #fff);
     border-radius: var(--bs-border-radius);
-    box-shadow: var(--shadowElevated);
+    box-shadow: var(--bs-box-shadow);
     text-decoration: none;
     font-weight: 600;
 }

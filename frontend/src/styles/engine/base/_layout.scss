@@ -117,11 +117,11 @@ main#main-content {
    navbar piena. Velo nero al 60% e testo bianco: su qualunque immagine sotto, anche bianca, il fondo resta al massimo
    #666 e il bianco ci sta sopra a 5.7:1 (WCAG 1.4.3), l'unica garanzia possibile su un'immagine che il build non vede. */
 app-root:has(> #main-content.navbar-sopra > .apertura .sotto-navbar) .navbar.navbar-velo {
-    --colorNavBg: rgb(0 0 0 / 0.6);
-    --colorNavText: #fff;
-    --colorNavBorder: rgb(255 255 255 / 0.35);
-    background-color: var(--colorNavBg);
-    color: var(--colorNavText);
+    --tone-nav-bg: rgb(0 0 0 / 0.6);
+    --tone-nav-color: #fff;
+    --tone-nav-border-color: rgb(255 255 255 / 0.35);
+    background-color: var(--tone-nav-bg);
+    color: var(--tone-nav-color);
     box-shadow: none;
 }
 
@@ -129,8 +129,8 @@ app-root:has(> #main-content.navbar-sopra > .apertura .sotto-navbar) .navbar.nav
    lascerebbe trasparire ciò che sta sotto. Lì la barra resta piena. */
 @media (forced-colors: active) {
     app-root:has(> #main-content.navbar-sopra > .apertura .sotto-navbar) .navbar.navbar-velo {
-        --colorNavBg: Canvas;
-        --colorNavText: CanvasText;
+        --tone-nav-bg: Canvas;
+        --tone-nav-color: CanvasText;
     }
 }
 
@@ -143,12 +143,12 @@ app-root:has(> #main-content.navbar-sopra > .apertura .sotto-navbar) .navbar.nav
 /* Pannello contenuti: colori dal suo data-bs-theme, bordo discreto (≥3:1, per i controlli non il
    contenitore), raggio/ombra da `elevazione` e respiro interno da `densita`, come ogni altra superficie sollevata. */
 .content-panel {
-    background-color: var(--colorSurface);
+    background-color: var(--tone-surface-bg);
     border: 1px solid var(--bs-border-color-translucent);
-    border-radius: var(--elevazioneRaggio, 0.85rem);
-    box-shadow: var(--shadowElevated, 0 10px 24px rgba(0, 0, 0, 0.18));
+    border-radius: var(--bs-border-radius-xl, 0.85rem);
+    box-shadow: var(--bs-box-shadow, 0 10px 24px rgba(0, 0, 0, 0.18));
     padding: var(--densitaRespiro);
-    color: var(--colorSurfaceText);
+    color: var(--bs-body-color);
 }
 
 @media (min-width: #{lib.$bp-md}) {

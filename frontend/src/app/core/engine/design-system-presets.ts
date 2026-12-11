@@ -1,7 +1,7 @@
 import type { Properties as CssProperties } from 'csstype';
 import { type FontChoice, type CustomFontDef, type CustomFontFace, type ResolvedFontChoice, CUSTOM_FONT_KEY_PATTERN, isSystemFont, resolveFontChoice } from './font-system';
 
-/** Design system: bundle di campi (tono, superfici, chrome per ruolo, palette, font), sempre una funzione (`DesignSystemFactory`), mai un letterale statico. Grammatica: `extendDesignSystem` sotto. */
+/** Design system: bundle di campi (tono, tinta e pannello, chrome per ruolo, palette, font), sempre una funzione (`DesignSystemFactory`), mai un letterale statico. Grammatica: `extendDesignSystem` sotto. */
 
 /** Altezza dell'icona di brand in navbar. */
 export type DimensioneIcona = 'media' | 'grande';
@@ -46,7 +46,7 @@ export interface SpecRuoloPagina {
         /** Larghezza del contenuto (colonna del pannello, shell di navbar e footer). Assente segue `impaginazione.larghezza`. */
         larghezza?: ContentWidth;
     };
-    /** Pannello contenuti; con `colori.superfici` 'distinte', 'tenue' o 'fusione' resta spento comunque. */
+    /** Pannello contenuti; con `elevazione.pannello: 'superficie'` resta spento comunque. */
     pannello?: boolean;
     /** Effetto smoke; senza `smoke.enable: true` resta spento comunque. Assente: acceso dove c'è il pannello e la vista non è full-bleed. */
     smoke?: boolean;
@@ -108,6 +108,12 @@ export const ERROR_CHROME_DEFAULT: SpecRuoloPagina = { pannello: false, apertura
 /** Default di Engine per `'legal'` — niente smoke decorativo né apertura, scostabile mappando `ruoloPagina.legal`. */
 export const LEGAL_CHROME_DEFAULT: SpecRuoloPagina = { smoke: false, apertura: false };
 
+/** Il default di Engine di un ruolo, prima di `ruoloPagina`: `'error'` e `'legal'` ne hanno uno, gli altri partono vuoti
+ *  (`'naked'` è fisso e non passa da qui: `NAKED_CHROME`). Una fonte sola per chi risolve i ruoli e per chi li valida. */
+export function chromeDiSerie(role: string): SpecRuoloPagina {
+    return role === 'error' ? ERROR_CHROME_DEFAULT : role === 'legal' ? LEGAL_CHROME_DEFAULT : {};
+}
+
 /** Configurazione RISOLTA dell'effetto smoke, quella che `SmokeEffectComponent` consuma. Un design system non la scrive direttamente: scrive `SmokePreset` (`intensita`), `risolviAspetto` la risolve via `SMOKE_INTENSITY`. */
 export interface SmokeSettings {
     enable: boolean;
@@ -118,7 +124,7 @@ export interface SmokeSettings {
     density: number;
 }
 
-/** 3 gradi crescenti dell'effetto smoke, nomi skeuomorfici come `superfici`, non i numeri grezzi della simulazione. Vedi `SMOKE_INTENSITY`. */
+/** 3 gradi crescenti dell'effetto smoke, nomi skeuomorfici come `tinta`, non i numeri grezzi della simulazione. Vedi `SMOKE_INTENSITY`. */
 export type SmokeIntensity = 'pulviscolo' | 'bruma' | 'nebbia';
 
 /** Valori grezzi dietro ogni `SmokeIntensity`, uso interno di `risolviAspetto` — mai scritti a mano da un design system. */
@@ -136,21 +142,24 @@ export interface SmokePreset {
     intensita?: SmokeIntensity;
 }
 
-/** 3 velocità nominate per ogni gesto d'apertura/transizione (fade pagina, dropdown, lightbox): un solo asse invece di durate scelte indipendentemente per ognuno. Stesso principio di `superfici`/`smoke.intensita`. */
+/** 3 velocità nominate per ogni gesto d'apertura/transizione (fade pagina, dropdown, lightbox): un solo asse invece di durate scelte indipendentemente per ognuno. Stesso principio di `tinta`/`smoke.intensita`. */
 export type Movimento = 'fermo' | 'scatto' | 'svelto' | 'morbido';
 
 /** Durate dietro ogni `Movimento`, dalla più lunga alla più corta: `pagina` (fade di pagina),
  *  `pannello` (un pannello che compare: dropdown, lightbox, banner), `micro` (feedback di hover/press
- *  su un controllo già visibile). Mai `micro` > `pannello` > `pagina`. */
-export const MOVIMENTO_DURATA: Record<Movimento, { pagina: string; pannello: string; micro: string }> = {
-    fermo: { pagina: '0s', pannello: '0s', micro: '0s' },
-    scatto: { pagina: '0.15s', pannello: '0.1s', micro: '0.08s' },
-    svelto: { pagina: '0.25s', pannello: '0.15s', micro: '0.15s' },
-    morbido: { pagina: '0.45s', pannello: '0.28s', micro: '0.2s' },
+ *  su un controllo già visibile). Mai `micro` > `pannello` > `pagina`. `ritmo` moltiplica le durate di serie
+ *  delle transizioni di Bootstrap (bottoni, campi, collapse, modali…): `1` le lascia come sono, `0` le spegne. */
+export const MOVIMENTO_DURATA: Record<Movimento, { pagina: string; pannello: string; micro: string; ritmo: number }> = {
+    fermo: { pagina: '0s', pannello: '0s', micro: '0s', ritmo: 0 },
+    scatto: { pagina: '0.15s', pannello: '0.1s', micro: '0.08s', ritmo: 0.5 },
+    svelto: { pagina: '0.25s', pannello: '0.15s', micro: '0.15s', ritmo: 1 },
+    morbido: { pagina: '0.45s', pannello: '0.28s', micro: '0.2s', ritmo: 1.5 },
 };
 
 /** `elevazione.ombra`: 3 gradi di "quanto una superficie sollevata si stacca da quella sotto" (pannello,
- *  dropdown, menu, FAB, barre), stessa idea di `superfici`. Il raggio d'angolo lo decide `elevazione.angoli`. */
+ *  dropdown, menu, FAB, barre). Diventano la scala di Bootstrap: `ombraBarraGiu` `$box-shadow-sm`, `ombra`
+ *  `$box-shadow`, `ombraHover` `$box-shadow-lg` (le `--bs-box-shadow*` e le `.shadow-*`); `ombraBarraSu`, verso l'alto,
+ *  Bootstrap non ce l'ha. Il raggio d'angolo lo decide `elevazione.angoli`. */
 export type Ombra = 'piatta' | 'sospesa' | 'flottante';
 
 /** Valori grezzi dietro ogni `Ombra`, uso interno di `theme-scss.ts`. 'sospesa' è il default. */
@@ -160,18 +169,18 @@ export const OMBRA_TIERS: Record<Ombra, { ombra: string; ombraHover: string; omb
     flottante: { ombra: '0 18px 40px rgba(0, 0, 0, 0.24)', ombraHover: '0 24px 52px rgba(0, 0, 0, 0.30)', ombraBarraGiu: '0 6px 18px rgba(0, 0, 0, 0.10)', ombraBarraSu: '0 -6px 18px rgba(0, 0, 0, 0.12)' },
 };
 
-/** `elevazione.angoli`: 3 gradi di arrotondamento di tutto il sito, scelti insieme: pannello, dropdown e
- *  menu contestuale (`--elevazioneRaggio`) e la scala `$border-radius-*` di Bootstrap (bottoni, campi,
- *  card, badge, `.rounded-*`). La pillola resta tale; FAB e immagine ingrandita hanno le loro regole. */
+/** `elevazione.angoli`: 3 gradi di arrotondamento di tutto il sito, la scala `$border-radius-*` di Bootstrap: bottoni,
+ *  campi, card, badge, `.rounded-*`, e il gradino `xl` per pannello, dropdown e menu contestuale. La pillola resta
+ *  tale; FAB e immagine ingrandita hanno le loro regole. */
 export type Angoli = 'vivi' | 'morbidi' | 'tondi';
 
-/** Valori grezzi dietro ogni `Angoli`, uso interno di `theme-scss.ts`: `pannello` (`--elevazioneRaggio`), poi
- *  `$border-radius` (base), `-sm`, `-lg`, `-xl`, `-xxl`. `'morbidi'`, il default, è il raggio di sempre del
- *  pannello con la scala di serie di Bootstrap. */
-export const ANGOLI_TIERS: Record<Angoli, { pannello: string; base: string; sm: string; lg: string; xl: string; xxl: string }> = {
-    vivi: { pannello: '0', base: '0', sm: '0', lg: '0', xl: '0', xxl: '0' },
-    morbidi: { pannello: '0.85rem', base: '0.375rem', sm: '0.25rem', lg: '0.5rem', xl: '1rem', xxl: '2rem' },
-    tondi: { pannello: '1.25rem', base: '0.75rem', sm: '0.5rem', lg: '1rem', xl: '1.5rem', xxl: '2.5rem' },
+/** Valori grezzi dietro ogni `Angoli`, uso interno di `theme-scss.ts`: `$border-radius` (base), `-sm`, `-lg`, `-xl`
+ *  (il pannello), `-xxl`. `'morbidi'`, il default, è la scala di serie di Bootstrap col raggio di sempre del pannello
+ *  al posto del suo `xl` (1rem). */
+export const ANGOLI_TIERS: Record<Angoli, { base: string; sm: string; lg: string; xl: string; xxl: string }> = {
+    vivi: { base: '0', sm: '0', lg: '0', xl: '0', xxl: '0' },
+    morbidi: { base: '0.375rem', sm: '0.25rem', lg: '0.5rem', xl: '0.85rem', xxl: '2rem' },
+    tondi: { base: '0.75rem', sm: '0.5rem', lg: '1rem', xl: '1.25rem', xxl: '2.5rem' },
 };
 
 /** 3 gradi di respiro fra chrome, pannello e contenuto (spazio interno del pannello e distacco da
@@ -215,7 +224,7 @@ export const CONTENT_WIDTH_OFFSET_LG: Record<ContentWidth, number> = {
 /** 3 caratteri nominati per il separatore fra le voci del breadcrumb (`BreadcrumbComponent`). */
 export type BreadcrumbStile = 'traccia' | 'freccia' | 'punto';
 
-/** Caratteri grezzi dietro ogni `BreadcrumbStile` — SOLO uso interno di `BreadcrumbComponent`.
+/** Caratteri grezzi dietro ogni `BreadcrumbStile` — SOLO uso interno di `theme-scss.ts` (`$breadcrumb-divider` di Bootstrap).
  *  `'traccia'` (`/`) è il default. */
 export const BREADCRUMB_SEPARATORE: Record<BreadcrumbStile, string> = {
     traccia: '/',
@@ -249,14 +258,9 @@ export type IconeSocial = 'marchio' | 'tema';
 /** Intensità dell'alone pulsante dei toggle attivi (`.pulse-live`); `'assente'` lo spegne. Default `'lieve'`. */
 export type PulsazioneAttiva = 'assente' | 'lieve' | 'marcata';
 
-/** Valori grezzi dietro ogni `PulsazioneAttiva` — SOLO uso interno di `theme-scss.ts`.
- *  `'assente'`: `nome: 'none'` disattiva l'animazione via `animation-name`, gli altri campi sono
- *  ignorati. `'lieve'` è il default. */
-export const PULSAZIONE_TIERS: Record<PulsazioneAttiva, { nome: string; spread1: string; trasparenza1: string; spread2: string; trasparenza2: string }> = {
-    assente: { nome: 'none', spread1: '0px', trasparenza1: '100%', spread2: '0px', trasparenza2: '100%' },
-    lieve: { nome: 'pulseLive', spread1: '4px', trasparenza1: '78%', spread2: '8px', trasparenza2: '55%' },
-    marcata: { nome: 'pulseLive', spread1: '6px', trasparenza1: '70%', spread2: '12px', trasparenza2: '40%' },
-};
+/** Moltiplicatore di ampiezza e opacità dell'alone (`--pulsazione`) dietro ogni `PulsazioneAttiva` — SOLO uso interno
+ *  di `theme-scss.ts`. `0` lo spegne. `'lieve'` è il default. */
+export const PULSAZIONE_TIERS: Record<PulsazioneAttiva, number> = { assente: 0, lieve: 1, marcata: 1.4 };
 
 /** Input di `DesignSystemPreset.og.testo` — testo e font correnti dell'immagine OG, PRIMA
  *  di un'eventuale personalizzazione. */
@@ -302,9 +306,13 @@ export type Palette = { primary?: string | ColorePerTono }
     & Partial<Record<Exclude<ColoreSostituibile, 'primary'>, string>>
     & Record<string, string | ColorePerTono>;
 
-/** Quanto le superfici prendono il colore del brand, e se c'è il pannello contenuti: con 'distinte', 'tenue' e
- *  'fusione' il pannello non c'è su nessuna pagina, qualunque ruolo. Default (assente) `'foglio'`. */
-export type Superfici = 'foglio' | 'distinte' | 'tenue' | 'tenue-flottante' | 'fusione';
+/** Quanto le superfici (sfondo, card, hover, muted, tertiary) prendono il colore del brand: `'neutra'` quasi nero o quasi
+ *  bianco appena tinto, `'tenue'` a metà strada, `'piena'` la lucentezza del brand. Default (assente) `'neutra'`. */
+export type Tinta = 'neutra' | 'tenue' | 'piena';
+
+/** Come il contenuto sta sulla pagina: `'foglio'` su un pannello, un foglio sopra la superficie della pagina;
+ *  `'superficie'` direttamente sulla superficie, su ogni pagina e qualunque ruolo. Default (assente) `'foglio'`. */
+export type Pannello = 'foglio' | 'superficie';
 
 /** Il design system, raggruppato per area: ogni gruppo è facoltativo e si fonde campo per campo
  *  con quello del design system esteso. Ciò che il design system risolto (default compresi) lascia
@@ -340,14 +348,21 @@ export type SottolineaturaLink = 'sempre' | 'passaggio';
 /** Il font dei bottoni: un ruolo del gruppo `font` o la chiave di un aggiuntivo. */
 export type FontBottoni = 'principale' | 'titoli' | 'mono' | (string & {});
 
+/** Il tono del sito: `'auto'` quello del dispositivo; `'light'` o `'dark'` fisso, la preferenza del dispositivo non conta;
+ *  `'scelta'` lo sceglie chi legge dalla navbar (chiaro, scuro o quello del dispositivo), la scelta resta sul suo dispositivo
+ *  e la voce compare da sola nella Cookie Policy. */
+export type TonoSito = 'auto' | 'light' | 'dark' | 'scelta';
+
+/** Il tono fisso del sito (`tono.sito` `'light'` o `'dark'`), o `undefined` se lo decide il dispositivo o chi legge. */
+export function tonoFisso(sito: TonoSito): 'light' | 'dark' | undefined {
+    return sito === 'light' || sito === 'dark' ? sito : undefined;
+}
+
 export interface DesignSystemPreset {
     tono?: {
-        /** Fissa tutto il sito su un tono, ignorando la preferenza OS. Assente: segue l'OS. */
-        forza?: 'light' | 'dark';
-        /** Chi legge sceglie il tono dalla navbar (chiaro, scuro o quello del dispositivo) e la scelta resta sul suo
-         *  dispositivo; la voce compare da sola nella Cookie Policy. Solo senza `forza`. Default `false`. */
-        scelta?: boolean;
-        /** Tono del pannello contenuti, `'auto'` = quello del sito. Default `'light'` (`'auto'` con `forza`). */
+        /** Il tono del sito. Default `'auto'`. */
+        sito?: TonoSito;
+        /** Tono del pannello contenuti, `'auto'` = quello del sito. Default `'light'` (`'auto'` con un tono fisso del sito). */
         pannello?: 'light' | 'dark' | 'auto';
     };
     colori?: {
@@ -355,8 +370,9 @@ export interface DesignSystemPreset {
          *  il primary; tale e quale è il colore d'identità di og:image, QR, icone dell'app e manifest. Default
          *  `'#0d6efd'`, il blu di serie di Bootstrap. Con un campionario dev'esserne parte (`brand: c.bordeaux`). */
         brand?: string;
-        /** Quanto le superfici prendono il colore del brand, e se c'è il pannello. Default `'foglio'`. */
-        superfici?: Superfici;
+        /** Quanto le superfici prendono il colore del brand. Default `'neutra'`. Con `'piena'` di solito il contenuto sta
+         *  sulla superficie (`elevazione.pannello: 'superficie'`): un foglio di qualunque tono sopra copre la tinta. */
+        tinta?: Tinta;
         /** Il campionario dei colori del brand (da `campionario()`): nomi camelCase, valori hex. Da solo non
          *  genera classi, solo le variabili `--campione<Nome>` per lo SCSS di progetto; gli altri campi colore
          *  lo usano per riferimento (`testo: c.sabbia`). Estendendo un design system si fonde con quello della base. */
@@ -368,8 +384,8 @@ export interface DesignSystemPreset {
          *  Vale anche per navbar e footer con `navbar.superficie: 'body'`. Assente: calcolato. */
         testo?: string;
         /** I colori del sito oltre al brand: `primary`, `secondary`, `info`, `success`, `warning` e `danger` sostituiscono
-         *  quelli di Bootstrap (`primary` è il riempimento di bottoni, spunte e barre, esatto nei due toni: assente è il brand, corretto per tono), ogni altro nome ne aggiunge uno (`.btn-<nome>`, `.text-<nome>`, `--color<Nome>`). Fill esatto, testo
-         *  leggibile. Nome in camelCase ASCII (`oro`, `oroChiaro`), fuori dai nomi che Bootstrap usa già. */
+         *  quelli di Bootstrap (`primary` è il riempimento di bottoni, spunte e barre, esatto nei due toni: assente è il brand, corretto per tono), ogni altro nome ne aggiunge uno (`.btn-<nome>`, `.text-<nome>`, `--bs-<nome>`). Fill esatto, testo
+         *  leggibile. Nome in camelCase ASCII (`oro`, `oroChiaro`); `light` e `dark` sono i toni di Bootstrap, non colori. */
         palette?: Palette;
         /** Colori delle pastiglie di social e contatti di messaggistica: `'marchio'` quelli di ogni rete, `'tema'` quelli
          *  del sito. Default `'marchio'`. */
@@ -379,10 +395,14 @@ export interface DesignSystemPreset {
      *  toggle attivi. `'fermo'` li spegne ovunque, anche nei ruoli che li chiedono. Default `'svelto'`. */
     movimento?: Movimento;
     elevazione?: {
-        /** Ombra di pannello, dropdown, menu contestuale, cookie banner, FAB e delle barre (navbar, footer, fasce in fondo). Default `'sospesa'`. */
+        /** Ombra di pannello, dropdown, menu contestuale, cookie banner, FAB e delle barre (navbar, footer, fasce in fondo). Default `'sospesa'`.
+         *  Con `'flottante'` e il pannello, da md in su, navbar e cookie banner si staccano dai bordi dello schermo (respiro di
+         *  `impaginazione.densita`, raggio di `angoli`, in tono scuro un filo): fisse o no. Senza pannello restano agganciate. */
         ombra?: Ombra;
         /** Raggio d'angolo di pannello, dropdown, menu e di bottoni, campi, card, badge e dell'immagine ingrandita (i FAB restano tondi). Default `'morbidi'`. */
         angoli?: Angoli;
+        /** Come il contenuto sta sulla pagina: `'foglio'` (default) o `'superficie'`. */
+        pannello?: Pannello;
     };
     /** Come si dispone il contenuto nella pagina. */
     impaginazione?: {
@@ -504,56 +524,20 @@ const HEX_COLOR_PATTERN = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 /** Come `HEX_COLOR_PATTERN`, ma ammette anche 8 cifre (alpha) — solo `smoke.color` ne ha bisogno. */
 const SMOKE_HEX_COLOR_PATTERN = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 
-/** Nome di un colore di `colori.palette`: camelCase ASCII (minuscola iniziale, poi lettere e cifre),
- *  così `.btn-<kebab>` e `--color<Pascal>` si ricavano senza ambiguità e senza perdere caratteri. */
+/** Rifiuta un colore che non è un hex (`campo` come lo scrive il design system, `nota` dopo il formato atteso). */
+function checkHex(name: string, campo: string, value: unknown, nota = '', pattern = HEX_COLOR_PATTERN): void {
+    if (typeof value === 'string' && pattern.test(value)) return;
+    const atteso = pattern === SMOKE_HEX_COLOR_PATTERN ? '#RGB, #RRGGBB o #RRGGBBAA' : '#RGB o #RRGGBB';
+    throw new Error(`[DesignSystem] "${name}".${campo}=${JSON.stringify(value)} non è un colore hex valido (atteso ${atteso}${nota}).`);
+}
+
+/** Nome di un colore di `colori.palette`: camelCase ASCII (minuscola iniziale, poi lettere e cifre), così `.btn-<kebab>` e
+ *  `--bs-<kebab>` si ricavano senza ambiguità. Un nome che coincide con una classe o una variabile che esiste già (`sm` →
+ *  `.btn-sm`, `touch` → `.btn-touch`) la colora: è il meccanismo di Bootstrap, che non lo vieta, e lo sceglie chi lo scrive. */
 const NOME_COLORE_PATTERN = /^[a-z][a-zA-Z0-9]*$/;
 
-/** I token `--color<Nome>` del tema: un colore di `colori.palette` genera `--color<Nome>` e `--color<Nome>Text`, nessuno dei due deve cadere su questi. */
-const TOKEN_DI_SISTEMA = new Set([
-    'Tema', 'TemaText', 'Primary', 'PrimaryFg', 'PrimaryText', 'Secondary', 'SecondaryText', 'Info', 'InfoText',
-    'Base', 'Heading', 'Link', 'Surface', 'SurfaceText', 'SurfaceHover', 'SurfaceBorder',
-    'MutedBg', 'MutedText', 'SubtleBg', 'NavBg', 'NavText', 'NavBorder',
-].map(t => t.toLowerCase()));
-
-/** Colori di tema di Bootstrap: quelli di `COLORI_SOSTITUIBILI` la palette li rimpiazza, gli altri non sono nomi liberi. */
+/** Colori di tema di Bootstrap: quelli di `COLORI_SOSTITUIBILI` la palette li rimpiazza, `light` e `dark` sono i toni. */
 const COLORI_TEMA_BOOTSTRAP = new Set(['primary', 'secondary', 'success', 'info', 'warning', 'danger', 'light', 'dark']);
-
-/** La mappa `$colors` di Bootstrap (`--bs-blue`, `--bs-gray-dark`...). */
-const COLORI_BASE_BOOTSTRAP = new Set([
-    'blue', 'indigo', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'teal', 'cyan',
-    'black', 'white', 'gray', 'gray-dark',
-]);
-
-/** Segmenti dopo `.btn-`/`.text-`/`.bg-`/`.border-`/`.link-`/... in Bootstrap 5.3: un nome di palette
- *  che inizia con uno di questi collide con una classe di serie (es. `.btn-sm`, `.border-top`). */
-const SEGMENTI_CLASSI_BOOTSTRAP = new Set([
-    '0', '1', '2', '3', '4', '5', 'action', 'bg', 'black', 'body', 'bottom', 'break', 'capitalize',
-    'center', 'check', 'close', 'danger', 'dark', 'decoration', 'dismissible', 'end', 'gradient',
-    'group', 'heading', 'info', 'lg', 'light', 'link', 'lowercase', 'md', 'muted', 'nowrap', 'offset',
-    'opacity', 'outline', 'primary', 'reset', 'secondary', 'sm', 'start', 'success', 'toolbar', 'top',
-    'transparent', 'truncate', 'underline', 'uppercase', 'warning', 'white', 'wrap', 'xl', 'xxl',
-]);
-
-/** Variabili `--bs-*` di `:root`/`[data-bs-theme=dark]` di Bootstrap 5.3 che non iniziano con un nome
- *  già escluso sopra: un colore genera `--bs-<nome>` (più `-rgb`, `-text-emphasis`, `-bg-subtle`,
- *  `-border-subtle`) e ne sovrascriverebbe una. */
-const VARIABILI_BOOTSTRAP = new Set([
-    'font-sans-serif', 'font-monospace', 'emphasis-color', 'emphasis-color-rgb', 'tertiary-color',
-    'tertiary-color-rgb', 'tertiary-bg', 'tertiary-bg-rgb', 'code-color', 'highlight-color', 'highlight-bg',
-    'border-width', 'border-style', 'border-color', 'border-color-translucent', 'border-radius',
-    'border-radius-sm', 'border-radius-lg', 'border-radius-xl', 'border-radius-xxl', 'border-radius-2xl',
-    'border-radius-pill', 'box-shadow', 'box-shadow-sm', 'box-shadow-lg', 'box-shadow-inset',
-    'focus-ring-width', 'focus-ring-opacity', 'focus-ring-color', 'form-valid-color', 'form-valid-border-color',
-    'form-invalid-color', 'form-invalid-border-color', 'breakpoint-xs', 'breakpoint-sm', 'breakpoint-md',
-    'breakpoint-lg', 'breakpoint-xl', 'breakpoint-xxl', 'form-select-bg-img', 'form-switch-bg', 'navbar-color',
-    'navbar-hover-color', 'navbar-disabled-color', 'navbar-active-color', 'navbar-brand-color',
-    'navbar-brand-hover-color', 'navbar-toggler-border-color', 'navbar-toggler-icon-bg', 'accordion-btn-icon',
-    'accordion-btn-active-icon', 'btn-close-filter', 'carousel-indicator-active-bg', 'carousel-caption-color',
-    'carousel-control-icon-filter',
-]);
-
-/** Suffissi che Bootstrap aggiunge al nome di ogni colore di tema (`--bs-oro-rgb`, `.bg-oro-subtle`...). */
-const SUFFISSI_DERIVATI = ['rgb', 'subtle', 'emphasis'];
 
 /** `'oroChiaro'` → `'oro-chiaro'` — nome della classe Bootstrap di un colore di `colori.palette`. */
 export function toKebabCaseLabel(label: string): string {
@@ -565,7 +549,7 @@ export function toKebabCaseLabel(label: string): string {
         .join('-');
 }
 
-/** `'bordeaux'` → `'Bordeaux'` — usata qui e da `theme-scss.ts` per comporre `--color<Label>`. */
+/** `'bordeaux'` → `'Bordeaux'`: il nome di un campione nella sua variabile (`--campioneBordeaux`, `theme-scss.ts`). */
 export function toPascalCaseLabel(label: string): string {
     return label
         .split(/[^a-zA-Z0-9]+/)
@@ -580,53 +564,26 @@ function motivoNomeColoreRifiutato(label: string): string | null {
         return 'un nome di colore è camelCase ASCII: inizia con una lettera minuscola, poi solo lettere e ' +
             'cifre (es. "oro", "oroChiaro", "blu2") — niente trattini, spazi, accenti o cifra iniziale';
     }
-    const kebab = toKebabCaseLabel(label);
-    const segmenti = kebab.split('-');
-    if (COLORI_TEMA_BOOTSTRAP.has(kebab)) {
-        return `"${kebab}" è un colore di tema di Bootstrap (fra questi la palette rimpiazza solo ${COLORI_SOSTITUIBILI.join(', ')})`;
-    }
-    if (COLORI_BASE_BOOTSTRAP.has(kebab)) {
-        return `"${kebab}" è un colore della mappa $colors di Bootstrap (--bs-${kebab})`;
-    }
-    if (SEGMENTI_CLASSI_BOOTSTRAP.has(segmenti[0])) {
-        return `inizia con "${segmenti[0]}", che Bootstrap usa già dopo .btn-/.text-/.bg-/.border-/.link-/.alert- ` +
-            `(es. .btn-${segmenti[0]}...): le classi .btn-${kebab}/.text-${kebab} si mescolerebbero a quelle di serie`;
-    }
-    if (SUFFISSI_DERIVATI.includes(segmenti[segmenti.length - 1])) {
-        return `finisce in "-${segmenti[segmenti.length - 1]}", suffisso che Bootstrap aggiunge ai colori di tema ` +
-            `(--bs-<nome>-rgb, .bg-<nome>-subtle, .text-<nome>-emphasis)`;
-    }
-    const variabile = [kebab, ...['rgb', 'text-emphasis', 'bg-subtle', 'border-subtle'].map(s => `${kebab}-${s}`)]
-        .find(v => VARIABILI_BOOTSTRAP.has(v));
-    if (variabile) return `genererebbe --bs-${variabile}, variabile che Bootstrap usa già`;
-    const pascal = toPascalCaseLabel(label).toLowerCase();
-    if (TOKEN_DI_SISTEMA.has(pascal) || TOKEN_DI_SISTEMA.has(pascal + 'text')) {
-        return `--color${toPascalCaseLabel(label)} o --color${toPascalCaseLabel(label)}Text è già un token del tema`;
+    if (COLORI_TEMA_BOOTSTRAP.has(label)) {
+        return `"${label}" è un colore di tema di Bootstrap (fra questi la palette rimpiazza solo ${COLORI_SOSTITUIBILI.join(', ')})`;
     }
     return null;
 }
 
-/** Valida `colori.palette`: valori hex, nomi ammessi, nessuna collisione fra due voci dopo la conversione in classi e token. */
+/** Valida `colori.palette`: valori hex e nomi ammessi. */
 function checkPalette(name: string, palette: unknown): void {
     if (palette == null) return;
     if (typeof palette !== 'object' || Array.isArray(palette)) {
         throw new Error(`[DesignSystem] "${name}".colori.palette deve essere un oggetto { nome: "#RRGGBB" }.`);
     }
-    const classi = new Map<string, string>();
-    const token = new Map<string, string>();
     for (const [label, value] of Object.entries(palette)) {
         if (value === undefined) continue;
         // `primary` per tono: due hex, `chiaro` e `scuro`, nient'altro.
         if (label === 'primary' && value !== null && typeof value === 'object' && !Array.isArray(value)) {
             checkCampiNoti(name, 'colori.palette.primary.', value as Record<string, unknown>, ['chiaro', 'scuro']);
             for (const tono of ['chiaro', 'scuro'] as const) {
-                const hex = (value as Record<string, unknown>)[tono];
-                if (typeof hex !== 'string' || !HEX_COLOR_PATTERN.test(hex)) {
-                    throw new Error(
-                        `[DesignSystem] "${name}".colori.palette.primary.${tono}=${JSON.stringify(hex)} non è un colore hex valido ` +
-                        `(atteso #RGB o #RRGGBB): la forma per tono vuole entrambi, { chiaro: "#…", scuro: "#…" }.`
-                    );
-                }
+                checkHex(name, `colori.palette.primary.${tono}`, (value as Record<string, unknown>)[tono],
+                    ': la forma per tono vuole entrambi, { chiaro: "#…", scuro: "#…" }');
             }
             continue;
         }
@@ -636,37 +593,12 @@ function checkPalette(name: string, palette: unknown): void {
                 : `[DesignSystem] "${name}".colori.palette["${label}"]: la forma { chiaro, scuro } vale solo per primary; ` +
                   `gli altri colori di palette sono un hex solo, uguale nei due toni.`);
         }
-        if (typeof value !== 'string' || !HEX_COLOR_PATTERN.test(value)) {
-            throw new Error(
-                `[DesignSystem] "${name}".colori.palette["${label}"]=${JSON.stringify(value)} non è un colore hex ` +
-                `valido (atteso #RGB o #RRGGBB, es. "#5c1a2b" — niente canale alpha).`
-            );
-        }
+        checkHex(name, `colori.palette["${label}"]`, value, ', es. "#5c1a2b" — niente canale alpha');
         // I colori di Bootstrap che la palette rimpiazza: niente controlli di nome.
         if ((COLORI_SOSTITUIBILI as readonly string[]).includes(label)) continue;
         const motivo = motivoNomeColoreRifiutato(label);
         if (motivo) {
             throw new Error(`[DesignSystem] "${name}".colori.palette["${label}"]: nome non ammesso — ${motivo}. Scegli un'altra etichetta.`);
-        }
-        const kebab = toKebabCaseLabel(label);
-        const altraClasse = classi.get(kebab);
-        if (altraClasse) {
-            throw new Error(
-                `[DesignSystem] "${name}".colori.palette: "${altraClasse}" e "${label}" diventano entrambi le classi ` +
-                `.btn-${kebab}/.text-${kebab}. Tieni uno solo dei due nomi.`
-            );
-        }
-        classi.set(kebab, label);
-        const pascal = toPascalCaseLabel(label);
-        for (const t of [pascal, pascal + 'Text']) {
-            const altroToken = token.get(t.toLowerCase());
-            if (altroToken) {
-                throw new Error(
-                    `[DesignSystem] "${name}".colori.palette: "${altroToken}" e "${label}" generano entrambi il token ` +
-                    `--color${t}. Tieni uno solo dei due nomi.`
-                );
-            }
-            token.set(t.toLowerCase(), label);
         }
     }
 }
@@ -685,12 +617,7 @@ function checkCampioni(name: string, campioni: unknown): void {
                 `una lettera minuscola (es. "sabbia", "verdeBosco").`
             );
         }
-        if (typeof value !== 'string' || !HEX_COLOR_PATTERN.test(value)) {
-            throw new Error(
-                `[DesignSystem] "${name}".colori.campioni["${label}"]=${JSON.stringify(value)} non è un colore hex ` +
-                `valido (atteso #RGB o #RRGGBB).`
-            );
-        }
+        checkHex(name, `colori.campioni["${label}"]`, value);
     }
 }
 
@@ -747,12 +674,11 @@ type Gruppo = typeof GRUPPI[number];
 /** Campi di ogni gruppo e loro regola: i tipi obbligano a elencarli tutti, e solo quelli. */
 const REGOLE_GRUPPI: { [G in Gruppo]: Record<keyof NonNullable<DesignSystemPreset[G]>, RegolaCampo> } = {
     tono: {
-        forza: valoriDi<'light' | 'dark'>({ light: 1, dark: 1 }),
+        sito: valoriDi<TonoSito>({ auto: 1, light: 1, dark: 1, scelta: 1 }),
         pannello: valoriDi<'light' | 'dark' | 'auto'>({ light: 1, dark: 1, auto: 1 }),
-        scelta: 'boolean',
     },
     colori: {
-        superfici: valoriDi<Superfici>({ foglio: 1, distinte: 1, tenue: 1, 'tenue-flottante': 1, fusione: 1 }),
+        tinta: valoriDi<Tinta>({ neutra: 1, tenue: 1, piena: 1 }),
         brand: 'a parte',
         campioni: 'a parte',
         sfondo: 'a parte',
@@ -760,7 +686,7 @@ const REGOLE_GRUPPI: { [G in Gruppo]: Record<keyof NonNullable<DesignSystemPrese
         palette: 'a parte',
         social: valoriDi<IconeSocial>({ marchio: 1, tema: 1 }),
     },
-    elevazione: { ombra: valoriDi(OMBRA_TIERS), angoli: valoriDi(ANGOLI_TIERS) },
+    elevazione: { ombra: valoriDi(OMBRA_TIERS), angoli: valoriDi(ANGOLI_TIERS), pannello: valoriDi<Pannello>({ foglio: 1, superficie: 1 }) },
     impaginazione: { larghezza: valoriDi(CONTENT_WIDTH_CLASSES), densita: valoriDi(DENSITA_TIERS) },
     bottoni: { forma: valoriDi<FormaBottoni>({ angoli: 1, pillola: 1 }), font: 'a parte', stile: 'a parte' },
     link: { sottolineatura: valoriDi<SottolineaturaLink>({ sempre: 1, passaggio: 1 }) },
@@ -859,11 +785,15 @@ function checkRuoloPagina(name: string, ruoli: unknown): void {
         }
         checkCampo(name, `ruoloPagina.${role}`, spec, REGOLE_RUOLO);
         const s = spec as SpecRuoloPagina;
-        if (s.navbar?.sopra === true && (s.fitViewport === true || s.apertura === false)) {
+        // Un ruolo nato senza apertura (`legal`, `error`) la riaccende solo con un `apertura: true` scritto.
+        const apertura = s.apertura ?? chromeDiSerie(role).apertura;
+        if (s.navbar?.sopra === true && (s.fitViewport === true || apertura === false)) {
+            const motivo = s.fitViewport === true ? 'fitViewport: true la toglie'
+                : s.apertura === false ? 'apertura: false' : `il ruolo '${role}' è senza apertura di serie`;
             throw new Error(
                 `[DesignSystem] "${name}".ruoloPagina.${role}.navbar.sopra: la navbar sopra l'apertura vuole l'apertura, e in ` +
-                `questo ruolo non c'è (${s.fitViewport === true ? 'fitViewport: true la toglie' : 'apertura: false'}). ` +
-                `Togli navbar.sopra, o lascia l'apertura accesa.`);
+                `questo ruolo non c'è (${motivo}). ` +
+                `Togli navbar.sopra, o accendi l'apertura (apertura: true).`);
         }
     }
 }
@@ -871,6 +801,19 @@ function checkRuoloPagina(name: string, ruoli: unknown): void {
 /** Valida un design system risolto (campi noti, valori ammessi, hex validi, nomi di palette, font): chiamata a ogni esecuzione della factory di `extendDesignSystem`. */
 export function validateDesignSystemPreset(name: string, preset: DesignSystemPreset): void {
     const raw = preset as Record<string, unknown>;
+    if (isOggetto(raw['colori']) && 'superfici' in raw['colori']) {
+        throw new Error(
+            `[DesignSystem] "${name}".colori.superfici non esiste più: è diventato due campi, \`colori.tinta\` ('neutra' | 'tenue' | 'piena') ` +
+            `ed \`elevazione.pannello\` ('foglio' | 'superficie'). 'foglio' = nessuno dei due; 'distinte' = pannello: 'superficie'; ` +
+            `'tenue' = tinta: 'tenue', pannello: 'superficie'; 'tenue-flottante' = tinta: 'tenue'; 'fusione' = tinta: 'piena', pannello: 'superficie'.`
+        );
+    }
+    if (isOggetto(raw['tono']) && ('forza' in raw['tono'] || 'scelta' in raw['tono'])) {
+        throw new Error(
+            `[DesignSystem] "${name}".tono.forza e tono.scelta non esistono più: sono un campo solo, \`tono.sito\` ` +
+            `('auto' | 'light' | 'dark' | 'scelta'). forza: 'dark' = sito: 'dark'; scelta: true = sito: 'scelta'; nessuno dei due = 'auto'.`
+        );
+    }
     checkCampiNoti(name, '', raw, [...GRUPPI, ...Object.keys(REGOLE_RADICE)]);
     for (const [field, regola] of Object.entries(REGOLE_RADICE)) checkCampo(name, field, raw[field], regola);
     for (const gruppo of GRUPPI) {
@@ -886,35 +829,15 @@ export function validateDesignSystemPreset(name: string, preset: DesignSystemPre
     checkRuoloPagina(name, preset.ruoloPagina);
 
     const colori = preset.colori ?? {};
-    if (colori.brand != null && (typeof colori.brand !== 'string' || !HEX_COLOR_PATTERN.test(colori.brand))) {
-        throw new Error(
-            `[DesignSystem] "${name}".colori.brand=${JSON.stringify(colori.brand)} non è un colore hex valido ` +
-            `(atteso #RGB o #RRGGBB, es. "#131e55" — niente canale alpha).`
-        );
-    }
-    if (colori.sfondo != null && (typeof colori.sfondo !== 'string' || !HEX_COLOR_PATTERN.test(colori.sfondo))) {
-        throw new Error(
-            `[DesignSystem] "${name}".colori.sfondo=${JSON.stringify(colori.sfondo)} non è un colore hex valido ` +
-            `(atteso #RGB o #RRGGBB, es. "#131e55" — niente canale alpha).`
-        );
-    }
-    if (colori.testo != null && (typeof colori.testo !== 'string' || !HEX_COLOR_PATTERN.test(colori.testo))) {
-        throw new Error(
-            `[DesignSystem] "${name}".colori.testo=${JSON.stringify(colori.testo)} non è un colore hex valido ` +
-            `(atteso #RGB o #RRGGBB, es. "#dcccb6" — niente canale alpha).`
-        );
+    for (const campo of ['brand', 'sfondo', 'testo'] as const) {
+        if (colori[campo] != null) checkHex(name, `colori.${campo}`, colori[campo], ', es. "#131e55" — niente canale alpha');
     }
     checkPalette(name, colori.palette);
     checkCampioni(name, colori.campioni);
     checkColoriDalCampionario(name, preset);
 
     const smoke = preset.smoke;
-    if (smoke?.color != null && (typeof smoke.color !== 'string' || !SMOKE_HEX_COLOR_PATTERN.test(smoke.color))) {
-        throw new Error(
-            `[DesignSystem] "${name}".smoke.color=${JSON.stringify(smoke.color)} non è un colore hex valido ` +
-            `(atteso #RGB, #RRGGBB o #RRGGBBAA, es. "#b5d9ff").`
-        );
-    }
+    if (smoke?.color != null) checkHex(name, 'smoke.color', smoke.color, ', es. "#b5d9ff"', SMOKE_HEX_COLOR_PATTERN);
     if (smoke?.opacity !== undefined
         && (typeof smoke.opacity !== 'number' || !Number.isFinite(smoke.opacity) || smoke.opacity < 0 || smoke.opacity > 1)) {
         throw new Error(`[DesignSystem] "${name}".smoke.opacity=${String(smoke.opacity)} non valido: atteso un numero fra 0 e 1.`);
@@ -950,11 +873,6 @@ export function validateDesignSystemPreset(name: string, preset: DesignSystemPre
         );
     }
     checkFonts(name, preset.font);
-    if (preset.tono?.scelta === true && preset.tono.forza !== undefined) {
-        throw new Error(
-            `[DesignSystem] "${name}".tono.scelta: con tono.forza=${JSON.stringify(preset.tono.forza)} il tono è deciso, non c'è ` +
-            `niente da scegliere. Togli scelta, o parti da un design system senza tono forzato.`);
-    }
     checkBottoni(name, preset);
 }
 
@@ -1212,29 +1130,30 @@ export type DesignSystemFactory = () => DesignSystemPreset;
 export const emptyDesignSystem: DesignSystemFactory = () => ({});
 
 /** Design system con ogni default applicato (= `ContestoSito.config.aspetto`); ogni campo ha un
- *  valore tranne quelli la cui assenza è essa stessa una scelta (`tono.forza`, `colori.sfondo`, `colori.testo`, i tre ruoli di
+ *  valore tranne quelli la cui assenza è essa stessa una scelta (`colori.sfondo`, `colori.testo`, i tre ruoli di
  *  `font`, `og.testo`). Un font custom è già risolto (`resolveFontChoice`: `family` e facce in forma piena). */
 export interface Aspetto {
-    tono: { forza?: 'light' | 'dark'; pannello: 'light' | 'dark' | 'auto'; scelta: boolean };
+    /** `visibili`: i toni che il sito mostra, entrambi senza un tono fisso; con un tono fisso quello, più il tono del foglio se è l'altro. */
+    tono: { sito: TonoSito; pannello: 'light' | 'dark' | 'auto'; visibili: readonly ('light' | 'dark')[] };
     colori: {
-        superfici: Superfici;
+        tinta: Tinta;
         brand: string;
         campioni: Readonly<Record<string, Hex>>;
         sfondo?: string;
         testo?: string;
         palette: Palette;
         social: IconeSocial;
-        /** Quanto le superfici prendono la lucentezza del brand (0-1), da `superfici`. */
+        /** Quanto le superfici prendono la lucentezza del brand (0-1), da `tinta`. */
         vividezza: number;
     };
-    /** C'è il pannello contenuti, da `colori.superfici`. */
+    /** C'è il pannello contenuti: `elevazione.pannello` è `'foglio'`. */
     pannello: boolean;
     movimento: Movimento;
     /** Transizioni fra pagine e fade d'ingresso: tutto tranne `movimento: 'fermo'`. */
     transizioni: boolean;
     /** Alone dei toggle attivi, dal movimento: spento da fermo, più ampio se morbido. */
     pulsazione: PulsazioneAttiva;
-    elevazione: { ombra: Ombra; angoli: Angoli };
+    elevazione: { ombra: Ombra; angoli: Angoli; pannello: Pannello };
     impaginazione: { larghezza: ContentWidth; densita: Densita };
     bottoni: {
         forma: FormaBottoni;
@@ -1266,18 +1185,7 @@ export interface Aspetto {
 }
 
 /** 0 = nero/bianco appena tinto, 1 = superfici con la lucentezza del brand, 0.5 a metà strada. */
-function vividezzaDi(superfici: Superfici): number {
-    switch (superfici) {
-        case 'fusione': return 1;
-        case 'tenue': case 'tenue-flottante': return 0.5;
-        default: return 0;
-    }
-}
-
-/** Con 'distinte', 'tenue' e 'fusione' il pannello non c'è: su 'fusione' un foglio di qualunque tono vanificherebbe la fusione. */
-export function superficiConPannello(superfici: Superfici | undefined): boolean {
-    return superfici !== 'distinte' && superfici !== 'tenue' && superfici !== 'fusione';
-}
+const VIVIDEZZA: Record<Tinta, number> = { neutra: 0, tenue: 0.5, piena: 1 };
 
 /** Applica i default a un design system risolto (o all'assenza di uno). */
 export function risolviAspetto(p: DesignSystemPreset): Aspetto {
@@ -1285,17 +1193,23 @@ export function risolviAspetto(p: DesignSystemPreset): Aspetto {
         throw new Error('[DesignSystem] font.principale è obbligatorio: il design system sceglie il font del sito e delle og:image. '
             + 'Dichiaralo nel gruppo `font` (es. `font: { principale: SystemFont.SourceSans }`) o estendi un preset che lo dichiara.');
     }
-    const superfici = p.colori?.superfici ?? 'foglio';
+    const tinta = p.colori?.tinta ?? 'neutra';
+    const pannello = p.elevazione?.pannello ?? 'foglio';
+    // Con un tono fisso il pannello segue il sito, invece di una card chiara che nessuno ha chiesto.
+    const sito = p.tono?.sito ?? 'auto';
+    const forza = tonoFisso(sito);
+    const tonoPannello = p.tono?.pannello ?? (forza ? 'auto' : 'light');
+    const toniVisibili: ('light' | 'dark')[] = !forza ? ['light', 'dark']
+        : pannello === 'foglio' && tonoPannello !== 'auto' && tonoPannello !== forza ? ['light', 'dark'] : [forza];
     const movimento = p.movimento ?? 'svelto';
     return {
-        // Con un tono forzato il pannello segue il sito, invece di una card chiara che nessuno ha chiesto.
-        tono: { forza: p.tono?.forza, pannello: p.tono?.pannello ?? (p.tono?.forza ? 'auto' : 'light'), scelta: p.tono?.scelta ?? false },
-        colori: { brand: p.colori?.brand ?? BRAND_DEFAULT, superfici, campioni: { ...p.colori?.campioni }, sfondo: p.colori?.sfondo, testo: p.colori?.testo, palette: { ...p.colori?.palette }, social: p.colori?.social ?? 'marchio', vividezza: vividezzaDi(superfici) },
-        pannello: superficiConPannello(superfici),
+        tono: { sito, pannello: tonoPannello, visibili: toniVisibili },
+        colori: { brand: p.colori?.brand ?? BRAND_DEFAULT, tinta, campioni: { ...p.colori?.campioni }, sfondo: p.colori?.sfondo, testo: p.colori?.testo, palette: { ...p.colori?.palette }, social: p.colori?.social ?? 'marchio', vividezza: VIVIDEZZA[tinta] },
+        pannello: pannello === 'foglio',
         movimento,
         transizioni: movimento !== 'fermo',
         pulsazione: movimento === 'fermo' ? 'assente' : movimento === 'morbido' ? 'marcata' : 'lieve',
-        elevazione: { ombra: p.elevazione?.ombra ?? 'sospesa', angoli: p.elevazione?.angoli ?? 'morbidi' },
+        elevazione: { ombra: p.elevazione?.ombra ?? 'sospesa', angoli: p.elevazione?.angoli ?? 'morbidi', pannello },
         impaginazione: { larghezza: p.impaginazione?.larghezza ?? 'ampio', densita: p.impaginazione?.densita ?? 'normale' },
         bottoni: { forma: p.bottoni?.forma ?? 'angoli', font: p.bottoni?.font ?? 'principale', stile: stileCss(p.bottoni?.stile) },
         link: { sottolineatura: p.link?.sottolineatura ?? 'sempre' },

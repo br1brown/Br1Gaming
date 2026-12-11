@@ -7,19 +7,22 @@
     margin-bottom: var(--space-3);
     font-size: var(--fs-sm);
 
-    ol {
+    // Il .breadcrumb di Bootstrap (separatore compreso, da `breadcrumb.stile`) in forma di pillola.
+    .breadcrumb {
+        --bs-breadcrumb-padding-x: var(--space-3);
+        --bs-breadcrumb-padding-y: var(--space-1);
+        --bs-breadcrumb-margin-bottom: 0;
+        --bs-breadcrumb-bg: color-mix(in srgb, var(--bs-body-color) 12%, var(--bs-body-bg));
+        --bs-breadcrumb-border-radius: var(--bs-border-radius-pill);
+        --bs-breadcrumb-item-padding-x: 0.5em;
+        --bs-breadcrumb-item-active-color: var(--bs-body-color);
         display: inline-flex;
         flex-wrap: nowrap;
         align-items: center;
-        list-style: none;
-        margin: 0;
-        padding: var(--space-1) var(--space-3);
-        background: color-mix(in srgb, var(--bs-body-color) 12%, var(--bs-body-bg));
         border: 1px solid color-mix(in srgb, var(--bs-body-color) 10%, var(--bs-body-bg));
-        border-radius: var(--bs-border-radius-pill);
     }
 
-    li {
+    .breadcrumb-item {
         display: flex;
         align-items: center;
     }
@@ -36,6 +39,10 @@
         // compensato da un margin negativo pari, così il layout della pillola resta identico).
         padding: var(--space-1) var(--space-1);
         margin: calc(-1 * var(--space-1));
+        // Mai sotto 24×24 (WCAG 2.5.8), anche la sola icona Home.
+        min-width: 1.5rem;
+        min-height: 1.5rem;
+        justify-content: center;
 
         &:hover,
         &:focus-visible {
@@ -80,14 +87,6 @@
         display: inline-flex;
         align-items: center;
         cursor: default;
-    }
-
-    // Separatore decorativo (aria-hidden): defilato col tono secondario del tema, non con una trasparenza.
-    &__sep {
-        color: var(--bs-secondary-color);
-        margin: 0 0.5em;
-        font-weight: 300;
-        user-select: none;
     }
 }
 

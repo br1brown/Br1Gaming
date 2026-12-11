@@ -311,17 +311,17 @@ const val = await notify.prompt(
 
         theme:
 `/* Token CSS — sempre da variabile */
-background: var(--colorSurface);
-color:       var(--colorSurfaceText);
-border: 1px solid var(--colorSurfaceBorder);
+background: var(--tone-surface-bg);
+color:       var(--bs-body-color);
+border: 1px solid var(--bs-border-color);
 
 /* Colore brand (WCAG AA garantito) */
-background: var(--colorPrimary);
-color:       var(--colorPrimaryText);
+background: var(--bs-primary);
+color:       var(--tone-primary-color);
 
 /* Focus ring (WCAG 2.4.7) */
-outline: var(--focusRingWidth)
-         solid var(--focusRingColor);
+outline: var(--bs-focus-ring-width)
+         solid var(--tone-focus-color);
 
 /* Trappole Bootstrap — la utility "giusta sulla carta"
    non è quella WCAG-safe: */

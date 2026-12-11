@@ -19,6 +19,7 @@ import { AssetDirective } from '../../directives/asset.directive';
 import { NotificationBellComponent } from '../notification-bell/notification-bell.component';
 import { TokenService } from '../../services/token.service';
 import { injectDismiss } from '../../utils/dismiss';
+import { observeHeight } from '../../utils/element-height';
 import { NavMenuState } from '../../nav-menu-state';
 import { injectIsBrowser } from '../../utils/platform';
 import { injectIsPathActive } from '../../utils/route-active';
@@ -135,7 +136,7 @@ export class NavbarComponent {
     // sempre); il NOME mostrato è quello nativo derivato via Intl (LocalizationService).
     readonly languages = this.translate.availableLangs;
     private readonly appearance = inject(AppearanceService);
-    /** Selettore del tema (`tono.scelta` del design system, mai con un tono forzato). */
+    /** Selettore del tema (`tono.sito: 'scelta'` del design system). */
     readonly tonoScelta = this.appearance.sceltaTonoDisponibile;
     protected readonly sceltaTono = this.appearance.sceltaTono;
     protected readonly tonoOpzioni = TONO_OPZIONI;
@@ -162,13 +163,15 @@ export class NavbarComponent {
     private inertSiblings: HTMLElement[] = [];
     /** Altezza reale della navbar (custom property `--nav-height`): dove parte il pannello mobile aperto e scroll-padding della pagina con la barra agganciata. 56px = stima sicura pre-misura, poi segue l'elemento vero. */
     readonly navHeight = signal(56);
+    /** Altezza dell'host: la barra più il margine sopra quando è staccata. È quella che copre la pagina da agganciata. */
+    private readonly hostHeight = signal(56);
     /** Altezza visibile della finestra in px CSS: lo zoom del browser la riduce. Infinita in SSR e
      *  prima della misura, così il primo render di una navbar `fissa` è già agganciato. */
     private readonly viewportHeight = signal(Number.POSITIVE_INFINITY);
     /** Navbar agganciata in cima (sticky): `navbar.fissa` del design system o `navbarFissa` del ruolo, finché la barra resta
      *  entro MAX_STICKY_VIEWPORT_SHARE dell'altezza visibile. Sticky e non fixed: la barra resta nel
      *  flusso, quindi nessuna pagina (ruolo, fitViewport, zoom) deve compensarne l'altezza. */
-    readonly stuck = computed(() => this.fissa() && this.navHeight() <= this.viewportHeight() * MAX_STICKY_VIEWPORT_SHARE);
+    readonly stuck = computed(() => this.fissa() && this.hostHeight() <= this.viewportHeight() * MAX_STICKY_VIEWPORT_SHARE);
 
     // ── Overflow "Altro" (desktop) ── Bootstrap forza flex-wrap:nowrap su .navbar-expand-md: le voci
     // in eccesso uscirebbero dalla viewport senza scroll, da qui il calcolo in TS di quante entrano.
@@ -270,7 +273,7 @@ export class NavbarComponent {
         if (this.isBrowser) {
             const rootStyle = document.documentElement.style;
             effect(() => this.stuck()
-                ? rootStyle.setProperty('--navOffset', `${this.navHeight()}px`)
+                ? rootStyle.setProperty('--navOffset', `${this.hostHeight()}px`)
                 : rootStyle.removeProperty('--navOffset'));
             this.destroyRef.onDestroy(() => rootStyle.removeProperty('--navOffset'));
             // Sopra l'apertura: --navSopra è l'altezza che la barra copre in cima alla pagina, per l'apertura che
@@ -349,13 +352,13 @@ export class NavbarComponent {
     private observeNavHeight(): void {
         const el = this.navEl()?.nativeElement;
         if (!el) return;
-        this.navHeight.set(el.offsetHeight);
+        const host = this.elRef.nativeElement as HTMLElement;
         // Anche a menu aperto: il pannello mobile è position:fixed, fuori dal flusso di <nav>, e non
         // ne gonfia l'altezza. La riga superiore invece può cambiarla (l'etichetta "Menu" sparisce,
-        // una riga che andava a capo rientra) e il pannello deve partire dal suo bordo reale.
-        const observer = new ResizeObserver(([entry]) => this.navHeight.set(entry.target.clientHeight));
-        observer.observe(el);
-        this.destroyRef.onDestroy(() => observer.disconnect());
+        // una riga che andava a capo rientra) e il pannello deve partire dal suo bordo reale. L'host cambia
+        // anche da solo: il margine della barra staccata compare e sparisce passando da md.
+        this.destroyRef.onDestroy(observeHeight(el, h => this.navHeight.set(h)));
+        this.destroyRef.onDestroy(observeHeight(host, h => this.hostHeight.set(h)));
     }
 
     /** Ricalcola quante voci di primo livello entrano in riga, dalla larghezza reale disponibile.

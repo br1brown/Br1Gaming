@@ -7,9 +7,9 @@ import '@angular/compiler';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'fs';
 import { join } from 'path';
 import { ContestoSito } from '../../../../site';
-import { AppearanceService, siteOverrides, type PaletteTokens } from '../../services/appearance.service';
+import { auditPaletteContrast, auditTextContrast, computePalette, siteOverrides, type PaletteTokens } from '../../color-system';
 import { buildThemeScss, paletteDegenerata } from './theme-scss';
-import { BRAND_DEFAULT, hexNormalizzato } from '../../design-system-presets';
+import { BRAND_DEFAULT, hexNormalizzato, tonoFisso } from '../../design-system-presets';
 import { normalizeLangTag, toOpenGraphLocale } from '../../utils/lang-tag';
 import { escapeHtml } from '../../utils/html-escape';
 import { fingerprintIdentitySections } from '../config/config-fingerprint';
@@ -113,8 +113,11 @@ if (CAMPIONI.length > 0 && !CAMPIONI.includes(hexNormalizzato(COLOR_TEMA))) {
     console.warn(`[statics] Il design system ha un campionario ma non dichiara colori.brand: il brand resta il blu ` +
         `di serie di Bootstrap (${BRAND_DEFAULT}). Scrivi colori: { brand: c.<nome> } con il colore del brand.`);
 }
-// Tono forzato dal design system attivo (`tono.forza`), già risolto da siteBuilder.ts.
-const FORCE_THEME_TONE: 'light' | 'dark' | undefined = ContestoSito.config.aspetto.tono.forza;
+// Tono fisso del design system attivo (`tono.sito` 'light' o 'dark'), già risolto da siteBuilder.ts.
+const FORCE_THEME_TONE: 'light' | 'dark' | undefined = tonoFisso(ContestoSito.config.aspetto.tono.sito);
+/** I toni che il sito mostra (`tono.visibili`, risolto da `risolviAspetto`): ripieghi, palette degenere e avvisi di contrasto
+ *  contano solo quelli. */
+const TONI_VISIBILI = ContestoSito.config.aspetto.tono.visibili;
 
 /** Palette del build (manifest e tema Sass), calcolata una volta. I ripieghi di contrasto del motore colore
  *  (un `console.warn` per token) qui si contano e si stampano in una riga sola: venti avvisi uguali nascondono il
@@ -125,13 +128,13 @@ function buildPalette(): PaletteTokens {
     const warn = console.warn;
     const ripieghi = new Map<string, number>();
     console.warn = (...args: unknown[]): void => {
-        const fn = /\[AppearanceService\] (\w+)/.exec(args.map(String).join(' '))?.[1];
+        const fn = /\[ColorSystem\] (\w+)/.exec(args.map(String).join(' '))?.[1];
         // L'audit dei fill non è un ripiego (nessun colore cambia): lo si stampa sotto, una riga per avviso.
         if (fn === 'auditPaletteContrast') return;
         if (fn) ripieghi.set(fn, (ripieghi.get(fn) ?? 0) + 1); else warn(...args);
     };
-    try { _palette = AppearanceService.computePalette(COLOR_TEMA, COLOR_OVERRIDES); } finally { console.warn = warn; }
-    const degenerata = paletteDegenerata(_palette, COLOR_TEMA);
+    try { _palette = computePalette(COLOR_TEMA, COLOR_OVERRIDES, TONI_VISIBILI); } finally { console.warn = warn; }
+    const degenerata = paletteDegenerata(_palette, COLOR_TEMA, ContestoSito.config.aspetto.colori.tinta, TONI_VISIBILI);
     if (degenerata) throw new Error(`[statics] ${degenerata}`);
     if (ripieghi.size > 0) {
         const totale = [...ripieghi.values()].reduce((a, b) => a + b, 0);
@@ -140,20 +143,18 @@ function buildPalette(): PaletteTokens {
     }
     // Override "duri" (fill di palette, `colori.testo`): nessuna correzione, solo l'avviso, sui toni che il
     // sito mostra davvero.
-    const toni = FORCE_THEME_TONE ? [FORCE_THEME_TONE] : undefined;
-    for (const message of AppearanceService.auditPaletteContrast(_palette, toni)) {
+    for (const message of auditPaletteContrast(_palette, TONI_VISIBILI)) {
         // Senza `colori.palette.primary` il fill del primary è il brand corretto per tono: se non si stacca è il brand che non ci arriva.
         const origine = message.startsWith('colorPrimary') && !COLOR_OVERRIDES.primary ? '`colori.brand` (il brand, già corretto senza riuscirci)' : '`colori.palette` del design system';
         warn(`[statics] Palette: ${message} Lo decide ${origine}.`);
     }
-    const avvisiTesto = COLOR_OVERRIDES.testo ? AppearanceService.auditTextContrast(_palette, toni) : [];
+    const avvisiTesto = COLOR_OVERRIDES.testo ? auditTextContrast(_palette, TONI_VISIBILI) : [];
     for (const message of avvisiTesto) {
         warn(`[statics] Palette: ${message} Lo decide \`colori.testo\` del design system.`);
     }
     // `link.sottolineatura: 'passaggio'`: dove nessun colore del link regge 4.5:1 sul fondo e 3:1 sul testo, resta la sottolineatura.
     if (COLOR_OVERRIDES.linkSenzaSottolineatura) {
-        const sottolineati = (['light', 'dark'] as const).filter(t => (toni ?? ['light', 'dark']).includes(t)
-            && (t === 'light' ? _palette!.linkSottolineatoLt : _palette!.linkSottolineatoDk));
+        const sottolineati = TONI_VISIBILI.filter(t => (t === 'light' ? _palette!.linkSottolineatoLt : _palette!.linkSottolineatoDk));
         for (const tono of sottolineati) {
             warn(`[statics] Link: nel tono ${tono === 'light' ? 'chiaro' : 'scuro'} nessun colore del link regge insieme 4.5:1 sulle ` +
                 'superfici e 3:1 sul testo (WCAG G183): lì i link restano sottolineati (link.sottolineatura del design system).');
@@ -166,6 +167,14 @@ function buildPalette(): PaletteTokens {
 // mobile-web-app-*). La de-registrazione runtime del SW è gestita da cookie-consent.service.ts;
 // qui solo il lato generazione statici.
 const IS_WEBAPP = ContestoSito.config.isWebApp;
+
+// Un font aggiuntivo con il nome di un ruolo: in `font.stile` e `bottoni.font` quel nome indica il ruolo, mai l'aggiuntivo.
+for (const chiave of Object.keys(ContestoSito.config.aspetto.font.aggiuntivi)) {
+    if (['principale', 'titoli', 'mono'].includes(chiave)) {
+        console.warn(`[statics] font.aggiuntivi.${chiave}: "${chiave}" è anche un ruolo. In font.stile e bottoni.font vale il ruolo ` +
+            `(font.${chiave}), non questo font, e .font-${chiave} resta senza il suo stile. Se non è voluto, dagli un altro nome.`);
+    }
+}
 
 // Lingue di build (Localization): servono a chi le legge al caricamento del modulo (routing, fallback).
 const _defaultRaw   = _fileLoc.DefaultLanguage;
@@ -436,7 +445,9 @@ export const environment: AppEnvironment = {
     // Preload della faccia regolare del font principale, per anticipare il FOUT di `font-display: swap`.
     // Riconosciuto da data-statics, senza marker nel file: tolto e rimesso a ogni build.
     html = html.replace(/[ \t]*<link rel="preload" as="font"[^>]*data-statics="font-preload"[^>]*>\n?/g, '');
-    const preloadFace = ContestoSito.config.fonts.fontFaces.find(f => f.weight === 400 && f.style === 'normal' && f.subset === 'latin');
+    // Le facce del corpo vengono per prime: solo la sua regular, mai quella di un altro ruolo se il principale non l'ha.
+    const { fontFaces } = ContestoSito.config.fonts;
+    const preloadFace = fontFaces.find(f => f.family === fontFaces[0]?.family && f.weight === 400 && f.style === 'normal' && f.subset === 'latin');
     if (preloadFace) {
         // crossorigin anche same-origin: i font si scaricano in modalità CORS, senza l'attributo il
         // preload non combacia con la richiesta del @font-face e il browser lo scarica due volte.
@@ -531,8 +542,8 @@ function updateThemeInit(): void {
     document.documentElement.setAttribute('data-bs-theme', '${FORCE_THEME_TONE}');
 }());
 `
-        : ContestoSito.config.aspetto.tono.scelta
-        // `tono.scelta`: prima il tono scelto da chi legge (voce `tonoScelto` di AppearanceService), poi il dispositivo.
+        : ContestoSito.config.aspetto.tono.sito === 'scelta'
+        // `tono.sito: 'scelta'`: prima il tono scelto da chi legge (voce `tonoScelto` di AppearanceService), poi il dispositivo.
         ? `(function () {
     var s = null;
     try { s = window.localStorage.getItem('tonoScelto'); } catch (e) { }

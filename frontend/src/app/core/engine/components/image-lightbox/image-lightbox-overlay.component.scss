@@ -63,8 +63,8 @@
 /* Sopra una foto qualunque nessun colore singolo garantisce contrasto: anello a due toni (bianco
    dentro, nero fuori, tecnica WCAG C40), con lo spessore del token di focus condiviso. */
 .image-lightbox-close:focus-visible {
-    box-shadow: 0 0 0 var(--focusRingWidth) #fff,
-                0 0 0 calc(var(--focusRingWidth) * 2) #000;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width) #fff,
+                0 0 0 calc(var(--bs-focus-ring-width) * 2) #000;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -8,7 +8,7 @@ import type { StructuredDataInput } from './services/structured-data';
 import type { NavLink } from './shell-nav';
 import type { BaseAperturaComponent } from './components/base/base-apertura.component';
 import {
-    ERROR_CHROME_DEFAULT, LEGAL_CHROME_DEFAULT, NAKED_CHROME,
+    chromeDiSerie, NAKED_CHROME,
     validateDesignSystemPreset, risolviAspetto,
     type ContentWidth,
     type DesignSystemFactory, type DesignSystemPreset, type PageRole, type SpecRuoloPagina, type ChromePiatta, type Aspetto, appiattisciRuolo,
@@ -763,7 +763,7 @@ function assertRuoloConosciuto(role: PageRole, ruoli: RuoliDelSito, context: str
  *  `'naked'` è fisso (`NAKED_CHROME`); `'error'`/`'legal'` hanno un default di Engine sovrascrivibile. */
 function resolveRuoloPagina(role: PageRole, ruoli: RuoliDelSito): ChromePiatta {
     if (role === 'naked') return appiattisciRuolo(NAKED_CHROME);
-    const base = role === 'error' ? ERROR_CHROME_DEFAULT : role === 'legal' ? LEGAL_CHROME_DEFAULT : {};
+    const base = chromeDiSerie(role);
     // In forma piatta i campi sono tutti allo stesso livello: il ruolo vince campo per campo sul default dell'Engine.
     const spec = spentoSeSpentoNelSito({ ...appiattisciRuolo(base), ...appiattisciRuolo(specDi(ruoli, role)) }, ruoli.aspetto);
     // L'apertura è un interruttore della shell, non del design system: accesa solo se `shell.apertura` c'è, il ruolo la

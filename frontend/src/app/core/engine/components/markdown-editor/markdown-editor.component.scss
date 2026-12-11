@@ -27,7 +27,7 @@
     /* Il focus sta sulla textarea trasparente: l'indicatore va sul riquadro che la contiene,
        stesso anello dei .form-control. */
     &:focus-within {
-        border-color: var(--focusRingColor);
+        border-color: var(--tone-focus-color);
         box-shadow: 0 0 0 0.25rem var(--bs-focus-ring-color);
     }
 }
@@ -80,7 +80,7 @@
 
     &::selection {
         -webkit-text-fill-color: transparent;
-        background-color: color-mix(in srgb, var(--focusRingColor) 30%, transparent);
+        background-color: color-mix(in srgb, var(--tone-focus-color) 30%, transparent);
     }
 
     &:focus-visible {
@@ -104,11 +104,11 @@
    muted, emphasis), così restano leggibili con qualunque brand e tono. */
 .md-editor-highlight {
     ::ng-deep {
-        .md-heading { color: var(--colorPrimaryFg); text-shadow: 0.02em 0 0 currentColor; }
+        .md-heading { color: var(--tone-primary-fg); text-shadow: 0.02em 0 0 currentColor; }
         .md-strong { color: var(--bs-emphasis-color); text-shadow: 0.03em 0 0 currentColor; }
         .md-em { font-style: italic; }
         .md-del { text-decoration: line-through; }
-        .md-link { color: var(--colorLink); text-decoration: underline; text-underline-offset: 0.15em; }
+        .md-link { color: var(--bs-link-color); text-decoration: underline; text-underline-offset: 0.15em; }
         .md-code { background-color: var(--bs-tertiary-bg); border-radius: 0.2em; }
         .md-marker { color: var(--bs-secondary-color); }
         /* HTML grezzo: la pipeline lo toglie dall'output, qui si vede barrato. */

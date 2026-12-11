@@ -87,10 +87,45 @@ app-cookie-banner .cookie-banner-modern .cookie-banner__shell {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--space-3) var(--space-4);
     border-radius: 0;
-    /* .surface-elevated (nell'HTML) dà un'ombra pensata per una card isolata;
-       qui la barra è agganciata al bordo schermo, quindi serve solo il distacco
-       dal contenuto sopra: la stessa ombra di barra del footer. */
+}
+
+/* Solo la barra fissa (il pannello nella Cookie Policy è contenuto della pagina, senza ombra né tetto).
+   Ombra: agganciata al bordo schermo serve solo il distacco dal contenuto sopra (l'ombra di barra del footer).
+   Tetto d'altezza: oltre (categorie aperte, testo ingrandito, schermo basso) scorre il contenuto e i bottoni restano
+   fermi in vista; la pagina sopra tiene sempre almeno il 40% dello schermo. Se nemmeno i bottoni ci stanno (testo
+   molto ingrandito su uno schermo basso) scorre la barra intera: niente resta irraggiungibile. */
+app-cookie-banner .cookie-banner:not(.cookie-banner--panel) .cookie-banner__shell {
     box-shadow: var(--shadowBarUp);
+    max-height: 60vh;
+    max-height: 60dvh;
+    grid-template-rows: minmax(2rem, 1fr) auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* Barra staccata dai bordi (--barreStacco: 1 con l'ombra 'flottante' e il pannello, altrimenti 0): il respiro della
+   shell attorno, il raggio di `elevazione.angoli`, l'ombra delle superfici sollevate e, in tono scuro, un filo che la
+   separa dal fondo. Il margine è padding del contenitore, così entra nell'altezza che la pagina riserva in fondo; da md
+   in su, perché su uno schermo stretto toglierebbe spazio al testo. Stessa regola della navbar. */
+@media (min-width: #{lib.$bp-md}) {
+    app-cookie-banner .cookie-banner-modern:not(.cookie-banner--panel) {
+        padding: calc(var(--barreStacco, 0) * var(--densitaRespiroLargo));
+        padding-bottom: calc(var(--barreStacco, 0) * var(--densitaRespiroLargo) + env(safe-area-inset-bottom, 0px));
+    }
+
+    app-cookie-banner .cookie-banner-modern:not(.cookie-banner--panel) .cookie-banner__shell {
+        border-radius: calc(var(--barreStacco, 0) * var(--bs-border-radius-xl));
+        box-shadow: var(--shadowCookieBarMd, var(--shadowBarUp));
+        outline: calc(var(--barreStacco, 0) * var(--bs-border-width)) solid var(--barreFilo, transparent);
+        outline-offset: calc(-1 * var(--bs-border-width));
+    }
+}
+
+app-cookie-banner .cookie-banner:not(.cookie-banner--panel) .cookie-banner__content {
+    min-height: 0;
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 app-cookie-banner .cookie-banner-modern .cookie-banner__content {
@@ -157,6 +192,30 @@ app-cookie-banner .cookie-banner-modern .cookie-banner__actions .btn {
         border-radius: 0;
     }
 
+    /* Schermo piccolo: la barra toglie spazio alla pagina, quindi spazi stretti, testo di un gradino sotto il corpo
+       e righe delle categorie alte quanto basta al tocco (24px). Toggle e bottoni restano tutti, alla loro misura.
+       Solo la barra fissa: il pannello nella Cookie Policy è contenuto della pagina e tiene i suoi spazi. */
+    app-cookie-banner .cookie-banner-modern:not(.cookie-banner--panel) .cookie-banner__shell {
+        @include lib.padding-area-sicura(var(--space-2), var(--space-3), $fondo: false);
+        gap: var(--space-2);
+    }
+    app-cookie-banner .cookie-banner-modern:not(.cookie-banner--panel) .cookie-banner__content {
+        font-size: var(--fs-sm);
+        line-height: 1.4;
+    }
+
+    app-cookie-banner .cookie-banner-modern:not(.cookie-banner--panel) .cookie-banner__content > .mt-3 {
+        margin-top: var(--space-2) !important;
+    }
+
+    app-cookie-banner .cookie-banner-modern:not(.cookie-banner--panel) .cookie-category {
+        padding: 0;
+    }
+
+    app-cookie-banner .cookie-banner-modern:not(.cookie-banner--panel) .cookie-category > summary {
+        min-height: 1.5rem;
+    }
+
     /* Grid 2 colonne: "Rifiuta" | "Accetta" in riga, "Salva" sotto full-width.
        display:grid!important supera d-flex!important di Bootstrap. */
     app-cookie-banner .cookie-banner-modern .cookie-banner__actions {
@@ -178,5 +237,20 @@ app-cookie-banner .cookie-banner-modern .cookie-banner__actions .btn {
     /* "Salva scelte" (3° bottone) → riga intera */
     app-cookie-banner .cookie-banner-modern .cookie-banner__actions .btn:last-child:nth-child(3) {
         grid-column: 1 / -1;
+    }
+
+    /* Barra fissa: i bottoni vanno a capo da soli in base allo spazio (8rem l'uno): due più uno su un telefono, tre in
+       riga in orizzontale, uno per riga col testo molto ingrandito. Mai un bottone più stretto del suo testo. */
+    app-cookie-banner .cookie-banner-modern:not(.cookie-banner--panel) .cookie-banner__actions {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: wrap;
+    }
+
+    app-cookie-banner .cookie-banner-modern:not(.cookie-banner--panel) .cookie-banner__actions .btn {
+        flex: 1 1 8rem;
+        width: auto;
+        min-width: 0;
+        padding-inline: var(--space-2);
     }
 }

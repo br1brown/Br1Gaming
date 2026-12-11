@@ -1,5 +1,5 @@
 import { Component, ChangeDetectionStrategy, computed, input } from '@angular/core';
-import { AppearanceService } from '../../services/appearance.service';
+import { getFillTextColor } from '../../utils/color';
 
 /** Icona "badge" (glifo dentro una pastiglia): forma ed effetto hover in un unico posto riusabile.
  *  `shape`/`animation` validati contro un set chiuso — valore fuori lista ricade sul default. */
@@ -26,7 +26,7 @@ const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
  *  `LinkBadgeComponent` (variante 'button'): stesso calcolo, stessa sorgente. */
 export function readableForegroundColor(bg: string | null, fg: string | null): string | null {
     if (fg) return fg;
-    return bg && HEX_COLOR.test(bg) ? AppearanceService.getFillTextColor(expandHex(bg)) : null;
+    return bg && HEX_COLOR.test(bg) ? getFillTextColor(expandHex(bg)) : null;
 }
 
 /** Coerce di una stringa libera verso un valore ammesso, con fallback. */

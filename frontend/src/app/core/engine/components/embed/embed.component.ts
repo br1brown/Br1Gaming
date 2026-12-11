@@ -55,12 +55,16 @@ export class EmbedFrameDirective {
     host: { class: 'd-block' },
     template: `
         @if (resolved(); as r) {
-            <div class="embed rounded-4 overflow-hidden" [class.embed--measured]="measured() !== null" [style.aspect-ratio]="ratio()" [style.height.px]="height()" [attr.data-embed-provider]="r.key || null">
+            <!-- Proporzione e altezza del player valgono sul frame. La facade le prende come minimo (--embed-ratio, --embed-height) e cresce col suo testo. -->
+            <div class="embed rounded-4 overflow-hidden" [class.embed--facade]="!loaded()"
+                 [style.aspect-ratio]="loaded() ? ratio() : null" [style.height.px]="loaded() ? height() : null"
+                 [style.--embed-ratio]="loaded() ? null : ratio()" [style.--embed-height.px]="loaded() ? null : height()"
+                 [attr.data-embed-provider]="r.key || null">
                 @if (loaded()) {
                     <iframe #frame class="w-100 h-100 border-0" [appEmbedFrame]="r.embedUrl" [frameSandbox]="sandboxText()" [frameAllow]="allowText()" [title]="source().title" loading="lazy"></iframe>
                 } @else {
                     <div class="embed__facade card h-100 border">
-                        <div class="card-body d-flex flex-column flex-sm-row align-items-sm-center gap-3">
+                        <div class="card-body embed__body d-flex gap-3">
                             @if (source().cover) {
                                 <img [appAsset]="source().cover!" [appAssetWidth]="125" alt="" aria-hidden="true" class="embed__cover rounded-3 flex-shrink-0">
                             } @else {
@@ -73,7 +77,7 @@ export class EmbedFrameDirective {
                                     @if (r.privacyUrl) { <a [href]="r.privacyUrl" appNuovaScheda>{{ 'embedPrivacy' | translate: r.label }}</a> }</p>
                                 <div class="d-flex flex-wrap align-items-center gap-2">
                                     <button type="button" class="btn btn-primary btn-touch" (click)="load()">
-                                        <i class="fa-solid fa-circle-play me-1" aria-hidden="true"></i>{{ 'embedCarica' | translate }}
+                                        <i class="fa-solid fa-circle-play me-1" aria-hidden="true"></i>{{ 'embedCarica' | translate }}<span class="visually-hidden">: {{ source().title }}</span>
                                     </button>
                                     <a class="btn btn-link btn-touch" [href]="r.openUrl" appNuovaScheda>{{ 'embedApriSu' | translate: r.label }}</a>
                                 </div>
@@ -89,8 +93,17 @@ export class EmbedFrameDirective {
         }
     `,
     styles: `
-        .embed { min-height: 12rem; background: var(--bs-tertiary-bg); }
-        .embed--measured { min-height: 0; }
+        .embed { background: var(--bs-tertiary-bg); }
+        /* Facade: alta almeno quanto il player (lo spessore con la proporzione sta nella stessa cella), mai più larga del
+           contenitore. L'altezza minima sta solo qui: insieme ad aspect-ratio diventerebbe una larghezza minima
+           (12rem × 16/9 = 341px su uno schermo da 320), quindi il frame caricato ha la proporzione e nessun minimo. */
+        .embed--facade { display: grid; grid-template-columns: minmax(0, 1fr); min-height: max(12rem, var(--embed-height, 0px)); container-type: inline-size; }
+        .embed--facade::before { content: ''; grid-area: 1 / 1; aspect-ratio: var(--embed-ratio, auto); }
+        .embed--facade > .embed__facade { grid-area: 1 / 1; }
+        /* Icona accanto al testo solo se il riquadro è largo abbastanza: conta la sua larghezza, non quella dello schermo
+           (una colonna stretta su desktop è stretta come un telefono). */
+        .embed__body { flex-direction: column; }
+        @container (min-width: 30rem) { .embed__body { flex-direction: row; align-items: center; } }
         .embed__cover { width: 125px; height: auto; max-width: 40%; }
         .embed__facade { border-radius: inherit; }
     `,

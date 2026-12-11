@@ -99,7 +99,7 @@ export class CookieConsentService {
     readonly isProfilingNeeded = computed(() => projectUsesCategory(ConsentCategory.Profiling));
 
     /** True se c'è almeno una voce Technical da dichiarare in banner e policy, del progetto o dell'Engine attiva in questa
-     *  configurazione (`bearerToken` col login, `smokePaused` con lo smoke, `tonoScelto` con `tono.scelta`, le memorie del consenso con un'altra categoria attiva). */
+     *  configurazione (`bearerToken` col login, `smokePaused` con lo smoke, `tonoScelto` con `tono.sito: 'scelta'`, le memorie del consenso con un'altra categoria attiva). */
     readonly hasTechnicalCategory = computed(() =>
         Object.values(this._cm).some(c => c?.category === ConsentCategory.Technical));
 
@@ -170,7 +170,7 @@ export class CookieConsentService {
         if (this.siteConfig.aspetto.smoke.enable) {
             engine['smokePaused'] = ENGINE_COOKIE_MAP['smokePaused'];
         }
-        if (this.siteConfig.aspetto.tono.scelta) {
+        if (this.siteConfig.aspetto.tono.sito === 'scelta') {
             engine['tonoScelto'] = ENGINE_COOKIE_MAP['tonoScelto'];
         }
 

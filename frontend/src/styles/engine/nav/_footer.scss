@@ -1,7 +1,19 @@
 /* Il fondo del footer è la corsia dei pulsanti fissi (il più alto, «torna su»: --space-4 + --fabSize, più fascia offline
-   e area sicura): a fine pagina l'ultima riga resta sopra di loro (WCAG 1.4.10, 2.4.11). */
+   e area sicura): a fine pagina l'ultima riga resta sopra di loro (WCAG 1.4.10, 2.4.11). Con la barra dei cookie aperta
+   la corsia è alta quanto lei (--cookieBarOffset): lo scroll-padding da solo non basta a fine pagina, dove non c'è
+   più niente da scorrere. */
 .site-footer {
-    padding-bottom: calc(var(--space-4) + var(--fabSize) + var(--bottomBarOffset, 0px) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: max(
+        var(--space-4) + var(--fabSize) + var(--bottomBarOffset, 0px) + env(safe-area-inset-bottom, 0px),
+        var(--cookieBarOffset, 0px)
+    );
+}
+
+/* Pagina senza footer: la stessa corsia la tiene la shell (a schermo: in stampa la barra non c'è). */
+@media screen {
+    app-root:not(:has(> app-footer)) {
+        padding-bottom: var(--cookieBarOffset, 0px);
+    }
 }
 
 /* ── Footer: colonne di navigazione (gruppi) — griglia fluida ────────

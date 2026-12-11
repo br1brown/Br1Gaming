@@ -4,7 +4,7 @@ import { readFile, unlink } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import sharp, { type OverlayOptions } from 'sharp';
 import { ContestoSito } from '../../../../site';
-import { AppearanceService, siteOverrides, type PaletteTokens } from '../../services/appearance.service';
+import { computePaletteCached, siteOverrides, type PaletteTokens } from '../../color-system';
 import { ImgBuilderService } from '../../services/img-builder.service';
 import { PreviewCrypto } from '../preview-crypto.server';
 import { PreviewBuilder } from '../preview-builder';
@@ -22,7 +22,7 @@ import { contentFingerprint, fileFingerprint } from '../asset-fingerprint';
 /** Palette multi-colore del sito: deterministica da config statica, calcolata una sola volta al
  *  load del modulo invece che ad ogni richiesta (anche sui cache-hit). Rispecchia sempre gli
  *  override colore del design system attivo, come il resto del sito — nessuna via neutra separata. */
-const sitePalette: PaletteTokens = AppearanceService.computePaletteCached(ContestoSito.config.colorTema, siteOverrides());
+const sitePalette: PaletteTokens = computePaletteCached(ContestoSito.config.colorTema, siteOverrides(), ContestoSito.config.aspetto.tono.visibili);
 
 /** Sfondo card sul colore brand nudo (`colorTema`, invariato da eventuali override della palette):
  *  il testo overlay ne deriva nero/bianco per il contrasto migliore (resolvePreviewBuilder/buildPill,

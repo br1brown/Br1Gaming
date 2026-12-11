@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { AppearanceService } from './appearance.service';
+import { calcContrastRatio, getReadableTextColor, mixHexColors } from '../utils/color';
 import { SystemFont, systemFontWebStack } from '../font-system';
 import { ContestoSito } from '../../../site';
 import { cssFont, measureWith, paintOps, type DrawOp, type MeasureFn } from './img-draw';
@@ -792,16 +793,16 @@ export class ImgBuilderService {
         return { ops, width: finalWidth, height: finalHeight };
     }
 
-    /** Calcola il contrasto ottimale per il colore del testo (AppearanceService). */
+    /** Calcola il contrasto ottimale per il colore del testo. */
     static getReadableTextColor(bgHex: string): '#000000' | '#ffffff' {
-        return AppearanceService.getReadableTextColor(bgHex);
+        return getReadableTextColor(bgHex);
     }
 
     /** Calcola un colore di testo attenuato preservando il contrasto minimo garantito. */
     static mutedTextColor(fgHex: string, bgHex: string, targetOpacity = 0.75, minContrast = 5.5): string {
         for (let opacity = targetOpacity; opacity <= 1; opacity += 0.05) {
-            const candidate = AppearanceService.mixHexColors(fgHex, bgHex, 1 - opacity);
-            if (AppearanceService.calcContrastRatio(candidate, bgHex) >= minContrast) return candidate;
+            const candidate = mixHexColors(fgHex, bgHex, 1 - opacity);
+            if (calcContrastRatio(candidate, bgHex) >= minContrast) return candidate;
         }
         return fgHex;
     }

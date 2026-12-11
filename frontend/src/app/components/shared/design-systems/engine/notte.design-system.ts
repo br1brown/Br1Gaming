@@ -4,6 +4,6 @@ import { SystemFont } from '../../../../core/engine/font-system';
 /** Preset pronto "Notte": sito fissato scuro, pannello dello stesso tono, font `Lato` — mirror di `giorno`,
  *  indipendente da `prefers-color-scheme`. Stesso file per sito e og:image. */
 export const notteDesignSystem: DesignSystemFactory = extendDesignSystem(emptyDesignSystem, {
-    tono: { forza: 'dark' },
+    tono: { sito: 'dark' },
     font: { principale: SystemFont.Lato },
 });

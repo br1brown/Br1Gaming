@@ -4,6 +4,7 @@
 @use 'sass:list';
 @use 'sass:map';
 @use 'sass:math';
+@use 'sass:meta';
 @use 'sass:string';
 @use 'base/lib' as lib;
 // Funzioni prima delle variabili: l'ordine documentato da Bootstrap per personalizzarlo.
@@ -65,13 +66,13 @@ $btn-active-border-shade-amount:  22%;
 $btn-active-border-tint-amount:   22%;
 
 // ── Variabili che seguono il tono via var() (solo quelle su cui Bootstrap non fa calcoli colore) ──
-$focus-ring-color:                 color-mix(in srgb, var(--focusRingColor) 40%, transparent);
+$focus-ring-color:                 color-mix(in srgb, var(--tone-focus-color) 40%, transparent);
 $input-btn-focus-color:            $focus-ring-color;
-$input-focus-border-color:         var(--focusRingColor);
+$input-focus-border-color:         var(--tone-focus-color);
 $component-active-bg:              var(--bs-primary);
-$component-active-color:           var(--colorPrimaryText);
+$component-active-color:           var(--tone-primary-color);
 $progress-bar-bg:                  var(--bs-primary);
-$progress-bar-color:               var(--colorPrimaryText);
+$progress-bar-color:               var(--tone-primary-color);
 // Il tint-color($primary, 70%) di serie, sul primary del tono.
 $form-range-thumb-active-bg:       color-mix(in srgb, var(--bs-primary) 30%, #fff);
 // Spunta, pallino del radio, trattino dell'indeterminato e pallino dello switch sono SVG dentro un URI,
@@ -107,14 +108,71 @@ $btn-border-radius-lg: if($_bottoni-pillola, var(--bs-border-radius-pill), null)
 $navbar-toggler-border-radius: if($_bottoni-pillola, var(--bs-border-radius), null);
 $btn-font-family: _font-or-null(map.get($theme-bottoni, 'font'));
 
-// ── Link senza sottolineatura (`link.sottolineatura: 'passaggio'`): la decorazione la decide ogni tono (--linkDecoration,
+// ── Link senza sottolineatura (`link.sottolineatura: 'passaggio'`): la decorazione la decide ogni tono (--tone-link-decoration,
 // sotto), perché il colore che la rende superflua può esistere in un tono e non nell'altro. Al passaggio sempre sottolineati;
 // bottoni, voci di menu e paginazione se ne accorgono da soli (Bootstrap toglie loro la sottolineatura del passaggio). ──
-$link-decoration:       if($theme-link-per-tono, var(--linkDecoration), null);
+$link-decoration:       if($theme-link-per-tono, var(--tone-link-decoration), null);
 $link-hover-decoration: if($theme-link-per-tono, underline, null);
+
+// Separatore del breadcrumb (`breadcrumb.stile`), con testo alternativo vuoto: è decorazione, un lettore di schermo lo salta.
+$breadcrumb-divider: string.unquote('"#{$theme-breadcrumb-divider}" / ""');
+
+// Un sito che non mostra mai il tono scuro (`tono.sito: 'light'` con il pannello chiaro) non ne compila i blocchi.
+// Il chiaro resta sempre: è il :root di Bootstrap.
+$enable-dark-mode: list.index($theme-toni, dark) != null;
+
+// ── Ombre (`elevazione.ombra`): la scala di Bootstrap, quindi anche --bs-box-shadow* e .shadow-* ──
+$box-shadow-sm: lib.required($theme-ombre, 'sm');
+$box-shadow:    lib.required($theme-ombre, 'base');
+$box-shadow-lg: lib.required($theme-ombre, 'lg');
+
+// ── Movimento: con `movimento: 'fermo'` Bootstrap non ha transizioni; le durate le scala $theme-ritmo, dopo `variables` ──
+$enable-transitions: $theme-ritmo > 0;
+
+// Spessore dell'anello di focus (--bs-focus-ring-width): quello dei bottoni e dei campi di Bootstrap e quello dell'Engine.
+$focus-ring-width: 3px;
 
 // ── Da qui Bootstrap è importato a pezzi, nell'ordine documentato per estenderlo ─────────
 @import 'bootstrap/scss/variables';
+
+// Le transizioni di Bootstrap col ritmo del design system: ogni durata in secondi moltiplicata per $theme-ritmo
+// (1 = quelle di serie). Prima di variables-dark e maps, e prima che il resto di Bootstrap le usi.
+@function _ritmo($valore) {
+    @if meta.type-of($valore) == 'number' and math.unit($valore) == 's' {
+        @return $valore * $theme-ritmo;
+    }
+    @if meta.type-of($valore) == 'list' {
+        $scalata: ();
+        @each $parte in $valore {
+            $scalata: list.append($scalata, _ritmo($parte), list.separator($valore));
+        }
+        @return $scalata;
+    }
+    @return $valore;
+}
+$icon-link-icon-transition:      _ritmo($icon-link-icon-transition);
+$transition-base:                _ritmo($transition-base);
+$transition-fade:                _ritmo($transition-fade);
+$transition-collapse:            _ritmo($transition-collapse);
+$transition-collapse-width:      _ritmo($transition-collapse-width);
+$btn-transition:                 _ritmo($btn-transition);
+$input-transition:               _ritmo($input-transition);
+$form-switch-transition:         _ritmo($form-switch-transition);
+$form-select-transition:         _ritmo($form-select-transition);
+$form-range-thumb-transition:    _ritmo($form-range-thumb-transition);
+$form-floating-transition:       _ritmo($form-floating-transition);
+$nav-link-transition:            _ritmo($nav-link-transition);
+$navbar-toggler-transition:      _ritmo($navbar-toggler-transition);
+$pagination-transition:          _ritmo($pagination-transition);
+$accordion-transition:           _ritmo($accordion-transition);
+$accordion-icon-transition:      _ritmo($accordion-icon-transition);
+$modal-transition:               _ritmo($modal-transition);
+$progress-bar-transition:        _ritmo($progress-bar-transition);
+$carousel-control-transition:    _ritmo($carousel-control-transition);
+$carousel-indicator-transition:  _ritmo($carousel-indicator-transition);
+$carousel-transition-duration:   _ritmo($carousel-transition-duration);
+$carousel-transition:            _ritmo($carousel-transition);
+$offcanvas-transition-duration:  _ritmo($offcanvas-transition-duration);
 
 // Bordi dei campi validi/non validi nel tono scuro: Bootstrap li fissa ($green-300/$red-300) invece di
 // derivarli da $success/$danger. Con quei colori in palette, la loro variante leggibile del tono scuro.
@@ -180,8 +238,8 @@ $_polarity-dk: lib.required($theme-polarity, 'dark');
 
 // ── Colori nuovi di colori.palette → $theme-colors: .btn-<nome>, .alert-<nome>, .text-<nome>... come i colori di serie ──
 $_custom-colors: ();
-@each $name, $color in $theme-custom {
-    $_custom-colors: map.merge($_custom-colors, ($name: lib.required($color, 'hex')));
+@each $name, $hex in $theme-custom {
+    $_custom-colors: map.merge($_custom-colors, ($name: $hex));
 }
 $theme-colors: map.merge($theme-colors, $_custom-colors);
 @import 'bootstrap/scss/maps';
@@ -241,9 +299,12 @@ $_maps-dk: ($theme-colors-text-dark, $theme-colors-bg-subtle-dark, $theme-colors
 $_tenui-lt: _tenui($theme-colors-bg-subtle, $theme-colors-border-subtle, $_lt, 'light', $_polarity-lt);
 $theme-colors-bg-subtle:     list.nth($_tenui-lt, 1);
 $theme-colors-border-subtle: list.nth($_tenui-lt, 2);
-$_tenui-dk: _tenui($theme-colors-bg-subtle-dark, $theme-colors-border-subtle-dark, $_dk, 'dark', $_polarity-dk);
-$theme-colors-bg-subtle-dark:     list.nth($_tenui-dk, 1);
-$theme-colors-border-subtle-dark: list.nth($_tenui-dk, 2);
+// Senza il tono scuro le sue mappe non arrivano nel CSS: non si derivano.
+@if $enable-dark-mode {
+    $_tenui-dk: _tenui($theme-colors-bg-subtle-dark, $theme-colors-border-subtle-dark, $_dk, 'dark', $_polarity-dk);
+    $theme-colors-bg-subtle-dark:     list.nth($_tenui-dk, 1);
+    $theme-colors-border-subtle-dark: list.nth($_tenui-dk, 2);
+}
 
 // ── Pavimento di contrasto: le derivazioni a percentuale fissa di Bootstrap non lo verificano ──
 // (brand nero: emphasis su subtle in scuro = 3.66:1). Il testo emphasis si sposta finché regge 4.5:1
@@ -290,8 +351,10 @@ $theme-colors-border-subtle-dark: list.nth($_tenui-dk, 2);
 @each $name, $fg in $theme-colors-text {
     $theme-colors-text: map.merge($theme-colors-text, ($name: _readable-emphasis($name, $fg, lib.required($theme-colors-bg-subtle, $name), $_lt, 'chiaro')));
 }
-@each $name, $fg in $theme-colors-text-dark {
-    $theme-colors-text-dark: map.merge($theme-colors-text-dark, ($name: _readable-emphasis($name, $fg, lib.required($theme-colors-bg-subtle-dark, $name), $_dk, 'scuro')));
+@if $enable-dark-mode {
+    @each $name, $fg in $theme-colors-text-dark {
+        $theme-colors-text-dark: map.merge($theme-colors-text-dark, ($name: _readable-emphasis($name, $fg, lib.required($theme-colors-bg-subtle-dark, $name), $_dk, 'scuro')));
+    }
 }
 
 // ── Colori di tema per tono: (fill, variante da testo). Il testo lo usano .text/.border/.link/outline ──
@@ -384,29 +447,18 @@ code {
 
 // ── Token dell'Engine (i ruoli che Bootstrap non ha), un blocco per [data-bs-theme] ──
 @mixin engine-tone-tokens($t) {
-    --colorBase:            #{lib.required($t, 'body-bg')};
-    --colorSurface:         #{lib.required($t, 'surface')};
-    --colorSurfaceHover:    #{lib.required($t, 'surface-hover')};
-    --colorSurfaceBorder:   #{lib.required($t, 'border')};
-    --colorSurfaceText:     #{lib.required($t, 'body-color')};
-    --colorHeading:         #{lib.required($t, 'heading')};
-    --colorMutedBg:         #{lib.required($t, 'muted-bg')};
-    --colorSubtleBg:        #{lib.required($t, 'subtle-bg')};
-    --colorMutedText:       #{lib.required($t, 'muted-text')};
-    --colorLink:            #{lib.required($t, 'link')};
-    --linkDecoration:       #{lib.required($t, 'link-decoration')};
-    --focusRingColor:       #{lib.required($t, 'link')};
+    // I colori di ruolo che Bootstrap già ha (fondo, testo, bordo, link, primary...) sono i suoi --bs-*: qui solo
+    // quelli che non ha, nella stessa grammatica (-bg, -color, -border-color) e col prefisso --tone- dei colori per tono.
+    --tone-surface-bg:        #{lib.required($t, 'surface')};
+    --tone-link-decoration:   #{lib.required($t, 'link-decoration')};
+    // Il colore dell'anello di focus: di serie il link del tono, ridefinibile dove lo sfondo è un altro (navbar, immagini).
+    --tone-focus-color:       #{lib.required($t, 'link')};
     // Bootstrap la dichiara solo su :root, dove il var() interno si risolve una volta col link chiaro:
     // ridichiarata per tono, un sottoalbero scuro calcola il suo anello.
     --#{$prefix}focus-ring-color: #{$focus-ring-color};
-    --colorPrimary:         #{lib.required($t, 'primary')};
-    --colorPrimaryText:     #{color-contrast(lib.required($t, 'primary'))};
-    --colorPrimaryFg:       #{lib.required($t, 'primary-fg')};
-    --colorSecondary:       #{lib.required($t, 'secondary')};
-    --colorSecondaryText:   #{color-contrast(lib.required($t, 'secondary'))};
-    --colorNavBg:           #{lib.required($t, 'nav-bg')};
-    --colorNavText:         #{lib.required($t, 'nav-text')};
-    --colorNavBorder:       #{lib.required($t, 'nav-border')};
+    --tone-nav-bg:            #{lib.required($t, 'nav-bg')};
+    --tone-nav-color:         #{lib.required($t, 'nav-text')};
+    --tone-nav-border-color:  #{lib.required($t, 'nav-border')};
 }
 
 // Immagini SVG dei controlli di form per tono: stessi disegni di Bootstrap (_variables.scss), coi colori
@@ -426,16 +478,9 @@ code {
 }
 
 :root {
-    --colorTema:     #{$theme-tema};
-    --colorTemaText: #{color-contrast($theme-tema)};
-    // Info: quello di colori.palette se c'è, altrimenti quello di Bootstrap; uguale nei due toni.
-    --colorInfo:     #{$info};
-    --colorInfoText: #{color-contrast($info)};
-    // Colori nuovi di colori.palette: override "duri", uguali nei due toni (anche come --bs-<nome>, da Bootstrap).
-    @each $name, $color in $theme-custom {
-        --color#{lib.required($color, 'token')}:     #{lib.required($color, 'hex')};
-        --color#{lib.required($color, 'token')}Text: #{color-contrast(lib.required($color, 'hex'))};
-    }
+    // Il colore del tema (`colori.brand`), uguale nei due toni: fondo e testo leggibile sopra.
+    --tone-tema-bg:    #{$theme-tema};
+    --tone-tema-color: #{color-contrast($theme-tema)};
 }
 
 // ── Token di misura derivati da Bootstrap: un valore solo, il suo ─────────────────────────────
@@ -496,7 +541,7 @@ code {
 // e non una volta sola: sono proprietà ereditate, e un sottoalbero di tono diverso (il pannello) ricalcola i suoi.
 @mixin tone-browser-ui {
     accent-color: var(--#{$prefix}primary);
-    scrollbar-color: var(--colorSurfaceBorder) var(--colorBase);
+    scrollbar-color: var(--#{$prefix}border-color) var(--#{$prefix}body-bg);
 }
 
 :root,
@@ -510,13 +555,15 @@ code {
     }
 }
 
-[data-bs-theme="dark"] {
-    color-scheme: #{$_polarity-dk};
-    @include engine-tone-tokens($_dk);
-    @include tone-browser-ui;
-    @include tone-form-images($_dk);
-    @each $name, $tones in $_tone-colors {
-        @include tone-color-vars($name, list.nth(lib.required($tones, 'dark'), 1), list.nth(lib.required($tones, 'dark'), 2));
+@if $enable-dark-mode {
+    [data-bs-theme="dark"] {
+        color-scheme: #{$_polarity-dk};
+        @include engine-tone-tokens($_dk);
+        @include tone-browser-ui;
+        @include tone-form-images($_dk);
+        @each $name, $tones in $_tone-colors {
+            @include tone-color-vars($name, list.nth(lib.required($tones, 'dark'), 1), list.nth(lib.required($tones, 'dark'), 2));
+        }
     }
 }
 

@@ -6,7 +6,6 @@ import { PageMetaService } from '../../services/page-meta.service';
 import { TranslateService } from '../../services/translate.service';
 import { BreadcrumbService, type BreadcrumbItem } from '../../services/breadcrumb';
 import { ContestoSito } from '../../../../site';
-import { BREADCRUMB_SEPARATORE } from '../../design-system-presets';
 
 /** Voce visualizzata dal template: stessa forma per una voce vera del trail e per il segnaposto di
  *  troncamento (`ellipsis: true`, `label`/`path` inutilizzati) — niente unione discriminata, il
@@ -32,10 +31,6 @@ export class BreadcrumbComponent {
 
     /** Visibilità decisa dallo shell: `breadcrumb.show` del design system, spento dal ruolo della pagina se lo chiede. */
     readonly show = input<boolean>(false);
-
-    /** Separatore fra le voci, deciso dal design system attivo — `DesignSystemPreset.breadcrumb.stile`
-     *  (default `'traccia'`, cioè `/`). */
-    readonly separator = BREADCRUMB_SEPARATORE[ContestoSito.config.aspetto.breadcrumb.stile];
 
     readonly items = computed<BreadcrumbItem[]>(() => {
         const type = this.pageMeta.currentPageType();

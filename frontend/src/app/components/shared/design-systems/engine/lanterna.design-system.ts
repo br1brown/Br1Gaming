@@ -5,6 +5,6 @@ import { SystemFont } from '../../../../core/engine/font-system';
  *  `Montserrat`, geometrico, largo e marcato per reggere il contrasto del pannello, stesso file per sito e og:image.
  *  Un font diverso sui titoli: `font.titoli`, estendendo il preset con `extendDesignSystem`. */
 export const lanternaDesignSystem: DesignSystemFactory = extendDesignSystem(emptyDesignSystem, {
-    tono: { forza: 'dark', pannello: 'light' },
+    tono: { sito: 'dark', pannello: 'light' },
     font: { principale: SystemFont.Montserrat },
 });

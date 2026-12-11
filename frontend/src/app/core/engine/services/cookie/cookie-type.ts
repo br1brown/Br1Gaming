@@ -127,7 +127,7 @@ export const ENGINE_COOKIE_MAP = {
     },
     /** localStorage. Tono scelto da chi legge (`'light'` o `'dark'`; assente = quello del dispositivo), da `AppearanceService.setSceltaTono`
      *  e letto da theme-init.js prima del primo disegno. Preferenza esplicita su come vedere il sito → Technical (esente), mai cancellata
-     *  dalla revoca. Inclusa solo se il design system lascia scegliere il tono (`tono.scelta`). */
+     *  dalla revoca. Inclusa solo se il design system lascia scegliere il tono (`tono.sito: 'scelta'`). */
     tonoScelto: {
         category: ConsentCategory.Technical,
         storage: 'local',

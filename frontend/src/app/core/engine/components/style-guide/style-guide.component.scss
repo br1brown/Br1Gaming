@@ -1,7 +1,7 @@
 .sg-swatch-surface {
-    background-color: var(--colorSurface);
-    color: var(--colorSurfaceText);
-    border-color: var(--colorSurfaceBorder) !important;
+    background-color: var(--tone-surface-bg);
+    color: var(--bs-body-color);
+    border-color: var(--bs-border-color) !important;
 }
 
 .sg-space-label {

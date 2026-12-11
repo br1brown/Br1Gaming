@@ -2,6 +2,122 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Design system per sottrazione: un nome per colore, un campo per il tono, il motore colore fuori dal browser (breaking)
+
+Il design system faceva a mano cose che Bootstrap fa già, e teneva due nomi per lo stesso colore. Tolte.
+
+- **Un nome per colore.** Gli alias `--color*` che ripetevano le variabili di Bootstrap non esistono più: restano `--bs-*` e, per i ruoli che Bootstrap non ha, `--tone-*`, nella sua stessa grammatica (`-bg`, `-color`, `-border-color`). Tolti anche `--colorInfo`/`--colorInfoText`, `--colorSurfaceHover` (nessun uso) e i `--color<Nome>`/`--color<Nome>Text` dei colori di palette: un colore di palette è un colore di tema come gli altri, `--bs-<nome>` il fill e `--tone-<nome>-color` il testo sopra.
+- **Nomi di palette liberi.** Via gli elenchi scritti a mano di classi, variabili e token di Bootstrap con cui un nome non doveva coincidere: un nome è camelCase ASCII e non è `light` o `dark`, il resto lo decide chi lo scrive, come in `$theme-colors` di Bootstrap. Un nome che coincide con una classe che esiste già (`sm` → `.btn-sm`) la colora. Via anche l'avviso sulle classi dell'Engine.
+- **Un campo per il tono.** `tono.forza` e `tono.scelta` diventano `tono.sito`: `'auto'` (segue l'OS, default), `'light'`, `'dark'`, `'scelta'` (segue l'OS e chi legge può cambiarlo). Prima le due insieme erano un errore di validazione; ora non si possono scrivere.
+- **Solo i toni che il sito mostra.** I ripieghi di contrasto del tono nascosto non si contano più: il conteggio ora è giusto anche per un sito a tono fisso. Un sito che non mostra mai il tono scuro (`tono.sito: 'light'` senza un foglio scuro) non ne compila i blocchi CSS (`$enable-dark-mode: false`), circa 8 KB in meno. Il tono chiaro resta sempre, perché è il `:root` di Bootstrap: un sito solo scuro li compila entrambi.
+- **Il motore colore fuori dal browser.** La palette la calcola il build, e nel browser c'era una seconda copia del calcolo, per qualche colore di canvas e QR. Ora `core/engine/color-system.ts` (`computePalette`, `siteOverrides`, OKLCH) gira solo in build e in SSR, e `AppearanceService` legge i colori dal CSS compilato. Le funzioni di contrasto (`calcContrastRatio`, `getFillTextColor`, `getReadableTextColor`, `mixHexColors`…) sono in `core/engine/utils/color.ts`. Il `theme-color` della scelta di tono lo prende dai meta scritti dall'SSR.
+- **Breadcrumb sul `.breadcrumb` di Bootstrap.** Il separatore di `breadcrumb.stile` è il `$breadcrumb-divider` di Bootstrap, con testo alternativo vuoto: un lettore di schermo lo salta come prima.
+- **`pulsazione` in una variabile.** `--pulsazione` moltiplica ampiezza e opacità dell'alone di `.pulse-live` (0, 1, 1.4) al posto di cinque variabili.
+- Via le classi `.panel-light`/`.panel-dark` del pannello: nessuno le usava e non avevano colori. Il tono del pannello è il suo `data-bs-theme`.
+- Le variabili non di colore seguono la stessa strada dei colori: il design system dà gli input, Bootstrap li porta ai suoi componenti. `--space-*`, `--fs-sm` e i livelli z venivano già da lui; ora anche:
+  - **`movimento`** scala tutte le transizioni di Bootstrap (bottoni, campi, menu, collapse, modali, offcanvas, carousel): `'svelto'` le lascia di serie, `'scatto'` le dimezza, `'morbido'` le allunga di metà, `'fermo'` le azzera e spegne `$enable-transitions`. Prima un sito `fermo` aveva ancora le animazioni dei componenti di Bootstrap.
+  - **`elevazione.ombra`** è la scala `$box-shadow-sm`/`$box-shadow`/`$box-shadow-lg`: barre, superfici sollevate e passaggio. Le `.shadow-*` di Bootstrap seguono il design system.
+  - **`elevazione.angoli`**: il raggio del pannello, dei dropdown e dei menu è il gradino `xl` della scala di Bootstrap (`--bs-border-radius-xl`, `.rounded-4`).
+  - **Lo spessore dell'anello di focus** è `$focus-ring-width: 3px`: quello dell'Engine e quello che Bootstrap dà a bottoni e campi sono uno solo (prima 3 e 4px).
+  - Restano dell'Engine solo quelle che Bootstrap non ha: `--fs-xs`, `--movimento*` (le durate dei suoi componenti), `--velatura*`, `--touchTarget`, `--fabSize`, `--iconSize-*`, `--shadowBarUp` (l'ombra verso l'alto) e `--focusRingOffset`. Il colore dell'anello è `--tone-focus-color`, da cui Bootstrap prende il suo `--bs-focus-ring-color`: si ridefinisce dove il fondo è un altro (navbar, immagini).
+
+Al merge
+- Nei tuoi stili, sostituisci i token:
+
+| Prima | Ora |
+| :--- | :--- |
+| `--colorBase` | `--bs-body-bg` |
+| `--colorSurface` | `--tone-surface-bg` |
+| `--colorSurfaceText` | `--bs-body-color` |
+| `--colorSurfaceBorder` | `--bs-border-color` |
+| `--colorHeading` | `--bs-heading-color` |
+| `--colorMutedBg` / `--colorSubtleBg` | `--bs-secondary-bg` / `--bs-tertiary-bg` |
+| `--colorMutedText` | `--bs-secondary-color` |
+| `--colorLink` | `--bs-link-color` |
+| `--colorPrimary` / `--colorSecondary` | `--bs-primary` / `--bs-secondary` |
+| `--colorPrimaryFg` | `--tone-primary-fg` |
+| `--colorPrimaryText` / `--colorSecondaryText` | `--tone-primary-color` / `--tone-secondary-color` |
+| `--colorTema` / `--colorTemaText` | `--tone-tema-bg` / `--tone-tema-color` |
+| `--colorNavBg` / `--colorNavText` / `--colorNavBorder` | `--tone-nav-bg` / `--tone-nav-color` / `--tone-nav-border-color` |
+| `--colorInfo` / `--colorInfoText` | `--bs-info` / `--tone-info-color` (con `info` in palette) |
+| `--color<Nome>` / `--color<Nome>Text` | `--bs-<nome>` / `--tone-<nome>-color` (nome in kebab-case) |
+| `--focusRingColor` | `--tone-focus-color` |
+| `--linkDecoration` | `--tone-link-decoration` |
+| `--elevazioneRaggio` | `--bs-border-radius-xl` |
+| `--shadowElevated` / `--shadowElevatedHover` | `--bs-box-shadow` / `--bs-box-shadow-lg` |
+| `--shadowBarDown` | `--bs-box-shadow-sm` |
+| `--focusRingWidth` | `--bs-focus-ring-width` |
+| `--colorSurfaceHover` | tolto: `--bs-tertiary-bg` o una velatura (`--velatura`) |
+
+- Un design system del progetto con `tono.forza` o `tono.scelta` non passa la validazione, e il messaggio dà la conversione: `forza: 'dark'` → `sito: 'dark'`, `scelta: true` → `sito: 'scelta'`, nessuno dei due → niente.
+- `AppearanceService.computePalette`, `computePaletteCached`, `siteOverrides`, `hexToOklch`, `oklchToHex`: da `core/engine/color-system.ts`, come funzioni. `AppearanceService.calcContrastRatio`, `calcLuminance`, `getReadableTextColor`, `getFillTextColor`, `mixHexColors`, `prefersDarkText`: da `core/engine/utils/color.ts`. Nel browser usa queste ultime; `color-system.ts` non va importato da un componente.
+- `AppearanceService.colorPrimary()` e `colorSecondary()` sono il fill compilato (`--bs-primary`, `--bs-secondary`) nel tono fisso del sito, o nel chiaro; in SSR valgono il brand.
+- Uno stile agganciato a `.panel-light`/`.panel-dark` passa a `.content-panel[data-bs-theme="light"]`/`[data-bs-theme="dark"]`.
+- Un `.app-breadcrumb__sep` negli stili del progetto non ha più niente da colpire: il separatore è il `::before` del `.breadcrumb-item` di Bootstrap (`--bs-breadcrumb-divider-color`).
+- Uno stile che leggeva `--pulsazioneNome`/`--pulsazioneSpread*`/`--pulsazioneTrasparenza*` legge `--pulsazione`.
+- Cambia l'aspetto di ciò che usa le classi di Bootstrap: `.shadow`, `.shadow-sm` e `.shadow-lg` hanno l'ombra del design system; `.rounded-4` vale il raggio del pannello (0.85rem con `'morbidi'`, prima 1rem); l'anello di focus di bottoni e campi è 3px invece di 4; le transizioni di Bootstrap seguono `movimento`. Per una di queste con il valore di serie, scrivilo nello stile del progetto.
+
+### Design system: i controlli guardano il significato, non solo la forma
+
+Da un giro di test avversari sul design system.
+
+- La navbar staccata e fissa non blocca più i click: il suo margine trasparente (sopra e ai lati, da `md` in su) lascia passare i click al contenuto che scorre sotto, come la cornice della barra dei cookie.
+- La palette degenere guarda solo i toni che il sito mostra: con `tono.forza` quello, più il tono del foglio (`tono.pannello`) se è l'altro. Prima un sito a tono forzato si fermava al build per il tono che nessuno vede. Lo stesso vale per gli avvisi di contrasto dei colori duri, che ora contano anche il tono del foglio. Il calcolo sta nell'aspetto risolto, `aspetto.tono.visibili`. Il conteggio dei «ripieghi di contrasto» somma ancora entrambi i toni: è un avviso, e il motore colore non dice di quale tono è ogni ripiego.
+- Il messaggio della palette degenere non suggerisce più «una tinta diversa da "piena"» a chi è già su `'tenue'`: suggerisce `colori.tinta: 'neutra'`, che è l'unica che non degenera.
+- `ruoloPagina.legal` ed `error` con `navbar.sopra: true` sono rifiutati: quei ruoli nascono senza apertura, e prima la navbar sopra veniva ignorata in silenzio. Con `apertura: true` nello stesso ruolo resta ammessa. I default dei ruoli stanno in una funzione sola (`chromeDiSerie`), letta da chi risolve i ruoli e da chi li valida.
+- Un nome di `colori.palette` che diventa una classe dell'Engine (`touch` → `.btn-touch`, `badge` → `.link-badge`) è ammesso, come vuole il meccanismo di Bootstrap, ma `generate:statics` lo segnala con le classi toccate. Le classi sono un elenco esplicito accanto a quello di Bootstrap (`classiEngineDelColore`): `btn-touch`, `btn-floating`, `link-badge`, `text-label`, `text-xs`.
+- Un font aggiuntivo chiamato `principale`, `titoli` o `mono` è ammesso con un avviso: in `font.stile` e `bottoni.font` quei nomi indicano il ruolo.
+
+Al merge
+- Un design system del progetto con `navbar.sopra` in `legal` o `error` senza `apertura: true` non passa più la validazione: prima non aveva effetto, quindi va solo tolto.
+- Un sito a tono forzato che prima si fermava per palette degenere nel tono opposto ora compila.
+
+### Come il contenuto sta sulla pagina: `colori.superfici` si divide, e le barre seguono il pannello (breaking)
+
+`colori.superfici` decideva insieme due cose indipendenti: quanto le superfici prendono il colore del brand, e se il contenuto sta su un pannello. La prima è colore e resta in `colori`; la seconda è come il contenuto è disegnato sulla pagina e passa in `elevazione`, accanto a ombra e angoli. Da quella stessa scelta, ombra e pannello insieme, dipende ora anche la forma di navbar e banner dei cookie.
+
+- `colori.tinta`: `'neutra'` (default) / `'tenue'` / `'piena'`.
+- `elevazione.pannello`: `'foglio'` (default) / `'superficie'`. Un elenco e non un booleano: un terzo modo di disporre il contenuto domani si aggiunge senza rompere nessuno.
+- Le due scelte sono libere. Tinta piena con il foglio prima non si poteva scrivere; ora si può, e chi la sceglie ne risponde: il foglio copre la tinta.
+- Nessun sito cambia aspetto per la divisione: ogni vecchio valore ha la sua coppia esatta. Verificato sull'aspetto risolto degli otto preset e dei cinque vecchi valori, e sul tema generato della demo: identici.
+- `muro` è scritto con i campi nuovi; `Superfici` e `superficiConPannello` non sono più esportati (`aspetto.pannello` e `aspetto.colori.vividezza` restano com'erano).
+
+Barre staccate. Con `elevazione.ombra: 'flottante'` e il foglio, da `md` in su, la navbar si stacca dai bordi dello schermo come già faceva il banner dei cookie: il respiro di `impaginazione.densita` sopra e ai lati, il raggio di `elevazione.angoli`, l'ombra delle superfici sollevate (`--shadowElevated`). Non c'è un campo per scegliere la forma: la decide il carattere del design system, e le due barre la seguono insieme.
+
+- Fissa o no: è la forma della barra, non il suo aggancio. Resta agganciata la navbar sopra l'apertura (`navbar.sopra`), che fa parte dell'immagine.
+- Con `elevazione.pannello: 'superficie'` (come `muro`) il contenuto sta sulla superficie, e navbar e banner restano agganciati anche con l'ombra `'flottante'`. Prima il banner si staccava con la sola ombra.
+- In tono scuro le barre staccate hanno un filo (`--bs-border-color-translucent`): sul fondo nero l'ombra non si vede.
+- `--navOffset` è l'altezza dell'host della navbar, margine sopra compreso: focus e ancore non finiscono sotto la barra staccata.
+- Il logo resta dentro la sua barra alla distanza di sempre dal bordo: a ogni larghezza cade fra il bordo del pannello e l'inizio del suo testo.
+
+Al merge
+- Un design system del progetto che scriveva `colori.superfici` non passa più la validazione: il messaggio dà la conversione, che è questa.
+
+| Prima | Dopo |
+| :--- | :--- |
+| `superfici: 'foglio'` | niente (sono i default) |
+| `superfici: 'distinte'` | `elevazione: { pannello: 'superficie' }` |
+| `superfici: 'tenue'` | `colori: { tinta: 'tenue' }, elevazione: { pannello: 'superficie' }` |
+| `superfici: 'tenue-flottante'` | `colori: { tinta: 'tenue' }` |
+| `superfici: 'fusione'` | `colori: { tinta: 'piena' }, elevazione: { pannello: 'superficie' }` |
+
+- Un design system che estende `muro` eredita già `pannello: 'superficie'`: niente da aggiungere.
+- Nessun preset del template usa `'flottante'`. Un design system del progetto che la usa col foglio vede la navbar staccarsi da `md` in su; senza foglio, il banner torna agganciato.
+
+### Il banner dei cookie non copre più il focus a fine pagina
+
+- Con la barra dei cookie aperta, il fondo del footer è alto quanto lei (`--cookieBarOffset`); senza footer lo spazio lo tiene `app-root`. Prima i link del piè di pagina ricevevano il focus restando coperti: lo `scroll-padding` non basta dove la pagina non ha più niente da scorrere (WCAG 2.4.11).
+- Sotto `md` la barra dei cookie è più bassa (a 320×640 dal 71% al 48% dello schermo): testo a `--fs-sm`, spazi più stretti, «Accetta tutto» su una riga. Toggle e bottoni restano tutti, a 44 px.
+- La barra non supera il 60% dell'altezza dello schermo: oltre (categorie aperte, testo ingrandito, telefono in orizzontale) scorre il suo contenuto e i bottoni restano in vista. Se nemmeno i bottoni ci stanno (testo al 200% su uno schermo basso) scorre la barra intera: niente resta irraggiungibile.
+- Sotto `md` i bottoni della barra vanno a capo da soli in base allo spazio (due più uno su un telefono, tre in riga in orizzontale, uno per riga col testo molto ingrandito): prima, col testo ingrandito, «Accetta tutto» usciva dal suo bottone. Il pannello nella Cookie Policy resta com'era.
+- Con `elevazione.ombra: 'flottante'` la barra dei cookie, da `md` in su, si stacca dai bordi dello schermo: attorno il respiro di `impaginazione.densita`, agli angoli il raggio di `elevazione.angoli` (`'vivi'` resta a spigolo), l'ombra piena delle superfici sollevate. Sotto `md`, e con le altre ombre, resta la barra agganciata in fondo. Nessun preset del template usa `'flottante'`: chi l'ha scelta nel proprio design system vede il banner cambiare forma.
+
+### Embed che non esce dallo schermo, pulsanti «Carica il player» distinti, Home del breadcrumb a 24 px
+
+- `app-embed`: prima del caricamento il riquadro resta nella larghezza del contenitore e cresce col suo testo (WCAG 1.4.10). Prima, in una colonna più stretta di 341 px, la proporzione 16:9 insieme all'altezza minima lo allargava oltre il contenitore e il testo veniva tagliato. Proporzione e altezza del player valgono da quando il frame è caricato, senza altezza minima (in una colonna stretta allargava anche il frame); su uno schermo largo la facade ha già la stessa altezza. Icona e testo della facade si affiancano in base alla larghezza del riquadro (da 30rem), non dello schermo: in una colonna stretta su desktop restano in colonna, e il testo non viene più tagliato.
+- Il pulsante «Carica il player» porta nel nome anche il titolo del contenuto (testo nascosto): due embed nella stessa pagina non hanno più lo stesso nome.
+- Breadcrumb: i link, compresa l'icona Home, hanno un'area di almeno 24×24 px (WCAG 2.5.8).
+
 ### Link in nuova scheda e altezza delle barre in un posto solo
 
 - Direttiva `appNuovaScheda` (Engine, `directives/new-tab.directive.ts`): `<a [href]="url" appNuovaScheda>` mette `target="_blank"`, `rel="noopener noreferrer"` e l'avviso nascosto «(apre in una nuova scheda)». `app-nav-link`, `app-link-badge`, `[appPage]`, l'embed e le pagine legali la usano al posto delle loro versioni. Il link al fornitore di un cookie, quello ai siti dei fornitori nella Cookie Policy e i tre link di `app-embed` prima aprivano una nuova scheda senza l'avviso: adesso l'hanno.

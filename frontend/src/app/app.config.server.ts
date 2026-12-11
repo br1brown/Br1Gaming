@@ -6,11 +6,12 @@ import { ApplicationConfig, CSP_NONCE, REQUEST, REQUEST_CONTEXT, TransferState, 
 import { appConfig } from './app.config';
 import { ContestoSito } from './site';
 import type { SiteRenderMode } from './core/engine/siteBuilder';
+import { tonoFisso } from './core/engine/design-system-presets';
 import { SSR_BACKEND_ORIGIN, SSR_API_KEY } from './core/engine/services/base-api.service';
 import { SSR_REQUEST_TIMEOUT } from './core/engine/interceptors/ssr-timeout.interceptor';
 import { LEGAL_FILE_READER } from './core/engine/pages/content.resolver';
 import { SSR_PREVIEW_ENCRYPT_FN, SSR_FRONTEND_ORIGIN } from './core/engine/services/page-meta.service';
-import { AppearanceService, siteOverrides } from './core/engine/services/appearance.service';
+import { computePaletteCached, siteOverrides } from './core/engine/color-system';
 import { serverEnv, getBr1Settings, computeLegalFacts } from './core/engine/server/server-env';
 import { PreviewCrypto } from './core/engine/server/preview-crypto.server';
 import type { SsrRequestContext } from './core/engine/server/request-context';
@@ -164,14 +165,15 @@ const serverConfig: ApplicationConfig = {
             // iniziale (forzato, o naturale del brand: prefers-color-scheme non arriva al server).
             // Nel browser theme-init.js lo corregge sulla preferenza OS prima del primo paint.
             const { colorTema, aspetto } = ContestoSito.config;
-            const palette = AppearanceService.computePaletteCached(colorTema, siteOverrides());
-            const tone = aspetto.tono.forza ?? palette.naturalTone;
+            const palette = computePaletteCached(colorTema, siteOverrides(), aspetto.tono.visibili);
+            const forza = tonoFisso(aspetto.tono.sito);
+            const tone = forza ?? palette.naturalTone;
             doc.documentElement.setAttribute('data-bs-theme', tone);
 
             // <meta name="theme-color">: un solo meta senza media se il tono è forzato (coerente
             // col resto della pagina), altrimenti light + dark per la barra del browser / PWA.
-            const themeColorEntries: readonly [string | null, string][] = aspetto.tono.forza
-                ? [[null, aspetto.tono.forza === 'light' ? palette.colorBaseLt : palette.colorBaseDk]]
+            const themeColorEntries: readonly [string | null, string][] = forza
+                ? [[null, forza === 'light' ? palette.colorBaseLt : palette.colorBaseDk]]
                 : [
                     ['(prefers-color-scheme:light)', palette.colorBaseLt],
                     ['(prefers-color-scheme:dark)', palette.colorBaseDk],

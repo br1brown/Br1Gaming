@@ -13,7 +13,7 @@
     /* L'input vero è .visually-hidden (clippato a 1px, e con lui l'anello di focus globale): il
        focus da tastiera si mostra sul riquadro che lo contiene, come nel markdown editor. */
     &:has(input:focus-visible) {
-        outline: var(--focusRingWidth) solid var(--focusRingColor);
+        outline: var(--bs-focus-ring-width) solid var(--tone-focus-color);
         outline-offset: var(--focusRingOffset);
     }
 }
