@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, ViewEncapsulation, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, ViewEncapsulation, afterRenderEffect, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { CookieConsentService } from '../../services/cookie-consent.service';
 import { AppearanceService } from '../../services/appearance.service';
@@ -9,6 +9,9 @@ import { MarkdownLitePipe } from '../../pipes/markdown-lite.pipe';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { injectIsBrowser } from '../../utils/platform';
 import { observeHeight } from '../../utils/element-height';
+
+/** Id del pannello delle preferenze nella Cookie Policy: chiusa la barra su quella pagina, il focus va lì. */
+const COOKIE_PANEL_ID = 'preferenze-cookie';
 
 @Component({
     selector: 'app-cookie-banner',
@@ -23,8 +26,10 @@ export class CookieBannerComponent {
     private readonly translate = inject(TranslateService);
     private readonly pageMeta = inject(PageMetaService);
     /** Pulsante di riapertura a schermo: consenso già dato, fuori dalla Cookie Policy (lì c'è il pannello). */
-    readonly reopenVisible = computed(() => this.cookieConsent.responded()
-        && !(ContestoSito.config.cookiePolicy != null && this.pageMeta.currentPageType() === ContestoSito.config.cookiePolicy));
+    readonly reopenVisible = computed(() => this.cookieConsent.responded() && !this.onCookiePolicy());
+    /** Sulla Cookie Policy le preferenze sono nel pannello della pagina, non nel pulsante flottante. */
+    private readonly onCookiePolicy = computed(() =>
+        ContestoSito.config.cookiePolicy != null && this.pageMeta.currentPageType() === ContestoSito.config.cookiePolicy);
 
     /** `'discreto'` (default): FAB di riapertura più piccolo del `.fab`
      *  standard. `'standard'`: stessa dimensione di `.fab` (es. `back-to-top`) — il LATO
@@ -39,6 +44,7 @@ export class CookieBannerComponent {
      * preferenze senza riaprire il banner. Default `false` = comportamento banner classico.
      */
     readonly panelMode = input<boolean>(false);
+    readonly panelId = COOKIE_PANEL_ID;
 
     /** Consenso salvato, e se i toggle lo devono seguire: in modalità pannello, dopo una risposta
      *  (prima vale il default, tutto spento), anche quando cambia altrove (banner fisso). `accepted*`
@@ -62,9 +68,19 @@ export class CookieBannerComponent {
 
     /** Barra fissa in fondo, presente finché manca una risposta (mai in modalità pannello). */
     private readonly barEl = viewChild<ElementRef<HTMLElement>>('barEl');
+    /** Pulsante flottante di riapertura. */
+    private readonly fabEl = viewChild<ElementRef<HTMLElement>>('fabEl');
+    /** Dove va il focus al prossimo disegno: nella barra appena riaperta, o al pulsante flottante dopo la chiusura. */
+    private readonly focusPending = signal<'bar' | 'fab' | null>(null);
 
     constructor() {
         if (!injectIsBrowser()) return;
+        afterRenderEffect(() => {
+            const target = this.focusPending() === 'bar' ? this.barEl() : this.focusPending() === 'fab' ? this.fabEl() : undefined;
+            if (!target) return;
+            untracked(() => this.focusPending.set(null));
+            target.nativeElement.focus();
+        });
         // Altezza reale della barra → --cookieBarOffset su <html>: lo scroll-padding in fondo tiene il
         // focus fuori da sotto la barra (WCAG 2.4.11). Tolta quando la barra sparisce.
         const rootStyle = document.documentElement.style;
@@ -117,11 +133,23 @@ export class CookieBannerComponent {
         return this.translate.translate('introBannerCookie', path);
     });
 
+    /** Riapre la barra dal pulsante flottante: i toggle ripartono dal consenso salvato, e la barra prende il focus, che
+     *  altrimenti resterebbe sul pulsante (sparito con la riapertura) e ripartirebbe dall'inizio della pagina. */
     reopen(): void {
         this.pendingTechnicalOptional.set(this.cookieConsent.technicalOptionalAccepted());
         this.pendingAnalytics.set(this.cookieConsent.analyticsAccepted());
         this.pendingProfiling.set(this.cookieConsent.profilingAccepted());
         this.cookieConsent.reopen();
+        this.focusPending.set('bar');
+    }
+
+    /** Alla chiusura della barra il focus, se era dentro, va al pulsante flottante che compare al suo posto, o sulla
+     *  Cookie Policy al pannello delle preferenze: senza, sparirebbe con la barra e ripartirebbe dall'inizio della pagina. */
+    private returnFocusAfterClose(): void {
+        const bar = this.barEl()?.nativeElement;
+        if (this.panelMode() || !bar?.contains(document.activeElement)) return;
+        if (this.onCookiePolicy()) queueMicrotask(() => document.getElementById(COOKIE_PANEL_ID)?.focus());
+        else this.focusPending.set('fab');
     }
 
     accept(): void {
@@ -139,6 +167,7 @@ export class CookieBannerComponent {
     }
 
     saveSelected(): void {
+        this.returnFocusAfterClose();
         this.cookieConsent.saveSelected(
             this.pendingTechnicalOptional(),
             this.pendingAnalytics(),

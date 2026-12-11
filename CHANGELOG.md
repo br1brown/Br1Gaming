@@ -2,6 +2,51 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Footer ripensato: mattoncini e colonne, titoli, landmark, social e marchio (breaking)
+
+Struttura e semantica del footer
+- I titoli di colonna sono titoli veri: `h2`, `h3` nei sottogruppi, `h4` più in basso, tutti con la scala di `.h6`, il font e lo stile dei titoli del design system più `footer.titoli`; prima erano `span`. Il colore è quello del testo del footer, non quello dei titoli della pagina, che sul fondo del footer poteva non avere contrasto.
+- Il `<nav aria-label="Navigazione footer">` non avvolge più tutto il footer. Una colonna fatta solo di link è un `<nav>` col nome del suo titolo; le colonne di dati, contatti e social stanno nel `<footer>` con il nome sulla lista. Si decide sulle voci già filtrate dal login.
+- Riaprire il banner dal pulsante flottante porta il focus nel banner, e alla chiusura lo riporta al pulsante (sulla Cookie Policy, al pannello delle preferenze). Prima il focus restava sul pulsante, lontano dai comandi, e chiudendo finiva all'inizio della pagina.
+
+Mattoncini e colonne
+- In cima al footer in `nav.ts` ci sono solo gruppi: ogni `addGroup` di primo livello è un mattoncino, una cella della griglia col suo titolo. Dentro un gruppo resta tutto (`addPage`, `addLink`, `addField`, `addText`, `addSocialLink`, `addCustom`, sottogruppi). La fascia delle pagine legali in fondo non è un mattoncino.
+- `colonne` su un `addGroup`, a ogni livello (default 1, un elenco): le voci del gruppo in colonne interne, dall'alto in basso e poi nella colonna dopo, senza spezzare un sottogruppo. Dove non stanno (mai sotto 10rem l'una) se ne mostrano meno, fino a una sul telefono. Un gruppo «Policy» con cinque link e `colonne: 5` è una riga di cinque link affiancati.
+- `footer.colonne` (`1`–`6` o `null`, default `null`) nel design system: le colonne del footer per tutto il sito. Con un numero ogni mattoncino occupa una colonna, o quante dice la sua `larghezza` (`f.addGroup('contatti', g => …, { larghezza: 2 })`; di serie le sue colonne interne), mai più di `colonne`; a riga piena si va a capo, nell'ordine di `nav.ts`, e uno spazio che il mattoncino dopo non riempie resta vuoto. Dove N colonne non entrano nel footer (un telefono) torna la griglia libera e ogni mattoncino vale 1. Con `null` la griglia libera di prima, tante colonne quante ne entrano: `larghezza` non conta, e un gruppo con colonne interne prende la riga intera. Chi estende un preset con le colonne fissate le eredita; i preset del template non ne fissano. `generate:statics` avvisa quando le colonne non entrano mai alla larghezza delle pagine che mostrano il footer (anche quella dei ruoli).
+
+Aspetto, dal design system
+- `footer.social` (`'fila'` di serie, o `'elenco'`): i profili uno dopo l'altro in una riga di icone, col nome della rete come nome accessibile; prima ogni profilo era una riga con icona e nome.
+- `footer.marchio` (`true` di serie): primo mattoncino con icona e nome del sito (quelli di `navbar.marchio`) e la descrizione, che lascia la riga in fondo (in stampa resta lì). Con `footer.colonne` occupa 2 colonne, o quante ne dice un numero (`marchio: 1`). `false` lo toglie e la descrizione torna in fondo. Senza icona, nome né descrizione non occupa niente.
+- `footer.titoli`: lo stile dei titoli dentro il footer (`h1`-`h6`, `.h1`-`.h6`, `.display-*` in `.site-footer`, anche quelli messi dal progetto con `addCustom`), proprietà CSS come `font.stile`, sopra lo stile dei titoli del sito. Di serie (`STILE_TITOLI_FOOTER`) piccoli, in grassetto, maiuscoli e spaziati, come le etichette di prima ma nel font dei titoli; `null` lo toglie e nel footer i titoli sono come gli altri, un oggetto prende il posto di quello di serie.
+- Nessuno di questi è un campo del ruolo: il footer resta lo stesso su ogni pagina.
+- Un valore `'code'` (P.IVA, REA, codice fiscale, `addText(…, { kind: 'code' })`) è un `<code>` nel colore del testo invece di una pastiglia, e va a capo dentro la colonna; un `'badge'` lungo va a capo anche lui. Prima uscivano dalla cella (fino allo scorrimento orizzontale della pagina) e sul telefono venivano tagliati.
+- In un gruppo con colonne interne i sottogruppi in testa alle colonne partono alla stessa altezza.
+
+Fascia in fondo, sottogruppi e messaggi
+- La fascia accanto al copyright ha un resolver suo in `nav.ts`, `legalStrip`, come `footer`: di serie (`defaultLegalStripResolver`) la Mappa del sito e le pagine legali; si estende chiamando il default e aggiungendo `addPage`/`addLink`, e `() => {}` la spegne. `ctx.legalPages` dà le pagine di serie nel loro ordine, per una fascia o un gruppo scritti a mano: prima chi spegneva la fascia per rimettere le policy in un gruppo perdeva la Mappa del sito, che non era fra quelle. Un `legalStrip` che lancia ricade sulla fascia di serie.
+- Una pagina senza titolo (la home della demo) compare nei menu, header, footer e fascia, col nome del sito: prima era un link senza testo e senza nome accessibile.
+- I gruppi annidati sono al massimo quattro, il mattoncino compreso, e lo dicono i tipi: al quarto livello `addGroup` non c'è e un quinto non compila (prima compilava e a runtime faceva sparire tutto il footer). Per una funzione che riempie un gruppo a qualunque livello c'è il tipo `FooterGroupContent`.
+- L'avviso su una `larghezza` non valida dice quanto vale davvero (le colonne interne del gruppo, se ne ha).
+- Un errore del design system dice dove è scritto: «demo.design-system.ts:12, esteso da carta.design-system.ts:7» invece di «extendDesignSystem(...)» (il file viene dallo stack: in `generate:statics` c'è sempre, nel bundle del browser no). `footer.colonne: 'auto'` spiega che oggi è `null`.
+- Un testo senza spazi (una PEC lunga, un URL) andava oltre la colonna: adesso va a capo dentro la sua. In un contenitore più stretto della colonna minima (10rem, dal tema: `FOOTER_COLONNA_MIN_REM`) la colonna si stringe invece di sforare.
+
+Footer di serie
+- **Dati societari** raccoglie tutto ciò che dice chi è la società: ragione sociale, sede legale, P.IVA/C.F., registro imprese, REA, albo professionale, codice SDI, rappresentante legale.
+- Campo nuovo `datiSocietari.albo` nell'identità (schema, `SiteIdentity`, DTO) e `FooterField.Albo`: l'iscrizione a un albo o ordine professionale, una stringa scritta come va pubblicata («Ordine degli Ingegneri di Milano n. 1234»), che il D.Lgs. 70/2003 chiede ai professionisti. Come il REA: assente non compare, valorizzato sta nella colonna «Dati societari» del footer di serie e nella sezione identità delle Note legali. **Contatti** tiene solo i recapiti: telefono, email, PEC, orari.
+- Titolare del trattamento e DPO passano in una colonna nuova, **Protezione dei dati** (chiave `privacyAzienda`), che compare solo se l'identità li dichiara. Sotto il loro nome l'email porta l'etichetta «Email» invece di ripetere il ruolo, anche nelle pagine legali.
+
+Al merge
+- Gli stili e i test di progetto sul footer vanno rivisti: `.footer-group-title` e `.footer-subgroup-title` non esistono più; i titoli sono `h2`/`h3`/`h4` e prendono le regole globali del progetto su quei tag; un selettore che contava su un `<nav>` unico intorno alle colonne e un test che cerca il landmark «Navigazione footer» vanno rivisti: ora è un `<nav>` per ogni colonna di soli link.
+- I titoli del footer seguono font e stile dei titoli del sito, più l'etichetta di `footer.titoli`: per averli come gli altri titoli, `footer: { titoli: null }`. Una regola del progetto sui titoli dentro `.site-footer` va confrontata con quella di serie, che ha un selettore più pesante di `.h6`.
+- I profili social in colonna diventano una fila di icone: per tenere l'elenco, `footer: { social: 'elenco' }`.
+- Il footer ha un mattoncino in più in testa, il marchio, e la descrizione del sito si sposta lì: per tornare a prima, `footer: { marchio: false }`.
+- `f.addPage` e `f.addLink` fuori da un gruppo non compilano più (`FooterSectionBuilder` ha solo `addGroup`): prima finivano in una riga di link sotto le colonne. Si avvolgono in un `addGroup` col loro titolo; per tenerli affiancati, `{ colonne: N }` con N i link.
+- `f.hideLegalStrip()` non esiste più: diventa `legalStrip: () => {}` in `nav.ts`, accanto a `footer`. Un gruppo che rimetteva a mano le policy da `ContestoSito.config.legalPages` può partire da `ctx.legalPages`, che ha anche la Mappa del sito. `ContestoSito.getLegalFooterLinks()` lascia il posto a `ContestoSito.legalStripPages` (i `PageType`, non i link risolti); `ShellNavService.hideLegalStrip` a `ShellNavService.legalStrip` (i link della fascia).
+- Un `nav.ts` con cinque gruppi annidati non compila più: va appiattito (a runtime faceva già sparire il footer). Una funzione di progetto tipizzata `FooterGroupBuilder` e chiamata dentro un sottogruppo non compila: il suo parametro diventa `FooterGroupContent`, o `FooterGroupBuilder<2>` e simili se aggiunge sottogruppi.
+- P.IVA, REA e gli altri codici del footer non sono più pastiglie: uno stile di progetto sul loro `.badge` si toglie.
+- `FooterEntry` (le voci risolte, `ShellNavService.footer()`) è sempre un gruppo, con `larghezza`, `colonne` e `key`. La chiave i18n `footerNav` non c'è più.
+- Una regola di progetto su `.footer-nav-groups` per fissare le colonne si toglie e si usa `footer.colonne`.
+
 ### og:image ricavate dal design system (breaking)
 
 L'og:image era il brand pieno con un testo bianco o nero, e la favicon finiva sotto il fondo. Ora prende l'aspetto del sito.

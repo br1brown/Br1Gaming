@@ -247,6 +247,22 @@ export const BACK_TO_TOP_SOGLIA_PX: Record<BackToTopSoglia, number> = {
     tardiva: 600,
 };
 
+/** Profili social nel footer (`footer.social`): icone in fila o un elenco con i nomi. */
+export type FooterSocial = 'fila' | 'elenco';
+
+/** Colonne del footer (`footer.colonne`), e quante ne occupa un mattoncino (`larghezza` in `nav.ts`, il marchio). */
+export type FooterColonne = 1 | 2 | 3 | 4 | 5 | 6;
+
+/** Un numero di colonne del footer valido: intero da 1 a 6. */
+export function isFooterColonne(v: unknown): v is FooterColonne {
+    return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 6;
+}
+
+/** Larghezza minima di una colonna del footer, in rem: sotto, la colonna va a capo (`nav/_footer.scss`, via il tema). */
+export const FOOTER_COLONNA_MIN_REM = 10;
+/** Spazio fra le colonne del footer, in rem: il `--space-5` di Bootstrap (`$spacers` 5 = 3rem), lo stesso di `nav/_footer.scss`. */
+export const FOOTER_SPAZIO_REM = 3;
+
 /** Bottone di riapertura del cookie banner: `'discreto'` (default, più piccolo) o `'standard'` come gli altri FAB. */
 export type CookieReopenStile = 'discreto' | 'standard';
 
@@ -349,6 +365,10 @@ export type StileFont = Readonly<Omit<CssProperties<string & {}, string & {}>, '
 
 /** `font.stile`: un `StileFont` per ruolo o per chiave di un aggiuntivo. */
 export type StileFontPerRuolo = Readonly<{ principale?: StileFont; mono?: StileFont; titoli?: StileFont } & Record<string, StileFont | undefined>>;
+
+/** Lo stile di serie dei titoli nel footer (`footer.titoli`): un'etichetta piccola, in grassetto, maiuscola e spaziata, nel
+ *  font dei titoli. */
+export const STILE_TITOLI_FOOTER: StileFont = { fontSize: 'var(--fs-sm)', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: 'var(--ls-wide)' };
 
 /** Come si presenta il testo dei bottoni (`bottoni.stile`): le proprietà tipografiche di CSS, coi tipi di `csstype`.
  *  Solo queste: colori, misure e bordi dei bottoni sono di Bootstrap e del tema (varianti, `elevazione.angoli`,
@@ -483,6 +503,23 @@ export interface DesignSystemPreset {
     footer?: {
         /** `false`: niente footer su nessuna pagina, qualunque ruolo. Default `true`. */
         show?: boolean;
+        /** Colonne del footer: ogni gruppo di primo livello di `nav.ts` e il marchio sono un mattoncino, che ne occupa una
+         *  o quante dice la sua `larghezza`; a riga piena si va a capo. Dove N colonne non entrano (un telefono, o una
+         *  larghezza del sito troppo stretta) il footer torna alla griglia di `null`. `null` (default): tante colonne quante
+         *  ne entrano, tutte uguali, e le larghezze non contano. */
+        colonne?: FooterColonne | null;
+        /** Come stanno i profili social (`addSocialLink`) in una colonna: `'fila'` (default), icone una accanto all'altra col
+         *  nome della rete come nome accessibile; `'elenco'`, una riga per profilo con l'icona e il nome. Vale per i profili
+         *  uno dopo l'altro: le altre voci della colonna restano in elenco. */
+        social?: FooterSocial;
+        /** Primo mattoncino con icona, nome e descrizione del sito, link alla home. Icona e nome seguono `navbar.marchio`; la
+         *  descrizione esce dalla riga in fondo al footer e sta qui. `true` (default) occupa 2 colonne, un numero quante ne
+         *  dice (con `colonne`), `false` lo toglie e la descrizione torna nella riga in fondo. */
+        marchio?: boolean | FooterColonne;
+        /** Lo stile dei titoli dentro il footer (`h1`-`h6`, `.h1`-`.h6`, `.display-*`), sopra quello dei titoli del sito
+         *  (`font.titoli`, `font.stile.titoli`): proprietà CSS come `font.stile`. Assente vale `STILE_TITOLI_FOOTER` (piccoli,
+         *  in grassetto, maiuscoli e spaziati); `null` lo toglie e nel footer i titoli sono come gli altri. */
+        titoli?: StileFont | null;
     };
     social?: {
         /** Loghi del sito al posto delle icone di serie: rete (`instagram`, `facebook`… come la riconosce `app-social-link`) →
@@ -737,7 +774,7 @@ const REGOLE_GRUPPI: { [G in Gruppo]: Record<keyof NonNullable<DesignSystemPrese
         marchio: { icona: 'boolean', nome: 'boolean', dimensioneIcona: valoriDi<DimensioneIcona>({ media: 1, grande: 1 }), font: 'a parte' },
         badgeNotifiche: valoriDi<BadgeNotifiche>({ numero: 1, puntino: 1 }),
     },
-    footer: { show: 'boolean' },
+    footer: { show: 'boolean', colonne: 'a parte', social: valoriDi<FooterSocial>({ fila: 1, elenco: 1 }), marchio: 'a parte', titoli: 'a parte' },
     social: { icone: 'a parte' },
     breadcrumb: { show: 'boolean', stile: valoriDi(BREADCRUMB_SEPARATORE), maxVoci: 'a parte' },
     fab: { tornaSuSoglia: valoriDi(BACK_TO_TOP_SOGLIA_PX), cookie: valoriDi<CookieReopenStile>({ discreto: 1, standard: 1 }) },
@@ -906,6 +943,24 @@ export function validateDesignSystemPreset(name: string, preset: DesignSystemPre
         throw new Error(`[DesignSystem] "${name}".navbar.marchio.font=${JSON.stringify(fontMarchio)}: dev'essere una chiave di font.aggiuntivi `
             + `(${Object.keys(preset.font?.aggiuntivi ?? {}).join(', ') || 'nessuna dichiarata'}).`);
     }
+    const colonne: unknown = preset.footer?.colonne;
+    if (colonne != null && !isFooterColonne(colonne)) {
+        // String(): JSON.stringify scriverebbe "null" per NaN e Infinity, un messaggio che indica il valore sbagliato.
+        throw new Error(
+            `[DesignSystem] "${name}".footer.colonne=${typeof colonne === 'number' ? String(colonne) : JSON.stringify(colonne)} non valido: ` +
+            `deve essere un intero da 1 a 6 oppure null (tante quante ne entrano, il default).` +
+            (colonne === 'auto' ? ` 'auto' non esiste più: è null, o il campo tolto.` : '')
+        );
+    }
+    const marchioFooter: unknown = preset.footer?.marchio;
+    if (marchioFooter !== undefined && typeof marchioFooter !== 'boolean' && !isFooterColonne(marchioFooter)) {
+        throw new Error(
+            `[DesignSystem] "${name}".footer.marchio=${typeof marchioFooter === 'number' ? String(marchioFooter) : JSON.stringify(marchioFooter)} ` +
+            `non valido: true, false o le colonne che occupa, un intero da 1 a 6.`
+        );
+    }
+    const titoliFooter: unknown = preset.footer?.titoli;
+    if (titoliFooter != null) checkStileFont(name, 'footer.titoli', 'titoli', titoliFooter);
     const maxItems = preset.breadcrumb?.maxVoci;
     if (maxItems !== undefined && maxItems !== 'none' && (!Number.isInteger(maxItems) || maxItems < 3)) {
         throw new Error(
@@ -1066,25 +1121,32 @@ function checkStili(name: string, font: DesignSystemPreset['font']): void {
                 `Ammessi: ${ammesse.map(a => `"${a}"`).join(', ')}.`);
         }
         if (proprieta === undefined) continue;
-        if (!isOggetto(proprieta) || Array.isArray(proprieta)) {
-            throw new Error(`[DesignSystem] "${name}".font.stile["${chiave}"] deve essere un oggetto { proprietà: valore }, come lo style di un componente.`);
+        const ruolo = RUOLI_STILE.includes(chiave as never) ? chiave : `aggiuntivi["${chiave}"]`;
+        checkStileFont(name, `font.stile["${chiave}"]`, ruolo, proprieta);
+    }
+}
+
+/** Valida uno stile di font (`font.stile`, `footer.titoli`): proprietà CSS scritte come in `style`, valori sicuri.
+ *  `campoStile` per i messaggi, `ruolo` quello che sceglie il font. */
+function checkStileFont(name: string, campoStile: string, ruolo: string, proprieta: unknown): void {
+    if (!isOggetto(proprieta) || Array.isArray(proprieta)) {
+        throw new Error(`[DesignSystem] "${name}".${campoStile} deve essere un oggetto { proprietà: valore }, come lo style di un componente.`);
+    }
+    for (const [prop, valore] of Object.entries(proprieta)) {
+        const campo = `${campoStile}.${prop}`;
+        if (PROPRIETA_STILE_VIETATE.has(prop)) {
+            throw new Error(`[DesignSystem] "${name}".${campo}: il font lo sceglie il ruolo (font.${ruolo}), non lo stile.`);
         }
-        for (const [prop, valore] of Object.entries(proprieta)) {
-            const campo = `font.stile["${chiave}"].${prop}`;
-            if (PROPRIETA_STILE_VIETATE.has(prop)) {
-                throw new Error(`[DesignSystem] "${name}".${campo}: il font lo sceglie il ruolo (font.${RUOLI_STILE.includes(chiave as never) ? chiave : `aggiuntivi["${chiave}"]`}), non lo stile.`);
-            }
-            if (!PROPRIETA_STILE_PATTERN.test(prop)) {
-                throw new Error(
-                    `[DesignSystem] "${name}".${campo}: una proprietà si scrive in camelCase, come nello style di un componente ` +
-                    `(textTransform, letterSpacing, WebkitTextStroke).`);
-            }
-            if (valore === undefined) continue;
-            if (!valoreStileValido(valore)) {
-                throw new Error(
-                    `[DesignSystem] "${name}".${campo}=${JSON.stringify(valore)}: atteso un valore CSS, una stringa non vuota ` +
-                    `(senza ; { } < > \\ ! url( né commenti, virgolette chiuse) o un numero finito.`);
-            }
+        if (!PROPRIETA_STILE_PATTERN.test(prop)) {
+            throw new Error(
+                `[DesignSystem] "${name}".${campo}: una proprietà si scrive in camelCase, come nello style di un componente ` +
+                `(textTransform, letterSpacing, WebkitTextStroke).`);
+        }
+        if (valore === undefined) continue;
+        if (!valoreStileValido(valore)) {
+            throw new Error(
+                `[DesignSystem] "${name}".${campo}=${JSON.stringify(valore)}: atteso un valore CSS, una stringa non vuota ` +
+                `(senza ; { } < > \\ ! url( né commenti, virgolette chiuse) o un numero finito.`);
         }
     }
 }
@@ -1217,7 +1279,12 @@ export interface Aspetto {
         marchio: { icona: boolean; nome: boolean; dimensioneIcona: DimensioneIcona; font: string | undefined };
         badgeNotifiche: BadgeNotifiche;
     };
-    footer: { show: boolean };
+    /** `marchio`: colonne che occupa, `null` = niente marchio. */
+    footer: {
+        show: boolean; colonne: FooterColonne | null; social: FooterSocial; marchio: FooterColonne | null;
+        /** `footer.titoli` già in CSS (`stileCss`); vuoto con `null`. */
+        titoli: Readonly<Record<string, string>>;
+    };
     social: { icone: Readonly<Record<string, string>> };
     breadcrumb: { show: boolean; stile: BreadcrumbStile; maxVoci: number | 'none' };
     fab: { tornaSuSoglia: BackToTopSoglia; cookie: CookieReopenStile };
@@ -1284,7 +1351,13 @@ export function risolviAspetto(p: DesignSystemPreset): Aspetto {
             },
             badgeNotifiche: p.navbar?.badgeNotifiche ?? 'numero',
         },
-        footer: { show: p.footer?.show ?? true },
+        footer: {
+            show: p.footer?.show ?? true,
+            colonne: p.footer?.colonne ?? null,
+            social: p.footer?.social ?? 'fila',
+            marchio: p.footer?.marchio === false ? null : p.footer?.marchio === true || p.footer?.marchio === undefined ? 2 : p.footer.marchio,
+            titoli: stileCss(p.footer?.titoli === undefined ? STILE_TITOLI_FOOTER : p.footer.titoli ?? undefined),
+        },
         social: { icone: { ...p.social?.icone } },
         breadcrumb: { show: p.breadcrumb?.show ?? false, stile: p.breadcrumb?.stile ?? 'traccia', maxVoci: p.breadcrumb?.maxVoci ?? 4 },
         fab: { tornaSuSoglia: p.fab?.tornaSuSoglia ?? 'standard', cookie: p.fab?.cookie ?? 'discreto' },
@@ -1366,6 +1439,10 @@ function mergeDesignSystemPreset(base: DesignSystemPreset, patch: Partial<Design
                 ? { ...base.font?.stile?.[k], ...definiti(patch.font?.stile?.[k]) }
                 : patch.font?.stile?.[k]])) as StileFontPerRuolo };
     }
+    // Lo stile dei titoli del footer si fonde proprietà per proprietà, come quello dei font; `null` passa com'è.
+    if (isOggetto(base.footer?.titoli) && isOggetto(patch.footer?.titoli)) {
+        result.footer = { ...result.footer, titoli: { ...base.footer.titoli, ...definiti(patch.footer.titoli) } };
+    }
     if (base.bottoni?.stile || patch.bottoni?.stile) {
         const own = patch.bottoni?.stile;
         result.bottoni = { ...result.bottoni, stile: (isOggetto(own) || own === undefined
@@ -1400,17 +1477,36 @@ type PatchEsatta<P> = P & Partial<DesignSystemPreset>
     & { [G in keyof P & Gruppo]?: SoloCampiNoti<NonNullable<DesignSystemPreset[G]>, NonNullable<P[G]>> }
     & { [K in keyof P & 'ruoloPagina']?: { [R in keyof NonNullable<P[K]>]?: SoloCampiNoti<SpecRuoloPagina, NonNullable<NonNullable<P[K]>[R]>> } };
 
+/** Dove è stato scritto un design system, per i messaggi d'errore: le factory nate da `extendDesignSystem`. */
+const ORIGINE = new WeakMap<DesignSystemFactory, string>();
+
+/** Il file `.ts` (e la riga) che ha chiamato `extendDesignSystem`, letto dallo stack: `undefined` dove lo stack non lo
+ *  dice, come nel bundle del browser. Solo per i messaggi, mai per decidere qualcosa. */
+function fileChiamante(): string | undefined {
+    const righe = new Error().stack?.split('\n') ?? [];
+    for (const riga of righe) {
+        const trovato = /([\w.-]+\.ts):(\d+)(?::\d+)?\)?\s*$/.exec(riga);
+        if (trovato && trovato[1] !== 'design-system-presets.ts') return `${trovato[1]}:${trovato[2]}`;
+    }
+    return undefined;
+}
+
 /** L'unico modo di scrivere un design system: `extendDesignSystem(base, { ...patch })`, patch piatto o funzione del base risolto. */
 export function extendDesignSystem<const P>(
     base: DesignSystemFactory,
     patch: Partial<DesignSystemPreset> | ((resolved: DesignSystemPreset) => PatchEsatta<P>),
 ): DesignSystemFactory {
-    return () => {
+    // Un design system non ha un nome di registro: nei messaggi lo identificano il file che lo scrive e quello del preset
+    // da cui parte (es. "demo.design-system.ts:12, esteso da carta.design-system.ts:7").
+    const qui = fileChiamante();
+    const daBase = ORIGINE.get(base);
+    const nome = qui ? (daBase ? `${qui}, esteso da ${daBase}` : qui) : (daBase ? `esteso da ${daBase}` : 'extendDesignSystem(...)');
+    const factory: DesignSystemFactory = () => {
         const resolved = base();
         const merged = mergeDesignSystemPreset(resolved, typeof patch === 'function' ? patch(resolved) : patch);
-        // Nessun nome di registro da riportare (un design system non ne ha uno): il messaggio
-        // d'errore identifica comunque il campo/valore incriminato.
-        validateDesignSystemPreset('extendDesignSystem(...)', merged);
+        validateDesignSystemPreset(nome, merged);
         return merged;
     };
+    if (qui) ORIGINE.set(factory, qui);
+    return factory;
 }

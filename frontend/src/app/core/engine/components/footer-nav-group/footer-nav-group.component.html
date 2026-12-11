@@ -1,55 +1,86 @@
-<div [class.footer-subgroup]="level() > 0">
-    @if (level() === 0) {
-        <span class="small fw-bold text-uppercase d-block mb-2 footer-group-title">{{ group().label | translate }}</span>
-    } @else {
-        <span class="small fw-semibold d-block mb-1 footer-subgroup-title">{{ group().label | translate }}</span>
+<!-- La colonna è un <nav> se è fatta solo di link (il nome è il titolo), altrimenti un <div> con il nome sulla lista.
+     L'host resta l'elemento della griglia del footer. I titoli sono titoli di Bootstrap: font e stile dei titoli, la scala
+     di .h6 e il colore del testo del footer (--bs-heading-color sul footer), più footer.titoli del design system. -->
+@if (isNav()) {
+    <nav [attr.aria-labelledby]="titoloId">
+        <ng-container *ngTemplateOutlet="corpo; context: { lista: false }" />
+    </nav>
+} @else {
+    <div [class.footer-subgroup]="level() > 0">
+        <ng-container *ngTemplateOutlet="corpo; context: { lista: level() === 0 }" />
+    </div>
+}
+
+<ng-template #corpo let-lista="lista">
+    @if (haTitolo()) {
+        @switch (level()) {
+            @case (0) { <h2 class="h6 mb-2" [id]="titoloId">{{ group().label | translate }}</h2> }
+            @case (1) { <h3 class="h6 mb-1" [id]="titoloId">{{ group().label | translate }}</h3> }
+            @default { <h4 class="h6 mb-1" [id]="titoloId">{{ group().label | translate }}</h4> }
+        }
     }
-    <ul class="list-unstyled mb-0">
-        @for (child of group().children; track footerLeafKey(child)) {
-            <li class="my-1">
-                @switch (child.kind) {
-                    @case ('group') {
-                        <app-footer-nav-group [group]="child" [level]="level() + 1" [class]="child.itemClass" />
-                    }
-                    @case ('link') {
-                        <app-nav-link [link]="child" cssClass="d-block small py-2" [class]="child.itemClass" />
-                    }
-                    @case ('value') {
-                        <span class="small" [class]="child.itemClass">
-                            @if (child.label) { <span>{{ child.label | translate }}:</span>&nbsp; }
-                            @switch (child.itemKind) {
-                                @case ('code') {
-                                    <span class="badge rounded-pill border bg-body-secondary text-body font-monospace fw-normal">{{ child.value }}</span>
+    <!-- Colonne interne (`colonne` sul gruppo): colonne di testo, dall'alto in basso e poi nella colonna dopo. Lì le voci
+         hanno solo il margine sotto: in cima a una colonna di testo il margine sopra resta solo nella prima. -->
+    <ul class="list-unstyled mb-0" [attr.aria-labelledby]="lista && haTitolo() ? titoloId : null"
+        [class.footer-colonne-interne]="colonneInterne() > 1" [style.--colonneInterne]="colonneInterne() > 1 ? colonneInterne() : null">
+        @for (riga of righe(); track chiaveRiga(riga)) {
+            @if (riga.fila) {
+                <li [class.my-1]="colonneInterne() === 1" [class.mb-1]="colonneInterne() > 1">
+                    <ul class="list-unstyled d-flex flex-wrap gap-2 mb-0">
+                        @for (s of riga.voci; track s.url) {
+                            <li><app-social-link [value]="s.url" [label]="nomeSocial(s)" [showLabel]="false" [class]="s.itemClass" /></li>
+                        }
+                    </ul>
+                </li>
+            } @else {
+                @let child = riga.voce;
+                <li [class.my-1]="colonneInterne() === 1" [class.mb-1]="colonneInterne() > 1">
+                    @switch (child.kind) {
+                        @case ('group') {
+                            <app-footer-nav-group [group]="child" [level]="level() + 1" [class]="child.itemClass" />
+                        }
+                        @case ('link') {
+                            <app-nav-link [link]="child" cssClass="d-block small py-2" [class]="child.itemClass" />
+                        }
+                        @case ('value') {
+                            <span class="small" [class]="child.itemClass">
+                                @if (child.label) { <span>{{ child.label | translate }}:</span>&nbsp; }
+                                <!-- Un valore lungo (un IBAN, un codice) va a capo dentro la cella: mai troncato, mai fuori dal footer. -->
+                                @switch (child.itemKind) {
+                                    @case ('code') {
+                                        <code class="text-reset">{{ child.value }}</code>
+                                    }
+                                    @case ('badge') {
+                                        <!-- Badge "surface" (bg-body): garantisce contrasto rispetto al footer scuro (Non-text Contrast).
+                                             Uso text-*-emphasis invece di text-* standard perché Bootstrap calcola
+                                             le varianti emphasis apposta per garantire 4.5:1 (WCAG AA) su sfondi body/subtle.
+                                             text-wrap/text-start/lh-sm: il badge di Bootstrap non va a capo, uno lungo uscirebbe dalla cella; a capo, righe distanziate. -->
+                                        <span class="badge rounded-pill border bg-body text-wrap text-start lh-sm"
+                                              [class.border-success]="child.tone === 'success'" [class.text-success-emphasis]="child.tone === 'success'"
+                                              [class.border-secondary]="child.tone === 'secondary'" [class.text-body-emphasis]="child.tone === 'secondary'"
+                                              [class.border-warning]="child.tone === 'warning'" [class.text-warning-emphasis]="child.tone === 'warning'"
+                                              [class.border-danger]="child.tone === 'danger'" [class.text-danger-emphasis]="child.tone === 'danger'"
+                                              [class.border-info]="child.tone === 'info'" [class.text-info-emphasis]="child.tone === 'info'"
+                                              [class.border-primary]="child.tone === 'primary'" [class.text-primary-emphasis]="child.tone === 'primary'">{{ child.value }}</span>
+                                    }
+                                    @default { <strong>{{ child.value }}</strong> }
                                 }
-                                @case ('badge') {
-                                    <!-- Badge "surface" (bg-body): garantisce contrasto rispetto al footer scuro (Non-text Contrast).
-                                         Uso text-*-emphasis invece di text-* standard perché Bootstrap calcola
-                                         le varianti emphasis apposta per garantire 4.5:1 (WCAG AA) su sfondi body/subtle. -->
-                                    <span class="badge rounded-pill border bg-body"
-                                          [class.border-success]="child.tone === 'success'" [class.text-success-emphasis]="child.tone === 'success'"
-                                          [class.border-secondary]="child.tone === 'secondary'" [class.text-body-emphasis]="child.tone === 'secondary'"
-                                          [class.border-warning]="child.tone === 'warning'" [class.text-warning-emphasis]="child.tone === 'warning'"
-                                          [class.border-danger]="child.tone === 'danger'" [class.text-danger-emphasis]="child.tone === 'danger'"
-                                          [class.border-info]="child.tone === 'info'" [class.text-info-emphasis]="child.tone === 'info'"
-                                          [class.border-primary]="child.tone === 'primary'" [class.text-primary-emphasis]="child.tone === 'primary'">{{ child.value }}</span>
-                                }
-                                @default { <strong>{{ child.value }}</strong> }
-                            }
-                        </span>
+                            </span>
+                        }
+                        @case ('hours') {
+                            <app-opening-hours class="small" [hours]="child.hours" [label]="child.label | translate" [accordion]="true" [class]="child.itemClass" />
+                        }
+                        @case ('social') {
+                            <app-social-link class="small" [value]="child.url" [label]="child.label ?? ''" [showLabel]="true" [class]="child.itemClass" />
+                        }
+                        @case ('custom') {
+                            <span class="small" [class]="child.itemClass">
+                                <ng-container *ngComponentOutlet="child.component; inputs: child.inputs ?? {}" />
+                            </span>
+                        }
                     }
-                    @case ('hours') {
-                        <app-opening-hours class="small" [hours]="child.hours" [label]="child.label | translate" [accordion]="true" [class]="child.itemClass" />
-                    }
-                    @case ('social') {
-                        <app-social-link class="small" [value]="child.url" [label]="child.label ?? ''" [showLabel]="true" [class]="child.itemClass" />
-                    }
-                    @case ('custom') {
-                        <span class="small" [class]="child.itemClass">
-                            <ng-container *ngComponentOutlet="child.component; inputs: child.inputs ?? {}" />
-                        </span>
-                    }
-                }
-            </li>
+                </li>
+            }
         }
     </ul>
-</div>
+</ng-template>

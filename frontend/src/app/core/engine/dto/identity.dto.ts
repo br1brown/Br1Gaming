@@ -23,6 +23,8 @@ export interface LegalRole {
 export interface CompanyDetails {
     registroImprese?: string;
     numeroRea?: string;
+    /** Iscrizione a un albo o ordine professionale, scritta come va pubblicata (ordine, numero). */
+    albo?: string;
     capitaleSociale?: number;
     capitaleInteramenteVersato?: boolean;
     isSocioUnico?: boolean;

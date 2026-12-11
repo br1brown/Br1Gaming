@@ -15,6 +15,8 @@ export type { FooterEntry, FooterGroupChild, FooterFieldDeps, FooterItemKind };
 /** Voci di navigazione della shell: dato risolvibile a runtime (non struttura del sito come le rotte). Vedi `services/shell-nav.service.ts`. */
 export type NavLink = {
     label: string;
+    /** `label` è già il testo da mostrare (il nome del sito per una pagina senza titolo), non una chiave i18n. */
+    testo?: boolean;
     /** Path o URL finale, con eventuali segmenti `:xxx` già sostituiti; senza query string (va in `queryParams` a parte). */
     path: string;
     isExternal: boolean;
@@ -129,7 +131,7 @@ export function createNavSectionBuilder(target: RawNavItem[]): NavSectionBuilder
 /** Risolve un `PageType` in path/titolo/isExternal per una lingua — iniettata da chi chiama
  *  `resolveNavItems` (tipicamente `ContestoSito.getPageInfo`), per non legare questo modulo
  *  a `siteBuilder.ts`/`ContestoSito` più di quanto serva. */
-export type PageInfoLookup = (type: PageType, lang: string) => { title: string; path: string; isExternal: boolean; requiresAuth?: boolean; requiresRole?: readonly string[] } | null;
+export type PageInfoLookup = (type: PageType, lang: string) => { title: string; titoloTesto?: boolean; path: string; isExternal: boolean; requiresAuth?: boolean; requiresRole?: readonly string[] } | null;
 
 /**
  * Risolve gli item grezzi di navigazione in `NavLink` finali per una data lingua: i riferimenti
@@ -145,7 +147,7 @@ export function resolveNavItems(items: RawNavItem[], lookupPage: PageInfoLookup,
                 }
                 if (!entry) return null;
                 const path = applyPathParams(entry.path, item.params, `addPage("${String(item.type)}")`);
-                return { label: item.label ?? entry.title, path, isExternal: entry.isExternal, queryParams: item.queryParams, authOnly: item.authOnly ?? entry.requiresAuth, requiresRole: item.requiresRole ?? entry.requiresRole, itemClass: item.itemClass };
+                return { label: item.label ?? entry.title, testo: !item.label && entry.titoloTesto, path, isExternal: entry.isExternal, queryParams: item.queryParams, authOnly: item.authOnly ?? entry.requiresAuth, requiresRole: item.requiresRole ?? entry.requiresRole, itemClass: item.itemClass };
             }
             if (isRawGroup(item)) {
                 const children = resolveNavItems(item.children, lookupPage, lang);
@@ -211,6 +213,9 @@ export interface ShellNavContext {
     lang: string;
     getPath: (type: PageType, lang: string) => string | null;
     identity: Identity | null;
+    /** Le pagine della fascia legale di serie, nel loro ordine: la Mappa del sito (se accesa), poi le pagine di `legal`
+     *  in `site.ts`. Per una fascia o un gruppo scritti a mano che partono da queste. */
+    legalPages: readonly PageType[];
 }
 
 /** Sorgente delle voci di header/footer: sincrona o async (se dipende da un'API). Vedi services/shell-nav.service.ts. */
@@ -218,6 +223,9 @@ export interface ShellNavResolver {
     header?: (nav: NavSectionBuilder, ctx: ShellNavContext) => void | Promise<void>;
     /** Superset del builder header: ogni gruppo (`FooterGroupBuilder`) accetta anche `addField`/`addText`/`addSocialLink`. Vedi footer-content.ts. */
     footer?: (nav: FooterSectionBuilder, ctx: ShellNavContext) => void | Promise<void>;
+    /** La fascia in fondo al footer, accanto al copyright (default: `defaultLegalStripResolver`, Mappa del sito e pagine
+     *  legali). Per toglierne o aggiungerne una voce si parte dal default; `() => {}` la spegne. */
+    legalStrip?: (strip: LegalStripBuilder, ctx: ShellNavContext) => void | Promise<void>;
     /** Riga "small print" (default: `defaultFooterCopyright`). Passa da `markdownLite` (stesso sottoinsieme del banner cookie: `[testo](url)`/`**grassetto**`). */
     footerCopyright?: (ctx: ShellNavContext) => string | Promise<string>;
     /** Icona brand in navbar; assente → favIcon di default. SE comparire è invece `DesignSystemPreset.showBrandIcon`. */
@@ -227,16 +235,32 @@ export interface ShellNavResolver {
     breadcrumb?: (pageType: PageType, ctx: BreadcrumbContext) => BreadcrumbItem[] | null;
 }
 
-// FOOTER: builder e risoluzione dei gruppi con contenuto misto (link + campi Identity + testo libero).
-// addField/addText/addSocialLink sono disponibili SOLO dentro un addGroup (mai in cima al footer):
-// danno contenuto a una colonna, non sono link sciolti — evita una terza modalità di rendering
-// per la fascia link liberi (FooterLinkRowComponent).
+// FOOTER: builder e risoluzione dei mattoncini. In cima al footer ci sono solo gruppi: ogni `addGroup` di primo livello è un
+// mattoncino, una cella della griglia del footer col suo titolo. Dentro un gruppo, link, pagine, campi dell'identità, testo,
+// social, componenti e sottogruppi, in una colonna o nelle colonne interne del gruppo.
 
-/** Builder disponibile solo dentro un `addGroup` del footer: link/pagine/sottogruppi più contenuti mappati dall'identità o dichiarati a mano. */
-export interface FooterGroupBuilder {
+/** Opzioni di un gruppo del footer, a ogni livello. */
+export interface FooterGroupOptions extends NavItemOptions {
+    /** Colonne interne del gruppo (default 1, un elenco): le voci vanno dall'alto in basso e poi nella colonna dopo, e un
+     *  sottogruppo non si spezza fra due colonne. Dove le colonne non stanno nel gruppo (mai sotto 10rem l'una) se ne
+     *  mostrano meno, fino a una sul telefono. Es. un gruppo «Policy» con cinque link e `colonne: 5`: cinque link affiancati. */
+    colonne?: number;
+}
+
+/** Opzioni di un gruppo di primo livello: in più, quante colonne del footer occupa. */
+export interface FooterCellOptions extends FooterGroupOptions {
+    /** Colonne del footer che il gruppo occupa quando il design system fissa `footer.colonne` (di serie le sue colonne
+     *  interne, altrimenti 1): oltre
+     *  `footer.colonne` vale `footer.colonne`. Con `footer.colonne` a `null`, e dove N colonne non entrano, vale 1. */
+    larghezza?: number;
+}
+
+/** Le voci di un gruppo del footer, senza sottogruppi: link, pagine, contenuti mappati dall'identità o dichiarati a mano. È
+ *  il builder del gruppo più interno ammesso, e il tipo da dare a una funzione di progetto che riempie un gruppo a
+ *  qualunque livello. */
+export interface FooterGroupContent {
     addPage: NavSectionBuilder['addPage'];
     addLink: NavSectionBuilder['addLink'];
-    addGroup: (label: string, configure: (group: FooterGroupBuilder) => void, options?: NavItemOptions) => void;
     /** Campo di `Identity` mappato dall'engine (`FooterField`), nascosto se il sito non lo valorizza. */
     addField: (field: FooterField, options?: { itemClass?: string }) => void;
     /** Chiave/valore libero: `value` non è mai tradotto (è un dato). `skipEmptyValue` (default true) nasconde la voce se `value` è vuoto. */
@@ -247,16 +271,24 @@ export interface FooterGroupBuilder {
     addCustom: (component: Type<unknown>, options?: { inputs?: Record<string, unknown>; itemClass?: string; authOnly?: boolean; requiresRole?: string | readonly string[]; key?: string }) => void;
 }
 
-/** Builder di primo livello del footer: solo `addPage`/`addLink`/`addGroup` (i contenuti mappati
- *  vivono dentro i gruppi, vedi `FooterGroupBuilder`). */
+/** Il livello dopo: il builder di un sottogruppo. */
+type LivelloDopo = { 1: 2; 2: 3; 3: 4 };
+
+/** Builder dentro un `addGroup` del footer, al livello `L` (1 = il mattoncino): le voci di `FooterGroupContent` più i
+ *  sottogruppi. Al quarto gruppo annidato `addGroup` non c'è più: un quinto non compila (oltre, la navigazione lancia). */
+export type FooterGroupBuilder<L extends 1 | 2 | 3 | 4 = 1> = FooterGroupContent & (L extends 1 | 2 | 3
+    ? { addGroup: (label: string, configure: (group: FooterGroupBuilder<LivelloDopo[L]>) => void, options?: FooterGroupOptions) => void }
+    : unknown);
+
+/** Builder di primo livello del footer: solo gruppi, ognuno un mattoncino col suo titolo. */
 export interface FooterSectionBuilder {
-    addPage: NavSectionBuilder['addPage'];
-    addLink: NavSectionBuilder['addLink'];
-    addGroup: (label: string, configure: (group: FooterGroupBuilder) => void, options?: NavItemOptions) => void;
-    /** Disattiva la fascia "small print" delle pagine legali in fondo al footer: per chi le mette a mano
-     *  in un gruppo custom (`addPage(spec.page)` su `ContestoSito.config.legalPages`), senza doppioni. */
-    hideLegalStrip: () => void;
+    addGroup: (label: string, configure: (group: FooterGroupBuilder) => void, options?: FooterCellOptions) => void;
 }
+
+/** Builder della fascia in fondo al footer: una riga di link, senza gruppi. */
+export type LegalStripBuilder = Pick<NavSectionBuilder, 'addPage' | 'addLink'>;
+
+type RawFooterGroup = { kind: 'group'; label: string; children: RawFooterLeaf[]; authOnly?: boolean; requiresRole?: readonly string[]; itemClass?: string; colonne?: number };
 
 type RawFooterLeaf =
     | Extract<RawNavItem, { kind: 'page' }>
@@ -265,30 +297,32 @@ type RawFooterLeaf =
     | { kind: 'text'; label: string; value: string; itemKind?: FooterItemKind; itemClass?: string; skipEmptyValue?: boolean }
     | { kind: 'social'; url: string; label?: string; itemClass?: string; authOnly?: boolean; requiresRole?: readonly string[] }
     | { kind: 'custom'; component: Type<unknown>; inputs?: Record<string, unknown>; itemClass?: string; authOnly?: boolean; requiresRole?: readonly string[]; key?: string }
-    | { kind: 'group'; label: string; children: RawFooterLeaf[]; authOnly?: boolean; requiresRole?: readonly string[]; itemClass?: string };
+    | RawFooterGroup;
 
-export type RawFooterEntry =
-    | Extract<RawNavItem, { kind: 'page' }>
-    | Extract<RawNavItem, { kind: 'link' }>
-    | { kind: 'group'; label: string; children: RawFooterLeaf[]; authOnly?: boolean; requiresRole?: readonly string[]; itemClass?: string };
+/** Un mattoncino grezzo: un gruppo di primo livello e quante colonne del footer occupa. */
+export type RawFooterEntry = RawFooterGroup & { larghezza?: number };
 
-/** Stato accumulato dal `FooterSectionBuilder` durante la callback del resolver: gli item (come
- *  `RawNavItem[]` per l'header) più `hideLegalStrip`, che non è un item ma una decisione a parte
- *  su una fascia del footer che il builder non modella come contenuto. */
-export interface FooterBuildState {
-    entries: RawFooterEntry[];
-    hideLegalStrip: boolean;
+/** Un intero da 1 in su, o `undefined` (il valore di serie) con un avviso in sviluppo che dice qual è. */
+function interoPositivo(valore: number | undefined, campo: string, gruppo: string, diSerie: string): number | undefined {
+    if (valore === undefined) return undefined;
+    if (Number.isInteger(valore) && valore >= 1) return valore;
+    if (isDevMode()) console.warn(`[ShellNav] Footer, gruppo "${gruppo}": ${campo} ${String(valore)} non valida (un intero da 1 in su), ignorata: vale ${diSerie}.`);
+    return undefined;
 }
 
+/** Un gruppo grezzo dalla sua callback: le voci di `configure` più le opzioni comuni a ogni livello. */
+function rawFooterGroup(label: string, configure: (group: FooterGroupBuilder) => void, options: FooterGroupOptions | undefined): RawFooterGroup {
+    const children: RawFooterLeaf[] = [];
+    configure(createFooterGroupBuilder(children));
+    return { kind: 'group', label, children, authOnly: options?.authOnly, requiresRole: roleList(options?.requiresRole), itemClass: options?.itemClass, colonne: interoPositivo(options?.colonne, 'colonne', label, '1') };
+}
+
+/** Lo stesso oggetto a ogni livello: è il tipo `FooterGroupBuilder<L>` a togliere `addGroup` al gruppo più interno. */
 function createFooterGroupBuilder(target: RawFooterLeaf[]): FooterGroupBuilder {
     return {
         addPage: (type, options) => { target.push({ kind: 'page', type, label: options?.label, authOnly: options?.authOnly, requiresRole: roleList(options?.requiresRole), params: options?.params, queryParams: options?.queryParams, itemClass: options?.itemClass }); },
         addLink: (label, path, options) => { target.push({ kind: 'link', label, path, authOnly: options?.authOnly, requiresRole: roleList(options?.requiresRole), params: options?.params, queryParams: options?.queryParams, itemClass: options?.itemClass }); },
-        addGroup: (label, configure, options) => {
-            const children: RawFooterLeaf[] = [];
-            configure(createFooterGroupBuilder(children));
-            target.push({ kind: 'group', label, children, authOnly: options?.authOnly, requiresRole: roleList(options?.requiresRole), itemClass: options?.itemClass });
-        },
+        addGroup: (label, configure, options) => { target.push(rawFooterGroup(label, configure as (group: FooterGroupBuilder) => void, options)); },
         addField: (field, options) => { target.push({ kind: 'field', field, itemClass: options?.itemClass }); },
         addText: (label, value, options) => { target.push({ kind: 'text', label, value, itemKind: options?.kind, itemClass: options?.itemClass, skipEmptyValue: options?.skipEmptyValue }); },
         addSocialLink: (url, label, options) => { target.push({ kind: 'social', url, label, itemClass: options?.itemClass, authOnly: options?.authOnly, requiresRole: roleList(options?.requiresRole) }); },
@@ -296,22 +330,21 @@ function createFooterGroupBuilder(target: RawFooterLeaf[]): FooterGroupBuilder {
     };
 }
 
-/** Strumenti per popolare il footer: stesso `addPage`/`addLink` dell'header, `addGroup` annidato con
- *  `FooterGroupBuilder` (link + campi Identity + testo libero + social, vedi sopra), più
- *  `hideLegalStrip` — scrive tutto in `state`, letto da `resolveFooterItems`/`ShellNavService` a
- *  callback completata. */
-export function createFooterSectionBuilder(state: FooterBuildState): FooterSectionBuilder {
-    const target = state.entries;
+/** Strumenti per popolare il footer: scrive i mattoncini in `target`, letto da `resolveFooterItems` a callback completata. */
+export function createFooterSectionBuilder(target: RawFooterEntry[]): FooterSectionBuilder {
     return {
-        addPage: (type, options) => { target.push({ kind: 'page', type, label: options?.label, authOnly: options?.authOnly, requiresRole: roleList(options?.requiresRole), params: options?.params, queryParams: options?.queryParams, itemClass: options?.itemClass }); },
-        addLink: (label, path, options) => { target.push({ kind: 'link', label, path, authOnly: options?.authOnly, requiresRole: roleList(options?.requiresRole), params: options?.params, queryParams: options?.queryParams, itemClass: options?.itemClass }); },
         addGroup: (label, configure, options) => {
-            const children: RawFooterLeaf[] = [];
-            configure(createFooterGroupBuilder(children));
-            target.push({ kind: 'group', label, children, authOnly: options?.authOnly, requiresRole: roleList(options?.requiresRole), itemClass: options?.itemClass });
+            const gruppo = rawFooterGroup(label, configure, options);
+            const diSerie = gruppo.colonne ? `${gruppo.colonne}, le colonne interne del gruppo` : '1';
+            target.push({ ...gruppo, larghezza: interoPositivo(options?.larghezza, 'larghezza', label, diSerie) });
         },
-        hideLegalStrip: () => { state.hideLegalStrip = true; },
     };
+}
+
+/** Fascia in fondo al footer di DEFAULT (Engine), usata se il progetto non definisce `ShellNavResolver.legalStrip`: la Mappa
+ *  del sito e le pagine legali, nell'ordine di `ctx.legalPages`. Un progetto la richiama e aggiunge, o ne scrive una sua. */
+export function defaultLegalStripResolver(strip: LegalStripBuilder, ctx: ShellNavContext): void {
+    for (const page of ctx.legalPages) strip.addPage(page);
 }
 
 /** Testo di DEFAULT della riga "small print" del footer, usato solo se il progetto non definisce `ShellNavResolver.footerCopyright`. Un progetto lo sostituisce con `footerCopyright` senza reinventare il formato. */
@@ -321,11 +354,16 @@ export function defaultFooterCopyright(appName: string, year: number, translate:
 
 /** Footer di DEFAULT (Engine), usato solo se il progetto non definisce `ShellNavResolver.footer` (lo sostituisce per intero, mai insieme). Stesso builder/FooterField/chiavi i18n che userebbe un progetto per personalizzarlo — un solo meccanismo, non un componente parallelo che può disallinearsi. */
 export function defaultFooterResolver(f: FooterSectionBuilder, ctx: ShellNavContext): void {
+    // Chi è la società, prima di come la si contatta: nome, sede, codici e chi la rappresenta stanno insieme.
     f.addGroup('datiSocietariAzienda', g => {
+        g.addField(FooterField.RagioneSociale);
+        g.addField(FooterField.SedeLegale);
         g.addField(FooterField.PartitaIvaCodiceFiscale);
         g.addField(FooterField.RegistroImprese);
         g.addField(FooterField.NumeroRea);
+        g.addField(FooterField.Albo);
         g.addField(FooterField.CodiceSdi);
+        g.addField(FooterField.RappresentanteLegale);
     });
     f.addGroup('datiLegaliAzienda', g => {
         g.addField(FooterField.CapitaleSociale);
@@ -334,15 +372,16 @@ export function defaultFooterResolver(f: FooterSectionBuilder, ctx: ShellNavCont
         g.addField(FooterField.InLiquidazione);
     });
     f.addGroup('contattiAzienda', g => {
-        g.addField(FooterField.RagioneSociale);
-        g.addField(FooterField.SedeLegale);
-        g.addField(FooterField.RappresentanteLegale);
-        g.addField(FooterField.TitolareDelTrattamento);
-        g.addField(FooterField.ResponsabileProtezioneDati);
         g.addField(FooterField.Telefono);
         g.addField(FooterField.Email);
         g.addField(FooterField.Pec);
         g.addField(FooterField.OpeningHours);
+    });
+    // Ruoli GDPR: non sono recapiti dell'azienda né suoi dati societari. Il loro posto obbligatorio è la
+    // Privacy Policy (sezione identità); qui restano per chi li cerca in fondo alla pagina.
+    f.addGroup('privacyAzienda', g => {
+        g.addField(FooterField.TitolareDelTrattamento);
+        g.addField(FooterField.ResponsabileProtezioneDati);
     });
     // I social sono un array, non un FooterField: si iterano. Chi non li vuole compone il suo footer.
     const social = ctx.identity?.social;
@@ -374,7 +413,7 @@ function resolveFooterLeaf(item: RawFooterLeaf, lookupPage: PageInfoLookup, iden
             const children = item.children.flatMap(child => resolveFooterLeaf(child, lookupPage, identity, deps, lang));
             // Un gruppo censito in nav.ts ma rimasto senza figli (campi tutti vuoti per questo sito,
             // pagine disabilitate) sparisce anche lui: mai una colonna con solo il titolo e niente sotto.
-            return children.length > 0 ? [{ kind: 'group', label: item.label, authOnly: item.authOnly, requiresRole: item.requiresRole, itemClass: item.itemClass, children }] : [];
+            return children.length > 0 ? [{ kind: 'group', label: item.label, authOnly: item.authOnly, requiresRole: item.requiresRole, itemClass: item.itemClass, colonne: item.colonne, children }] : [];
         }
         case 'page': {
             const entry = lookupPage(item.type, lang);
@@ -383,7 +422,7 @@ function resolveFooterLeaf(item: RawFooterLeaf, lookupPage: PageInfoLookup, iden
                 return [];
             }
             const path = applyPathParams(entry.path, item.params, `addPage("${String(item.type)}")`);
-            return [{ kind: 'link', label: item.label ?? entry.title, path, isExternal: entry.isExternal, queryParams: item.queryParams, authOnly: item.authOnly ?? entry.requiresAuth, requiresRole: item.requiresRole ?? entry.requiresRole, itemClass: item.itemClass }];
+            return [{ kind: 'link', label: item.label ?? entry.title, testo: !item.label && entry.titoloTesto, path, isExternal: entry.isExternal, queryParams: item.queryParams, authOnly: item.authOnly ?? entry.requiresAuth, requiresRole: item.requiresRole ?? entry.requiresRole, itemClass: item.itemClass }];
         }
         case 'link': {
             const path = applyPathParams(item.path, item.params, `addLink("${item.label}")`);
@@ -401,10 +440,11 @@ function resolveFooterLeaf(item: RawFooterLeaf, lookupPage: PageInfoLookup, iden
  *  testo libero — un `addField` il cui valore è assente per questo sito è "non risolto" esattamente
  *  come un `addPage` verso una pagina disabilitata. */
 export function resolveFooterItems(items: RawFooterEntry[], lookupPage: PageInfoLookup, identity: Identity | null, deps: FooterFieldDeps, lang: string): FooterEntry[] {
-    // Cast sicuro: `RawFooterEntry` contiene solo i kind 'page'/'link'/'group', quindi
-    // `resolveFooterLeaf` (che accetta l'unione più ampia `RawFooterLeaf`) su questo input non
-    // imbocca mai i rami 'field'/'text'/'social' — il risultato è già `FooterEntry[]`.
-    return items.flatMap(item => resolveFooterLeaf(item, lookupPage, identity, deps, lang) as FooterEntry[]);
+    // La posizione nella chiave: lo stesso gruppo messo due volte resta due mattoncini distinti.
+    return items.flatMap((item, i): FooterEntry[] => {
+        const [gruppo] = resolveFooterLeaf(item, lookupPage, identity, deps, lang);
+        return gruppo?.kind === 'group' ? [{ ...gruppo, larghezza: item.larghezza, key: `${i}:group:${gruppo.label}` }] : [];
+    });
 }
 
 /** Chiave stabile per il `track` degli `@for` che rendono `FooterEntry[]`/`FooterGroupChild[]` —
@@ -470,7 +510,8 @@ function countFooterLeaves(children: readonly FooterGroupChild[]): number {
 
 /** Stesso limite di profondità di `validateNavDepth` (`NAV_DEPTH_WARN`/`NAV_DEPTH_MAX`), applicato
  *  all'albero del footer: duplicato apposta invece di generalizzare `validateNavDepth`, per non
- *  costringere l'header (che non conosce `FooterGroupChild`) a dipendere dai tipi del footer. */
+ *  costringere l'header (che non conosce `FooterGroupChild`) a dipendere dai tipi del footer. Il tipo
+ *  `FooterGroupBuilder` ferma già a `tsc` un gruppo oltre il limite; qui resta per chi lo forza. */
 export function validateFooterDepth(entries: FooterEntry[]): void {
     let maxDepth = 0;
     const walk = (nodes: readonly FooterGroupChild[], depth: number): void => {

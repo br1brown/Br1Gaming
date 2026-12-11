@@ -57,6 +57,9 @@
    piatto attaccato al contenuto, non una fascia con un suo peso. */
 .site-footer.theme-bg {
     box-shadow: var(--shadowFooter);
+    /* I titoli delle colonne sono titoli di Bootstrap (font e stile dei titoli), ma il colore dei titoli è scelto
+       contro la pagina: sul fondo del footer prendono quello del testo della fascia, come il marchio della navbar. */
+    --bs-heading-color: var(--tone-nav-color);
 }
 
 /* Anello di focus nel footer a tinta del brand: come per la navbar (nav/_links.scss), il colore del TESTO della fascia, che il tema

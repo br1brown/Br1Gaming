@@ -1,7 +1,7 @@
 import { resolveNavColors, type PaletteTokens } from '../../color-system';
 import { prefersDarkText } from '../../utils/color';
 import {
-    ANGOLI_TIERS, BREADCRUMB_SEPARATORE, CONTENT_WIDTH_OFFSET_LG, CONTENT_WIDTH_SHELL_MAX, DENSITA_TIERS, MOVIMENTO_DURATA, OMBRA_TIERS, PULSAZIONE_TIERS,
+    ANGOLI_TIERS, BREADCRUMB_SEPARATORE, CONTENT_WIDTH_OFFSET_LG, CONTENT_WIDTH_SHELL_MAX, DENSITA_TIERS, FOOTER_COLONNA_MIN_REM, FOOTER_SPAZIO_REM, MOVIMENTO_DURATA, OMBRA_TIERS, PULSAZIONE_TIERS,
     toKebabCaseLabel, toPascalCaseLabel, type Tinta,
 } from '../../design-system-presets';
 import type { SiteConfig } from '../../siteBuilder';
@@ -207,6 +207,9 @@ export function buildThemeScss(p: PaletteTokens, cfg: ThemeScssConfig): string {
         `$theme-font-stili: ${themeFontStili};`,
         `$theme-bottoni: ${themeBottoni};`,
         `$theme-breadcrumb-divider: ${sassString(BREADCRUMB_SEPARATORE[aspetto.breadcrumb.stile])};`,
+        // Colonne del footer (nav/_footer.scss): larghezza minima, spazio fra le colonne e quante (`footer.colonne`; null =
+        // tante quante ne entrano).
+        `$theme-footer: (colonnaMin: ${FOOTER_COLONNA_MIN_REM}rem, spazio: ${FOOTER_SPAZIO_REM}rem, colonne: ${aspetto.footer.colonne ?? 'null'}, titoli: ${Object.keys(aspetto.footer.titoli).length ? stileMap(aspetto.footer.titoli, '    ') : '()'});`,
         // Link senza sottolineatura in almeno un tono (`link.sottolineatura: 'passaggio'` riuscito): la decorazione diventa per tono.
         `$theme-link-per-tono: ${p.linkSottolineatoLt && p.linkSottolineatoDk ? 'false' : 'true'};`,
         `$theme-font-faces: (${faces.length ? faces.join(', ') + ',' : ''});`,

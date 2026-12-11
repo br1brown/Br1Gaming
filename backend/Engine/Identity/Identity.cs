@@ -82,6 +82,10 @@ public class FileIdentityStore : IIdentityStore
         {
             // Non è un errore: il compose hook sotto può comunque costruire l'identità da altre fonti.
         }
+        catch (DecodingException)
+        {
+            // Un file senza valori è un'identità vuota, come un file assente: non tutti i siti hanno tutto.
+        }
 
         return await ComposeIdentityAsync(identity, language, cancellationToken);
     }
@@ -105,7 +109,8 @@ public class FileIdentityStore : IIdentityStore
     {
         var s = raw?.Trim();
         if (string.IsNullOrEmpty(s)) return null;
-        try { _ = new RegionInfo(s); }
+        // RegionInfo accetta anche un nome di cultura ("it-IT"): il codice è di due lettere e basta.
+        try { if (s.Length != 2) throw new ArgumentException(null, nameof(raw)); _ = new RegionInfo(s); }
         catch (ArgumentException)
         {
             throw new JsonException(

@@ -1,26 +1,31 @@
 import { Component, computed, input } from '@angular/core';
-import { TranslatePipe } from '../../pipes/translate.pipe';
 import { FooterNavGroupComponent } from '../footer-nav-group/footer-nav-group.component';
-import { FooterLinkRowComponent } from '../footer-link-row/footer-link-row.component';
-import { FooterEntry, footerLeafKey } from '../../shell-nav';
+import { FooterMarchioComponent } from '../footer-marchio/footer-marchio.component';
+import { ContestoSito } from '../../../../site';
+import { FooterEntry } from '../../shell-nav';
 
-/** Render della griglia di link/gruppi risolti da `ShellNavService.footer()`: i gruppi (`addGroup`)
- *  vanno in una colonna propria (`FooterNavGroupComponent`), i link sciolti top-level (`addPage`/
- *  `addLink`) in una riga compatta (`FooterLinkRowComponent`) per non consumare un'intera colonna —
- *  `addField`/`addText`/`addSocialLink` esistono solo dentro un `addGroup`. */
+/** La griglia del footer: il marchio (`footer.marchio`) e i mattoncini risolti da `ShellNavService.footer()`, ognuno
+ *  una cella (`FooterNavGroupComponent`) che occupa le colonne della sua `larghezza`. */
 @Component({
     selector: 'app-footer-nav',
-    imports: [TranslatePipe, FooterNavGroupComponent, FooterLinkRowComponent],
+    imports: [FooterNavGroupComponent, FooterMarchioComponent],
     templateUrl: './footer-nav.component.html',
 })
 export class FooterNavComponent {
     readonly links = input.required<FooterEntry[]>();
-    /** Chiave `track` per il template — vedi doc su `footerLeafKey` in shell-nav.ts. */
-    readonly footerLeafKey = footerLeafKey;
+    /** Descrizione del sito, per il marchio. */
+    readonly description = input<string | null | undefined>(null);
+    /** Colonne del marchio in testa alla griglia (`footer.marchio`), `null` = niente marchio. */
+    readonly marchio = input(ContestoSito.config.aspetto.footer.marchio);
+    /** Il marchio ha qualcosa da mostrare: icona o nome (come nella navbar) o la descrizione. Senza, nessuna cella vuota. */
+    readonly marchioVisibile = computed(() => this.marchio() !== null
+        && (ContestoSito.config.aspetto.navbar.marchio.icona || ContestoSito.config.aspetto.navbar.marchio.nome || !!this.description()));
 
-    /** Voci di primo livello che sono gruppi (`addGroup`): una colonna ciascuna. */
-    readonly groups = computed(() => this.links().filter((item): item is Extract<FooterEntry, { kind: 'group' }> => item.kind === 'group'));
+    private readonly colonne = ContestoSito.config.aspetto.footer.colonne;
 
-    /** Voci di primo livello sciolte (`addPage`/`addLink`, fuori da un gruppo): riga compatta unica. */
-    readonly standaloneLinks = computed(() => this.links().filter((item): item is Extract<FooterEntry, { kind: 'link' }> => item.kind === 'link'));
+    /** Colonne occupate da un mattoncino: la sua larghezza (di serie, le colonne interne del gruppo), mai oltre le colonne
+     *  del sito. Senza colonne fissate, 1. */
+    spanDi(larghezza: number | undefined): number {
+        return this.colonne === null ? 1 : Math.min(larghezza ?? 1, this.colonne);
+    }
 }

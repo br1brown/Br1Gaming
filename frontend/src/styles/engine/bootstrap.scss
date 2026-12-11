@@ -436,6 +436,15 @@ code {
     // Gli elementi a cui il reboot di Bootstrap dà $font-family-code, più la sua utility .font-monospace.
     pre, code, kbd, samp, .font-monospace { @include _font-stile(map.get($theme-font-stili, 'mono')); }
 }
+@if list.length(map.get($theme-footer, 'titoli')) > 0 {
+    // Ogni titolo dentro il footer del sito (`footer.titoli`), sopra lo stile dei titoli: h1–h6, .h1–.h6 e i .display-*
+    // della mappa di Bootstrap. Il selettore pesa più di .h6 e delle classi di misura.
+    $_titoli-footer: (h1, h2, h3, h4, h5, h6, '.h1', '.h2', '.h3', '.h4', '.h5', '.h6');
+    @each $display, $font-size in $display-font-sizes {
+        $_titoli-footer: list.append($_titoli-footer, '.display-#{$display}', comma);
+    }
+    .site-footer :is(#{$_titoli-footer}) { @include _font-stile(map.get($theme-footer, 'titoli')); }
+}
 @each $key, $dichiarazioni in map.get($theme-font-stili, 'aggiuntivi') {
     .font-#{$key} { @include _font-stile($dichiarazioni); }
 }

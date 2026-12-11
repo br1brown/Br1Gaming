@@ -2,7 +2,7 @@
 @if (panelMode()) {
     <!-- Modalità pannello: stessi controlli del banner, ma in-flusso e sempre visibili
          (es. in fondo alla Cookie Policy). Nessun overlay, nessun gate su responded(). -->
-    <section class="cookie-banner cookie-banner-modern cookie-banner--panel"
+    <section class="cookie-banner cookie-banner-modern cookie-banner--panel" [id]="panelId" tabindex="-1"
              [attr.aria-label]="'titoloPannelloCookie' | translate">
         <div class="cookie-banner__shell cookie-banner__shell--detailed">
             <div class="cookie-banner__content">
@@ -22,7 +22,7 @@
         </div>
     </section>
 } @else if (!cookieConsent.responded()) {
-    <div #barEl class="cookie-banner cookie-banner-modern"
+    <div #barEl class="cookie-banner cookie-banner-modern" tabindex="-1"
          role="region"
          [attr.aria-label]="'titoloPannelloCookie' | translate"
          aria-live="polite">
@@ -47,7 +47,7 @@
         </div>
     </div>
 } @else if (reopenVisible()) {
-    <button class="cookie-reopen-btn surface-elevated btn-floating rounded-circle border-0 p-0 d-flex align-items-center justify-content-center"
+    <button #fabEl class="cookie-reopen-btn surface-elevated btn-floating rounded-circle border-0 p-0 d-flex align-items-center justify-content-center"
             [class.cookie-reopen-btn--standard]="reopenStandard" type="button"
             (click)="reopen()"
             [attr.aria-label]="'impostazioniCookie' | translate">

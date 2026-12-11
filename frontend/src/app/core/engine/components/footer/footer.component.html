@@ -3,7 +3,7 @@
      Il fondo è la corsia dei pulsanti fissi («torna su», cookie): padding-bottom di .site-footer in _footer.scss. -->
 <footer class="theme-bg site-footer">
     <div class="shell-line pt-4 pb-2">
-        <app-footer-nav [links]="footerNavLinks()" />
+        <app-footer-nav [links]="footerNavLinks()" [description]="description()" />
 
         <div class="d-flex flex-column flex-md-row justify-content-md-between align-items-center gap-2 small text-center text-md-start">
             <p class="mb-0 text-break" [innerHTML]="footerCopyright() | markdownLite"></p>
@@ -11,8 +11,9 @@
                 <app-footer-link-row [links]="legalFooterLinks()" justify="end" />
             }
         </div>
+        <!-- Con la colonna del marchio la descrizione sta lì: qui resta solo in stampa, dove le colonne non ci sono. -->
         @if (description()) {
-            <p class="mt-2 mb-0 small fst-italic text-center text-md-start text-break">{{ description() }}</p>
+            <p class="mt-2 mb-0 small fst-italic text-center text-md-start text-break" [class.d-none]="marchio" [class.d-print-block]="marchio">{{ description() }}</p>
         }
     </div>
 </footer>

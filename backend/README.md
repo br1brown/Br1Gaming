@@ -882,6 +882,7 @@ SiteIdentity {
     ContactInfo? Contatti { Telefono, Email, Pec }                        // → ContactPoint
     CompanyDetails? DatiSocietari {
         RegistroImprese, NumeroRea
+        string?   Albo              // Albo/ordine professionale, scritto come va pubblicato
         decimal?  CapitaleSociale
         bool?     CapitaleInteramenteVersato
         bool?     IsSocioUnico

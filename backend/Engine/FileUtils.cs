@@ -105,6 +105,7 @@ public static class FileUtils
 
             foreach (var (key, value) in obj)
             {
+                if (key == "$schema") continue;   // indica lo schema all'editor, non è un dato
                 var resolvedValue = ResolveNode(value, language, supportedLanguages);
 
                 if (IsEmptyNode(resolvedValue))

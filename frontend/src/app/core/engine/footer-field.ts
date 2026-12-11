@@ -10,6 +10,8 @@ export enum FooterField {
     PartitaIvaCodiceFiscale,
     RegistroImprese,
     NumeroRea,
+    /** Iscrizione a un albo o ordine professionale (`datiSocietari.albo`), per i professionisti. */
+    Albo,
     CodiceSdi,
     CapitaleSociale,
     CapitaleVersato,

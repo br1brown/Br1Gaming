@@ -1,0 +1,21 @@
+<!-- Icona decorativa (alt vuoto): il nome del link è il nome del sito, nascosto alla vista se il marchio mostra la sola icona. -->
+<ng-template #marchio>
+    @if (icon(); as i) {
+        <img aria-hidden="true" alt="" class="footer-marchio-icona" [appAsset]="i" [appAssetWidth]="125" (error)="onIconError()" />
+    }
+    <span class="fw-bold" [class]="nameClass" [class.visually-hidden]="!nameVisible()">{{ appName }}</span>
+</ng-template>
+
+@if (brandVisible) {
+    @let home = homePath();
+    @if (home === null) {
+        <p class="d-flex align-items-center gap-2 mb-2"><ng-container *ngTemplateOutlet="marchio" /></p>
+    } @else if (isActive(home)) {
+        <p class="mb-2"><span class="d-inline-flex align-items-center gap-2" aria-current="page"><ng-container *ngTemplateOutlet="marchio" /></span></p>
+    } @else {
+        <p class="mb-2"><a class="d-inline-flex align-items-center gap-2" [routerLink]="home"><ng-container *ngTemplateOutlet="marchio" /></a></p>
+    }
+}
+@if (description()) {
+    <p class="small mb-0 text-break">{{ description() }}</p>
+}

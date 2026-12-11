@@ -5,7 +5,6 @@ import { environment } from '../../../environments/environment';
 import { hasCookiesConfigured } from './services/cookie/cookie-utils';
 import { SITE_MAP_PAGE, buildPolicySection, buildSiteMapPage, filterManagedLegalPages, resolveLegalPages, type LegalDefinition, type LegalPageSpec } from './legal/legal-pages';
 import type { StructuredDataInput } from './services/structured-data';
-import type { NavLink } from './shell-nav';
 import type { BaseAperturaComponent } from './components/base/base-apertura.component';
 import {
     chromeDiSerie, NAKED_CHROME,
@@ -348,9 +347,8 @@ export type SitePage = ParentPage | LeafPage | ExternalPage;
 export type InternalSitePage = ParentPage | LeafPage;
 
 // Navigazione (header/footer): tipi e risoluzione vivono in `shell-nav.ts`, non qui — dato
-// risolvibile a runtime, non struttura del sito. `getLegalFooterLinks` sotto ne resta un
-// consumer (la fascia "small prints" DERIVA da `legalPages`, quella sì build-time) e importa
-// `NavLink` da lì.
+// risolvibile a runtime, non struttura del sito. `legalStripPages` sotto ne è il seme: la fascia
+// in fondo al footer DERIVA da `legalPages`, quella sì build-time, e la compone shell-nav.ts.
 
 // ======================================================
 // TYPE GUARDS
@@ -609,8 +607,8 @@ export interface BuiltSite {
     config: SiteConfig;
     /** Pagine interne per Angular Router. */
     pages: InternalSitePage[];
-    /** Link alle pagine legali configurate (`config.legalPages`) per lingua. */
-    getLegalFooterLinks: (lang?: string) => NavLink[];
+    /** Le pagine della fascia in fondo al footer, nel loro ordine: la Mappa del sito (se accesa) e le pagine legali. */
+    legalStripPages: readonly PageType[];
     /** Piano di rendering server-only per ogni lingua. */
     serverRenderEntries: ServerRenderEntry[];
     /** Risolve il path associato a un `PageType` nella lingua richiesta. */
@@ -876,7 +874,7 @@ function buildFinalConfig(definition: SiteDefinition): { config: SiteConfig; ruo
         showNotifications: shell.showNotifications ?? false,
         isWebApp: definition.isWebApp ?? false,
         // Lo stile dei bottoni può chiedere funzioni OpenType come quello dei font: il taglio le tiene per entrambi.
-        fonts: resolveFonts({ ...aspetto.font, stile: { ...aspetto.font.stile, bottoni: aspetto.bottoni.stile } }),
+        fonts: resolveFonts({ ...aspetto.font, stile: { ...aspetto.font.stile, bottoni: aspetto.bottoni.stile, footerTitoli: aspetto.footer.titoli } }),
         configSEO: risolviConfigSEO(definition),
         prefetch: shell.prefetch ?? false,
         blobUrl: definition.backend?.blobUrl,
@@ -1197,22 +1195,13 @@ export function applyPathParams(path: string, params: Record<string, string> | u
         .join('/');
 }
 
-/** Risolve `legalPages` (non filtrata dall'override) più la mappa del sito, se accesa, in `NavLink[]` per la fascia "small prints". Una voce che non risolve in `pageMap` resta semplicemente assente, come `resolveNavItems` in shell-nav.ts. */
-function resolveLegalFooterLinks(
-    legalPages: readonly LegalPageSpec[],
-    pageMap: Map<string, PageInfo>,
-    lang: string,
-    defaultLang: string,
-    siteMap: boolean,
-): NavLink[] {
-    // Ordine deciso qui, non dal footer né dal figlio: Mappa del sito, poi le policy nell'ordine di
-    // `STANDARD` in legal-pages.ts (privacy, cookie, termini, note legali, accessibilità) e le `extra`.
+/** Le pagine della fascia in fondo al footer (`ShellNavContext.legalPages`): `legalPages` (non filtrata dall'override) più la
+ *  mappa del sito, se accesa. L'ordine è deciso qui, non dal footer né dal figlio: Mappa del sito, poi le policy nell'ordine
+ *  di `STANDARD` in legal-pages.ts (privacy, cookie, termini, note legali, accessibilità) e le `extra`. Una pagina che non
+ *  risolve in `pageMap` resta fuori. */
+function legalStripPageList(legalPages: readonly LegalPageSpec[], pageMap: Map<string, PageInfo>, defaultLang: string, siteMap: boolean): PageType[] {
     return [...(siteMap ? [SITE_MAP_PAGE] : []), ...legalPages.map(spec => spec.page)]
-        .map((page): NavLink | null => {
-            const entry = pageMap.get(pageMapKey(page, lang, defaultLang));
-            return entry ? { label: entry.title, path: entry.path, isExternal: entry.isExternal } : null;
-        })
-        .filter((item): item is NavLink => item !== null);
+        .filter(page => pageMap.has(pageMapKey(page, defaultLang, defaultLang)));
 }
 
 /** Almeno una pagina mostra lo smoke? Stessa regola di `AppComponent.showSmoke`: il ruolo della pagina può dirlo (`showSmoke`), altrimenti c'è dove c'è il pannello e la vista non è a tutto schermo. */
@@ -1287,15 +1276,10 @@ export function buildSite(definition: SiteDefinition): BuiltSite {
 
     validatePageRefs(finalConfig, allLegalPages, pageMap);
 
-    const legalFooterLinksByLang = new Map<string, NavLink[]>();
-    for (const lang of environment.availableLanguages) {
-        legalFooterLinksByLang.set(lang, resolveLegalFooterLinks(allLegalPages, pageMap, lang, defaultLang, siteMapOn));
-    }
-
     return {
         config: finalConfig,
         pages: sitePages.filter(isInternalPage),
-        getLegalFooterLinks: (lang = defaultLang) => legalFooterLinksByLang.get(lang) ?? legalFooterLinksByLang.get(defaultLang) ?? [],
+        legalStripPages: legalStripPageList(allLegalPages, pageMap, defaultLang, siteMapOn),
         serverRenderEntries,
         getPath: (type: PageType, lang = defaultLang) => pageMap.get(pageMapKey(type, lang, defaultLang))?.path ?? null,
         getPageInfo: (type: PageType, lang = defaultLang) => pageMap.get(pageMapKey(type, lang, defaultLang)) ?? null,
