@@ -39,7 +39,7 @@ public class AuthService
     public SessionState SignIn(HttpResponse response, IEnumerable<Claim> claims)
     {
         if (!SessionCookie.IsSameOrigin(response.HttpContext.Request)) throw new ForbiddenException();
-        return Deliver(response, Issue(claims, null));
+        return Deliver(response, Issue(claims, null, null));
     }
 
     /// <summary>Stato della sessione del token già validato, senza rinnovarlo: payload di sessione e scadenza del token.</summary>
@@ -57,9 +57,9 @@ public class AuthService
     /// <c>ExpirationSeconds × 9,5</c> dal login originale (<c>sessionStart</c>, o <c>loginTime</c> per i token che non lo hanno).
     /// <c>null</c> a tetto raggiunto: serve un nuovo login.</summary>
     public SessionState? Refresh(ClaimsPrincipal user, HttpResponse response) =>
-        RefreshToken(user) is { } issued ? Deliver(response, issued) : null;
+        RefreshToken(user, null) is { } issued ? Deliver(response, issued) : null;
 
-    private (string Token, DateTimeOffset Expires, string? Session)? RefreshToken(ClaimsPrincipal user)
+    private (string Token, DateTimeOffset Expires, string? Session)? RefreshToken(ClaimsPrincipal user, long? minLoginTimeMs)
     {
         var now = _clock.GetUtcNow();
         var start = ReadUnix(user, SessionStartClaimType) ?? ReadUnix(user, SessionRevocation.LoginTimeClaimType) ?? now;
@@ -74,7 +74,7 @@ public class AuthService
             .Where(c => c.Type == SecurityDefaults.SessionClaimType
                 || (c.Type == ClaimTypes.Role && c.Value != SecurityDefaults.AuthenticatedRole))
             .Select(c => new Claim(c.Type, c.Value));
-        return Issue(claims, start);
+        return Issue(claims, start, minLoginTimeMs);
     }
 
     /// <summary>Chiude tutte le altre sessioni dell'utente (cambio password, «esci dagli altri dispositivi») e mette nel cookie un token nuovo per
@@ -83,9 +83,13 @@ public class AuthService
     {
         var revocation = _revocation ?? throw new InvalidOperationException("Nessuna ISessionRevocation registrata: il login è spento?");
         await revocation.RevokeAsync(user, cancellationToken);
-        // Il token nuovo nasce dopo la revoca: nello stesso millisecondo sarebbe respinto anche lui.
-        await Task.Delay(2, cancellationToken);
-        return Refresh(user, response);
+        // La revoca ha scritto un istante non oltre `revokedAt`, dallo stesso orologio. Il token nuovo deve nascere dopo: con un
+        // orologio che va avanti si aspetta il millisecondo seguente (di solito meno di uno), così il token non dichiara un istante
+        // futuro e una revoca successiva lo copre; con un orologio fermo (i test) dichiara `revokedAt + 1`.
+        var revokedAt = _clock.GetUtcNow().ToUnixTimeMilliseconds();
+        var attesa = System.Diagnostics.Stopwatch.StartNew();
+        while (_clock.GetUtcNow().ToUnixTimeMilliseconds() <= revokedAt && attesa.ElapsedMilliseconds < 5) Thread.Yield();
+        return RefreshToken(user, revokedAt + 1) is { } issued ? Deliver(response, issued) : null;
     }
 
     private static SessionState Deliver(HttpResponse response, (string Token, DateTimeOffset Expires, string? Session) issued)
@@ -105,18 +109,21 @@ public class AuthService
     /// Per un client che non è il browser del sito (un'app, uno script), che lo manda nell'header <c>Authorization: Bearer</c>; al browser lo dà <see cref="SignIn"/>.
     /// <paramref name="sessionStart"/> è l'istante del login originale (di serie: adesso); la scadenza non va oltre <c>MaxSessionSeconds</c> da lì.</summary>
     public string GenerateToken(IEnumerable<Claim>? additionalClaims = null, DateTimeOffset? sessionStart = null) =>
-        Issue(additionalClaims, sessionStart).Token;
+        Issue(additionalClaims, sessionStart, null).Token;
 
-    private (string Token, DateTimeOffset Expires, string? Session) Issue(IEnumerable<Claim>? additionalClaims, DateTimeOffset? sessionStart)
+    /// <summary><paramref name="minLoginTimeMs"/>: l'istante di emissione dichiarato non va sotto (dopo una revoca). Vale solo per
+    /// <c>loginTime(Ms)</c>: <c>nbf</c> e <c>iat</c> restano adesso, o un <c>nbf</c> nel futuro farebbe respingere il token.</summary>
+    private (string Token, DateTimeOffset Expires, string? Session) Issue(IEnumerable<Claim>? additionalClaims, DateTimeOffset? sessionStart, long? minLoginTimeMs)
     {
         var now = _clock.GetUtcNow();
         var start = sessionStart is { } given && given <= now ? given : now;
+        var loginTimeMs = Math.Max(now.ToUnixTimeMilliseconds(), minLoginTimeMs ?? long.MinValue);
         var claims = new List<Claim>
         {
             new(ClaimTypes.Role, SecurityDefaults.AuthenticatedRole),
             // Istante di emissione: SessionRevocation respinge i token emessi prima di una revoca.
-            new(SessionRevocation.LoginTimeClaimType, now.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)),
-            new(SessionRevocation.LoginTimeMsClaimType, now.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            new(SessionRevocation.LoginTimeClaimType, (loginTimeMs / 1000).ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            new(SessionRevocation.LoginTimeMsClaimType, loginTimeMs.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             new(SessionStartClaimType, start.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture))
         };
 

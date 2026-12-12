@@ -281,16 +281,19 @@ const RTL_LANGUAGES = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'sd', 'yi', 'dv', '
 // Unica fonte per <html dir> e manifest.webmanifest["dir"]: stessa lingua, stesso verso.
 const DIR = RTL_LANGUAGES.has(DEFAULT_LANG) ? 'rtl' : 'ltr';
 
+/** Riscrive un meta di index.html. `pagina`: il meta descrive la pagina (anteprima, indirizzo, descrizione) e porta
+ *  `data-statics="pagina"`, il marcatore con cui il server lo toglie dal guscio di una pagina d'errore. */
 function replaceMeta(
     html: string,
     attr: 'name' | 'property',
     key: string,
-    content: string
+    content: string,
+    pagina: boolean
 ): string {
     const escapedKey = escapeRegex(key);
     // Tolera qualsiasi ordine degli attributi nel tag meta
     const pattern = new RegExp(`<meta\\s[^>]*${attr}="${escapedKey}"[^>]*>`, 'i');
-    const replacement = `<meta ${attr}="${key}" content="${content}">`;
+    const replacement = `<meta ${attr}="${key}" content="${content}"${pagina ? ' data-statics="pagina"' : ''}>`;
 
     if (!pattern.test(html)) {
         throw new Error(`[statics] Impossibile trovare meta[${attr}="${key}"] in index.html.`);
@@ -329,23 +332,24 @@ function updateIndexHtml(): void {
 
     // <meta name="theme-color"> è omesso: viene iniettato dinamicamente per-request
     // dall'app-initializer SSR (app.config.server.ts), con varianti light/dark via media attribute.
-    const allMeta: ['name' | 'property', string, string][] = [
-        ['name', 'app-version', APP_VERSION],
-        ['property', 'og:updated_time', updatedTime],
-        ['name', 'description', description],
+    // Il quarto valore: il meta è della pagina (vedi replaceMeta), e una pagina d'errore non lo dichiara.
+    const allMeta: ['name' | 'property', string, string, boolean][] = [
+        ['name', 'app-version', APP_VERSION, false],
+        ['property', 'og:updated_time', updatedTime, false],
+        ['name', 'description', description, true],
         // I meta apple-mobile-web-app-* sono trigger PWA e vivono nel blocco PWA
         // condizionato da IS_WEBAPP (vedi più sotto), così spariscono quando il sito
         // non è installabile invece di restare sempre presenti.
-        ['name', 'application-name', appName],
-        ['name', 'twitter:title', appName],
-        ['name', 'twitter:description', description],
-        ['name', 'twitter:image', defaultImageUrl],
-        ['property', 'og:title', appName],
-        ['property', 'og:description', description],
-        ['property', 'og:site_name', appName],
-        ['property', 'og:locale', ogLocale],
-        ['property', 'og:url', BASE_URL],
-        ['property', 'og:image', defaultImageUrl],
+        ['name', 'application-name', appName, false],
+        ['name', 'twitter:title', appName, false],
+        ['name', 'twitter:description', description, true],
+        ['name', 'twitter:image', defaultImageUrl, true],
+        ['property', 'og:title', appName, false],
+        ['property', 'og:description', description, true],
+        ['property', 'og:site_name', appName, false],
+        ['property', 'og:locale', ogLocale, false],
+        ['property', 'og:url', BASE_URL, true],
+        ['property', 'og:image', defaultImageUrl, true],
     ];
 
     // environment.ts: identità, lingue e config di sito da global-settings.json (seed di build).
@@ -398,8 +402,8 @@ export const environment: AppEnvironment = {
     writeFileSync(generatedTsPath, generatedTsContent, 'utf8');
     console.log('[statics] src/environments/environment.ts aggiornato');
 
-    for (const [attr, key, value] of allMeta) {
-        html = replaceMeta(html, attr, key, value);
+    for (const [attr, key, value, pagina] of allMeta) {
+        html = replaceMeta(html, attr, key, value, pagina);
     }
 
     html = replaceTag(

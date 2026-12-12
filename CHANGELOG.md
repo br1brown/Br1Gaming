@@ -2,6 +2,15 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Aggiustamenti: revoca senza attesa, meta della pagina marcati
+
+- `AuthService.RevokeOtherSessionsAsync` non aspetta più 2 ms di tempo reale: aspetta che il `TimeProvider` registrato passi al millisecondo dopo la revoca (di solito meno di uno, al massimo 5), e con un orologio fermo dichiara nel token quel millisecondo (`loginTimeMs`; `nbf` e `iat` restano adesso). Prima, con l'orologio fisso dei test, la revoca respingeva anche il token di chi l'aveva chiesta.
+- `generate-statics` marca con `data-statics="pagina"` i meta di `index.html` che descrivono la pagina (descrizione, og:url, og:image, og:description, twitter:image, twitter:description), e il guscio delle pagine d'errore toglie i meta marcati: l'elenco vive in un posto solo.
+- AGENTS.md: la regola sui nomi in italiano e in inglese.
+
+Al merge
+- Niente da fare: `index.html` prende il marcatore al primo `generate:statics`. Una `ISessionRevocation` propria salva l'istante del `TimeProvider` registrato, senza arrotondarlo per eccesso.
+
 ### La sessione nel cookie HttpOnly, il token fuori dalla portata degli script (breaking)
 
 - Il JWT non sta più in `localStorage`, dove ogni script della pagina, anche uno iniettato, lo leggeva e poteva portarlo via. Il backend lo scrive nel cookie `__Host-session` (`SessionCookie`): `HttpOnly`, `Secure`, `SameSite=Strict`, con la scadenza del token. Il browser lo manda da sé alle chiamate `/api`, e il client non scrive più l'header `Authorization`.

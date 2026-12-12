@@ -1,11 +1,9 @@
 import { Transform } from 'node:stream';
 
-/** I meta di `index.html` che una pagina d'errore non può dichiarare: un'anteprima, un indirizzo canonico, una
- *  descrizione, le varianti di lingua e i dati strutturati sono della pagina vera, e un indirizzo che non esiste non è
- *  la home. */
-const META_DA_TOGLIERE = new RegExp(
-    String.raw`<meta\s+(?:property|name)="(?:og:image[^"]*|og:url|og:description|og:locale:alternate|` +
-    String.raw`article:[^"]*|twitter:image[^"]*|twitter:description|description)"[^>]*>\s*`, 'g');
+/** I meta di `index.html` che una pagina d'errore non può dichiarare: anteprima, indirizzo e descrizione sono della
+ *  pagina vera, e un indirizzo che non esiste non è la home. Li marca `generate-statics` (`data-statics="pagina"`):
+ *  l'elenco vive lì. */
+const META_DA_TOGLIERE = /<meta\s[^>]*data-statics="pagina"[^>]*>\s*/g;
 /** `og:updated_time` del build: la pagina d'errore non lo dichiara (contenuto vuoto), ma la data resta in `data-build`,
  *  da dove `PageMetaService` la riprende per le pagine visitate dopo. */
 const DATA_BUILD = /<meta\s+property="og:updated_time"\s+content="([^"]*)"[^>]*>/;
