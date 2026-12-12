@@ -1,6 +1,6 @@
 // Pulsante "fisico" — bisello luce/ombra + stato premuto, un solo linguaggio visivo riusato per
 // tutti i CTA primari della home (sportelli, macchinario generatori), invece di N effetti
-// diversi per componente. Costruito sui design token (--colorPrimary/--colorPrimaryText, già
+// diversi per componente. Costruito sui design token (--bs-primary/--tone-primary-color, già
 // WCAG-safe e tone-adaptive): resta leggibile in ogni tema, non è un colore nuovo inventato qui.
 .btn-skeuo {
     position: relative;
@@ -13,13 +13,13 @@
     font-weight: 700;
     line-height: 1.1;
     cursor: pointer;
-    color: var(--colorPrimaryText);
+    color: var(--tone-primary-color);
     background: linear-gradient(180deg,
-        color-mix(in srgb, white 22%, var(--colorPrimary)) 0%,
-        var(--colorPrimary) 55%,
-        color-mix(in srgb, black 18%, var(--colorPrimary)) 100%);
+        color-mix(in srgb, white 22%, var(--bs-primary)) 0%,
+        var(--bs-primary) 55%,
+        color-mix(in srgb, black 18%, var(--bs-primary)) 100%);
     box-shadow:
-        0 3px 0 color-mix(in srgb, black 35%, var(--colorPrimary)),
+        0 3px 0 color-mix(in srgb, black 35%, var(--bs-primary)),
         0 8px 16px color-mix(in srgb, black 28%, transparent),
         inset 0 1px 0 color-mix(in srgb, white 35%, transparent);
     transition: transform .1s ease, box-shadow .1s ease, filter .15s ease;
@@ -36,7 +36,7 @@
 .btn-skeuo:active:not(:disabled) {
     transform: translateY(2px);
     box-shadow:
-        0 1px 0 color-mix(in srgb, black 35%, var(--colorPrimary)),
+        0 1px 0 color-mix(in srgb, black 35%, var(--bs-primary)),
         0 3px 6px color-mix(in srgb, black 22%, transparent),
         inset 0 1px 3px color-mix(in srgb, black 25%, transparent);
 }
@@ -47,7 +47,7 @@
 }
 
 .btn-skeuo:focus-visible {
-    outline: var(--focusRingWidth) solid var(--focusRingColor);
+    outline: var(--bs-focus-ring-width) solid var(--tone-focus-color);
     outline-offset: var(--focusRingOffset);
 }
 
@@ -73,24 +73,23 @@
 }
 
 // Variante "accento": il colore secondario del brand (site.colorSecondary in global-settings.json —
-// il giallo del logo), già derivato WCAG-safe dall'Engine (--colorSecondary/--colorSecondaryText,
-// vedi ThemeService). Riservata all'azione più "viva" della pagina (es. il tasto Genera del
+// il giallo del logo), già derivato WCAG-safe dall'Engine (--bs-secondary/--tone-secondary-color). Riservata all'azione più "viva" della pagina (es. il tasto Genera del
 // macchinario generatori), per non diluire l'accento usandolo ovunque.
 .btn-skeuo-accent {
-    color: var(--colorSecondaryText);
+    color: var(--tone-secondary-color);
     background: linear-gradient(180deg,
-        color-mix(in srgb, white 28%, var(--colorSecondary)) 0%,
-        var(--colorSecondary) 55%,
-        color-mix(in srgb, black 12%, var(--colorSecondary)) 100%);
+        color-mix(in srgb, white 28%, var(--bs-secondary)) 0%,
+        var(--bs-secondary) 55%,
+        color-mix(in srgb, black 12%, var(--bs-secondary)) 100%);
     box-shadow:
-        0 3px 0 color-mix(in srgb, black 30%, var(--colorSecondary)),
+        0 3px 0 color-mix(in srgb, black 30%, var(--bs-secondary)),
         0 8px 16px color-mix(in srgb, black 22%, transparent),
         inset 0 1px 0 color-mix(in srgb, white 40%, transparent);
 }
 
 .btn-skeuo-accent:active:not(:disabled) {
     box-shadow:
-        0 1px 0 color-mix(in srgb, black 30%, var(--colorSecondary)),
+        0 1px 0 color-mix(in srgb, black 30%, var(--bs-secondary)),
         0 3px 6px color-mix(in srgb, black 18%, transparent),
         inset 0 1px 3px color-mix(in srgb, black 20%, transparent);
 }
@@ -161,15 +160,15 @@
 }
 
 .gen-actions .btn-outline-secondary.active {
-    color: var(--colorPrimaryText);
+    color: var(--tone-primary-color);
     border-color: transparent;
     background: linear-gradient(180deg,
-        color-mix(in srgb, white 22%, var(--colorPrimary)) 0%,
-        var(--colorPrimary) 55%,
-        color-mix(in srgb, black 18%, var(--colorPrimary)) 100%);
+        color-mix(in srgb, white 22%, var(--bs-primary)) 0%,
+        var(--bs-primary) 55%,
+        color-mix(in srgb, black 18%, var(--bs-primary)) 100%);
     box-shadow:
-        0 3px 0 color-mix(in srgb, black 35%, var(--colorPrimary)),
-        0 0 0 4px color-mix(in srgb, transparent 78%, var(--colorPrimary)),
+        0 3px 0 color-mix(in srgb, black 35%, var(--bs-primary)),
+        0 0 0 4px color-mix(in srgb, transparent 78%, var(--bs-primary)),
         inset 0 1px 0 color-mix(in srgb, white 35%, transparent);
 }
 
@@ -179,7 +178,7 @@
 }
 
 .gen-actions .btn-outline-secondary:focus-visible {
-    outline: var(--focusRingWidth) solid var(--focusRingColor);
+    outline: var(--bs-focus-ring-width) solid var(--tone-focus-color);
     outline-offset: var(--focusRingOffset);
 }
 
@@ -190,14 +189,14 @@
 @keyframes skeuo-pulse-live {
     0%, 100% {
         box-shadow:
-            0 3px 0 color-mix(in srgb, black 35%, var(--colorPrimary)),
-            0 0 0 4px color-mix(in srgb, transparent 78%, var(--colorPrimary)),
+            0 3px 0 color-mix(in srgb, black 35%, var(--bs-primary)),
+            0 0 0 4px color-mix(in srgb, transparent 78%, var(--bs-primary)),
             inset 0 1px 0 color-mix(in srgb, white 35%, transparent);
     }
     50% {
         box-shadow:
-            0 3px 0 color-mix(in srgb, black 35%, var(--colorPrimary)),
-            0 0 0 8px color-mix(in srgb, transparent 55%, var(--colorPrimary)),
+            0 3px 0 color-mix(in srgb, black 35%, var(--bs-primary)),
+            0 0 0 8px color-mix(in srgb, transparent 55%, var(--bs-primary)),
             inset 0 1px 0 color-mix(in srgb, white 35%, transparent);
     }
 }

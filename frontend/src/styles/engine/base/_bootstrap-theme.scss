@@ -32,7 +32,7 @@
 
 /* Di serie una .card ha lo sfondo della pagina: qui è un pannello tema, ovunque stia (anche in un overlay). */
 .card {
-    --bs-card-bg: var(--colorSurface);
+    --bs-card-bg: var(--tone-surface-bg);
 }
 
 /* L'opacity 0.65 di serie può scendere sotto AA: colore secondario pieno, già garantito. */
@@ -43,66 +43,69 @@
 
 /* Riempimento dello sfondo tema */
 .theme-bg {
-    background-color: var(--colorTema);
-    color: var(--colorTemaText);
+    background-color: var(--tone-tema-bg);
+    color: var(--tone-tema-color);
 }
 
 .navbar.theme-bg,
 .site-footer.theme-bg {
-    background-color: var(--colorNavBg);
-    color: var(--colorNavText);
+    background-color: var(--tone-nav-bg);
+    color: var(--tone-nav-color);
 }
 
 /* Stesso distacco visivo della navbar (sotto), qui sopra: senza, il footer è un cambio di colore
    piatto attaccato al contenuto, non una fascia con un suo peso. */
 .site-footer.theme-bg {
     box-shadow: var(--shadowFooter);
+    /* I titoli delle colonne sono titoli di Bootstrap (font e stile dei titoli), ma il colore dei titoli è scelto
+       contro la pagina: sul fondo del footer prendono quello del testo della fascia, come il marchio della navbar. */
+    --bs-heading-color: var(--tone-nav-color);
 }
 
 /* Anello di focus nel footer a tinta del brand: come per la navbar (nav/_links.scss), il colore del TESTO della fascia, che il tema
-   garantisce su quello sfondo. `--focusRingColor` è scelto contro la superficie di pagina: sul brand scuro scendeva a 2,67:1
+   garantisce su quello sfondo. `--tone-focus-color` è scelto contro la superficie di pagina: sul brand scuro scendeva a 2,67:1
    (WCAG 1.4.11 chiede 3:1). */
 .site-footer.theme-bg :focus-visible {
-    outline-color: var(--colorNavText);
+    outline-color: var(--tone-nav-color);
 }
 
 /* Interruttori nel footer a tinta del brand: acceso, la pista di Bootstrap è `primary`, cioè spesso lo stesso colore del
    footer, e restava visibile solo il pallino (WCAG 1.4.11). Bordo del colore del testo della fascia, come l'anello di focus. */
 .site-footer.theme-bg .form-check-input {
-    border-color: var(--colorNavText);
+    border-color: var(--tone-nav-color);
 }
 
-/* Il brand della navbar di serie usa il colore dei titoli, spesso illeggibile su --colorNavBg. Globale e non
+/* Il brand della navbar di serie usa il colore dei titoli, spesso illeggibile su --tone-nav-bg. Globale e non
    nello stile del componente: sulle rotte solo client lo <style> scoped può arrivare senza nonce CSP. */
 .navbar.theme-bg {
-    --bs-navbar-brand-color: var(--colorNavText);
-    --bs-navbar-brand-hover-color: var(--colorNavText);
+    --bs-navbar-brand-color: var(--tone-nav-color);
+    --bs-navbar-brand-hover-color: var(--tone-nav-color);
     box-shadow: var(--shadowNavbar);
 }
 
 .dropdown-menu .dropdown-item.theme-bg:hover {
-    background-color: var(--colorBase);
+    background-color: var(--bs-body-bg);
 }
 
 /* SweetAlert2: il suo tema bootstrap-5 ha colori fissi, qui riportati ai token del tema (vince per ordine
    di caricamento; un progetto ritocca le --swal2-* nei suoi stili). */
 [data-swal2-theme] {
-    --swal2-background: var(--colorSurface);
-    --swal2-color: var(--colorSurfaceText);
-    --swal2-border: 1px solid var(--colorSurfaceBorder);
-    --swal2-input-background: var(--colorBase);
-    --swal2-input-border: 1px solid var(--colorSurfaceBorder);
-    --swal2-input-focus-border: 1px solid var(--focusRingColor);
+    --swal2-background: var(--tone-surface-bg);
+    --swal2-color: var(--bs-body-color);
+    --swal2-border: 1px solid var(--bs-border-color);
+    --swal2-input-background: var(--bs-body-bg);
+    --swal2-input-border: 1px solid var(--bs-border-color);
+    --swal2-input-focus-border: 1px solid var(--tone-focus-color);
     --swal2-input-focus-box-shadow: 0 0 0 0.25rem var(--bs-focus-ring-color);
     --swal2-action-button-focus-box-shadow: 0 0 0 0.25rem var(--bs-focus-ring-color);
     --swal2-progress-step-background: var(--bs-primary);
     --swal2-validation-message-background: var(--bs-danger-bg-subtle);
     --swal2-validation-message-color: var(--bs-danger-text-emphasis);
-    --swal2-footer-border-color: var(--colorSurfaceBorder);
-    --swal2-footer-background: var(--colorMutedBg);
-    --swal2-footer-color: var(--colorMutedText);
-    --swal2-close-button-color: var(--colorSurfaceText);
-    --swal2-toast-border: 1px solid var(--colorSurfaceBorder);
+    --swal2-footer-border-color: var(--bs-border-color);
+    --swal2-footer-background: var(--bs-secondary-bg);
+    --swal2-footer-color: var(--bs-secondary-color);
+    --swal2-close-button-color: var(--bs-body-color);
+    --swal2-toast-border: 1px solid var(--bs-border-color);
 }
 
 /* La X di SweetAlert (toast persistenti e dialoghi con chiusura): area di tocco da 44px, come ogni controllo (di serie è 26px). */

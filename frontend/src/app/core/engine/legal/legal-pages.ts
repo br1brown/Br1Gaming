@@ -48,7 +48,7 @@ const IDENTITA_GESTORE: LegalIdentity = {
 /** Note legali (D.Lgs. 70/2003 art. 7, art. 2250 c.c.): identità completa dell'impresa. */
 const IDENTITA_NOTE_LEGALI: LegalIdentity = {
     titleKey: 'gestoreSitoPolicy',
-    fields: [F.RagioneSociale, F.SedeLegale, F.PartitaIvaCodiceFiscale, F.RegistroImprese, F.NumeroRea,
+    fields: [F.RagioneSociale, F.SedeLegale, F.PartitaIvaCodiceFiscale, F.RegistroImprese, F.NumeroRea, F.Albo,
         F.CapitaleSociale, F.CapitaleVersato, F.SocioUnico, F.InLiquidazione, ...CONTATTI],
 };
 /** Dichiarazione di accessibilità: i recapiti per segnalare una barriera. */

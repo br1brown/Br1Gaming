@@ -5,6 +5,6 @@ import { SystemFont } from '../../../../core/engine/font-system';
  *  lingua visiva in un'altra luce. `Lato` è un sans caldo e feriale, senza il risalto di un pannello di tono opposto
  *  (quello è `ombra`/`lanterna`). Stesso file per il sito e per l'immagine di anteprima social. */
 export const giornoDesignSystem: DesignSystemFactory = extendDesignSystem(emptyDesignSystem, {
-    tono: { forza: 'light' },
+    tono: { sito: 'light' },
     font: { principale: SystemFont.Lato },
 });

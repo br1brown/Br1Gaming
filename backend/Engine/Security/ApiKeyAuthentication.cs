@@ -25,7 +25,7 @@ public static class SecurityDefaults
 	/// <summary>Policy che richiede API key + JWT + ruolo, usata da ProtectedController.</summary>
 	public const string RequireLoginPolicy = "RequireLogin";
 
-	/// <summary>Ruolo assegnato da <c>AuthService.GenerateToken</c>, richiesto da <see cref="RequireLoginPolicy"/>. Case-sensitive.</summary>
+	/// <summary>Ruolo assegnato da <c>AuthService</c> a ogni token, richiesto da <see cref="RequireLoginPolicy"/>. Case-sensitive.</summary>
 	public const string AuthenticatedRole = "Authenticated";
 
 	/// <summary>Tipo del claim col payload di sessione, vedi <c>SessionPayload</c>.</summary>

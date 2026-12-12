@@ -2,24 +2,24 @@
    maggior parte delle immagini dei generatori: un'immagine quadrata perde poco ai lati, una alta
    perde il fondo, non il soggetto (object-position verso l'alto, dove stanno i volti). */
 .content-card {
-    color: var(--colorSurfaceText);
+    color: var(--bs-body-color);
     transition: background-color var(--movimentoMicro);
 }
 
 .content-card:focus-visible {
-    background-color: var(--colorSurfaceHover);
+    background-color: color-mix(in srgb, currentColor var(--velatura), transparent);
 }
 
 @media (hover: hover) {
     .content-card:hover {
-        background-color: var(--colorSurfaceHover);
+        background-color: color-mix(in srgb, currentColor var(--velatura), transparent);
     }
 }
 
 .content-card-media {
     aspect-ratio: 4 / 5;
     overflow: hidden;
-    background-color: var(--colorSurface);
+    background-color: var(--tone-surface-bg);
 }
 
 .content-card-img {

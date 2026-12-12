@@ -47,14 +47,14 @@ import { SpeechActionComponent } from '../../../core/engine/components/speech-ac
             padding: .65rem 1.2rem;
             border-radius: 999px;
             border: none;
-            background: var(--colorSurface, rgba(0, 0, 0, .65));
-            color: var(--colorSurfaceText, #fff);
+            background: var(--tone-surface-bg, rgba(0, 0, 0, .65));
+            color: var(--bs-body-color, #fff);
             font-weight: 700;
             min-width: 0;
             text-decoration: none;
             transition: background-color .15s ease, transform .15s ease;
         }
-        .gen-lever:hover:not(:disabled) { background: var(--colorSurfaceHover); }
+        .gen-lever:hover:not(:disabled) { background: color-mix(in srgb, currentColor var(--velatura), var(--tone-surface-bg)); }
         .gen-lever:active:not(:disabled) { transform: translateY(1px); }
         .gen-lever:disabled { cursor: default; }
         @media (prefers-reduced-motion: reduce) {

@@ -66,7 +66,7 @@ export const YES_NO_UNKNOWN_OPTIONS: readonly SegmentedOption<boolean | null>[] 
         }
         .segmented__thumb {
             position: absolute; top: var(--space-1); bottom: var(--space-1); left: var(--space-1);
-            width: calc((100% - 2 * var(--space-1)) / var(--seg-count)); border-radius: 999px; background: var(--colorPrimary);
+            width: calc((100% - 2 * var(--space-1)) / var(--seg-count)); border-radius: 999px; background: var(--bs-primary);
             transform: translateX(calc(var(--seg-index) * 100%)); transition: transform var(--movimentoMicro);
         }
         .segmented__btn {
@@ -76,11 +76,11 @@ export const YES_NO_UNKNOWN_OPTIONS: readonly SegmentedOption<boolean | null>[] 
         }
         /* Sfondo anche sul bottone attivo, per chi misura il contrasto (Pa11y non vede il cursore); arriva a fine scorrimento. */
         .segmented__btn.is-active {
-            color: var(--colorPrimaryText); background-color: var(--colorPrimary);
+            color: var(--tone-primary-color); background-color: var(--bs-primary);
             transition: color var(--movimentoMicro), background-color 0s linear var(--movimentoMicro);
         }
         .segmented__btn:disabled { cursor: default; opacity: .7; }
-        .segmented__btn:focus-visible { outline: var(--focusRingWidth) solid var(--focusRingColor); outline-offset: var(--focusRingOffset); }
+        .segmented__btn:focus-visible { outline: var(--bs-focus-ring-width) solid var(--tone-focus-color); outline-offset: var(--focusRingOffset); }
         @media (prefers-reduced-motion: reduce) { .segmented__thumb, .segmented__btn { transition: none; } }
         /* Alto contrasto: lo sfondo del cursore verrebbe cancellato; resta visibile nei colori di sistema. */
         @media (forced-colors: active) {

@@ -332,7 +332,7 @@ const minimalIdentityJson = (titolare, email) => `{
     "codiceFiscale": "",
     "sedeLegale": { "via": "", "civico": "", "cap": "", "citta": "", "provincia": "", "nazione": "" },
     "contatti": { "telefono": "", "email": ${JSON.stringify(email)}, "pec": "" },
-    "datiSocietari": { "registroImprese": "", "numeroRea": "", "codiceSdi": "" },
+    "datiSocietari": { "registroImprese": "", "numeroRea": "", "albo": "", "codiceSdi": "" },
     "social": [],
     "currency": "EUR",
     "metadatiAggiuntivi": {}

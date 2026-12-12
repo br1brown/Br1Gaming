@@ -24,7 +24,7 @@ public interface ISessionRevocation
 /// <summary>Chiavi e claim condivisi da ogni implementazione di <see cref="ISessionRevocation"/>.</summary>
 public static class SessionRevocation
 {
-    /// <summary>Claim con l'istante di emissione del token (secondi Unix), scritto da <c>AuthService.GenerateToken</c>.</summary>
+    /// <summary>Claim con l'istante di emissione del token (secondi Unix), scritto da <c>AuthService</c>.</summary>
     public const string LoginTimeClaimType = "loginTime";
 
     /// <summary>Chiave della sessione di <paramref name="user"/>: il payload di sessione (claim <see cref="SecurityDefaults.SessionClaimType"/>),

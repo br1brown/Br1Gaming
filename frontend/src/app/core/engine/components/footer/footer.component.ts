@@ -4,10 +4,10 @@ import { FooterNavComponent } from '../footer-nav/footer-nav.component';
 import { FooterLinkRowComponent } from '../footer-link-row/footer-link-row.component';
 import { ContestoSito } from '../../../../site';
 import { pickLocaleText } from '../../siteBuilder';
-import { filterFooterByAuth } from '../../shell-nav';
+import { filterFooterByAuth, filterNavByAuth } from '../../shell-nav';
 import { ShellNavService } from '../../services/shell-nav.service';
 import { TranslateService } from '../../services/translate.service';
-import { TokenService } from '../../services/token.service';
+import { SessionStateService } from '../../services/session-state.service';
 import { sessionRoles } from '../../utils/session-roles';
 
 @Component({
@@ -18,9 +18,11 @@ import { sessionRoles } from '../../utils/session-roles';
 })
 export class FooterComponent {
     private readonly translate = inject(TranslateService);
-    private readonly tokenService = inject(TokenService);
+    private readonly sessionState = inject(SessionStateService);
     private readonly shellNav = inject(ShellNavService);
 
+    /** Marchio acceso (`footer.marchio`): la descrizione passa nel suo mattoncino. */
+    readonly marchio = ContestoSito.config.aspetto.footer.marchio !== null;
     /** Descrizione del sito risolta sulla lingua corrente (reattiva al cambio lingua). */
     readonly description = computed(() => pickLocaleText(ContestoSito.config.description, this.translate.currentLang()));
     /** Riga "small print" (default `© {anno} **{appName}** | {dirittiRiservatiAzienda}`, markdownLite
@@ -28,11 +30,9 @@ export class FooterComponent {
     readonly footerCopyright = this.shellNav.footerCopyright;
     /** Toglie le voci che la sessione non può aprire (login e ruoli): stessa regola della navbar (`navItemVisible`). */
     readonly footerNavLinks = computed(() =>
-        filterFooterByAuth(this.shellNav.footer(), this.tokenService.isLoggedIn(), sessionRoles(this.tokenService.session<unknown>())));
-    /** Pagine legali (Privacy/Cookie/TOS/Note Legali/Accessibilità) auto-derivate da `config.legalPages`:
-     *  vedi `FooterLinkRowComponent` per il perché di una fascia a sé invece di un'altra colonna.
-     *  Vuota se il resolver del footer ha chiamato `f.hideLegalStrip()` — chi piazza le pagine legali
-     *  a mano in un gruppo custom (stesso `config.legalPages`, via `addPage`) evita così il doppione. */
+        filterFooterByAuth(this.shellNav.footer(), this.sessionState.isLoggedIn(), sessionRoles(this.sessionState.session<unknown>())));
+    /** La fascia accanto al copyright (`ShellNavResolver.legalStrip`, di serie Mappa del sito e pagine legali): una riga a
+     *  sé invece di un'altra colonna, vedi `FooterLinkRowComponent`. Stesso filtro della sessione dei mattoncini. */
     readonly legalFooterLinks = computed(() =>
-        this.shellNav.hideLegalStrip() ? [] : ContestoSito.getLegalFooterLinks(this.translate.currentLang()));
+        filterNavByAuth(this.shellNav.legalStrip(), this.sessionState.isLoggedIn(), sessionRoles(this.sessionState.session<unknown>())));
 }

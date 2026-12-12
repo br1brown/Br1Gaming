@@ -8,20 +8,22 @@ import {
     createNavSectionBuilder,
     defaultFooterCopyright,
     defaultFooterResolver,
+    defaultLegalStripResolver,
     resolveFooterItems,
     resolveNavItems,
     validateFooterBreadth,
     validateFooterDepth,
     validateNavDepth,
-    type FooterBuildState,
     type FooterEntry,
     type NavLink,
+    type PageInfoLookup,
+    type RawFooterEntry,
     type RawNavItem,
     type ShellNavContext,
     type ShellNavResolver,
 } from '../shell-nav';
 import { TranslateService } from './translate.service';
-import { TokenService } from './token.service';
+import { SessionStateService } from './session-state.service';
 import { IdentityService } from './identity.service';
 import { LocalizationService } from './localization.service';
 import type { Identity } from '../dto/identity.dto';
@@ -44,7 +46,7 @@ interface ShellState {
     header: NavLink[];
     footer: FooterEntry[];
     brandIcon: string;
-    hideLegalStrip: boolean;
+    legalStrip: NavLink[];
     footerCopyright: string;
 }
 
@@ -55,7 +57,7 @@ interface ShellState {
 export class ShellNavService {
     private readonly resolver = inject(SHELL_NAV_RESOLVER);
     private readonly translate = inject(TranslateService);
-    private readonly tokenService = inject(TokenService);
+    private readonly sessionState = inject(SessionStateService);
     private readonly identityService = inject(IdentityService);
     private readonly localization = inject(LocalizationService);
     // Il resolver del progetto gira in questo contesto, ma solo fino al primo await: un `inject()` dopo lancia NG0203.
@@ -70,7 +72,7 @@ export class ShellNavService {
         // e poi ricomporre farebbe comparire i suoi gruppi in un secondo momento.
         !this.translate.catalogLoaded() || this.identityService.loading() ? undefined : {
             lang: this.translate.currentLang(),
-            loggedIn: this.sessionVisible() && this.tokenService.isLoggedIn(),
+            loggedIn: this.sessionVisible() && this.sessionState.isLoggedIn(),
             identity: this.identityService.identity(),
         });
 
@@ -85,7 +87,7 @@ export class ShellNavService {
     readonly header = computed(() => this.state().header);
     readonly footer = computed(() => this.state().footer);
     readonly brandIcon = computed(() => this.state().brandIcon);
-    readonly hideLegalStrip = computed(() => this.state().hideLegalStrip);
+    readonly legalStrip = computed(() => this.state().legalStrip);
     readonly footerCopyright = computed(() => this.state().footerCopyright);
 
     private readonly ready$ = toObservable(computed(() =>
@@ -120,27 +122,41 @@ export class ShellNavService {
     }
 
     private readonly getPath = (type: PageType, lang: string): string | null => ContestoSito.getPath(type, lang);
-    private readonly getPageInfo = (type: PageType, lang: string) => ContestoSito.getPageInfo(type, lang);
+    /** Una pagina senza titolo (la home, che nel `<title>` mostra solo il nome del sito) entra nei menu col nome del sito:
+     *  mai un link senza testo. */
+    private readonly getPageInfo: PageInfoLookup = (type, lang) => {
+        const info = ContestoSito.getPageInfo(type, lang);
+        return info && !info.title.trim() ? { ...info, title: ContestoSito.config.appName, titoloTesto: true } : info;
+    };
 
     private initialState(): ShellState {
-        return { lang: null, header: [], footer: [], brandIcon: 'favIcon', hideLegalStrip: false, footerCopyright: this.defaultCopyright() };
+        // La fascia di serie è sincrona: c'è già prima che il guscio sia composto.
+        const lang = this.translate.currentLang();
+        const raw: RawNavItem[] = [];
+        defaultLegalStripResolver(createNavSectionBuilder(raw), this.context(lang, null));
+        return { lang: null, header: [], footer: [], brandIcon: 'favIcon', legalStrip: resolveNavItems(raw, this.getPageInfo, lang), footerCopyright: this.defaultCopyright() };
+    }
+
+    private context(lang: string, identity: Identity | null): ShellNavContext {
+        return { lang, getPath: this.getPath, identity, legalPages: ContestoSito.legalStripPages };
     }
 
     private defaultCopyright(): string {
         return defaultFooterCopyright(ContestoSito.config.appName, new Date().getFullYear(), key => this.translate.translate(key));
     }
 
-    /** Le quattro parti sono indipendenti: una che fallisce (API giù, gruppo annidato oltre il limite) ricade sul suo
+    /** Le cinque parti sono indipendenti: una che fallisce (API giù, gruppo annidato oltre il limite) ricade sul suo
      *  default, mai sulle voci dello stato precedente, che potevano essere di un altro login o di un'altra lingua. */
     private async compose(key: ShellKey): Promise<ShellState> {
-        const ctx: ShellNavContext = { lang: key.lang, getPath: this.getPath, identity: key.identity };
-        const [header, footer, brandIcon, footerCopyright] = await Promise.all([
+        const ctx = this.context(key.lang, key.identity);
+        const [header, footer, legalStrip, brandIcon, footerCopyright] = await Promise.all([
             this.composeHeader(ctx),
             this.composeFooter(ctx),
+            this.composeLegalStrip(ctx),
             this.composeValue('brandIcon', ctx, 'favIcon'),
             this.composeValue('footerCopyright', ctx, this.defaultCopyright()),
         ]);
-        return { lang: key.lang, header, footer: footer.entries, hideLegalStrip: footer.hideLegalStrip, brandIcon, footerCopyright };
+        return { lang: key.lang, header, footer, legalStrip, brandIcon, footerCopyright };
     }
 
     private async composeHeader(ctx: ShellNavContext): Promise<NavLink[]> {
@@ -158,19 +174,42 @@ export class ShellNavService {
         }
     }
 
-    /** Senza `footer` in nav.ts vale `defaultFooterResolver`; un resolver fallito non nasconde la fascia legale. */
-    private async composeFooter(ctx: ShellNavContext): Promise<{ entries: FooterEntry[]; hideLegalStrip: boolean }> {
+    /** Senza `footer` in nav.ts vale `defaultFooterResolver`. */
+    private async composeFooter(ctx: ShellNavContext): Promise<FooterEntry[]> {
         const run = this.resolver.footer ?? defaultFooterResolver;
         try {
-            const state: FooterBuildState = { entries: [], hideLegalStrip: false };
-            await runInInjectionContext(this.injector, () => run(createFooterSectionBuilder(state), ctx));
-            const resolved = resolveFooterItems(state.entries, this.getPageInfo, ctx.identity, { translate: this.translate, localization: this.localization }, ctx.lang);
+            const entries: RawFooterEntry[] = [];
+            await runInInjectionContext(this.injector, () => run(createFooterSectionBuilder(entries), ctx));
+            const resolved = resolveFooterItems(entries, this.getPageInfo, ctx.identity, { translate: this.translate, localization: this.localization }, ctx.lang);
             validateFooterDepth(resolved);
             validateFooterBreadth(resolved);
-            return { entries: resolved, hideLegalStrip: state.hideLegalStrip };
+            return resolved;
         } catch (err) {
             console.error('[ShellNavService] Risoluzione footer fallita:', err);
-            return { entries: [], hideLegalStrip: false };
+            return [];
+        }
+    }
+
+    /** Senza `legalStrip` in nav.ts vale `defaultLegalStripResolver`; un resolver che fallisce ricade su quello di serie,
+     *  perché le pagine legali non spariscano per un errore. */
+    private async composeLegalStrip(ctx: ShellNavContext): Promise<NavLink[]> {
+        const resolve = async (run: NonNullable<ShellNavResolver['legalStrip']>): Promise<NavLink[]> => {
+            const raw: RawNavItem[] = [];
+            await runInInjectionContext(this.injector, () => run(createNavSectionBuilder(raw), ctx));
+            return resolveNavItems(raw, this.getPageInfo, ctx.lang);
+        };
+        // Anche la fascia di serie può fallire (una pagina legale che non si risolve): resta vuota, le altre parti no.
+        const diSerie = (): Promise<NavLink[]> => resolve(defaultLegalStripResolver).catch((err: unknown) => {
+            console.error('[ShellNavService] Fascia legale di serie non risolta, resta vuota:', err);
+            return [];
+        });
+        const run = this.resolver.legalStrip;
+        if (!run) return diSerie();
+        try {
+            return await resolve(run);
+        } catch (err) {
+            console.error('[ShellNavService] Risoluzione fascia legale fallita, vale quella di serie:', err);
+            return diSerie();
         }
     }
 

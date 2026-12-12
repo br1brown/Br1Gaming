@@ -99,7 +99,7 @@ export class CookieConsentService {
     readonly isProfilingNeeded = computed(() => projectUsesCategory(ConsentCategory.Profiling));
 
     /** True se c'è almeno una voce Technical da dichiarare in banner e policy, del progetto o dell'Engine attiva in questa
-     *  configurazione (`bearerToken` col login, `smokePaused` con lo smoke, `tonoScelto` con `tono.scelta`, le memorie del consenso con un'altra categoria attiva). */
+     *  configurazione (`__Host-session` e `sessione` col login, `smokePaused` con lo smoke, `tonoScelto` con `tono.sito: 'scelta'`, le memorie del consenso con un'altra categoria attiva). */
     readonly hasTechnicalCategory = computed(() =>
         Object.values(this._cm).some(c => c?.category === ConsentCategory.Technical));
 
@@ -135,14 +135,14 @@ export class CookieConsentService {
     readonly responded = this._responded.asReadonly();
 
     /** Voci built-in del motore attive per questa configurazione (cookie lingua/SW/memorie del
-     *  consenso + Web Storage consent_log/bearerToken). Esposte alla policy per l'elenco unico. */
+     *  consenso + Web Storage consent_log/sessione). Esposte alla policy per l'elenco unico. */
     private readonly _activeEngine = signal<Record<string, CookieConfig>>({});
     readonly activeEngine = this._activeEngine.asReadonly();
     private readonly _cm: Readonly<Record<string, CookieConfig | undefined>>;
 
     constructor() {
         // Popoliamo le voci "engine" (built-in) dinamicamente in base alla configurazione.
-        // Mappa unica: cookie (lingua, SW, memorie del consenso) + Web Storage (consent_log, bearerToken).
+        // Mappa unica: cookie (lingua, SW, memorie del consenso) + Web Storage (consent_log, sessione).
         const engine: Record<string, CookieConfig> = {};
 
         // Se è una PWA, il cookie del service worker diventa necessario
@@ -159,18 +159,19 @@ export class CookieConsentService {
         if (isAnalyticsNeededNow) engine[CONSENT_KEYS.analytics] = CONSENT_COOKIE_MAP[CONSENT_KEYS.analytics];
         if (isProfilingNeededNow) engine[CONSENT_KEYS.profiling] = CONSENT_COOKIE_MAP[CONSENT_KEYS.profiling];
 
-        // Web Storage del motore: consent_log quando il banner è attivo, bearerToken solo se è
-        // configurato un login. Essenziali → elencati in policy ma esclusi dalla pulizia alla revoca.
+        // Voci essenziali del motore: consent_log quando il banner è attivo, cookie e stato della sessione solo se è
+        // configurato un login. Elencate in policy ma escluse dalla pulizia alla revoca.
         if (isTechnicalOptionalNeededNow || isAnalyticsNeededNow || isProfilingNeededNow) {
             engine['consent_log'] = ENGINE_COOKIE_MAP['consent_log'];
         }
         if (this.siteConfig.loginPage != null) {
-            engine['bearerToken'] = ENGINE_COOKIE_MAP['bearerToken'];
+            engine['__Host-session'] = ENGINE_COOKIE_MAP['__Host-session'];
+            engine['sessione'] = ENGINE_COOKIE_MAP['sessione'];
         }
         if (this.siteConfig.aspetto.smoke.enable) {
             engine['smokePaused'] = ENGINE_COOKIE_MAP['smokePaused'];
         }
-        if (this.siteConfig.aspetto.tono.scelta) {
+        if (this.siteConfig.aspetto.tono.sito === 'scelta') {
             engine['tonoScelto'] = ENGINE_COOKIE_MAP['tonoScelto'];
         }
 
@@ -549,7 +550,7 @@ export class CookieConsentService {
     /**
      * Rimuove fisicamente dal browser tutte le voci gestite (cookie + Web Storage) la cui categoria
      * è attualmente rifiutata dall'utente. Sono ignorate: le memorie del consenso e il Web Storage
-     * essenziale del motore (consent_log, bearerToken), per non perdere l'ultima scelta salvata e la sessione.
+     * essenziale del motore (consent_log, sessione), per non perdere l'ultima scelta salvata e la sessione.
      */
     private clearRevokedCookies(): void {
         if (!this.isBrowser) return;
@@ -579,7 +580,7 @@ export class CookieConsentService {
             const store = medium === 'session' ? sessionStorage : localStorage;
             if (match === 'prefix') {
                 // Snapshot delle chiavi: removeItem muta l'indice dello Storage durante il ciclo.
-                // Le chiavi ESSENZIALI del motore (consent_log, bearerToken) sono saltate SEMPRE: un
+                // Le chiavi ESSENZIALI del motore (consent_log, sessione) sono saltate SEMPRE: un
                 // prefisso del progetto non può conoscerle né distinguerle, ma cancellarle vuol dire
                 // perdere l'ultima scelta di consenso salvata o la sessione. Sono protette a monte in
                 // clearRevokedCookies per le loro voci; qui va difeso anche il match collaterale.

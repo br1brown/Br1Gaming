@@ -23,7 +23,7 @@ Il resto di questo documento riguarda il primo: fai una release, la produzione l
    (`ghcr.io/<owner>/<repo>-frontend|-backend`) e allegate come file `.tar.gz`
    (`<svc>-image-<tag>.tar.gz`). Alla Release è allegato anche un piccolo deploy bundle: i file
    compose, `global-settings.json` e l'esempio del `.local`, `security-headers.json` e
-   `security-headers.override.json`, `deploy-release.sh` e `backup.sh` alla radice con
+   `security-headers.override.json` se c'è, `RELEASE.md`, `deploy-release.sh` e `backup.sh` alla radice con
    `scripts/lib/br1-config.sh`, `hosting-info.example.json`, `release.env` col tag, e la cartella
    `fonts/` del progetto se c'è.
 2. Sulla VPS lanci `./deploy-release.sh`: prende le immagini (da GHCR con `pull`, oppure dai

@@ -12,7 +12,7 @@ import { muroDesignSystem } from './engine/muro.design-system';
  * import { exampleDesignSystem } from './components/shared/design-systems/example.design-system';
  * buildSite({ shell: { designSystem: exampleDesignSystem } });
  * ```
- * Colori sotto = segnaposto. Ogni nome di `colori.palette` (camelCase ASCII) aggiunge `--color<Nome>`/`--color<Nome>Text`
+ * Colori sotto = segnaposto. Ogni nome di `colori.palette` (camelCase ASCII) aggiunge `--bs-<nome>` (`--bs-oro-chiaro`)
  * e le classi Bootstrap del colore (`.btn-bordeaux`, `.alert-oro`...); `primary`/`secondary`/`info`/`success`/`warning`/`danger` rimpiazzerebbero quelli di serie.
  * Il font `firma` (aggiuntivo) è il corsivo `Parisienne` del catalogo: `.font-firma` e `--bs-font-firma`. Un font del
  * progetto, fuori catalogo, è un `CustomFontDef` con i file in `fonts/` (es. `firma: { key: 'firma', faces: ['Firma.woff2'] }`).
@@ -21,7 +21,7 @@ export const exampleDesignSystem: DesignSystemFactory = extendDesignSystem(muroD
     colori: {
         brand: '#5c1a2b',
         palette: {
-            // Con `muro` (superfici 'fusione') il brand è lo sfondo: un accento deve restare chiaro abbastanza da staccarsene.
+            // Con `muro` (tinta 'piena') il brand è lo sfondo: un accento deve restare chiaro abbastanza da staccarsene.
             bordeaux: '#d17a94',
             oro: '#d4af37',
         },

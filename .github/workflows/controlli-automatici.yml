@@ -193,6 +193,9 @@ jobs:
       - name: Invarianti SiteBuilder
         run: bash scripts/test/site-builder-check.sh
 
+      - name: og:image su ogni preset
+        run: bash scripts/test/og-check.sh
+
       - name: Genera icone
         working-directory: frontend
         run: npm run generate:icons

@@ -71,6 +71,7 @@
       "properties": {
         "registroImprese": { "$ref": "#/definitions/localizedString" },
         "numeroRea": { "type": "string" },
+        "albo": { "type": "string", "description": "Iscrizione a un albo o ordine professionale, così come va pubblicata (es. 'Ordine degli Ingegneri di Milano n. 1234'). Per i professionisti iscritti a un albo (D.Lgs. 70/2003 art. 7)." },
         "capitaleSociale": { "type": "number" },
         "capitaleInteramenteVersato": { "type": "boolean" },
         "isSocioUnico": { "type": "boolean" },

@@ -3,13 +3,13 @@ using System.Text.Json;
 
 namespace Backend.Security;
 
-/// <summary>Trasporta un payload di sessione tipizzato dal progetto dentro il JWT come unico claim JSON ("session"); la FORMA (es. <c>SessionInfo</c>) va rispecchiata a mano in <c>session.dto.ts</c>. Il JWT è leggibile dal client: solo dati pubblici/identificativi.</summary>
+/// <summary>Trasporta un payload di sessione tipizzato dal progetto dentro il JWT come unico claim JSON ("session"); la FORMA (es. <c>SessionInfo</c>) va rispecchiata a mano in <c>session.dto.ts</c>. Il payload torna in chiaro al browser (stato della sessione): solo dati pubblici/identificativi.</summary>
 public static class SessionPayload
 {
     /// <summary>camelCase (idiomatico TypeScript), case-insensitive in lettura.</summary>
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    /// <summary>Crea il claim "session"; da passare a <c>AuthService.GenerateToken</c> tra gli <c>additionalClaims</c>.</summary>
+    /// <summary>Crea il claim "session"; da passare ad <c>AuthService.SignIn</c> (o <c>GenerateToken</c>) fra i claim.</summary>
     public static Claim Claim<T>(T value) =>
         new(SecurityDefaults.SessionClaimType, JsonSerializer.Serialize(value, Json));
 

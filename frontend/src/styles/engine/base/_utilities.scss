@@ -15,12 +15,12 @@
 }
 .lift-on-hover:focus-visible {
     transform: translateY(-3px);
-    box-shadow: var(--shadowElevatedHover);
+    box-shadow: var(--bs-box-shadow-lg);
 }
 @media (hover: hover) {
     .lift-on-hover:hover {
         transform: translateY(-3px);
-        box-shadow: var(--shadowElevatedHover);
+        box-shadow: var(--bs-box-shadow-lg);
     }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -52,7 +52,7 @@
 .surface-elevated {
     background-color: var(--bs-body-bg);
     color: var(--bs-body-color);
-    box-shadow: var(--shadowElevated),
+    box-shadow: var(--bs-box-shadow),
                 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent);
 }
 
@@ -63,7 +63,7 @@
     width: var(--fabSize);
     height: var(--fabSize);
     cursor: pointer;
-    box-shadow: var(--shadowElevated),
+    box-shadow: var(--bs-box-shadow),
                 0 0 0 1px color-mix(in srgb, currentColor 38%, transparent);
     transition: transform var(--movimentoMicro, 0.15s), box-shadow var(--movimentoMicro, 0.15s);
 }
@@ -71,7 +71,7 @@
 @media (hover: hover) {
     .btn-floating:hover {
         transform: translateY(-2px);
-        box-shadow: var(--shadowElevatedHover),
+        box-shadow: var(--bs-box-shadow-lg),
                     0 0 0 1px color-mix(in srgb, currentColor 48%, transparent);
     }
 }
@@ -100,10 +100,10 @@
 }
 
 /* Alone pulsante per un'azione in corso (es. lettura vocale), colore brand; si applica con una classe esplicita. */
-/* Intensità da `aspetto.pulsazione`, derivata da `movimento` ('lieve' di serie, 'marcata' con 'morbido';
-   i valori qui sotto il fallback); con `movimento: 'fermo'` `--pulsazioneNome` vale `none` e l'alone sparisce. */
+/* Intensità da `aspetto.pulsazione`, derivata da `movimento`: `--pulsazione` moltiplica ampiezza e opacità dell'alone
+   (1 'lieve' di serie, 1.4 'marcata' con 'morbido', 0 con 'fermo', dove l'alone sparisce). */
 .pulse-live {
-    animation-name: var(--pulsazioneNome, pulseLive);
+    animation-name: pulseLive;
     animation-duration: 1.5s;
     animation-timing-function: ease-in-out;
     animation-iteration-count: infinite;
@@ -111,10 +111,10 @@
 
 @keyframes pulseLive {
     0%, 100% {
-        box-shadow: 0 0 0 var(--pulsazioneSpread1, 4px) color-mix(in srgb, transparent var(--pulsazioneTrasparenza1, 78%), var(--colorPrimary));
+        box-shadow: 0 0 0 calc(4px * var(--pulsazione, 1)) color-mix(in srgb, var(--bs-primary) calc(22% * var(--pulsazione, 1)), transparent);
     }
     50% {
-        box-shadow: 0 0 0 var(--pulsazioneSpread2, 8px) color-mix(in srgb, transparent var(--pulsazioneTrasparenza2, 55%), var(--colorPrimary));
+        box-shadow: 0 0 0 calc(8px * var(--pulsazione, 1)) color-mix(in srgb, var(--bs-primary) calc(45% * var(--pulsazione, 1)), transparent);
     }
 }
 
@@ -225,8 +225,8 @@ img.asset-broken--decorative {
     display: inline-block;
     padding: 0.05em 0.5em;
     margin-inline-start: -0.5em; /* il padding non sposta l'allineamento del testo */
-    border-radius: var(--elevazioneRaggio, 0.5rem);
-    background-color: color-mix(in srgb, var(--colorBase) var(--veloSfondo, 75%), transparent);
+    border-radius: var(--bs-border-radius-xl, 0.5rem);
+    background-color: color-mix(in srgb, var(--bs-body-bg) var(--veloSfondo, 75%), transparent);
 }
 
 @media (forced-colors: active) {

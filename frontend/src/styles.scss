@@ -31,7 +31,7 @@ html {
     // schermi larghi e si rispettano le preferenze di accessibilità dell'utente. Tutto il resto
     // del sito è in rem e scala di conseguenza.
     scroll-behavior: smooth;
-    // NESSUNO sfondo qui: lo sfondo di pagina lo dà l'engine su `body` (background-color: --colorBase,
+    // NESSUNO sfondo qui: lo sfondo di pagina lo dà l'engine su `body` (background-color: --bs-body-bg,
     // vedi styles/engine/base/_base.scss), come nella demo. Mettere un background su `html` annulla la
     // propagazione html/body→canvas e coprirebbe lo smoke (z-index:-100).
 }
@@ -42,15 +42,15 @@ body {
        rubber-band e dei comandi full-bleed finiti sotto la chrome). 100vh = fallback pre-dvh. */
     min-height: 100vh;
     min-height: 100dvh;
-    // Nessun override di sfondo: si eredita lo sfondo piatto dell'engine (--colorBase), identico alla
+    // Nessun override di sfondo: si eredita lo sfondo piatto dell'engine (--bs-body-bg), identico alla
     // demo. Così il body propaga il colore al backdrop del canvas e lo smoke resta visibile sotto i contenuti.
-    color: var(--colorSurfaceText);
+    color: var(--bs-body-color);
 }
 
 ::selection {
-    background: color-mix(in srgb, var(--colorPrimary) 72%, white 28%);
-    /* Testo leggibile su --colorPrimary: token dell'engine (#000/#fff scelto da ThemeService per WCAG). */
-    color: var(--colorPrimaryText);
+    background: color-mix(in srgb, var(--bs-primary) 72%, white 28%);
+    /* Testo leggibile su --bs-primary: token dell'engine (#000/#fff scelto dal motore colore per WCAG). */
+    color: var(--tone-primary-color);
 }
 
 p, li, .card-text, .lead {
@@ -84,10 +84,10 @@ main#main-content {
 }
 
 .btn-primary {
-    /* Il colore del testo lo dà già l'engine via --bs-btn-color = --colorPrimaryText
+    /* Il colore del testo lo dà già l'engine via --bs-btn-color = --tone-primary-color
        (tone-adaptive WCAG, riposo/hover/active), vedi engine/base/_bootstrap-theme.scss.
        Qui solo l'elevazione di brand. */
-    box-shadow: 0 14px 35px color-mix(in srgb, var(--colorPrimary) 28%, transparent);
+    box-shadow: 0 14px 35px color-mix(in srgb, var(--bs-primary) 28%, transparent);
 }
 
 .btn-outline-secondary {
@@ -107,8 +107,8 @@ main#main-content {
 }
 
 /* Titoli di sezione che sulla home galleggiano SOPRA lo smoke, senza pannello dietro
-   (Generatori/Storie/Giochi). Uno scrim = --colorBase semi-opaco fa da fondo locale al testo:
-   - dove NON c'è smoke (es. /generatori) è colorBase su colorBase → invisibile;
+   (Generatori/Storie/Giochi). Uno scrim = --bs-body-bg semi-opaco fa da fondo locale al testo:
+   - dove NON c'è smoke (es. /generatori) è il fondo sul fondo → invisibile;
    - dove una nuvola chiara passa dietro il titolo, la scurisce quanto basta a tenere il
      contrasto WCAG del testo (senza scrim il bianco su nuvola scende ~1.5, sotto la soglia 3.0).
    Il blur/text-shadow non basterebbero: non sono conteggiati dal calcolo di contrasto WCAG. */
@@ -117,7 +117,7 @@ main#main-content {
     padding: 0.05em 0.5em;
     margin-inline-start: -0.5em;   /* il padding non deve spostare l'allineamento a sinistra */
     border-radius: 0.6rem;
-    background-color: color-mix(in srgb, var(--colorBase) 60%, transparent);
+    background-color: color-mix(in srgb, var(--bs-body-bg) 60%, transparent);
 }
 
 .background-wrapper {
@@ -135,7 +135,7 @@ main#main-content {
 .card {
     border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
     border-radius: 1.5rem;
-    background-color: var(--colorSurface);
+    background-color: var(--tone-surface-bg);
     box-shadow: var(--shadowSoft);
     overflow: hidden;
 }

@@ -12,14 +12,13 @@ const c = campionario({
 });
 
 /** Design system di Br1Gaming — «arcade notturno»: parte da `notte` (sito fissato scuro) con sfondo
- *  blu inchiostro e superfici `distinte` (niente pannello salvo il ruolo `storia`), così il brand
+ *  blu inchiostro e il contenuto sulla superficie (niente pannello salvo il ruolo `storia`), così il brand
  *  azzurro colora gli accenti senza invadere lo sfondo. Noto per leggere, Barlow per i titoli, Liberation Mono
  *  per il codice e per i tocchi da terminale (`.font-terminale`, `--bs-font-terminale`). */
 export const br1gamingDesignSystem: DesignSystemFactory = extendDesignSystem(notteDesignSystem, {
     colori: {
         brand: c.ghiaccio,
         campioni: c,
-        superfici: 'distinte',
         sfondo: c.inchiostro,
         palette: {
             primary: c.ghiaccio,  // azioni nel ghiaccio del brand
@@ -41,11 +40,18 @@ export const br1gamingDesignSystem: DesignSystemFactory = extendDesignSystem(not
     },
     // Bottoni a pillola col testo in grassetto: il gettone, non il modulo.
     bottoni: { forma: 'pillola', stile: { fontWeight: 700, letterSpacing: '0.01em' } },
-    elevazione: { angoli: 'tondi', ombra: 'sospesa' },
+    // Il contenuto sta sulla superficie, non su un foglio: il pannello lo accende solo il ruolo `storia`.
+    elevazione: { angoli: 'tondi', ombra: 'sospesa', pannello: 'superficie' },
     movimento: 'morbido',
     impaginazione: { densita: 'ariosa' },
     // Il nome del sito in navbar come una riga di terminale.
     navbar: { superficie: 'body', fissa: true, marchio: { font: 'terminale' } },
+    // Footer minimale: niente colonna del marchio, la descrizione del sito resta nella riga in fondo.
+    footer: { marchio: false },
+    // Anteprima social: il titolo nel font del corpo.
+    og: {
+        testo: ({ title, subtitle }) => ({ title, subtitle, font: SystemFont.Noto }),
+    },
     fab: { tornaSuSoglia: 'tardiva' },
     smoke: {
         enable: true,

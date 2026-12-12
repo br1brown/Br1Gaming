@@ -47,7 +47,7 @@ Senza scrivere una riga di codice infrastrutturale, dalla scatola esce già tutt
 - **Consenso cookie**: se il progetto usa GA4/Google Ads lato browser, la ricetta pronta per **Google Consent Mode v2** (obbligatorio in UE/UK) collega i quattro consensi già gestiti dal banner cookie senza codice morto finché non la attivi. Dettagli in [frontend/README.md](frontend/README.md) §"Google Consent Mode v2".
 - **Tema derivato, non incollato**: dai un colore brand e la palette esce calcolata in OKLCH, con contrasto WCAG garantito su ogni superficie, e finisce compilata dentro Bootstrap al build: niente CSS del tema iniettato a runtime, niente lampo di colori sbagliati. Chi ha altri colori da rispettare li dichiara nel design system (`colori.sfondo` per la tinta di fondo, `colori.palette` per secondario, info e colori propri, ognuno con le sue `.btn-*`/`.text-*`/`.bg-*`). Otto design system pronti da estendere o copiare, se non hai voglia di partire da zero. Un font custom nella cartella montata su Docker diventa il font del sito senza toccare il CSS, e lo stesso file disegna le `og:image` generate al volo: l'anteprima social non stona mai col sito. Dettagli in [frontend/README.md](frontend/README.md), capitolo «Design system e tema».
 - **Form accessibili**: validatori pronti (numeri letti come li scrive la gente, coordinate, telefono, conferma di email o password che si ricalcola da sola), il messaggio sotto ogni campo e un **riepilogo degli errori** in cima con il focus (`app-error-summary`), e un solo dialogo per le modifiche non salvate di più editor (`LeaveGuardService.registerDirty`). Dettagli in [frontend/README.md](frontend/README.md).
-- **Contenuti di terze parti con consenso**: `app-embed` mostra YouTube, Vimeo, Spotify o Spreaker come una facade **senza nessuna richiesta a terzi** finché chi legge non preme «Carica» o non accetta la categoria nel banner; si descrive con un oggetto (anche un indirizzo da solo), che può arrivare dal backend.
+- **Contenuti di terze parti con consenso**: `app-embed` mostra YouTube, Vimeo, Spotify, Spreaker o Instagram come una facade **senza nessuna richiesta a terzi** finché chi legge non preme «Carica» o non accetta la categoria nel banner; si descrive con un oggetto (anche un indirizzo da solo), che può arrivare dal backend.
 - **Pronto per i siti grandi**: sitemap che si spezza da sola in un indice oltre i limiti del protocollo, catalogo a pagine nelle pagine dinamiche, precaricamento opt-in delle pagine al passaggio del mouse. Dettagli nella mappa sotto.
 - **Editor Markdown**: un campo di form (`app-markdown-editor`) con barra accessibile da tastiera, scorciatoie, annulla parola per parola, colori e anteprima presi dalla stessa pipeline che poi renderà il testo. Quello che vedi mentre scrivi è quello che esce, non una promessa.
 
@@ -246,7 +246,7 @@ Sono segnaposto i dati demo (`backend/data/social.json`, galleria social) e le c
 
 ## 🧪 Test Suite Automatica
 
-Otto controlli di qualità, zero da ricordare a mano: la CI (GitHub Actions) li esegue da sé sui push al branch di default del repo (es. `main`, `master`: letto a runtime da `github.event.repository.default_branch`, nessun nome cablato) e a `fix/**`, e sulle pull request verso il branch di default — solo per le parti toccate (backend, frontend, traduzioni, infrastruttura).
+Dieci controlli di qualità, zero da ricordare a mano: la CI (GitHub Actions) li esegue da sé sui push al branch di default del repo (es. `main`, `master`: letto a runtime da `github.event.repository.default_branch`, nessun nome cablato) e a `fix/**`, e sulle pull request verso il branch di default — solo per le parti toccate (backend, frontend, traduzioni, infrastruttura).
 
 | Controllo | Cosa verifica |
 | :--- | :--- |
@@ -257,11 +257,13 @@ Otto controlli di qualità, zero da ricordare a mano: la CI (GitHub Actions) li 
 | `system-font-check.sh` | Endpoint system-font dal vivo (reachability e adversarial: key/indice invalidi, path traversal) |
 | `site-builder-check.sh` | Invarianti statiche di SiteBuilder (audit paths, copertura sitemap) |
 | `live-test.sh` | Conformità WCAG (Pa11y) + budget performance/best-practices/SEO (Lighthouse), un browser condiviso |
+| `ruoli-check.sh` | Nomi e valori dei ruoli uguali in `backend/Models/Ruoli.cs` e `core/dto/session.dto.ts` |
+| `og-check.sh` | og:image generata su ogni preset dell'Engine, con brand difficili e testi di prova |
 | `a11y-check.sh` | Accessibilità che Pa11y non vede: `axe` in tema chiaro e scuro, contrasto del focus da tastiera ≥ 3:1, dialoghi con nome, X, Escape e focus di ritorno |
 
-> Sono i controlli di norma e qualità che un progetto figlio deve rispettare (accessibilità, performance, traduzioni complete, niente dipendenze circolari, tipi corretti). I test unitari restano un'attività privata di ogni progetto: il template eredita ai figli questi controlli di norma e qualità, niente altro.
+> Sono i controlli di norma e qualità che un progetto figlio deve rispettare (accessibilità, performance, traduzioni complete, niente dipendenze circolari, tipi corretti). I test unitari restano un'attività privata di ogni progetto: il template eredita ai figli questi controlli di norma e qualità, e un solo test, quello dell'endpoint system-font.
 
-> C'è un'asimmetria frontend/backend, dichiarata esplicitamente qui: tutti e otto i controlli sopra sono frontend. Il backend .NET ha, in CI, la build Release e la scansione vulnerabilità NuGet (§ Supply chain sotto); niente lint (`dotnet format`/analyzer) né test automatico. Nella solution non c'è un progetto di test (`*.Tests.csproj`): se il progetto figlio ne aggiunge uno, il gate CI dei test backend va costruito da zero, perché non esiste un binario da attivare.
+> C'è un'asimmetria frontend/backend, dichiarata esplicitamente qui: i controlli sopra sono frontend, salvo `ruoli-check.sh` che confronta i ruoli col backend. Il backend .NET ha, in CI, la build Release e la scansione vulnerabilità NuGet (§ Supply chain sotto); niente lint (`dotnet format`/analyzer) né test automatico. Nella solution non c'è un progetto di test (`*.Tests.csproj`): se il progetto figlio ne aggiunge uno, il gate CI dei test backend va costruito da zero, perché non esiste un binario da attivare.
 
 Dove e come girano:
 - **In CI:** in automatico sui push al branch di default e a `fix/**` e sulle pull request, per le parti toccate; gli audit live girano sul branch di default e sulle pull request (`.github/workflows/`). È il gate ufficiale.
@@ -272,7 +274,7 @@ Dove e come girano:
 ### Supply chain
 
 Oltre alla qualità del codice, la CI tiene d'occhio anche:
-- **Pacchetti vulnerabili:** `npm audit` (frontend) e `dotnet list package --vulnerable` (backend) a ogni push/PR; bloccano solo i *critical* di produzione (`--omit=dev`). Un advisory nuovo ferma la CI anche a codice invariato: si corregge con `npm audit fix --omit=dev` o, per i pacchetti `@angular/*`, con `ng update @angular/core@22 @angular/cli@22 @angular/ssr@22`, mai con `npm audit fix --force` (propone downgrade di major). Storico in [CHANGELOG.md](CHANGELOG.md).
+- **Pacchetti vulnerabili:** `npm audit` (frontend) e `dotnet list package --vulnerable` (backend) sui push e sulle PR che toccano il lato corrispondente; bloccano solo i *critical* di produzione (`--omit=dev`). Un advisory nuovo ferma la CI anche a codice invariato: si corregge con `npm audit fix --omit=dev` o, per i pacchetti `@angular/*`, con `ng update @angular/core@22 @angular/cli@22 @angular/ssr@22`, mai con `npm audit fix --force` (propone downgrade di major). Storico in [CHANGELOG.md](CHANGELOG.md).
 - **Segreti committati per sbaglio:** scansione **gitleaks** (rinforza l'architettura "segreti fuori da git").
 - **Pattern di vulnerabilità nel codice scritto qui** (injection, uso non sicuro di crypto, ecc.): **CodeQL** (`.github/workflows/CodeQL.yml`), su frontend e backend, a ogni push/PR e settimanalmente (query nuove trovano cose nuove anche su codice invariato). Risultati nel tab **Security → Code scanning** del repository. Workflow separato apposta: nessun file di test coinvolto, zero rischio di rompersi quando un figlio sostituisce la demo (vedi nota sopra sull'asimmetria unit/E2E).
 

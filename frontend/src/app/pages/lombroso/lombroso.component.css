@@ -60,7 +60,7 @@
     width: 4.5rem;
     height: 4.5rem;
     font-size: 1.5rem;
-    box-shadow: var(--shadowElevated);
+    box-shadow: var(--bs-box-shadow);
 }
 
 /* Riquadro dello scatto congelato durante l'analisi: stesso frame mostrato in 'live',
@@ -70,9 +70,9 @@
     width: min(80vw, 22rem);
     aspect-ratio: 3 / 4;
     overflow: hidden;
-    border-radius: var(--elevazioneRaggio, 1rem);
+    border-radius: var(--bs-border-radius-xl, 1rem);
     background: #111;
-    box-shadow: var(--shadowElevated);
+    box-shadow: var(--bs-box-shadow);
 }
 
 .lombroso-scan-img {

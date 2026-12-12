@@ -1,7 +1,8 @@
-import { AppearanceService, type PaletteTokens } from '../../services/appearance.service';
+import { resolveNavColors, type PaletteTokens } from '../../color-system';
+import { prefersDarkText } from '../../utils/color';
 import {
-    ANGOLI_TIERS, CONTENT_WIDTH_OFFSET_LG, CONTENT_WIDTH_SHELL_MAX, DENSITA_TIERS, MOVIMENTO_DURATA, OMBRA_TIERS, PULSAZIONE_TIERS,
-    toKebabCaseLabel, toPascalCaseLabel,
+    ANGOLI_TIERS, BREADCRUMB_SEPARATORE, CONTENT_WIDTH_OFFSET_LG, CONTENT_WIDTH_SHELL_MAX, DENSITA_TIERS, FOOTER_COLONNA_MIN_REM, FOOTER_SPAZIO_REM, MOVIMENTO_DURATA, OMBRA_TIERS, PULSAZIONE_TIERS,
+    toKebabCaseLabel, toPascalCaseLabel, type Tinta,
 } from '../../design-system-presets';
 import type { SiteConfig } from '../../siteBuilder';
 import { EMOJI_WEB_FAMILIES } from '../../font-system';
@@ -16,15 +17,17 @@ function surfacesOf(p: PaletteTokens, tone: 'light' | 'dark'): string[] {
         : [p.colorBaseDk, p.colorSurfaceDk, p.colorSurfaceHoverDk, p.colorMutedBgDk, p.colorSubtleBgDk];
 }
 
-/** Motivo per cui la palette non è utilizzabile, o `null`: le cinque superfici sono collassate su un
- *  colore solo (nessun testo le distinguerebbe) — il build si ferma qui invece di compilare un sito monocromo con avvisi a raffica. */
-export function paletteDegenerata(p: PaletteTokens, colorTema: string): string | null {
-    for (const tone of ['light', 'dark'] as const) {
+/** Motivo per cui la palette non è utilizzabile, o `null`: in uno dei toni che il sito mostra (`toni`) le cinque superfici
+ *  sono collassate su un colore solo (nessun testo le distinguerebbe) — il build si ferma qui invece di compilare un sito
+ *  monocromo con avvisi a raffica. Un tono che il sito non mostra mai non conta. */
+export function paletteDegenerata(p: PaletteTokens, colorTema: string, tinta: Tinta, toni: readonly ('light' | 'dark')[]): string | null {
+    for (const tone of toni) {
         const set = new Set(surfacesOf(p, tone));
         if (set.size > 1) continue;
+        const rimedioTinta = tinta === 'neutra' ? '' : `, o \`colori.tinta: 'neutra'\` (ora è '${tinta}')`;
         return `Tono ${tone === 'light' ? 'chiaro' : 'scuro'}: le cinque superfici coincidono (${[...set][0]}). Con il brand (colori.brand) ${colorTema} ` +
             'e queste superfici del design system nessun testo resta leggibile e la palette degenera in un colore solo: ' +
-            'scegli un brand più chiaro o più scuro, un altro `colori.sfondo`, o superfici diverse da `fusione`.';
+            `scegli un brand più chiaro o più scuro, un altro \`colori.sfondo\`${rimedioTinta}.`;
     }
     return null;
 }
@@ -41,7 +44,7 @@ function sassMap(entries: [string, string][], indent = '    '): string {
 /** I colori di un tono, coi nomi che usano bootstrap.scss e _tokens.scss. */
 function toneEntries(p: PaletteTokens, tone: 'light' | 'dark', superficieNav: 'brand' | 'body'): [string, string][] {
     const lt = tone === 'light';
-    const nav = AppearanceService.resolveNavColors(p, superficieNav);
+    const nav = resolveNavColors(p, superficieNav);
     return [
         ['primary', lt ? p.colorPrimary : p.colorPrimaryFillDk],
         ['primary-fg', lt ? p.colorPrimaryFgLt : p.colorPrimaryFgDk],
@@ -65,14 +68,15 @@ function toneEntries(p: PaletteTokens, tone: 'light' | 'dark', superficieNav: 'b
 }
 
 /** `generated/_theme.scss`: solo DATI Sass (nessun output CSS), letti da bootstrap.scss e base.scss.
- *  Palette per tono, coloriNuovi (nome classe Bootstrap + nome token), leve statiche e font del design system. */
+ *  Palette per tono, coloriNuovi (per nome della classe Bootstrap), leve statiche e font del design system. */
 export function buildThemeScss(p: PaletteTokens, cfg: ThemeScssConfig): string {
     const { aspetto } = cfg;
     const movimento = MOVIMENTO_DURATA[aspetto.movimento];
     const elevazione = OMBRA_TIERS[aspetto.elevazione.ombra];
-    const { pannello: raggioPannello, ...scalaRaggi } = ANGOLI_TIERS[aspetto.elevazione.angoli];
+    const scalaRaggi = ANGOLI_TIERS[aspetto.elevazione.angoli];
     const pulsazione = PULSAZIONE_TIERS[aspetto.pulsazione];
     const densita = DENSITA_TIERS[aspetto.impaginazione.densita];
+    const barreStaccate = aspetto.elevazione.ombra === 'flottante' && aspetto.pannello;
     const fonts = cfg.fonts;
     // I font del design system come li legge bootstrap.scss: i tre ruoli (mono e titoli null = quello di Bootstrap) e gli aggiuntivi
     // per chiave kebab-case, quella della classe `.font-<chiave>` e della variabile `--bs-font-<chiave>`.
@@ -118,29 +122,29 @@ export function buildThemeScss(p: PaletteTokens, cfg: ThemeScssConfig): string {
         ['movimentoPagina', movimento.pagina],
         ['movimentoPannello', movimento.pannello],
         ['movimentoMicro', movimento.micro],
-        ['elevazioneRaggio', raggioPannello],
-        ['shadowElevated', elevazione.ombra],
-        ['shadowElevatedHover', elevazione.ombraHover],
-        // Barre agganciate a un bordo (navbar sotto, footer e fasce in fondo sopra): distacco dal
-        // contenuto, graduato dalla stessa `elevazione` delle superfici sollevate.
-        ['shadowBarDown', elevazione.ombraBarraGiu],
+        // Barre agganciate a un bordo (navbar sotto, footer e fasce in fondo sopra): distacco dal contenuto, graduato dalla
+        // stessa `elevazione` delle superfici sollevate. Verso il basso è `--bs-box-shadow-sm`; verso l'alto Bootstrap non ce l'ha.
         ['shadowBarUp', elevazione.ombraBarraSu],
         // Navbar e footer: con `navbar.superficie` 'body' sono la pagina stessa, un'ombra li staccherebbe.
-        ['shadowNavbar', aspetto.navbar.superficie === 'body' ? 'none' : elevazione.ombraBarraGiu],
+        ['shadowNavbar', aspetto.navbar.superficie === 'body' ? 'none' : 'var(--bs-box-shadow-sm)'],
         ['shadowFooter', aspetto.navbar.superficie === 'body' ? 'none' : elevazione.ombraBarraSu],
+        // Barre staccate: con l'ombra 'flottante' e il pannello il sito è fatto di superfici che galleggiano, e
+        // navbar e barra dei cookie (da md in su) si staccano dai bordi dello schermo con ombra e raggio delle superfici
+        // sollevate. Senza pannello il contenuto sta sulla superficie, e le barre restano agganciate come lui.
+        ['barreStacco', barreStaccate ? '1' : '0'],
+        // Da md in su: staccate, l'ombra delle superfici sollevate (--bs-box-shadow, una per entrambe); agganciate, ognuna la
+        // sua, nel suo verso (la navbar in giù sul contenuto, la barra dei cookie in su).
+        ['shadowCookieBarMd', barreStaccate ? 'var(--bs-box-shadow)' : elevazione.ombraBarraSu],
+        ['shadowNavbarMd', barreStaccate ? 'var(--bs-box-shadow)' : aspetto.navbar.superficie === 'body' ? 'none' : 'var(--bs-box-shadow-sm)'],
         // Respiro di pannello e shell (`densita`): sotto md e da md in su.
         ['densitaRespiro', densita.respiro],
         ['densitaRespiroLargo', densita.respiroLargo],
         // Larghezza massima dello shell, da `larghezza`.
         ['larghezzaShell', CONTENT_WIDTH_SHELL_MAX[aspetto.impaginazione.larghezza]],
-        ['pulsazioneNome', pulsazione.nome],
-        ['pulsazioneSpread1', pulsazione.spread1],
-        ['pulsazioneTrasparenza1', pulsazione.trasparenza1],
-        ['pulsazioneSpread2', pulsazione.spread2],
-        ['pulsazioneTrasparenza2', pulsazione.trasparenza2],
+        ['pulsazione', String(pulsazione)],
         ['lightboxRaggio', aspetto.elevazione.angoli === 'vivi' ? '0px' : '4px'],
         // Linea del contenuto per navbar e footer (.shell-line in _layout.scss): c'è il pannello
-        // (da `superfici`), e di quante colonne su 12 rientra da lg in su (l'offset-lg-N di
+        // (da `elevazione.pannello`), e di quante colonne su 12 rientra da lg in su (l'offset-lg-N di
         // `larghezza`, sola fonte). Senza pannello `larghezza` non vale: rientro zero.
         ['superficiPannello', aspetto.pannello ? '1' : '0'],
         ['larghezzaColonne', aspetto.pannello ? String(CONTENT_WIDTH_OFFSET_LG[aspetto.impaginazione.larghezza]) : '0'],
@@ -159,9 +163,8 @@ export function buildThemeScss(p: PaletteTokens, cfg: ThemeScssConfig): string {
         ['style', f.style],
     ], '        '));
 
-    // Chiave = nome della classe Bootstrap (.btn-oro-chiaro), "token" = suffisso di --color<Token>.
-    const custom = Object.entries(p.coloriNuovi).map(([label, hex]): [string, string] =>
-        [toKebabCaseLabel(label), `("token": ${sassString(toPascalCaseLabel(label))}, "hex": ${hex})`]);
+    // Chiave = nome della classe Bootstrap (.btn-oro-chiaro) e della variabile --bs-oro-chiaro.
+    const custom = Object.entries(p.coloriNuovi).map(([label, hex]): [string, string] => [toKebabCaseLabel(label), hex]);
 
     // Colori d'accento per tono: (fill, testo). Il fill è quello che il design system ha scelto,
     // il testo la sua variante leggibile sulle superfici del tono (PaletteTokens.accentText).
@@ -184,6 +187,11 @@ export function buildThemeScss(p: PaletteTokens, cfg: ThemeScssConfig): string {
         `$theme-semantici: ${Object.keys(p.coloriSemantici).length ? sassMap(Object.entries(p.coloriSemantici)) : '()'};`,
         // Scala dei raggi di Bootstrap, da `elevazione.angoli` (il raggio del pannello è fra le leve statiche).
         `$theme-angoli: ${sassMap(Object.entries(scalaRaggi))};`,
+        // Ombre (`elevazione.ombra`) nella scala di Bootstrap, e il moltiplicatore delle sue transizioni (`movimento`).
+        `$theme-ombre: ${sassMap([['sm', elevazione.ombraBarraGiu], ['base', elevazione.ombra], ['lg', elevazione.ombraHover]])};`,
+        `$theme-ritmo: ${movimento.ritmo};`,
+        // I toni che il sito mostra (`tono.visibili`): senza il tono scuro i suoi blocchi non si compilano.
+        `$theme-toni: (${aspetto.tono.visibili.join(', ')},);`,
         `$theme-light: ${sassMap(toneEntries(p, 'light', aspetto.navbar.superficie))};`,
         `$theme-dark: ${sassMap(toneEntries(p, 'dark', aspetto.navbar.superficie))};`,
         `$theme-custom: ${custom.length ? sassMap(custom) : '()'};`,
@@ -191,13 +199,17 @@ export function buildThemeScss(p: PaletteTokens, cfg: ThemeScssConfig): string {
         // Polarità reale di ogni tono: con vividezza il "tono scuro" di un brand chiaro ha
         // un fondo chiaro (e viceversa). Bootstrap usa le derivazioni della polarità, non del nome.
         `$theme-polarity: ${sassMap([
-            ['light', AppearanceService.prefersDarkText(p.colorBaseLt) ? 'light' : 'dark'],
-            ['dark', AppearanceService.prefersDarkText(p.colorBaseDk) ? 'light' : 'dark'],
+            ['light', prefersDarkText(p.colorBaseLt) ? 'light' : 'dark'],
+            ['dark', prefersDarkText(p.colorBaseDk) ? 'light' : 'dark'],
         ])};`,
         `$theme-static: ${sassMap(staticVars.map(([k, v]) => [k, sassString(v)]))};`,
         `$theme-fonts: ${themeFonts};`,
         `$theme-font-stili: ${themeFontStili};`,
         `$theme-bottoni: ${themeBottoni};`,
+        `$theme-breadcrumb-divider: ${sassString(BREADCRUMB_SEPARATORE[aspetto.breadcrumb.stile])};`,
+        // Colonne del footer (nav/_footer.scss): larghezza minima, spazio fra le colonne e quante (`footer.colonne`; null =
+        // tante quante ne entrano).
+        `$theme-footer: (colonnaMin: ${FOOTER_COLONNA_MIN_REM}rem, spazio: ${FOOTER_SPAZIO_REM}rem, colonne: ${aspetto.footer.colonne ?? 'null'}, titoli: ${Object.keys(aspetto.footer.titoli).length ? stileMap(aspetto.footer.titoli, '    ') : '()'});`,
         // Link senza sottolineatura in almeno un tono (`link.sottolineatura: 'passaggio'` riuscito): la decorazione diventa per tono.
         `$theme-link-per-tono: ${p.linkSottolineatoLt && p.linkSottolineatoDk ? 'false' : 'true'};`,
         `$theme-font-faces: (${faces.length ? faces.join(', ') + ',' : ''});`,

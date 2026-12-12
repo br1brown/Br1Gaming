@@ -1,7 +1,7 @@
 // Card dei due pannelli: raggio e ombra dal design system, nessun valore scritto a occhio.
 .checkout-card {
-    border-radius: var(--elevazioneRaggio);
-    box-shadow: var(--shadowElevated);
+    border-radius: var(--bs-border-radius-xl);
+    box-shadow: var(--bs-box-shadow);
 }
 
 // Scadenza e codice affiancati: ogni campo occupa tre righe (etichetta, campo, errore) di una griglia

@@ -1,8 +1,8 @@
 @if (visible()) {
     <nav class="app-breadcrumb" [attr.aria-label]="'breadcrumbNav' | translate">
-        <ol>
+        <ol class="breadcrumb">
             @for (item of displayedItems(); track (item.ellipsis ? '…' : (item.path ?? item.label)); let first = $first; let last = $last) {
-                <li>
+                <li class="breadcrumb-item" [class.active]="last">
                     @if (item.ellipsis) {
                         <span class="app-breadcrumb__ellipsis" aria-hidden="true">...</span>
                     } @else if (item.path && !last) {
@@ -21,9 +21,6 @@
                         </span>
                     } @else {
                         <span class="app-breadcrumb__fake-path"><span class="app-breadcrumb__text" [attr.title]="item.label">{{ item.label }}</span></span>
-                    }
-                    @if (!last) {
-                        <span class="app-breadcrumb__sep" aria-hidden="true">{{ separator }}</span>
                     }
                 </li>
             }

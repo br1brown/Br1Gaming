@@ -1,25 +1,88 @@
+@use '../generated/theme'; // generato da `npm run generate:statics` (pre-hook di start/dev/build/watch)
+@use '../base/lib';
+
+$colonna-min: lib.required(theme.$theme-footer, 'colonnaMin');
+$colonne: lib.required(theme.$theme-footer, 'colonne');
+$spazio: lib.required(theme.$theme-footer, 'spazio');
+
 /* Il fondo del footer è la corsia dei pulsanti fissi (il più alto, «torna su»: --space-4 + --fabSize, più fascia offline
-   e area sicura): a fine pagina l'ultima riga resta sopra di loro (WCAG 1.4.10, 2.4.11). */
+   e area sicura): a fine pagina l'ultima riga resta sopra di loro (WCAG 1.4.10, 2.4.11). Con la barra dei cookie aperta
+   la corsia è alta quanto lei (--cookieBarOffset): lo scroll-padding da solo non basta a fine pagina, dove non c'è
+   più niente da scorrere. */
 .site-footer {
-    padding-bottom: calc(var(--space-4) + var(--fabSize) + var(--bottomBarOffset, 0px) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: max(
+        var(--space-4) + var(--fabSize) + var(--bottomBarOffset, 0px) + env(safe-area-inset-bottom, 0px),
+        var(--cookieBarOffset, 0px)
+    );
+}
+
+/* Pagina senza footer: la stessa corsia la tiene la shell (a schermo: in stampa la barra non c'è). */
+@media screen {
+    app-root:not(:has(> app-footer)) {
+        padding-bottom: var(--cookieBarOffset, 0px);
+    }
 }
 
 /* ── Footer: colonne di navigazione (gruppi) — griglia fluida ────────
-   auto-fit/minmax(10rem, 1fr), non i breakpoint fissi di Bootstrap: con poche colonne il gruppo si
-   allarga a riempire lo spazio invece di restare compresso. Con un solo gruppo la colonna occupa tutta la riga e sta a sinistra, in linea con la barra sotto. */
+   auto-fit/minmax(colonna minima, 1fr), con la colonna minima dal tema (FOOTER_COLONNA_MIN_REM, 10rem), non i breakpoint fissi di Bootstrap: con poche colonne il gruppo si
+   allarga a riempire lo spazio invece di restare compresso. Con un solo gruppo la colonna occupa tutta la riga e sta a sinistra, in linea con la barra sotto.
+   `min(100%, …)`: in un contenitore più stretto della colonna minima la colonna si stringe con lui invece di sforare. */
 .footer-nav-groups {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, #{$colonna-min}), 1fr));
     justify-content: center;
     gap: var(--space-4) var(--space-5);
     text-align: start;
 }
 
-/* Titolo di colonna (livello 0): letter-spacing invece del solo maiuscolo/grassetto — il tocco
-   tipografico che distingue un'intestazione di sezione disegnata da una label piatta, a costo zero
-   (nessun colore nuovo) e via CSS puro. Stesso token delle etichette della navbar. */
-.footer-group-title {
-    letter-spacing: var(--ls-wide);
+/* Una cella della griglia non si allarga oltre la sua colonna per un testo senza spazi (una PEC, un URL lungo):
+   di serie un elemento di griglia non scende sotto il suo contenuto più largo e sfora nella colonna accanto o
+   fuori dallo schermo; qui il testo va a capo dove serve. */
+.footer-nav-groups > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Un gruppo con colonne interne nella griglia libera prende la riga intera: lì una cella è larga una colonna sola, e le sue
+   colonne non ci starebbero. Con `footer.colonne` (sotto) occupa invece le colonne della sua larghezza. */
+.footer-nav-groups > .footer-gruppo-largo {
+    grid-column: 1 / -1;
+}
+
+/* Colonne interne di un gruppo (`colonne` di `addGroup`): colonne di testo, al massimo quelle chieste e mai sotto la
+   colonna minima del footer, quindi meno, fino a una, dove lo spazio non basta. L'ordine resta quello di nav.ts, dall'alto
+   in basso e poi nella colonna dopo, e una voce o un sottogruppo non si spezzano fra due colonne. */
+.footer-colonne-interne {
+    columns: var(--colonneInterne) #{$colonna-min};
+    column-gap: var(--space-4);
+
+    > li {
+        break-inside: avoid;
+    }
+}
+
+/* `footer.colonne` del design system: N colonne uguali, e ogni mattoncino ne occupa quante dice `--footerSpan` (la sua
+   larghezza, già ridotta a N in footer-nav.component.ts); a riga piena si va a capo, nell'ordine di nav.ts (niente
+   `dense`: l'ordine a schermo resta quello di lettura, e uno spazio che il mattoncino dopo non riempie resta vuoto).
+   Vale finché N colonne minime e i loro spazi entrano nel footer: è il footer a misurarsi (container query), non la
+   finestra, perché la larghezza della riga la decide il design system. Sotto, la griglia libera qui sopra e ogni
+   mattoncino largo una colonna. */
+app-footer-nav {
+    display: block;
+    container-type: inline-size;
+}
+
+@if $colonne {
+    @container (min-width: #{$colonne * $colonna-min + ($colonne - 1) * $spazio}) {
+        .footer-nav-groups {
+            grid-template-columns: repeat(#{$colonne}, minmax(0, 1fr));
+        }
+
+        .footer-nav-groups > *,
+        .footer-nav-groups > .footer-gruppo-largo {
+            grid-column: span var(--footerSpan, 1);
+        }
+    }
 }
 
 /* ── Footer: sottogruppi annidati ────────────────────────────────────
@@ -28,4 +91,16 @@
     margin-top: var(--space-2);
     padding-inline-start: var(--space-3);
     border-inline-start: 2px solid color-mix(in srgb, currentColor var(--velaturaForte), transparent);
+}
+
+/* Nelle colonne interne lo spazio va sotto: in cima a una colonna di testo il margine sopra resta solo nella prima, e il
+   sottogruppo in testa alla prima colonna partirebbe più in basso di quelli in testa alle altre. */
+.footer-colonne-interne > li > app-footer-nav-group > .footer-subgroup {
+    margin-block: 0 var(--space-2);
+}
+
+/* Icona del marchio nella colonna del footer (`footer.marchio`): alta come le icone dei link (pastiglie dei social). */
+.footer-marchio-icona {
+    height: var(--iconBadgeSize);
+    width: auto;
 }

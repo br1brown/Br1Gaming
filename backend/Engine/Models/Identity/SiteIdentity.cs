@@ -113,6 +113,9 @@ public class CompanyDetails
     /// <summary>Numero REA dell'azienda.</summary>
     public string? NumeroRea { get; set; }
 
+    /// <summary>Iscrizione a un albo o ordine professionale, scritta come va pubblicata (ordine, numero).</summary>
+    public string? Albo { get; set; }
+
     /// <summary>Capitale sociale dichiarato.</summary>
     public decimal? CapitaleSociale { get; set; }
 

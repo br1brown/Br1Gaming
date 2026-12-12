@@ -2,6 +2,222 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Aggiustamenti: revoca senza attesa, meta della pagina marcati
+
+- `AuthService.RevokeOtherSessionsAsync` non aspetta più 2 ms di tempo reale: aspetta che il `TimeProvider` registrato passi al millisecondo dopo la revoca (di solito meno di uno, al massimo 5), e con un orologio fermo dichiara nel token quel millisecondo (`loginTimeMs`; `nbf` e `iat` restano adesso). Prima, con l'orologio fisso dei test, la revoca respingeva anche il token di chi l'aveva chiesta.
+- `generate-statics` marca con `data-statics="pagina"` i meta di `index.html` che descrivono la pagina (descrizione, og:url, og:image, og:description, twitter:image, twitter:description), e il guscio delle pagine d'errore toglie i meta marcati: l'elenco vive in un posto solo.
+- AGENTS.md: la regola sui nomi in italiano e in inglese.
+
+Al merge
+- Niente da fare: `index.html` prende il marcatore al primo `generate:statics`. Una `ISessionRevocation` propria salva l'istante del `TimeProvider` registrato, senza arrotondarlo per eccesso.
+
+### La sessione nel cookie HttpOnly, il token fuori dalla portata degli script (breaking)
+
+- Il JWT non sta più in `localStorage`, dove ogni script della pagina, anche uno iniettato, lo leggeva e poteva portarlo via. Il backend lo scrive nel cookie `__Host-session` (`SessionCookie`): `HttpOnly`, `Secure`, `SameSite=Strict`, con la scadenza del token. Il browser lo manda da sé alle chiamate `/api`, e il client non scrive più l'header `Authorization`.
+- Il middleware JWT legge il cookie solo da una richiesta della stessa origine (`Sec-Fetch-Site` assente o `same-origin`): una richiesta da un altro sito, anche dello stesso dominio, non usa la sessione. Il login risponde `403` a una richiesta che dichiara un altro sito: nessuna pagina esterna fa entrare il visitatore in un account. Un client che non è il browser del sito (un'app, uno script) manda ancora il token in `Authorization: Bearer`, che vince sul cookie: lo ottiene da `AuthService.GenerateToken` in un endpoint del progetto.
+- Login, rinnovo e «esci dagli altri dispositivi» rispondono `SessionState` (`{ session, expiresAt }`): il payload `SessionInfo` e la scadenza in millisecondi. Il token non torna più nel corpo della risposta. Il logout (`POST /session/logout`) e `DELETE /me/data` tolgono il cookie. Siccome il cookie lo toglie solo il server, un logout fatto senza rete resta in sospeso e il frontend lo riprova a tempo, al ritorno della rete e alla prossima apertura del sito.
+- `AuthService` (backend) ha `SignIn(Response, claims)` e `SignOut(Response)`. `Refresh` e `RevokeOtherSessionsAsync` prendono la `HttpResponse` e rendono `SessionState?`; `EngineAuthController` ha `SignIn(claims)` per il controller del login. `SessionRefreshResult` non esiste più.
+- Nel frontend `TokenService` diventa `SessionStateService` (`services/session-state.service.ts`): tiene lo stato della sessione, non un token, e lo ricorda in `localStorage` (voce `sessione`) passando da `CookieConsentService`, senza più l'eccezione ESLint che lasciava a `TokenService` lo storage diretto, per ridisegnare subito navbar e guard alla riapertura. Lo stato non autentica niente: all'avvio chi lo ricorda lo fa confermare dal server (`GET /session`, nuovo), e uno stato rimasto senza cookie, ritoccato o contraffatto sparisce subito, con l'avviso di sessione scaduta; lo stesso fa il primo `401` di una chiamata partita da loggati. `BaseApiService.tokenService` diventa `sessionState`; `EngineAuthService.token` non esiste più; `LoginResult` (`auth.dto.ts`) lascia il posto a `SessionState`.
+- Nella Cookie Policy la voce `bearerToken` diventa due voci tecniche: il cookie `__Host-session` e lo stato `sessione`, con le chiavi `sessioneCookieDescrizioneListaCookie` e `sessioneDescrizioneListaCookie` al posto di `bearerTokenDescrizioneListaCookie`.
+
+Al merge
+- Si esce tutti: al primo avvio dopo il merge nessuno trova più la sessione e serve un nuovo login. La vecchia chiave `bearerToken` in `localStorage` resta inutilizzata fino alla sua scadenza.
+- `Controllers/AuthController.cs`: il login restituisce `Ok(SignIn(claims))` con tipo `ActionResult<SessionState>` (`using Backend.Security`) invece di `Ok(new LoginResult(true, Token: Auth.GenerateToken(claims)))`. `LoginResult` in `Services/LoginRequest.cs` va tolto.
+- Un endpoint del progetto che rendeva un token (cambio password, «esci dagli altri dispositivi») passa `Response` a `RevokeOtherSessionsAsync(User, Response, ct)` e restituisce lo stato che rende; nel client lo salva con `this.sessionState.store(stato)` invece di `this.tokenService.store(token)`. Ricette aggiornate in AGENTS.md («Revocare una sessione», «Cambio password»).
+- Codice di progetto che leggeva `TokenService` o `auth.token()`: `SessionStateService` (stessi `isLoggedIn`, `session<T>()`, `expiresAt`, `store`, `clear`) e `auth.session()`. Un header `Authorization` scritto a mano verso il proprio backend non serve più.
+- `core/dto/auth.dto.ts` riesporta `SessionState` invece di `LoginResult`.
+- Una chiave `bearerTokenDescrizioneListaCookie` ridefinita in `addon.<lang>.json` va riscritta sulle due chiavi nuove; un testo di Cookie Policy o di Privacy Policy che parla del token in `localStorage` va aggiornato.
+- Il sito deve girare in HTTPS (o su `localhost`): un cookie `Secure` su `http://` non viene salvato, e il login non regge.
+
+### Footer ripensato: mattoncini e colonne, titoli, landmark, social e marchio (breaking)
+
+Struttura e semantica del footer
+- I titoli di colonna sono titoli veri: `h2`, `h3` nei sottogruppi, `h4` più in basso, tutti con la scala di `.h6`, il font e lo stile dei titoli del design system più `footer.titoli`; prima erano `span`. Il colore è quello del testo del footer, non quello dei titoli della pagina, che sul fondo del footer poteva non avere contrasto.
+- Il `<nav aria-label="Navigazione footer">` non avvolge più tutto il footer. Una colonna fatta solo di link è un `<nav>` col nome del suo titolo; le colonne di dati, contatti e social stanno nel `<footer>` con il nome sulla lista. Si decide sulle voci già filtrate dal login.
+- Riaprire il banner dal pulsante flottante porta il focus nel banner, e alla chiusura lo riporta al pulsante (sulla Cookie Policy, al pannello delle preferenze). Prima il focus restava sul pulsante, lontano dai comandi, e chiudendo finiva all'inizio della pagina.
+
+Mattoncini e colonne
+- In cima al footer in `nav.ts` ci sono solo gruppi: ogni `addGroup` di primo livello è un mattoncino, una cella della griglia col suo titolo. Dentro un gruppo resta tutto (`addPage`, `addLink`, `addField`, `addText`, `addSocialLink`, `addCustom`, sottogruppi). La fascia delle pagine legali in fondo non è un mattoncino.
+- `colonne` su un `addGroup`, a ogni livello (default 1, un elenco): le voci del gruppo in colonne interne, dall'alto in basso e poi nella colonna dopo, senza spezzare un sottogruppo. Dove non stanno (mai sotto 10rem l'una) se ne mostrano meno, fino a una sul telefono. Un gruppo «Policy» con cinque link e `colonne: 5` è una riga di cinque link affiancati.
+- `footer.colonne` (`1`–`6` o `null`, default `null`) nel design system: le colonne del footer per tutto il sito. Con un numero ogni mattoncino occupa una colonna, o quante dice la sua `larghezza` (`f.addGroup('contatti', g => …, { larghezza: 2 })`; di serie le sue colonne interne), mai più di `colonne`; a riga piena si va a capo, nell'ordine di `nav.ts`, e uno spazio che il mattoncino dopo non riempie resta vuoto. Dove N colonne non entrano nel footer (un telefono) torna la griglia libera e ogni mattoncino vale 1. Con `null` la griglia libera di prima, tante colonne quante ne entrano: `larghezza` non conta, e un gruppo con colonne interne prende la riga intera. Chi estende un preset con le colonne fissate le eredita; i preset del template non ne fissano.
+
+Aspetto, dal design system
+- `footer.social` (`'fila'` di serie, o `'elenco'`): i profili uno dopo l'altro in una riga di icone, col nome della rete come nome accessibile; prima ogni profilo era una riga con icona e nome.
+- `footer.marchio` (`true` di serie): primo mattoncino con icona e nome del sito (quelli di `navbar.marchio`) e la descrizione, che lascia la riga in fondo (in stampa resta lì). Con `footer.colonne` occupa 2 colonne, o quante ne dice un numero (`marchio: 1`). `false` lo toglie e la descrizione torna in fondo. Senza icona, nome né descrizione non occupa niente.
+- `footer.titoli`: lo stile dei titoli dentro il footer (`h1`-`h6`, `.h1`-`.h6`, `.display-*` in `.site-footer`, anche quelli messi dal progetto con `addCustom`), proprietà CSS come `font.stile`, sopra lo stile dei titoli del sito. Di serie (`STILE_TITOLI_FOOTER`) piccoli, in grassetto, maiuscoli e spaziati, come le etichette di prima ma nel font dei titoli; `null` lo toglie e nel footer i titoli sono come gli altri, un oggetto prende il posto di quello di serie.
+- Nessuno di questi è un campo del ruolo: il footer resta lo stesso su ogni pagina.
+- Un valore `'code'` (P.IVA, REA, codice fiscale, `addText(…, { kind: 'code' })`) è un `<code>` nel colore del testo invece di una pastiglia, e va a capo dentro la colonna; un `'badge'` lungo va a capo anche lui. Prima uscivano dalla cella (fino allo scorrimento orizzontale della pagina) e sul telefono venivano tagliati.
+- In un gruppo con colonne interne i sottogruppi in testa alle colonne partono alla stessa altezza.
+
+Fascia in fondo, sottogruppi e messaggi
+- La fascia accanto al copyright ha un resolver suo in `nav.ts`, `legalStrip`, come `footer`: di serie (`defaultLegalStripResolver`) la Mappa del sito e le pagine legali; si estende chiamando il default e aggiungendo `addPage`/`addLink`, e `() => {}` la spegne. `ctx.legalPages` dà le pagine di serie nel loro ordine, per una fascia o un gruppo scritti a mano: prima chi spegneva la fascia per rimettere le policy in un gruppo perdeva la Mappa del sito, che non era fra quelle. Un `legalStrip` che lancia ricade sulla fascia di serie.
+- Una pagina senza titolo (la home della demo) compare nei menu, header, footer e fascia, col nome del sito: prima era un link senza testo e senza nome accessibile.
+- I gruppi annidati sono al massimo quattro, il mattoncino compreso, e lo dicono i tipi: al quarto livello `addGroup` non c'è e un quinto non compila (prima compilava e a runtime faceva sparire tutto il footer). Per una funzione che riempie un gruppo a qualunque livello c'è il tipo `FooterGroupContent`.
+- L'avviso su una `larghezza` non valida dice quanto vale davvero (le colonne interne del gruppo, se ne ha).
+- Un errore del design system dice dove è scritto: «demo.design-system.ts:12, esteso da carta.design-system.ts:7» invece di «extendDesignSystem(...)» (il file viene dallo stack: in `generate:statics` c'è sempre, nel bundle del browser no). `footer.colonne: 'auto'` spiega che oggi è `null`.
+- Un testo senza spazi (una PEC lunga, un URL) andava oltre la colonna: adesso va a capo dentro la sua. In un contenitore più stretto della colonna minima (10rem, dal tema: `FOOTER_COLONNA_MIN_REM`) la colonna si stringe invece di sforare.
+
+Footer di serie
+- **Dati societari** raccoglie tutto ciò che dice chi è la società: ragione sociale, sede legale, P.IVA/C.F., registro imprese, REA, albo professionale, codice SDI, rappresentante legale.
+- Campo nuovo `datiSocietari.albo` nell'identità (schema, `SiteIdentity`, DTO) e `FooterField.Albo`: l'iscrizione a un albo o ordine professionale, una stringa scritta come va pubblicata («Ordine degli Ingegneri di Milano n. 1234»), che il D.Lgs. 70/2003 chiede ai professionisti. Come il REA: assente non compare, valorizzato sta nella colonna «Dati societari» del footer di serie e nella sezione identità delle Note legali. **Contatti** tiene solo i recapiti: telefono, email, PEC, orari.
+- Titolare del trattamento e DPO passano in una colonna nuova, **Protezione dei dati** (chiave `privacyAzienda`), che compare solo se l'identità li dichiara. Sotto il loro nome l'email porta l'etichetta «Email» invece di ripetere il ruolo, anche nelle pagine legali.
+
+Al merge
+- Gli stili e i test di progetto sul footer vanno rivisti: `.footer-group-title` e `.footer-subgroup-title` non esistono più; i titoli sono `h2`/`h3`/`h4` e prendono le regole globali del progetto su quei tag; un selettore che contava su un `<nav>` unico intorno alle colonne e un test che cerca il landmark «Navigazione footer» vanno rivisti: ora è un `<nav>` per ogni colonna di soli link.
+- I titoli del footer seguono font e stile dei titoli del sito, più l'etichetta di `footer.titoli`: per averli come gli altri titoli, `footer: { titoli: null }`. Una regola del progetto sui titoli dentro `.site-footer` va confrontata con quella di serie, che ha un selettore più pesante di `.h6`.
+- I profili social in colonna diventano una fila di icone: per tenere l'elenco, `footer: { social: 'elenco' }`.
+- Il footer ha un mattoncino in più in testa, il marchio, e la descrizione del sito si sposta lì: per tornare a prima, `footer: { marchio: false }`.
+- `f.addPage` e `f.addLink` fuori da un gruppo non compilano più (`FooterSectionBuilder` ha solo `addGroup`): prima finivano in una riga di link sotto le colonne. Si avvolgono in un `addGroup` col loro titolo; per tenerli affiancati, `{ colonne: N }` con N i link.
+- `f.hideLegalStrip()` non esiste più: diventa `legalStrip: () => {}` in `nav.ts`, accanto a `footer`. Un gruppo che rimetteva a mano le policy da `ContestoSito.config.legalPages` può partire da `ctx.legalPages`, che ha anche la Mappa del sito. `ContestoSito.getLegalFooterLinks()` lascia il posto a `ContestoSito.legalStripPages` (i `PageType`, non i link risolti); `ShellNavService.hideLegalStrip` a `ShellNavService.legalStrip` (i link della fascia).
+- Un `nav.ts` con cinque gruppi annidati non compila più: va appiattito (a runtime faceva già sparire il footer). Una funzione di progetto tipizzata `FooterGroupBuilder` e chiamata dentro un sottogruppo non compila: il suo parametro diventa `FooterGroupContent`, o `FooterGroupBuilder<2>` e simili se aggiunge sottogruppi.
+- P.IVA, REA e gli altri codici del footer non sono più pastiglie: uno stile di progetto sul loro `.badge` si toglie.
+- `FooterEntry` (le voci risolte, `ShellNavService.footer()`) è sempre un gruppo, con `larghezza`, `colonne` e `key`. La chiave i18n `footerNav` non c'è più.
+- Una regola di progetto su `.footer-nav-groups` per fissare le colonne si toglie e si usa `footer.colonne`.
+
+### og:image ricavate dal design system (breaking)
+
+L'og:image era il brand pieno con un testo bianco o nero, e la favicon finiva sotto il fondo. Ora prende l'aspetto del sito.
+
+- **L'aspetto viene dal design system.** Fondo e tono della pagina, il pannello come riquadro col suo raggio e la sua ombra, la navbar come fascia quando è del colore del brand (con l'ombra delle barre), titolo e testo coi colori della superficie su cui stanno, un accento a 3:1 (il brand, o il primary del tono), il font dei titoli col suo `font.stile.titoli`. Nessun colore scelto apposta.
+- **Tre stili**, nel nuovo `og.tipo`, ognuno con e senza foto: `copertina` (centrata; in home il nome e la descrizione del sito; con una foto, la foto a tutta pagina sotto un velo), `editoriale` (testo in alto sul lato d'inizio; con una foto, foto accanto), `scheda` (il layout di prima, coi colori del tema). Di serie `'copertina'`, le pagine legali `'editoriale'`. Una foto si ritaglia solo se è opaca, di almeno 1000×600 px e fra 1.2:1 e 2.6:1; altrimenti va intera sopra una sua copia sfocata, nello stesso stile. Sulla `copertina` con foto il velo, della superficie del tema e nel tono delle altre og:image, è il minimo che porta il testo a soglia, misurato sulla foto.
+- **`og.fondo`** (`'tema'` di serie, `'brand'` il brand pieno) e **`og.marchio`** (`{ icona, nome }`, di serie quello di `navbar.marchio`).
+- **`og.soloFoto` torna nel design system** (breaking): foto con o senza titolo e favicon è aspetto, e sta col resto del gruppo `og`, sovrascrivibile per ruolo (`ruoloPagina.<ruolo>.og.soloFoto`). `configSEO.ogImage` non c'è più e ferma il build con l'indicazione di cosa scrivere. `otherSEO.ogImage.soloSfondo` della pagina resta: è l'eccezione per un'immagine col testo già scritto.
+- **Per ruolo di design.** L'og:image segue il ruolo della pagina: pannello e navbar che il ruolo spegne spariscono anche dall'immagine, e il nuovo `ruoloPagina.<ruolo>.og` (`tipo`, `fondo`, `marchio`) si fonde sopra il gruppo `og` del sito (es. `ruoloPagina.legal.og.tipo`). Tono e `og.testo` restano del sito.
+- **L'icona del sito sta sopra il fondo**, e su una chip quando meno di metà dei suoi pixel regge 3:1 su ciò che ha sotto (sopra una foto, sempre). Prima il fondo la copriva.
+- **Misure minime e regole di testo.** Testo mai sotto 26px, icona mai sotto 48px; si va a capo per grafemi preferendo meno righe; un trattino spaziato resta con la parola prima; le lingue da destra a sinistra si specchiano.
+- **`og.testo` gira nell'SSR della pagina**, non più nel server delle immagini; `og:image:alt` resta il titolo prima di `og.testo`. Riceve in più `lang`, `home`, `appName`, `tipo` e `descrizioneSito`, e può restituire `descrizioneSito`. `font` in ingresso è il font dei titoli (prima il principale).
+- **URL e cache.** Il payload porta i testi finali, l'impaginazione e `d`, l'impronta dell'aspetto (design system ricavato, impaginazioni, icona, font del progetto): un cambio a uno di questi cambia l'URL, e i social riscaricano l'anteprima. La cache su disco usa i valori risolti, colori compresi anche per le anteprime con foto (prima solo la versione del sito le separava).
+- **Testi e immagini ostili.** Caratteri di controllo e di uso privato tolti, al più tre segni combinanti in fila, un titolo senza niente di visibile ripiega sul nome del sito; il maiuscolo segue la lingua della pagina (campo `l` del payload). Sulla `copertina` il velo è verificato sull'immagine come la riceve un social (JPEG ricompresso) e sale finché il testo regge. Un'immagine sottilissima non gonfia più la memoria. Un `og.testo` che lancia non ferma la pagina.
+- **Backend irraggiungibile:** un'og:image da blob risponde 503 senza cache (i crawler riprovano), non più 404; un `blobGuid` d'altra forma non arriva al backend. Un invio fallito (Range fuori dal file) risponde col suo stato in testo nudo.
+- **Nuovo controllo `og-check.sh`** in CI e in `run-all.sh`: ogni preset con tre brand difficili in tono chiaro e scuro, i testi e gli sfondi di prova (scacchiera, immagine sottilissima, titolo ostile compresi); ferma testo fuori dal suo spazio, contrasto sotto soglia (sulla foto, nel JPEG ricodificato), icona sotto 3:1, misure sotto i minimi. `OG_CHECK_FONTS=1` prova anche i 27 `SystemFont`, `OG_CHECK_OUT=<cartella>` salva un campione da guardare.
+- **`og.descrizione`** (default `true`), anche in `ruoloPagina.<ruolo>.og`: `false` lascia il solo titolo, senza descrizione della pagina né del sito, anche su ciò che restituisce `og.testo`.
+- **Le pagine d'errore non dichiarano più la home.** Un indirizzo che non esiste (o `/error/…`) usciva col guscio di `index.html`: og:image, `og:url`, canonico e descrizione del sito, e `robots` a `index`. Ora il server ne filtra l'`<head>` (`server/error-head.ts`): niente anteprima, canonico, descrizione, hreflang né JSON-LD, `noindex` nel meta e in `X-Robots-Tag`, card `summary`. Nel browser `ErrorPageComponent` passa da `PageMetaService.setErrorMeta`, che scrive il titolo dell'errore e toglie anche i meta lasciati dalla pagina da cui si arriva.
+
+Al merge
+- Un `errore.pagina` di progetto che non estende `ErrorPageComponent` scrive i suoi meta da sé: `inject(PageMetaService).setErrorMeta(titolo)`.
+- Le og:image cambiano aspetto e URL: i social le riscaricano alla prossima condivisione; per vederle subito, i loro strumenti (Sharing Debugger di Facebook, Post Inspector di LinkedIn). In un ritaglio quadrato (WhatsApp, Telegram) regge la `copertina`; `editoriale` e `scheda` perdono l'inizio delle righe. Per tenere quello di prima: `og: { tipo: 'scheda', fondo: 'brand' }` nel design system.
+- `configSEO: { ogImage: { soloSfondo } }` in `site.ts` diventa `og: { soloFoto }` nel design system del progetto (`extendDesignSystem`); chi aveva `false` lo toglie e basta. Il codice che leggeva `ContestoSito.config.configSEO.ogImage.soloSfondo` legge `ContestoSito.config.aspetto.og.soloFoto`. `site.ts` è Dominio: se il figlio ha toccato le righe di `configSEO` il merge va in conflitto, e vince il figlio, togliendo `ogImage`.
+- Un `og.testo` che usava `font` in ingresso ora riceve il font dei titoli: se contava sul principale, lo legge da `font.principale`.
+- In home l'og:image mostra il nome del sito invece del titolo della pagina, salvo `scheda` o un titolo dato dal `contentLoader`.
+- `scripts/test/og-check.sh` è nuovo (Scaffold): vince il template.
+
+### Design system per sottrazione: un nome per colore, un campo per il tono, il motore colore fuori dal browser (breaking)
+
+Il design system faceva a mano cose che Bootstrap fa già, e teneva due nomi per lo stesso colore. Tolte.
+
+- **Un nome per colore.** Gli alias `--color*` che ripetevano le variabili di Bootstrap non esistono più: restano `--bs-*` e, per i ruoli che Bootstrap non ha, `--tone-*`, nella sua stessa grammatica (`-bg`, `-color`, `-border-color`). Tolti anche `--colorInfo`/`--colorInfoText`, `--colorSurfaceHover` (nessun uso) e i `--color<Nome>`/`--color<Nome>Text` dei colori di palette: un colore di palette è un colore di tema come gli altri, `--bs-<nome>` il fill e `--tone-<nome>-color` il testo sopra.
+- **Nomi di palette liberi.** Via gli elenchi scritti a mano di classi, variabili e token di Bootstrap con cui un nome non doveva coincidere: un nome è camelCase ASCII e non è `light` o `dark`, il resto lo decide chi lo scrive, come in `$theme-colors` di Bootstrap. Un nome che coincide con una classe che esiste già (`sm` → `.btn-sm`) la colora. Via anche l'avviso sulle classi dell'Engine.
+- **Un campo per il tono.** `tono.forza` e `tono.scelta` diventano `tono.sito`: `'auto'` (segue l'OS, default), `'light'`, `'dark'`, `'scelta'` (segue l'OS e chi legge può cambiarlo). Prima le due insieme erano un errore di validazione; ora non si possono scrivere.
+- **Solo i toni che il sito mostra.** I ripieghi di contrasto del tono nascosto non si contano più: il conteggio ora è giusto anche per un sito a tono fisso. Un sito che non mostra mai il tono scuro (`tono.sito: 'light'` senza un foglio scuro) non ne compila i blocchi CSS (`$enable-dark-mode: false`), circa 8 KB in meno. Il tono chiaro resta sempre, perché è il `:root` di Bootstrap: un sito solo scuro li compila entrambi.
+- **Il motore colore fuori dal browser.** La palette la calcola il build, e nel browser c'era una seconda copia del calcolo, per qualche colore di canvas e QR. Ora `core/engine/color-system.ts` (`computePalette`, `siteOverrides`, OKLCH) gira solo in build e in SSR, e `AppearanceService` legge i colori dal CSS compilato. Le funzioni di contrasto (`calcContrastRatio`, `getFillTextColor`, `getReadableTextColor`, `mixHexColors`…) sono in `core/engine/utils/color.ts`. Il `theme-color` della scelta di tono lo prende dai meta scritti dall'SSR.
+- **Breadcrumb sul `.breadcrumb` di Bootstrap.** Il separatore di `breadcrumb.stile` è il `$breadcrumb-divider` di Bootstrap, con testo alternativo vuoto: un lettore di schermo lo salta come prima.
+- **`pulsazione` in una variabile.** `--pulsazione` moltiplica ampiezza e opacità dell'alone di `.pulse-live` (0, 1, 1.4) al posto di cinque variabili.
+- Via le classi `.panel-light`/`.panel-dark` del pannello: nessuno le usava e non avevano colori. Il tono del pannello è il suo `data-bs-theme`.
+- Le variabili non di colore seguono la stessa strada dei colori: il design system dà gli input, Bootstrap li porta ai suoi componenti. `--space-*`, `--fs-sm` e i livelli z venivano già da lui; ora anche:
+  - **`movimento`** scala tutte le transizioni di Bootstrap (bottoni, campi, menu, collapse, modali, offcanvas, carousel): `'svelto'` le lascia di serie, `'scatto'` le dimezza, `'morbido'` le allunga di metà, `'fermo'` le azzera e spegne `$enable-transitions`. Prima un sito `fermo` aveva ancora le animazioni dei componenti di Bootstrap.
+  - **`elevazione.ombra`** è la scala `$box-shadow-sm`/`$box-shadow`/`$box-shadow-lg`: barre, superfici sollevate e passaggio. Le `.shadow-*` di Bootstrap seguono il design system.
+  - **`elevazione.angoli`**: il raggio del pannello, dei dropdown e dei menu è il gradino `xl` della scala di Bootstrap (`--bs-border-radius-xl`, `.rounded-4`).
+  - **Lo spessore dell'anello di focus** è `$focus-ring-width: 3px`: quello dell'Engine e quello che Bootstrap dà a bottoni e campi sono uno solo (prima 3 e 4px).
+  - Restano dell'Engine solo quelle che Bootstrap non ha, fra cui: `--fs-xs`, `--movimento*` (le durate dei suoi componenti), `--velatura*`, `--touchTarget`, `--fabSize`, `--iconSize-*`, `--shadowBarUp` (l'ombra verso l'alto) e `--focusRingOffset`. Il colore dell'anello è `--tone-focus-color`, da cui Bootstrap prende il suo `--bs-focus-ring-color`: si ridefinisce dove il fondo è un altro (navbar, immagini).
+
+Al merge
+- Un sito che non mostra mai il tono scuro (`tono.sito: 'light'` senza foglio scuro) non compila più il CSS scuro: un blocco `data-bs-theme="dark"` del progetto non riceve i token scuri. Si scrive per ruolo (`bg-body-secondary`, `btn-secondary`), o il design system dichiara il tono.
+- Nei tuoi stili, sostituisci i token:
+
+| Prima | Ora |
+| :--- | :--- |
+| `--colorBase` | `--bs-body-bg` |
+| `--colorSurface` | `--tone-surface-bg` |
+| `--colorSurfaceText` | `--bs-body-color` |
+| `--colorSurfaceBorder` | `--bs-border-color` |
+| `--colorHeading` | `--bs-heading-color` |
+| `--colorMutedBg` / `--colorSubtleBg` | `--bs-secondary-bg` / `--bs-tertiary-bg` |
+| `--colorMutedText` | `--bs-secondary-color` |
+| `--colorLink` | `--bs-link-color` |
+| `--colorPrimary` / `--colorSecondary` | `--bs-primary` / `--bs-secondary` |
+| `--colorPrimaryFg` | `--tone-primary-fg` |
+| `--colorPrimaryText` / `--colorSecondaryText` | `--tone-primary-color` / `--tone-secondary-color` |
+| `--colorTema` / `--colorTemaText` | `--tone-tema-bg` / `--tone-tema-color` |
+| `--colorNavBg` / `--colorNavText` / `--colorNavBorder` | `--tone-nav-bg` / `--tone-nav-color` / `--tone-nav-border-color` |
+| `--colorInfo` / `--colorInfoText` | `--bs-info` / `--tone-info-color` (con `info` in palette) |
+| `--color<Nome>` / `--color<Nome>Text` | `--bs-<nome>` / `--tone-<nome>-color` (nome in kebab-case) |
+| `--focusRingColor` | `--tone-focus-color` |
+| `--linkDecoration` | `--tone-link-decoration` |
+| `--elevazioneRaggio` | `--bs-border-radius-xl` |
+| `--shadowElevated` / `--shadowElevatedHover` | `--bs-box-shadow` / `--bs-box-shadow-lg` |
+| `--shadowBarDown` | `--bs-box-shadow-sm` |
+| `--focusRingWidth` | `--bs-focus-ring-width` |
+| `--colorSurfaceHover` | tolto: `--bs-tertiary-bg` o una velatura (`--velatura`) |
+
+- Un design system del progetto con `tono.forza` o `tono.scelta` non passa la validazione, e il messaggio dà la conversione: `forza: 'dark'` → `sito: 'dark'`, `scelta: true` → `sito: 'scelta'`, nessuno dei due → niente.
+- `AppearanceService.computePalette`, `computePaletteCached`, `siteOverrides`, `hexToOklch`, `oklchToHex`, `resolveNavColors`, `auditPaletteContrast`, `auditTextContrast`, `computeColorPrimary`, `computeColorPrimaryFgLt`, `computeColorPrimaryFgDk`, `computeThemeTone`: da `core/engine/color-system.ts`, come funzioni. `AppearanceService.calcContrastRatio`, `calcLuminance`, `getReadableTextColor`, `getFillTextColor`, `mixHexColors`, `prefersDarkText`: da `core/engine/utils/color.ts`. Nel browser usa queste ultime; `color-system.ts` non va importato da un componente.
+- `AppearanceService.colorPrimary()` e `colorSecondary()` sono il fill compilato (`--bs-primary`, `--bs-secondary`) nel tono fisso del sito, o nel chiaro; in SSR valgono il brand.
+- Uno stile agganciato a `.panel-light`/`.panel-dark` passa a `.content-panel[data-bs-theme="light"]`/`[data-bs-theme="dark"]`.
+- Un `.app-breadcrumb__sep` negli stili del progetto non ha più niente da colpire: il separatore è il `::before` del `.breadcrumb-item` di Bootstrap (`--bs-breadcrumb-divider-color`).
+- Uno stile che leggeva `--pulsazioneNome`/`--pulsazioneSpread*`/`--pulsazioneTrasparenza*` legge `--pulsazione`.
+- Cambia l'aspetto di ciò che usa le classi di Bootstrap: `.shadow`, `.shadow-sm` e `.shadow-lg` hanno l'ombra del design system; `.rounded-4` vale il raggio del pannello (0.85rem con `'morbidi'`, prima 1rem); l'anello di focus di bottoni e campi è 3px invece di 4; le transizioni di Bootstrap seguono `movimento`. Per una di queste con il valore di serie, scrivilo nello stile del progetto.
+
+### Design system: i controlli guardano il significato, non solo la forma
+
+Da un giro di test avversari sul design system.
+
+- La navbar staccata e fissa non blocca più i click: il suo margine trasparente (sopra e ai lati, da `md` in su) lascia passare i click al contenuto che scorre sotto, come la cornice della barra dei cookie.
+- La palette degenere guarda solo i toni che il sito mostra: con un `tono.sito` fisso quello, più il tono del foglio (`tono.pannello`) se è l'altro. Prima un sito a tono forzato si fermava al build per il tono che nessuno vede. Lo stesso vale per gli avvisi di contrasto dei colori duri, che ora contano anche il tono del foglio. Il calcolo sta nell'aspetto risolto, `aspetto.tono.visibili`. Anche il conteggio dei ripieghi di contrasto guarda solo i toni visibili.
+- Il messaggio della palette degenere non suggerisce più «una tinta diversa da "piena"» a chi è già su `'tenue'`: suggerisce `colori.tinta: 'neutra'`, che è l'unica che non degenera.
+- `ruoloPagina.legal` ed `error` con `navbar.sopra: true` sono rifiutati: quei ruoli nascono senza apertura, e prima la navbar sopra veniva ignorata in silenzio. Con `apertura: true` nello stesso ruolo resta ammessa. I default dei ruoli stanno in una funzione sola (`chromeDiSerie`), letta da chi risolve i ruoli e da chi li valida.
+- Un nome di `colori.palette` uguale a una classe che esiste già (`touch` → `.btn-touch`, `badge` → `.link-badge`) la colora, come vuole il meccanismo di Bootstrap, senza avviso.
+- Un font aggiuntivo chiamato `principale`, `titoli` o `mono` è ammesso con un avviso: in `font.stile` e `bottoni.font` quei nomi indicano il ruolo.
+
+Al merge
+- Un design system del progetto con `navbar.sopra` in `legal` o `error` senza `apertura: true` non passa più la validazione: prima non aveva effetto, quindi va solo tolto.
+- Un sito a tono forzato che prima si fermava per palette degenere nel tono opposto ora compila.
+
+### Come il contenuto sta sulla pagina: `colori.superfici` si divide, e le barre seguono il pannello (breaking)
+
+`colori.superfici` decideva insieme due cose indipendenti: quanto le superfici prendono il colore del brand, e se il contenuto sta su un pannello. La prima è colore e resta in `colori`; la seconda è come il contenuto è disegnato sulla pagina e passa in `elevazione`, accanto a ombra e angoli. Da quella stessa scelta, ombra e pannello insieme, dipende ora anche la forma di navbar e banner dei cookie.
+
+- `colori.tinta`: `'neutra'` (default) / `'tenue'` / `'piena'`.
+- `elevazione.pannello`: `'foglio'` (default) / `'superficie'`. Un elenco e non un booleano: un terzo modo di disporre il contenuto domani si aggiunge senza rompere nessuno.
+- Le due scelte sono libere. Tinta piena con il foglio prima non si poteva scrivere; ora si può, e chi la sceglie ne risponde: il foglio copre la tinta.
+- Nessun sito cambia aspetto per la divisione: ogni vecchio valore ha la sua coppia esatta. Verificato sull'aspetto risolto degli otto preset e dei cinque vecchi valori, e sul tema generato della demo: identici.
+- `muro` è scritto con i campi nuovi; `Superfici` e `superficiConPannello` non sono più esportati (`aspetto.pannello` e `aspetto.colori.vividezza` restano com'erano).
+
+Barre staccate. Con `elevazione.ombra: 'flottante'` e il foglio, da `md` in su, la navbar si stacca dai bordi dello schermo come già faceva il banner dei cookie: il respiro di `impaginazione.densita` sopra e ai lati, il raggio di `elevazione.angoli`, l'ombra delle superfici sollevate (`--bs-box-shadow`). Non c'è un campo per scegliere la forma: la decide il carattere del design system, e le due barre la seguono insieme.
+
+- Fissa o no: è la forma della barra, non il suo aggancio. Resta agganciata la navbar sopra l'apertura (`navbar.sopra`), che fa parte dell'immagine.
+- Con `elevazione.pannello: 'superficie'` (come `muro`) il contenuto sta sulla superficie, e navbar e banner restano agganciati anche con l'ombra `'flottante'`. Prima il banner si staccava con la sola ombra.
+- In tono scuro le barre staccate hanno un filo (`--bs-border-color-translucent`): sul fondo nero l'ombra non si vede.
+- `--navOffset` è l'altezza dell'host della navbar, margine sopra compreso: focus e ancore non finiscono sotto la barra staccata.
+- Il logo resta dentro la sua barra alla distanza di sempre dal bordo: a ogni larghezza cade fra il bordo del pannello e l'inizio del suo testo.
+
+Al merge
+- Un design system del progetto che scriveva `colori.superfici` non passa più la validazione: il messaggio dà la conversione, che è questa.
+
+| Prima | Dopo |
+| :--- | :--- |
+| `superfici: 'foglio'` | niente (sono i default) |
+| `superfici: 'distinte'` | `elevazione: { pannello: 'superficie' }` |
+| `superfici: 'tenue'` | `colori: { tinta: 'tenue' }, elevazione: { pannello: 'superficie' }` |
+| `superfici: 'tenue-flottante'` | `colori: { tinta: 'tenue' }` |
+| `superfici: 'fusione'` | `colori: { tinta: 'piena' }, elevazione: { pannello: 'superficie' }` |
+
+- Un design system che estende `muro` eredita già `pannello: 'superficie'`: niente da aggiungere.
+- Nessun preset del template usa `'flottante'`. Un design system del progetto che la usa col foglio vede la navbar staccarsi da `md` in su; senza foglio, il banner torna agganciato.
+
+### Il banner dei cookie non copre più il focus a fine pagina
+
+- Con la barra dei cookie aperta, il fondo del footer è alto quanto lei (`--cookieBarOffset`); senza footer lo spazio lo tiene `app-root`. Prima i link del piè di pagina ricevevano il focus restando coperti: lo `scroll-padding` non basta dove la pagina non ha più niente da scorrere (WCAG 2.4.11).
+- Sotto `md` la barra dei cookie è più bassa (a 320×640 dal 71% al 48% dello schermo): testo a `--fs-sm`, spazi più stretti, «Accetta tutto» su una riga. Toggle e bottoni restano tutti, a 44 px.
+- La barra non supera il 60% dell'altezza dello schermo: oltre (categorie aperte, testo ingrandito, telefono in orizzontale) scorre il suo contenuto e i bottoni restano in vista. Se nemmeno i bottoni ci stanno (testo al 200% su uno schermo basso) scorre la barra intera: niente resta irraggiungibile.
+- Sotto `md` i bottoni della barra vanno a capo da soli in base allo spazio (due più uno su un telefono, tre in riga in orizzontale, uno per riga col testo molto ingrandito): prima, col testo ingrandito, «Accetta tutto» usciva dal suo bottone. Il pannello nella Cookie Policy resta com'era.
+- Con `elevazione.ombra: 'flottante'` la barra dei cookie, da `md` in su, si stacca dai bordi dello schermo: attorno il respiro di `impaginazione.densita`, agli angoli il raggio di `elevazione.angoli` (`'vivi'` resta a spigolo), l'ombra piena delle superfici sollevate. Sotto `md`, e con le altre ombre, resta la barra agganciata in fondo. Nessun preset del template usa `'flottante'`: chi l'ha scelta nel proprio design system vede il banner cambiare forma.
+
+### Embed che non esce dallo schermo, pulsanti «Carica il player» distinti, Home del breadcrumb a 24 px
+
+- `app-embed`: prima del caricamento il riquadro resta nella larghezza del contenitore e cresce col suo testo (WCAG 1.4.10). Prima, in una colonna più stretta di 341 px, la proporzione 16:9 insieme all'altezza minima lo allargava oltre il contenitore e il testo veniva tagliato. Proporzione e altezza del player valgono da quando il frame è caricato, senza altezza minima (in una colonna stretta allargava anche il frame); su uno schermo largo la facade ha già la stessa altezza. Icona e testo della facade si affiancano in base alla larghezza del riquadro (da 30rem), non dello schermo: in una colonna stretta su desktop restano in colonna, e il testo non viene più tagliato.
+- Il pulsante «Carica il player» porta nel nome anche il titolo del contenuto (testo nascosto): due embed nella stessa pagina non hanno più lo stesso nome.
+- Breadcrumb: i link, compresa l'icona Home, hanno un'area di almeno 24×24 px (WCAG 2.5.8).
+
 ### Link in nuova scheda e altezza delle barre in un posto solo
 
 - Direttiva `appNuovaScheda` (Engine, `directives/new-tab.directive.ts`): `<a [href]="url" appNuovaScheda>` mette `target="_blank"`, `rel="noopener noreferrer"` e l'avviso nascosto «(apre in una nuova scheda)». `app-nav-link`, `app-link-badge`, `[appPage]`, l'embed e le pagine legali la usano al posto delle loro versioni. Il link al fornitore di un cookie, quello ai siti dei fornitori nella Cookie Policy e i tre link di `app-embed` prima aprivano una nuova scheda senza l'avviso: adesso l'hanno.

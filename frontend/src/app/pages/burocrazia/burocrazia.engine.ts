@@ -13,9 +13,9 @@
 import {
     BURO_SPRITE_META, BURO_BUILDINGS, BURO_BUILDING_LIGHT, BURO_TREES, BURO_HOME, BURO_CAR_TYPES, BURO_PLAYER, type BuroSpriteMeta,
 } from './burocrazia.sprites';
-// Solo i metodi STATICI di AppearanceService (conversione colore + contrasto): il README li
-// dichiara puri/SSR-safe, quindi è il seam giusto per validare i colori dei prop di scena senza DI Angular.
-import { AppearanceService } from '../../core/engine/services/appearance.service';
+// Contrasto dalle funzioni pure dell'Engine e OKLCH dal file accanto: validano i colori dei prop di scena senza DI Angular.
+import { calcContrastRatio, calcLuminance } from '../../core/engine/utils/color';
+import { hexToOklch, oklchToHex } from './burocrazia.oklch';
 import type * as PhaserT from 'phaser';
 
 // ─── tipi condivisi col componente ──────────────────────────────────────────
@@ -205,13 +205,13 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         if (hit !== undefined) return hit;
         let out = hex;
         try {
-            if (AppearanceService.calcContrastRatio(hex, pal.ground) < VIS_MIN) {
-                const [L, C, H] = AppearanceService.hexToOklch(hex);
-                const dir = AppearanceService.calcLuminance(pal.ground) < 0.5 ? 1 : -1;   // terreno scuro → schiarisci; chiaro → scurisci
-                let best = hex, bestR = AppearanceService.calcContrastRatio(hex, pal.ground);
+            if (calcContrastRatio(hex, pal.ground) < VIS_MIN) {
+                const [L, C, H] = hexToOklch(hex);
+                const dir = calcLuminance(pal.ground) < 0.5 ? 1 : -1;   // terreno scuro → schiarisci; chiaro → scurisci
+                let best = hex, bestR = calcContrastRatio(hex, pal.ground);
                 for (let d = 0.06; d <= 0.5; d += 0.06) {
-                    const cand = AppearanceService.oklchToHex(clamp(L + dir * d, 0, 1), C, H);
-                    const r = AppearanceService.calcContrastRatio(cand, pal.ground);
+                    const cand = oklchToHex(clamp(L + dir * d, 0, 1), C, H);
+                    const r = calcContrastRatio(cand, pal.ground);
                     if (r > bestR) { bestR = r; best = cand; }
                     if (r >= VIS_MIN) { best = cand; break; }
                 }

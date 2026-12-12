@@ -19,18 +19,16 @@ export type FooterItemKind = 'text' | 'code' | 'badge';
 
 /** Foglia risolta dentro un gruppo del footer: link/pagina, valore mappato o libero, orari, social esplicito, o un sottogruppo annidato. Discriminata su `kind` per evitare ambiguità fra varianti con campi opzionali condivisi. */
 export type FooterGroupChild =
-    | { kind: 'link'; label: string; path: string; isExternal: boolean; queryParams?: Record<string, string>; authOnly?: boolean; requiresRole?: readonly string[]; itemClass?: string }
+    | { kind: 'link'; label: string; testo?: boolean; path: string; isExternal: boolean; queryParams?: Record<string, string>; authOnly?: boolean; requiresRole?: readonly string[]; itemClass?: string }
     | { kind: 'value'; label: string; value: string; itemKind: FooterItemKind; tone?: BadgeTone; itemClass?: string }
     | { kind: 'hours'; label: string; hours: OpeningHours; itemClass?: string }
     | { kind: 'social'; url: string; label?: string; itemClass?: string; authOnly?: boolean; requiresRole?: readonly string[] }
     | { kind: 'custom'; component: Type<unknown>; inputs?: Record<string, unknown>; itemClass?: string; authOnly?: boolean; requiresRole?: readonly string[]; key?: string }
-    | { kind: 'group'; label: string; authOnly?: boolean; requiresRole?: readonly string[]; itemClass?: string; children: FooterGroupChild[] };
+    | { kind: 'group'; label: string; authOnly?: boolean; requiresRole?: readonly string[]; itemClass?: string; colonne?: number; children: FooterGroupChild[] };
 
-/** Voce di primo livello del footer: solo link/pagina o gruppo — `addField`/`addText`/`addSocialLink`
- *  esistono solo dentro un `addGroup` (vedi `FooterGroupBuilder`), mai sciolti in cima come i gruppi. */
-export type FooterEntry =
-    | Extract<FooterGroupChild, { kind: 'link' }>
-    | Extract<FooterGroupChild, { kind: 'group' }>;
+/** Mattoncino del footer, una cella della griglia: un gruppo di primo livello col suo titolo. `larghezza`: colonne del
+ *  footer che occupa con `footer.colonne`; `key` per il `track`. */
+export type FooterEntry = Extract<FooterGroupChild, { kind: 'group' }> & { larghezza?: number; key: string };
 
 /** Servizi necessari a risolvere un `FooterField` in un valore mostrabile: iniettati una volta da
  *  chi chiama (`ShellNavService`), non da questo modulo — resta testabile senza contesto Angular. */
@@ -50,6 +48,7 @@ const FOOTER_FIELD_LABEL_KEYS: Record<FooterField, string> = {
     [FooterField.PartitaIvaCodiceFiscale]: 'partitaIvaAzienda',
     [FooterField.RegistroImprese]: 'registroImpreseAzienda',
     [FooterField.NumeroRea]: 'numeroReaAzienda',
+    [FooterField.Albo]: 'alboAzienda',
     [FooterField.CodiceSdi]: 'codiceSdiAzienda',
     [FooterField.CapitaleSociale]: 'capitaleSocialeAzienda',
     [FooterField.CapitaleVersato]: 'capitaleVersatoAzienda',
@@ -117,10 +116,12 @@ function arr(leaf: FooterGroupChild | null): FooterGroupChild[] {
  *  semplice, l'email come contatto cliccabile (`contactComponentLeaf`, stesso componente di
  *  `FooterField.Email`), stessa etichetta per entrambe. */
 function legalRoleLeaves(label: string, role: { nome?: string; email?: string } | undefined, itemClass?: string): FooterGroupChild[] {
-    return [
-        valueLeaf(label, role?.nome, 'text', itemClass),
-        contactComponentLeaf(MailContactComponent, role?.email, label, 'config', itemClass),
-    ].filter((leaf): leaf is FooterGroupChild => leaf !== null);
+    const nome = valueLeaf(label, role?.nome, 'text', itemClass);
+    // Con il nome, la riga sotto è il suo recapito: «Email», non il ruolo ripetuto. Senza nome l'email è
+    // l'unica riga del ruolo e ne porta l'etichetta, o non si capirebbe di chi è.
+    const etichettaEmail = nome ? FOOTER_FIELD_LABEL_KEYS[FooterField.Email] : label;
+    return [nome, contactComponentLeaf(MailContactComponent, role?.email, etichettaEmail, 'config', itemClass)]
+        .filter((leaf): leaf is FooterGroupChild => leaf !== null);
 }
 
 /** Valori e contatti dei `FooterField` dati, nell'ordine: un campo non valorizzato non produce voci (es. la
@@ -159,6 +160,7 @@ export function resolveFooterField(field: FooterField, identity: Identity, deps:
         }
         case FooterField.RegistroImprese: return arr(valueLeaf(label, ds?.registroImprese, 'text', itemClass));
         case FooterField.NumeroRea: return arr(valueLeaf(label, ds?.numeroRea, 'code', itemClass));
+        case FooterField.Albo: return arr(valueLeaf(label, ds?.albo, 'text', itemClass));
         case FooterField.CodiceSdi: return arr(valueLeaf(label, ds?.codiceSdi, 'code', itemClass));
         case FooterField.CapitaleSociale: return arr(valueLeaf(label, formatCurrency(ds?.capitaleSociale, identity.currency, deps.localization), 'text', itemClass));
         case FooterField.CapitaleVersato: return arr(boolLeaf(label, ds?.capitaleInteramenteVersato, deps.translate, itemClass));

@@ -3,18 +3,18 @@
        [href]="link().path"
        appNuovaScheda
        (click)="onClick()">
-        {{ link().label | translate }}
+        {{ link().testo ? link().label : (link().label | translate) }}
         <i class="fa-solid fa-arrow-up-right-from-square nav-external-icon" aria-hidden="true"></i>
     </a>
 } @else if (isActive()) {
     <span [class]="resolvedClass()" aria-current="page">
-        {{ link().label | translate }}
+        {{ link().testo ? link().label : (link().label | translate) }}
     </span>
 } @else {
     <a [class]="cssClass()"
        [routerLink]="link().path"
        [queryParams]="link().queryParams ?? null"
        (click)="onClick()">
-        {{ link().label | translate }}
+        {{ link().testo ? link().label : (link().label | translate) }}
     </a>
 }

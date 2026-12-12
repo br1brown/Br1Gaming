@@ -44,10 +44,7 @@
                     <app-breadcrumb [show]="showBreadcrumb()" />
                 </div>
                 @if (showPanel()) {
-                    <div [class]="contentWidthClass()" class="content-panel"
-                         [class.panel-light]="theme.panelTone === 'light'"
-                         [class.panel-dark]="theme.panelTone === 'dark'"
-                         [attr.data-bs-theme]="theme.panelTone">
+                    <div [class]="contentWidthClass()" class="content-panel" [attr.data-bs-theme]="theme.panelTone">
                         <router-outlet />
                     </div>
                 } @else {

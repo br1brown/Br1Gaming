@@ -14,11 +14,11 @@
    'sospesa' — i valori qui sotto restano il fallback). */
 .navbar .dropdown-menu {
     margin-top: var(--space-1);
-    border-radius: var(--elevazioneRaggio, 0.85rem);
-    background-color: var(--colorNavBg);
-    color: var(--colorNavText);
-    border-color: var(--colorNavBorder);
-    box-shadow: var(--shadowElevated, 0 10px 24px rgba(0, 0, 0, 0.18)), 0 0 0 1px var(--colorNavBorder);
+    border-radius: var(--bs-border-radius-xl, 0.85rem);
+    background-color: var(--tone-nav-bg);
+    color: var(--tone-nav-color);
+    border-color: var(--tone-nav-border-color);
+    box-shadow: var(--bs-box-shadow, 0 10px 24px rgba(0, 0, 0, 0.18)), 0 0 0 1px var(--tone-nav-border-color);
 }
 
 /* .dropdown-item-text (testo statico non cliccabile, es. lo stato vuoto del notification-bell)

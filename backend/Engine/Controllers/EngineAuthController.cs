@@ -1,5 +1,6 @@
+using System.Security.Claims;
+using Backend.Security;
 using Backend.Services;
-using Microsoft.AspNetCore.Mvc;
 
 namespace Backend.Controllers;
 
@@ -15,4 +16,7 @@ public abstract class EngineAuthController : EngineApiController
     {
         Auth = auth;
     }
+
+    /// <summary>Login riuscito: il token va nel cookie HttpOnly della risposta, e al browser torna lo stato della sessione.</summary>
+    protected SessionState SignIn(IEnumerable<Claim> claims) => Auth.SignIn(Response, claims);
 }

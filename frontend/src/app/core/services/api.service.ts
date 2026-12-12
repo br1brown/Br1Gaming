@@ -4,14 +4,12 @@ import type { HttpResourceRef } from '@angular/common/http';
 import { BaseApiService } from '../engine/services/base-api.service';
 import { StorySummary, StorySnapshotDto } from '../dto/story.dto';
 import { GeneratorInfo, GenerateResponse, ShareEntry, ShareSaveResult } from '../dto/generator.dto';
-import { LoginResult, LoginRequest } from '../dto/auth.dto';
 import { TranslateResult } from '../dto/translator.dto';
 import { LombrosoVerdict } from '../dto/lombroso.dto';
 import { LandingPage } from '../dto/landing.dto';
 
 /** Endpoint backend. Aggiungere il path qui, poi il metodo pubblico sotto. */
 const API = {
-    login: 'auth/login',
     stories: 'stories',
     story: (slug: string) => `stories/${encodeURIComponent(slug)}`,
     storyPlay: (slug: string) => `stories/${encodeURIComponent(slug)}/play`,
@@ -33,15 +31,6 @@ const API = {
  */
 @Injectable({ providedIn: 'root' })
 export class ApiService extends BaseApiService {
-
-    /**
-     * Login: invia le credenziali. `silent: true` → niente notifica automatica, l'esito (anche
-     * l'errore) lo gestisce inline il form di login via AuthService.
-     */
-    login(username: string, password: string): Promise<LoginResult> {
-        const request: LoginRequest = { username, pwd: password };
-        return this.api_post<LoginResult>(API.login, request, { silent: true });
-    }
 
     // ─── Storie ──────────────────────────────────────────────
     // Un solo componente/rotta per tutte le storie (/avventura/:slug): niente wrapper per storia,

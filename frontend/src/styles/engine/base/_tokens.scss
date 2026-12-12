@@ -1,7 +1,8 @@
+@use 'sass:list';
 @use 'lib';
 @use '../generated/theme'; // generato da `npm run generate:statics` (pre-hook di start/dev/build/watch)
 
-/* Token non di colore: i colori del tema (--color*, --bs-*) li compila engine/bootstrap.scss dalla
+/* Token non di colore: i colori del tema (--bs-*, --tone-*) li compila engine/bootstrap.scss dalla
  * palette del design system. Non usare colori hardcoded nei componenti. */
 
 /* Font del design system: @font-face e stack, noti in build come la palette. */
@@ -22,13 +23,13 @@
         --#{$name}: #{$value};
     }
 
-    /* Focus tokens (WCAG 2.4.7/2.4.11). Il colore (--focusRingColor) segue il link del tono corrente. */
-    --focusRingWidth: 3px;
+    /* Distacco dell'anello di focus (WCAG 2.4.7/2.4.11): spessore (--bs-focus-ring-width) e colore (--tone-focus-color)
+       vengono dal tema compilato, il colore segue il link del tono corrente. */
     --focusRingOffset: 2px;
 
     /* Spazi, --fs-sm/--lh-tight e i livelli z condivisi con Bootstrap sono derivati in bootstrap.scss
        (variabili Sass in scope lì), non duplicati qui, per non poter divergere. */
-    /* Respiro di pannello e shell (--densitaRespiro/-Largo), ombre delle barre (--shadowBarDown/Up, --shadowNavbar/Footer) e
+    /* Respiro di pannello e shell (--densitaRespiro/-Largo), ombre delle barre (--bs-box-shadow-sm/Up, --shadowNavbar/Footer) e
        larghezza massima dello shell (--larghezzaShell) sono scelte estetiche: le genera il design
        system (`densita`, `elevazione`, `larghezza`), come movimento ed elevazione qui sopra. */
 
@@ -58,7 +59,7 @@
     --iconSize-lg: 1.5rem;
     --iconBadgeSize: var(--touchTarget);
 
-    /* Raggio fuori dalla scala `elevazione` del design system (--elevazioneRaggio) e da quella di
+    /* Raggio fuori dalla scala `elevazione` del design system (--bs-border-radius-xl) e da quella di
        Bootstrap (--bs-border-radius-*, pill compresa): il bottom-sheet mobile, convenzione di piattaforma. */
     --radiusSheet: 1.25rem;
 
@@ -67,4 +68,12 @@
     --z-fab: 1035;
     --z-skip-link: 1095;
     --z-cdk-overlay: 1100;
+}
+
+/* Filo delle barre staccate (navbar e barra dei cookie con --barreStacco): in tono scuro l'ombra non si vede sul fondo,
+   e senza un bordo la barra si confonde con la pagina. In tono chiaro basta l'ombra. */
+@if list.index(theme.$theme-toni, dark) {
+    [data-bs-theme="dark"] {
+        --barreFilo: var(--bs-border-color-translucent);
+    }
 }

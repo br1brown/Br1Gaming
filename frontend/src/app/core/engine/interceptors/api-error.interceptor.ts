@@ -3,7 +3,7 @@ import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { NotificationService } from '../services/notification.service';
-import { TokenService } from '../services/token.service';
+import { SessionStateService } from '../services/session-state.service';
 import { API_NOTIFY, ApiError, extractProblemDetails, isAvailabilityError } from '../services/base-api.service';
 
 /** Chiavi i18n per gli status con un messaggio proprio più chiaro del generico `errore<NNN>`. */
@@ -27,19 +27,21 @@ export const apiErrorInterceptor: HttpInterceptorFn = (req, next) => {
     if (mode === null) return next(req);
 
     const notify = inject(NotificationService);
-    const token = inject(TokenService);
+    const token = inject(SessionStateService);
+    // La richiesta parte col cookie di una sessione: un 401 vuol dire che il server non la riconosce più.
+    const withSession = token.isLoggedIn();
     const router = inject(Router);
     return next(req).pipe(
         catchError((error: unknown) => {
             if (!(error instanceof HttpErrorResponse)) return throwError(() => error);
 
-            // Il server ha respinto il nostro token (revocato dopo DELETE /me/data o un logout con
-            // effetto sul server, scaduto): tenerlo lascerebbe navbar e guard convinti di una sessione
+            // Il server ha respinto la sessione (revocata dopo DELETE /me/data o un logout con
+            // effetto sul server, scaduta): tenerla lascerebbe navbar e guard convinti di una sessione
             // che non c'è più, con una modale a ogni chiamata. Via subito, in ogni scheda, marcato come respinto:
             // SessionExpiryNoticeService lo tratta come una scadenza (avviso e ritorno al login), non come un logout.
-            // Sessione attiva (o appena respinta da un'altra chiamata in volo): l'avviso di scadenza basta, niente modale 401.
-            const sessionRejected = error.status === 401 && req.headers.has('Authorization') && (token.isLoggedIn() || token.rejected);
-            if (error.status === 401 && req.headers.has('Authorization')) token.clear('rejected');
+            // Partita con una sessione (anche se un'altra chiamata in volo l'ha già tolta): l'avviso di scadenza basta, niente modale 401.
+            const sessionRejected = error.status === 401 && withSession;
+            if (sessionRejected && token.isLoggedIn()) token.clear('rejected');
 
             const problem = extractProblemDetails(error.error);
             // Niente modale quando sarebbe un doppione: offline (lo dice già OfflineBannerComponent),

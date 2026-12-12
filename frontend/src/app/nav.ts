@@ -54,13 +54,14 @@ export const navResolver: ShellNavResolver = {
         });
     },
 
-    // Le pagine legali sono gestite automaticamente da `footer.component` in una fascia
-    // dedicata ("small prints") derivata da `legal` di site.ts — vedi `FooterLinkRowComponent`.
+    // Le pagine legali stanno nella fascia accanto al copyright, quella di serie dell'Engine
+    // (`legalStrip` non è ridefinito qui), derivata da `legal` di site.ts.
     // Definire questa proprietà RIMPIAZZA per intero il footer di default dell'Engine
     // (`defaultFooterResolver`, societari/legali/contatti/orari/social): scelta deliberata di
     // tenerlo minimale (solo link GitHub), anche ora che `data/identity.json` esiste.
+    // Un mattoncino senza titolo, centrato: il solo link sopra la riga del copyright.
     footer: (f) => {
-        f.addLink('githubDesc', 'https://github.com/br1brown/Br1Gaming');
+        f.addGroup('', g => g.addLink('githubDesc', 'https://github.com/br1brown/Br1Gaming'), { itemClass: 'text-center' });
     },
 
     // Riga «small print»: il copyright di serie dell'Engine più l'avviso di parodia. L'app «Etero in Affitto» è finta e la

@@ -35,13 +35,13 @@ import { GeneratorVariantOption } from '../../../core/dto/generator.dto';
         }
         .variant-buttons-btn.active {
             border-style: solid;
-            border-color: var(--colorPrimary);
-            color: var(--colorPrimary);
+            border-color: var(--bs-primary);
+            color: var(--bs-primary);
             font-weight: 700;
         }
         .variant-buttons-btn:disabled { cursor: default; opacity: .7; }
         .variant-buttons-btn:focus-visible {
-            outline: var(--focusRingWidth) solid var(--focusRingColor);
+            outline: var(--bs-focus-ring-width) solid var(--tone-focus-color);
             outline-offset: var(--focusRingOffset);
         }
     `],

@@ -1,8 +1,9 @@
 import { afterNextRender, computed, inject, Injectable, signal, type Signal } from '@angular/core';
-import type { LoginRequest, LoginResult } from '../dto/auth.dto';
+import type { LoginRequest, SessionState } from '../dto/auth.dto';
 import { hasAnyRole } from '../utils/session-roles';
 import { ApiError, BaseApiService } from './base-api.service';
 import { SessionLogoutService } from './session-logout.service';
+import { SessionRefreshService } from './session-refresh.service';
 
 /** Esito di un'azione di autenticazione: l'errore è già tradotto, pronto da mostrare sotto il form. */
 export interface AuthOutcome {
@@ -12,8 +13,8 @@ export interface AuthOutcome {
 
 /**
  * Autenticazione dell'Engine: login, logout, sessione e ruoli. Il login va a `POST auth/login` (controller di progetto);
- * lo stato sta in `TokenService`. Le altre azioni sugli account (cambio o recupero della password) sono del progetto, che
- * dalla sottoclasse salva un token nuovo con `this.tokenService.store(token)`.
+ * il token resta nel cookie HttpOnly e lo stato in `SessionStateService`. Le altre azioni sugli account (cambio o recupero della
+ * password) sono del progetto, che dalla sottoclasse salva lo stato restituito con `this.sessionState.store(stato)`.
  *
  * Generico sul payload di sessione, che è del progetto: `core/services/auth.service.ts` lo estende con `SessionInfo`,
  * così il Dominio legge `auth.session()?.displayName` tipizzato. L'Engine usa questa classe e legge solo `roles`.
@@ -21,25 +22,25 @@ export interface AuthOutcome {
 @Injectable({ providedIn: 'root' })
 export class EngineAuthService<S = unknown> extends BaseApiService {
     private readonly sessionLogout = inject(SessionLogoutService);
+    private readonly sessionRefresh = inject(SessionRefreshService);
 
-    /** Vero con un token valido salvato. In SSR sempre falso: la sessione vive nel browser. */
-    readonly isLoggedIn = this.tokenService.isLoggedIn;
-    readonly token = this.tokenService.token;
-    /** Payload di sessione dal claim "session" del token, `null` senza login. Reattivo a login e logout. */
-    readonly session = computed(() => this.tokenService.session<S>());
+    /** Vero con una sessione attiva. In SSR sempre falso: la sessione vive nel browser. */
+    readonly isLoggedIn = this.sessionState.isLoggedIn;
+    /** Payload di sessione (il `SessionInfo` del backend), `null` senza login. Reattivo a login e logout. */
+    readonly session = computed(() => this.sessionState.session<S>());
 
     /** Vero se la sessione ha almeno uno dei ruoli (basta uno). Reattivo; vale da subito, anche prima dell'idratazione:
      *  per mostrare qualcosa nella pagina usa `injectHasRole`, che aspetta il browser. */
     hasRole(roles: string | readonly string[]): boolean {
-        return hasAnyRole(this.tokenService.session<unknown>(), roles);
+        return hasAnyRole(this.sessionState.session<unknown>(), roles);
     }
 
-    /** Login: la chiamata è silenziosa, l'errore torna tradotto per stato HTTP. Successo → token salvato. */
+    /** Login: la chiamata è silenziosa, l'errore torna tradotto per stato HTTP. Successo → cookie dal server, stato salvato. */
     async login(request: LoginRequest): Promise<AuthOutcome> {
         try {
-            const result = await this.api_post<LoginResult>('auth/login', request, { silent: true });
-            // Un token che lo storage rifiuta (già scaduto, malformato) non è un login riuscito.
-            if (result.valid && result.token && this.tokenService.store(result.token)) return { valid: true };
+            const state = await this.api_post<SessionState>('auth/login', request, { silent: true });
+            // Uno stato che lo storage rifiuta (già scaduto, malformato) non è un login riuscito.
+            if (this.sessionState.store(state)) return { valid: true };
             return { valid: false, error: this.translate.translate('loginErroreGenerico') };
         } catch (err) {
             return { valid: false, error: this.mapError(err) };
@@ -51,9 +52,12 @@ export class EngineAuthService<S = unknown> extends BaseApiService {
         this.sessionLogout.logout();
     }
 
-    /** Rilegge il token salvato in localStorage. */
+    /** Rilegge lo stato della sessione salvato, in modo sincrono per i guard, poi lo fa confermare al server; riprova un logout
+     *  che il server non aveva ricevuto. */
     restoreSession(): void {
-        this.tokenService.restore();
+        this.sessionState.restore();
+        if (this.sessionState.isLoggedIn()) void this.sessionRefresh.verify();
+        this.sessionLogout.resumePending();
     }
 
     /** Traduce un ApiError nel messaggio inline del form di login: un 400 col motivo nel `detail` lo mostra, il resto per stato. */

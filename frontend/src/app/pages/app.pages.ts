@@ -309,7 +309,8 @@ function soloPagina({ categoria: _c, nome: _n, slogan: _s, copertina: _k, nomeMe
 export const appPagesDecl: SitePageInput[] = [
     {
         path: '',
-        title: 'homeNav',
+        // Titolo vuoto: scheda del browser e anteprima social usano il nome del sito.
+        title: '',
         pageType: AppPages.Home,
         // La home espone già Generatori/Storie/Giochi come sezioni: la navbar sarebbe ridondante.
         layout: { role: 'home' },

@@ -5,10 +5,9 @@ import { environment } from '../../../environments/environment';
 import { hasCookiesConfigured } from './services/cookie/cookie-utils';
 import { SITE_MAP_PAGE, buildPolicySection, buildSiteMapPage, filterManagedLegalPages, resolveLegalPages, type LegalDefinition, type LegalPageSpec } from './legal/legal-pages';
 import type { StructuredDataInput } from './services/structured-data';
-import type { NavLink } from './shell-nav';
 import type { BaseAperturaComponent } from './components/base/base-apertura.component';
 import {
-    ERROR_CHROME_DEFAULT, LEGAL_CHROME_DEFAULT, NAKED_CHROME,
+    chromeDiSerie, NAKED_CHROME,
     validateDesignSystemPreset, risolviAspetto,
     type ContentWidth,
     type DesignSystemFactory, type DesignSystemPreset, type PageRole, type SpecRuoloPagina, type ChromePiatta, type Aspetto, appiattisciRuolo,
@@ -106,6 +105,9 @@ export interface SiteConfig {
     errore: Readonly<{ suggerimenti: readonly PageType[]; pagina: (() => Promise<Type<unknown>>) | null }>;
     /** Chrome del ruolo 'error', già risolta dal design system: `routing.ts` la applica alle rotte di errore (404/401...), che restano nell'Engine e non passano dalla DSL delle pagine. */
     errorChrome: ChromePiatta;
+    /** L'aspetto da cui nasce l'og:image di ogni ruolo (di serie e del design system): `aspetto` col pannello e la navbar che il
+     *  ruolo spegne e il suo gruppo `og` fuso sopra quello del sito. Un ruolo assente qui vale `default`. */
+    ogRuoli: Readonly<Record<string, Aspetto>>;
     /** Pagina a cui reindirizzare l'utente se non autenticato; senza, la guard mostra una modale d'errore. */
     loginPage?: PageType | null;
     /** Pagina home usata dal logo nella navbar. */
@@ -210,18 +212,12 @@ export type ParentPageInput = BasePageInput & {
 /** Immagine di anteprima social: `id` = asset statico (mapping.json); `blobGuid` = immagine
  *  caricata nel backend, risolta a runtime. Entrambi valorizzati → vince `blobGuid`.
  *  `soloSfondo`: `true` = immagine intatta, senza titolo né favicon; `false` = con titolo e favicon;
- *  omesso = vale `configSEO.ogImage.soloSfondo` di `site.ts`. Ha effetto solo con un'immagine (`id` o `blobGuid`). */
+ *  omesso = vale `og.soloFoto` del design system (o del ruolo della pagina). Ha effetto solo con un'immagine (`id` o `blobGuid`). */
 export type OgImageRef = { id?: string; blobGuid?: string; soloSfondo?: boolean };
 
-/** Configurazione SEO di sito (`SiteDefinition.configSEO`): valori che valgono per tutto il sito.
- *  `ogImage.soloSfondo` si cambia per una pagina con `otherSEO.ogImage.soloSfondo`. */
+/** Configurazione SEO di sito (`SiteDefinition.configSEO`): valori che valgono per tutto il sito. L'aspetto dell'og:image
+ *  (anche se le foto portano il titolo) sta nel gruppo `og` del design system. */
 export interface ConfigSEO {
-    /** Anteprima social generata. */
-    ogImage?: {
-        /** `true` = og:image con l'immagine intatta, senza titolo né favicon. Default `false`.
-         *  Una pagina lo cambia con `otherSEO.ogImage.soloSfondo` ({@link OgImageRef}). */
-        soloSfondo?: boolean;
-    };
     /** Personalizza il tag `<title>` (e og:title/twitter:title/og:image:alt). Default: `"${pageTitle} | ${appName}"`. */
     formatBrowserTitle?: (pageTitle: string, appName: string) => string;
     /** Quali dati facoltativi di `identity` finiscono nel JSON-LD del brand. */
@@ -232,7 +228,6 @@ export interface ConfigSEO {
 
 /** {@link ConfigSEO} con ogni default applicato. */
 export interface ConfigSEORisolta {
-    ogImage: { soloSfondo: boolean };
     formatBrowserTitle?: (pageTitle: string, appName: string) => string;
     jsonld: JsonLdContactExposure;
     dynamicSitemapCache: boolean;
@@ -352,9 +347,8 @@ export type SitePage = ParentPage | LeafPage | ExternalPage;
 export type InternalSitePage = ParentPage | LeafPage;
 
 // Navigazione (header/footer): tipi e risoluzione vivono in `shell-nav.ts`, non qui — dato
-// risolvibile a runtime, non struttura del sito. `getLegalFooterLinks` sotto ne resta un
-// consumer (la fascia "small prints" DERIVA da `legalPages`, quella sì build-time) e importa
-// `NavLink` da lì.
+// risolvibile a runtime, non struttura del sito. `legalStripPages` sotto ne è il seme: la fascia
+// in fondo al footer DERIVA da `legalPages`, quella sì build-time, e la compone shell-nav.ts.
 
 // ======================================================
 // TYPE GUARDS
@@ -613,8 +607,8 @@ export interface BuiltSite {
     config: SiteConfig;
     /** Pagine interne per Angular Router. */
     pages: InternalSitePage[];
-    /** Link alle pagine legali configurate (`config.legalPages`) per lingua. */
-    getLegalFooterLinks: (lang?: string) => NavLink[];
+    /** Le pagine della fascia in fondo al footer, nel loro ordine: la Mappa del sito (se accesa) e le pagine legali. */
+    legalStripPages: readonly PageType[];
     /** Piano di rendering server-only per ogni lingua. */
     serverRenderEntries: ServerRenderEntry[];
     /** Risolve il path associato a un `PageType` nella lingua richiesta. */
@@ -763,13 +757,40 @@ function assertRuoloConosciuto(role: PageRole, ruoli: RuoliDelSito, context: str
  *  `'naked'` è fisso (`NAKED_CHROME`); `'error'`/`'legal'` hanno un default di Engine sovrascrivibile. */
 function resolveRuoloPagina(role: PageRole, ruoli: RuoliDelSito): ChromePiatta {
     if (role === 'naked') return appiattisciRuolo(NAKED_CHROME);
-    const base = role === 'error' ? ERROR_CHROME_DEFAULT : role === 'legal' ? LEGAL_CHROME_DEFAULT : {};
+    const base = chromeDiSerie(role);
     // In forma piatta i campi sono tutti allo stesso livello: il ruolo vince campo per campo sul default dell'Engine.
     const spec = spentoSeSpentoNelSito({ ...appiattisciRuolo(base), ...appiattisciRuolo(specDi(ruoli, role)) }, ruoli.aspetto);
     // L'apertura è un interruttore della shell, non del design system: accesa solo se `shell.apertura` c'è, il ruolo la
     // spegne, `fitViewport` la toglie sempre. La navbar sopra di lei segue: senza apertura resta una navbar normale.
     const showApertura = ruoli.apertura && spec.showApertura !== false && spec.fitViewport !== true;
     return { ...spec, showApertura, navbarSopra: showApertura && spec.navbarSopra === true };
+}
+
+/** L'aspetto dell'og:image di un ruolo: pannello e navbar come li lascia il ruolo (un ruolo spegne e basta, `fitViewport` toglie
+ *  il pannello), e il suo `og` sopra quello del sito. Il tono resta quello del sito: l'og:image ne ha uno solo. */
+function aspettoOgDiRuolo(role: PageRole, ruoli: RuoliDelSito): Aspetto {
+    const { aspetto } = ruoli;
+    const chrome = resolveRuoloPagina(role, ruoli);
+    // Il default di Engine del ruolo (`'legal'` in `editoriale`) sotto quello che il design system scrive per lui.
+    const og = role === 'naked' ? undefined : { ...chromeDiSerie(role).og, ...definiti(specDi(ruoli, role)?.og) };
+    return {
+        ...aspetto,
+        pannello: aspetto.pannello && chrome.showPanel !== false && chrome.fitViewport !== true,
+        navbar: { ...aspetto.navbar, show: aspetto.navbar.show && chrome.showNav !== false },
+        og: {
+            ...aspetto.og,
+            tipo: og?.tipo ?? aspetto.og.tipo,
+            fondo: og?.fondo ?? aspetto.og.fondo,
+            marchio: { ...aspetto.og.marchio, ...definiti(og?.marchio) },
+            soloFoto: og?.soloFoto ?? aspetto.og.soloFoto,
+            descrizione: og?.descrizione ?? aspetto.og.descrizione,
+        },
+    };
+}
+
+/** Copia senza i campi `undefined`: un campo assente nel ruolo segue il sito. */
+function definiti<T extends object>(obj: T | undefined): Partial<T> {
+    return Object.fromEntries(Object.entries(obj ?? {}).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
 
 /** Un ruolo con `navbar.sopra` in un sito senza `shell.apertura`: la barra non avrebbe niente sopra cui stare. */
@@ -801,13 +822,18 @@ function funzioneSEO<F extends (...args: never[]) => unknown>(percorso: string, 
 /** Risolve `SiteDefinition.configSEO` con ogni default applicato. */
 function risolviConfigSEO(definition: SiteDefinition): ConfigSEORisolta {
     const seo = definition.configSEO;
-    for (const [percorso, valore] of [['configSEO', seo], ['configSEO.ogImage', seo?.ogImage], ['configSEO.jsonld', seo?.jsonld]] as const) {
+    if (seo && Object.hasOwn(seo, 'ogImage')) {
+        throw new Error(
+            `[SiteBuilder] configSEO.ogImage non c'è più: l'aspetto dell'og:image sta nel design system. configSEO: { ogImage: ` +
+            `{ soloSfondo } } diventa og: { soloFoto } nel design system (extendDesignSystem), e un ruolo lo cambia con ` +
+            `ruoloPagina.<ruolo>.og.soloFoto; otherSEO.ogImage.soloSfondo della pagina resta com'è.`);
+    }
+    for (const [percorso, valore] of [['configSEO', seo], ['configSEO.jsonld', seo?.jsonld]] as const) {
         if (valore !== undefined && (typeof valore !== 'object' || valore === null || Array.isArray(valore))) {
             throw new Error(`[SiteBuilder] ${percorso}=${JSON.stringify(valore)} deve essere un oggetto.`);
         }
     }
     return {
-        ogImage: { soloSfondo: booleanoSEO('configSEO.ogImage.soloSfondo', seo?.ogImage?.soloSfondo, false) },
         formatBrowserTitle: funzioneSEO('configSEO.formatBrowserTitle', seo?.formatBrowserTitle),
         jsonld: {
             email: booleanoSEO('configSEO.jsonld.email', seo?.jsonld?.email, false),
@@ -848,7 +874,7 @@ function buildFinalConfig(definition: SiteDefinition): { config: SiteConfig; ruo
         showNotifications: shell.showNotifications ?? false,
         isWebApp: definition.isWebApp ?? false,
         // Lo stile dei bottoni può chiedere funzioni OpenType come quello dei font: il taglio le tiene per entrambi.
-        fonts: resolveFonts({ ...aspetto.font, stile: { ...aspetto.font.stile, bottoni: aspetto.bottoni.stile } }),
+        fonts: resolveFonts({ ...aspetto.font, stile: { ...aspetto.font.stile, bottoni: aspetto.bottoni.stile, footerTitoli: aspetto.footer.titoli } }),
         configSEO: risolviConfigSEO(definition),
         prefetch: shell.prefetch ?? false,
         blobUrl: definition.backend?.blobUrl,
@@ -856,6 +882,7 @@ function buildFinalConfig(definition: SiteDefinition): { config: SiteConfig; ruo
         menuUtente: shell.menuUtente ?? null,
         errore: { suggerimenti: definition.errore?.suggerimenti ?? [], pagina: definition.errore?.pagina ?? null },
         errorChrome: resolveRuoloPagina('error', ruoli),
+        ogRuoli: Object.fromEntries([...RUOLI_DI_SERIE, ...Object.keys(ruoli.ruoloPagina)].map(r => [r, aspettoOgDiRuolo(r, ruoli)])),
         loginPage: login.page,
         homePage: definition.slot?.home ?? null,
         legalPages,
@@ -1168,22 +1195,13 @@ export function applyPathParams(path: string, params: Record<string, string> | u
         .join('/');
 }
 
-/** Risolve `legalPages` (non filtrata dall'override) più la mappa del sito, se accesa, in `NavLink[]` per la fascia "small prints". Una voce che non risolve in `pageMap` resta semplicemente assente, come `resolveNavItems` in shell-nav.ts. */
-function resolveLegalFooterLinks(
-    legalPages: readonly LegalPageSpec[],
-    pageMap: Map<string, PageInfo>,
-    lang: string,
-    defaultLang: string,
-    siteMap: boolean,
-): NavLink[] {
-    // Ordine deciso qui, non dal footer né dal figlio: Mappa del sito, poi le policy nell'ordine di
-    // `STANDARD` in legal-pages.ts (privacy, cookie, termini, note legali, accessibilità) e le `extra`.
+/** Le pagine della fascia in fondo al footer (`ShellNavContext.legalPages`): `legalPages` (non filtrata dall'override) più la
+ *  mappa del sito, se accesa. L'ordine è deciso qui, non dal footer né dal figlio: Mappa del sito, poi le policy nell'ordine
+ *  di `STANDARD` in legal-pages.ts (privacy, cookie, termini, note legali, accessibilità) e le `extra`. Una pagina che non
+ *  risolve in `pageMap` resta fuori. */
+function legalStripPageList(legalPages: readonly LegalPageSpec[], pageMap: Map<string, PageInfo>, defaultLang: string, siteMap: boolean): PageType[] {
     return [...(siteMap ? [SITE_MAP_PAGE] : []), ...legalPages.map(spec => spec.page)]
-        .map((page): NavLink | null => {
-            const entry = pageMap.get(pageMapKey(page, lang, defaultLang));
-            return entry ? { label: entry.title, path: entry.path, isExternal: entry.isExternal } : null;
-        })
-        .filter((item): item is NavLink => item !== null);
+        .filter(page => pageMap.has(pageMapKey(page, defaultLang, defaultLang)));
 }
 
 /** Almeno una pagina mostra lo smoke? Stessa regola di `AppComponent.showSmoke`: il ruolo della pagina può dirlo (`showSmoke`), altrimenti c'è dove c'è il pannello e la vista non è a tutto schermo. */
@@ -1258,15 +1276,10 @@ export function buildSite(definition: SiteDefinition): BuiltSite {
 
     validatePageRefs(finalConfig, allLegalPages, pageMap);
 
-    const legalFooterLinksByLang = new Map<string, NavLink[]>();
-    for (const lang of environment.availableLanguages) {
-        legalFooterLinksByLang.set(lang, resolveLegalFooterLinks(allLegalPages, pageMap, lang, defaultLang, siteMapOn));
-    }
-
     return {
         config: finalConfig,
         pages: sitePages.filter(isInternalPage),
-        getLegalFooterLinks: (lang = defaultLang) => legalFooterLinksByLang.get(lang) ?? legalFooterLinksByLang.get(defaultLang) ?? [],
+        legalStripPages: legalStripPageList(allLegalPages, pageMap, defaultLang, siteMapOn),
         serverRenderEntries,
         getPath: (type: PageType, lang = defaultLang) => pageMap.get(pageMapKey(type, lang, defaultLang))?.path ?? null,
         getPageInfo: (type: PageType, lang = defaultLang) => pageMap.get(pageMapKey(type, lang, defaultLang)) ?? null,
