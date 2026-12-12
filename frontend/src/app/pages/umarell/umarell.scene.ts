@@ -1,4 +1,5 @@
 import type * as PhaserT from 'phaser';
+import { loadPhaser } from '../../core/services/phaser-loader';
 
 /**
  * UMARELL — la scena del cantiere, disegnata con Phaser (WebGL, con ripiego Canvas2D).
@@ -633,7 +634,7 @@ export function createUmarellScene(canvas: HTMLCanvasElement, stage: HTMLElement
     }
 
     setupCanvas();
-    void import('phaser').then(P => {
+    void loadPhaser().then(P => {
         if (disposed) return;
         game = new P.Game({
             type: hardwareWebGL() ? P.WEBGL : P.CANVAS, canvas, width: Math.round(W * dpr), height: Math.round(H * dpr),
@@ -648,7 +649,7 @@ export function createUmarellScene(canvas: HTMLCanvasElement, stage: HTMLElement
                 update: (_t: number, delta: number): void => frame(game?.loop.rawDelta ?? delta),
             },
         });
-    }).catch(() => { /* chunk non caricato (rete): resta lo sfondo del palco */ });
+    }).catch((e: unknown) => console.error('Umarell: Phaser non avviato, resta lo sfondo del palco', e));
 
     return {
         resize: () => setupCanvas(),

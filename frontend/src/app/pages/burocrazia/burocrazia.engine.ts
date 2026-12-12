@@ -17,6 +17,7 @@ import {
 import { calcContrastRatio, calcLuminance } from '../../core/engine/utils/color';
 import { hexToOklch, oklchToHex } from './burocrazia.oklch';
 import type * as PhaserT from 'phaser';
+import { loadPhaser } from '../../core/services/phaser-loader';
 
 // ─── tipi condivisi col componente ──────────────────────────────────────────
 export type ClockTone = 'none' | 'warn' | 'crit';
@@ -1587,7 +1588,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
     // avvio: lo stato logico parte SUBITO (benvenuto/ripresa partita via hooks), il disegno appena Phaser è
     // pronto. Phaser si carica a parte (import dinamico): resta fuori dal bundle e fuori dal server (SSR).
     setupCanvas(); reset(true);
-    void import('phaser').then(P => {
+    void loadPhaser().then(P => {
         if (disposed) return;
         game = new P.Game({
             type: hardwareWebGL() ? P.WEBGL : P.CANVAS, canvas, width: Math.round(W * dpr), height: Math.round(H * dpr),
@@ -1602,7 +1603,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
                 update: (_time: number, delta: number): void => frame(game?.loop.rawDelta ?? delta),
             },
         });
-    }).catch(() => { /* chunk non caricato (rete): resta la UI, senza mappa */ });
+    }).catch((e: unknown) => console.error('Burocrazia: Phaser non avviato, resta la UI senza mappa', e));
 
     return {
         resize: () => setupCanvas(),
