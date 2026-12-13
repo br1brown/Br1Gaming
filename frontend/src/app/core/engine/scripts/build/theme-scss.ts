@@ -190,8 +190,6 @@ export function buildThemeScss(p: PaletteTokens, cfg: ThemeScssConfig): string {
         // Ombre (`elevazione.ombra`) nella scala di Bootstrap, e il moltiplicatore delle sue transizioni (`movimento`).
         `$theme-ombre: ${sassMap([['sm', elevazione.ombraBarraGiu], ['base', elevazione.ombra], ['lg', elevazione.ombraHover]])};`,
         `$theme-ritmo: ${movimento.ritmo};`,
-        // I toni che il sito mostra (`tono.visibili`): senza il tono scuro i suoi blocchi non si compilano.
-        `$theme-toni: (${aspetto.tono.visibili.join(', ')},);`,
         `$theme-light: ${sassMap(toneEntries(p, 'light', aspetto.navbar.superficie))};`,
         `$theme-dark: ${sassMap(toneEntries(p, 'dark', aspetto.navbar.superficie))};`,
         `$theme-custom: ${custom.length ? sassMap(custom) : '()'};`,

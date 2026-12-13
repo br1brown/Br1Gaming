@@ -218,6 +218,11 @@ Un validatore non si scrive a mano per un numero, una coordinata, un telefono o 
 form = this.fb.group({ email: ['', [requiredTrimmed, emailPlausible]], conferma: ['', [requiredTrimmed, sameAs('email')]], posti: ['', [integer({ min: 1 })]] });
 protected async invia() { this.errori.set(await showFormErrors(this.form, this.host.nativeElement)); if (this.form.valid) … }   // <app-error-summary [items]="errori()" />
 ```
+In un form a passi (stepper) il riepilogo è del passo, mai del form intero, o chi è al passo 1 vede gli errori dei campi che non ha ancora incontrato: a ogni «Avanti» si passano il gruppo e l'elemento di quel passo, con un `app-error-summary` in cima al passo. All'invio finale, se un passo già fatto non è più valido, si torna a quel passo e si mostra il suo.
+```typescript
+protected async avanti() { this.errori.set(await showFormErrors(this.form.controls.passo2, this.passo2().nativeElement)); if (this.form.controls.passo2.valid) this.passo.set(3); }
+```
+Il riepilogo elenca fino a 5 campi: con di più (un «Avanti» premuto per sbaglio su un passo vuoto) su un telefono sarebbe un muro di voci sopra il form, quindi non si mostra e il focus va da solo al primo campo da correggere; il messaggio sotto ogni campo (`app-field-error`) basta a WCAG 3.3.1. La soglia è `[maxItems]` (`[maxItems]="8"`, o `null` per elencare sempre, in un form lungo a pagina unica). Senza il componente: `focusFirstInvalid(elemento)`.
 Dettagli (varianti, tabelle dei testi e dei validatori) in [frontend/README.md](frontend/README.md) «Scelta fra poche voci», «Errore sotto il campo», «Validatori pronti» e «Riepilogo degli errori».
 
 #### Cercare senza badare a maiuscole e accenti; indirizzi leggibili
@@ -308,13 +313,17 @@ Non c'è un componente Engine per un form generico (troppo variabile da progetto
 Due cose, non di più: un link diretto alla Privacy Policy vicino al modulo (chiave `formPrivacyNota` in `addon.<lang>.json`, es. "Inviando il modulo accetti il trattamento dei dati descritto nella"), e i campi obbligatori marcati (asterisco o etichetta esplicita) — coerenti con `privacy/form/it.md`, che dichiara già che fornire i dati è necessario per ricevere una risposta e che senza la richiesta non si gestisce. Se il modulo raccoglie dati oltre quelli strettamente necessari a rispondere (es. una preferenza di marketing), quello è un consenso a parte, non la base giuridica "esecuzione della richiesta" del testo di serie: serve una checkbox propria, non pre-spuntata (stesso principio della newsletter, sotto).
 
 #### Colori nelle pagine: per ruolo, mai `light`/`dark`
-Una classe che nomina il tono (`.btn-light`, `.btn-dark`, `.bg-light`, `.bg-dark`, `.text-bg-dark`, `.text-light`, `.text-dark`, `.navbar-dark`, `.table-dark`, `data-bs-theme="dark"` su un blocco) è un colore fisso: non segue il tono del sito né il design system, e cambiando tema va riscritta ovunque. Si scrive per ruolo, che Bootstrap e l'Engine già adattano al tono:
+Una classe che nomina il tono (`.btn-light`, `.btn-dark`, `.bg-light`, `.bg-dark`, `.text-bg-dark`, `.text-light`, `.text-dark`, `.navbar-dark`, `.table-dark`) è un colore fisso: non segue il tono del sito né il design system, e cambiando tema va riscritta ovunque. Si scrive per ruolo, che Bootstrap e l'Engine già adattano al tono:
 ```html
 <div class="bg-body-secondary text-body p-3">…</div>        <!-- non bg-light text-dark -->
 <button class="btn btn-secondary">…</button>              <!-- non btn-light / btn-dark -->
 <span class="badge text-bg-secondary">…</span>             <!-- non text-bg-dark -->
 ```
-Per un colore di marca: `primary` o un nome di `colori.palette`. Un blocco che deve restare scuro in ogni tono è una scelta del design system (`tono.pannello`), non una classe nella pagina. Eccezione: la pagina dei campioni (`style-guide`) mostra `light`/`dark` perché sono proprio il suo oggetto.
+Per un colore di marca: `primary` o un nome di `colori.palette`. Il pannello contenuti su un tono suo è `tono.pannello`. Un riquadro di pagina che deve stagliare sul tono opposto (un avviso chiaro in un sito scuro, o viceversa) è `data-bs-theme` sul blocco, mai una classe `dark`/`light`: dentro, le classi per ruolo prendono i colori di quel tono. I due toni sono sempre nel CSS, anche con `tono.sito` fisso: niente da dichiarare.
+```html
+<div data-bs-theme="light" class="card p-3">…</div>   <!-- chiaro anche in un sito `tono.sito: 'dark'` -->
+```
+I controlli di contrasto del build guardano i toni di sito e pannello; per l'altro tono c'è una riga sola di avviso («Palette, tono chiaro (il sito non lo mostra da sé): …»), che non ferma il build e conta solo se su quel tono metti un blocco: lì un colore duro (`colori.palette`, `colori.testo`) segnalato va guardato a occhio. Eccezione: la pagina dei campioni (`style-guide`) mostra `light`/`dark` perché sono proprio il suo oggetto.
 
 #### Misure, spazi e stati: token e primitive, mai numeri a occhio
 Un componente (Engine o di progetto) non sceglie padding, taglie di testo, altezze o durate "che stanno bene lì": prende il gradino dai token dell'Engine (`--space-*` e `--fs-sm` derivati da Bootstrap in `styles/engine/bootstrap.scss`, `--fs-xs` e gli altri in `styles/engine/base/_tokens.scss`, elevazione e movimento dal design system) e, per gli stati, le primitive dell'Engine. Tabella completa in [frontend/README.md](frontend/README.md) §«CSS: Bootstrap First».

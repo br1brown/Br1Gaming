@@ -2,6 +2,25 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Riepilogo degli errori: una soglia, e i form a passi
+
+- `app-error-summary` ha `maxItems` (default `5`): oltre quel numero di campi da correggere l'elenco non si mostra e il focus va al primo campo. Con tanti errori insieme (un «Avanti» premuto su un passo vuoto) su un telefono l'elenco copriva il form. I messaggi `general` si mostrano comunque, con una riga che conta i campi non elencati e porta al primo.
+- Documentato il form a passi: `showFormErrors` va chiamato con il gruppo e l'elemento del passo, non con il form intero, o al primo «Avanti» escono gli errori di tutti i passi. Ricetta in AGENTS.md, dettagli in frontend/README.md «Riepilogo degli errori».
+
+Al merge
+- Un form che all'invio ha più di 5 campi da correggere non mostra più l'elenco: il focus va al primo campo, e ogni campo ha il suo messaggio sotto. Chi vuole l'elenco sempre (un form lungo a pagina unica) mette `[maxItems]="null"` sul componente.
+
+### Design system: i due toni sempre nel CSS, un blocco di pagina sul tono opposto
+
+- Il CSS porta sempre i due toni, come Bootstrap, anche con `tono.sito: 'light'` o `'dark'`. Torna indietro la sottrazione di «Solo i toni che il sito mostra» (più sotto), che a un sito fisso chiaro senza foglio scuro toglieva i blocchi `[data-bs-theme="dark"]`: un riquadro messo a mano sul tono scuro restava chiaro, in silenzio. Il costo è circa 8 kB di CSS non compresso per quei siti.
+- Un blocco di pagina sul tono opposto (un avviso chiaro in un sito scuro, o viceversa) è `data-bs-theme` sull'elemento, senza niente da dichiarare nel design system. La regola «mai `data-bs-theme` su un blocco» lascia il posto a questa; le classi che nominano il tono (`.bg-dark`, `.btn-light`…) restano da evitare. Ricetta in AGENTS.md («Colori nelle pagine»), dettagli in frontend/README.md §«Tono».
+- Resta com'era la parte dei controlli: palette degenere, avvisi di contrasto dei colori duri e conteggio dei ripieghi guardano solo i toni che il sito mostra da sé (`aspetto.tono.visibili`, sito e foglio). Il tono che il sito non mostra ha gli stessi controlli in una riga sola, e non ferma mai il build: «Palette, tono chiaro (il sito non lo mostra da sé): 2 avvisi di contrasto sui colori duri… Conta solo per un blocco di pagina con data-bs-theme="light"». Senza niente da segnalare la riga non c'è.
+- `$theme-toni` esce dal tema generato e `$enable-dark-mode` resta il default di Bootstrap.
+- Il conteggio dei ripieghi di contrasto non conta più la navbar del tono che il sito non mostra: il suo fondo entrava fra quelli da ignorare dopo il calcolo del suo testo, e un sito fisso scuro con un brand rosso o arancio riceveva un avviso per la navbar chiara. I colori prodotti sono gli stessi.
+
+Al merge
+- Niente da fare. Un figlio che aveva tolto un `data-bs-theme="dark"` da un sito fisso chiaro perché non prendeva i colori può rimetterlo.
+
 ### Aggiustamenti: revoca senza attesa, meta della pagina marcati
 
 - `AuthService.RevokeOtherSessionsAsync` non aspetta più 2 ms di tempo reale: aspetta che il `TimeProvider` registrato passi al millisecondo dopo la revoca (di solito meno di uno, al massimo 5), e con un orologio fermo dichiara nel token quel millisecondo (`loginTimeMs`; `nbf` e `iat` restano adesso). Prima, con l'orologio fisso dei test, la revoca respingeva anche il token di chi l'aveva chiesta.

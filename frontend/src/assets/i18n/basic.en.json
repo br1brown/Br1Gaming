@@ -402,6 +402,7 @@
   "fieldErrorCoordinate": "Enter a valid coordinate.",
   "errorSummaryTitolo": "There is a problem",
   "errorSummaryTitlePrefix": "Error: ",
+  "errorSummaryCampiNonElencati": "Fields to fix: {0}. Go to the first",
   "embedCarica": "Load the player",
   "embedAvviso": "By loading the player, your browser contacts {0} and shares browsing data with them.",
   "embedPrivacy": "{0} privacy policy",
