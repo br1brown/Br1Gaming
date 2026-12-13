@@ -402,6 +402,7 @@
   "fieldErrorCoordinate": "Inserisci una coordinata valida.",
   "errorSummaryTitolo": "Ci sono dei campi da correggere",
   "errorSummaryTitlePrefix": "Errore: ",
+  "errorSummaryCampiNonElencati": "Campi da correggere: {0}. Vai al primo",
   "embedCarica": "Carica il player",
   "embedAvviso": "Caricando il player, il tuo browser contatta {0} e condivide con loro i dati di navigazione.",
   "embedPrivacy": "Informativa privacy di {0}",

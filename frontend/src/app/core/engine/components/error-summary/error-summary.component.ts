@@ -5,7 +5,9 @@ import { TranslateService } from '../../services/translate.service';
 import { focusElement, type FieldErrorItem } from './form-errors';
 
 /** Riepilogo degli errori in cima al form: nome e messaggio di ogni campo (`items`, il clic porta al campo) e messaggi senza campo (`general`).
- *  A ogni nuovo elenco prende il focus, e finché è visibile il titolo della pagina inizia con «Errore: ». */
+ *  A ogni nuovo elenco prende il focus, e finché è visibile il titolo della pagina inizia con «Errore: ».
+ *  Oltre `maxItems` campi l'elenco non si mostra (su un telefono coprirebbe il form) e il focus va al primo campo da correggere;
+ *  se c'è anche un messaggio `general`, il riquadro resta con quello e una riga che conta i campi e porta al primo. */
 @Component({
     selector: 'app-error-summary',
     imports: [TranslatePipe],
@@ -16,9 +18,14 @@ import { focusElement, type FieldErrorItem } from './form-errors';
                 <div role="alert">
                     <h2 class="h5 alert-heading">{{ heading() | translate }}</h2>
                     <ul class="mb-0 ps-3">
-                        @for (item of items(); track item.id) {
+                        @for (item of listed(); track item.id) {
                             <li>
                                 <button type="button" class="btn btn-link p-0 text-start align-top text-reset text-decoration-underline fw-semibold" (click)="go(item)">{{ item.label }}@if (item.message) {: {{ item.message }}}</button>
+                            </li>
+                        }
+                        @if (unlisted(); as count) {
+                            <li>
+                                <button type="button" class="btn btn-link p-0 text-start align-top text-reset text-decoration-underline fw-semibold" (click)="go(items()[0])">{{ 'errorSummaryCampiNonElencati' | translate: count }}</button>
                             </li>
                         }
                         @for (message of general(); track $index) { <li>{{ message }}</li> }
@@ -40,14 +47,26 @@ export class ErrorSummaryComponent {
     /** Chiave i18n (o testo) del titolo. */
     readonly heading = input('errorSummaryTitolo');
 
+    /** Quanti campi al massimo si elencano: oltre, nessun elenco e focus sul primo campo. `null` = sempre l'elenco. */
+    readonly maxItems = input<number | null>(5);
+
     private readonly box = viewChild<ElementRef<HTMLElement>>('box');
-    protected readonly visible = computed(() => this.items().length > 0 || this.general().length > 0);
+    protected readonly listed = computed(() => {
+        const max = this.maxItems();
+        return max !== null && this.items().length > max ? [] : this.items();
+    });
+    /** Quanti campi restano fuori dall'elenco: con un messaggio `general` il riquadro si mostra comunque, e una riga li conta e porta al primo. */
+    protected readonly unlisted = computed(() => this.items().length - this.listed().length);
+    protected readonly visible = computed(() => this.listed().length > 0 || this.general().length > 0);
 
     constructor() {
-        // Un nuovo elenco non vuoto: il focus al riepilogo, dopo che è stato disegnato.
+        // Un nuovo elenco non vuoto: il focus al riepilogo, dopo che è stato disegnato; a elenco troppo lungo, al primo campo.
         afterRenderEffect(() => {
-            this.items(); this.general();
-            untracked(() => { if (this.visible()) this.box()?.nativeElement.focus({ preventScroll: false }); });
+            const items = this.items(); this.general();
+            untracked(() => {
+                if (this.visible()) this.box()?.nativeElement.focus({ preventScroll: false });
+                else if (items.length > 0) this.go(items[0]);
+            });
         });
         // «Errore: » davanti al titolo finché il riepilogo si vede.
         effect(() => {

@@ -218,6 +218,11 @@ Un validatore non si scrive a mano per un numero, una coordinata, un telefono o 
 form = this.fb.group({ email: ['', [requiredTrimmed, emailPlausible]], conferma: ['', [requiredTrimmed, sameAs('email')]], posti: ['', [integer({ min: 1 })]] });
 protected async invia() { this.errori.set(await showFormErrors(this.form, this.host.nativeElement)); if (this.form.valid) … }   // <app-error-summary [items]="errori()" />
 ```
+In un form a passi (stepper) il riepilogo è del passo, mai del form intero, o chi è al passo 1 vede gli errori dei campi che non ha ancora incontrato: a ogni «Avanti» si passano il gruppo e l'elemento di quel passo, con un `app-error-summary` in cima al passo. All'invio finale, se un passo già fatto non è più valido, si torna a quel passo e si mostra il suo.
+```typescript
+protected async avanti() { this.errori.set(await showFormErrors(this.form.controls.passo2, this.passo2().nativeElement)); if (this.form.controls.passo2.valid) this.passo.set(3); }
+```
+Il riepilogo elenca fino a 5 campi: con di più (un «Avanti» premuto per sbaglio su un passo vuoto) su un telefono sarebbe un muro di voci sopra il form, quindi non si mostra e il focus va da solo al primo campo da correggere; il messaggio sotto ogni campo (`app-field-error`) basta a WCAG 3.3.1. La soglia è `[maxItems]` (`[maxItems]="8"`, o `null` per elencare sempre, in un form lungo a pagina unica). Senza il componente: `focusFirstInvalid(elemento)`.
 Dettagli (varianti, tabelle dei testi e dei validatori) in [frontend/README.md](frontend/README.md) «Scelta fra poche voci», «Errore sotto il campo», «Validatori pronti» e «Riepilogo degli errori».
 
 #### Cercare senza badare a maiuscole e accenti; indirizzi leggibili
