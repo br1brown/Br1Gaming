@@ -350,27 +350,23 @@ function calcolaPalette(colorTema: string, overrides: PaletteOverrides | undefin
 
     // Adaptive Navbar/Footer colors (NavBg / NavText) — restano legati al BRAND (C_t/H_t), non
     // a background/testo: la navbar è pensata come superficie immersiva di brand, non di contenuto.
-    let colorNavBgLt: string;
-    let colorNavTextLt: string;
-    if (getReadableTextColor(colorTema) === '#ffffff') {
-        // Brand scuro: la navbar è il brand pieno, testo bianco. Dove il bianco batte il nero regge
-        // sempre ≥4.58:1 (AA); sotto TARGET_TEXT resta bianco (nessun colore fa meglio) e in dev lo segnala.
-        colorNavBgLt = colorTema;
-        colorNavTextLt = findContrastOnSurfaces(0, 0, [colorNavBgLt], TARGET_TEXT, 1, -0.01);
-    } else {
-        // Brand chiaro/acceso: pieno sarebbe aggressivo, si usa un pastello con testo scuro tintato.
-        colorNavBgLt = oklchToHex(liftNav(0.965), Math.min(C_t * 0.20, 0.020), H_t);
-        colorNavTextLt = findContrastOnSurfaces(Math.min(C_t * 0.40, 0.040), H_t, [colorNavBgLt], TARGET_TEXT, 0.200, -0.01);
-    }
-
+    // Brand scuro: la navbar chiara è il brand pieno, testo bianco. Dove il bianco batte il nero regge
+    // sempre ≥4.58:1 (AA); sotto TARGET_TEXT resta bianco (nessun colore fa meglio) e in dev lo segnala.
+    // Brand chiaro/acceso: pieno sarebbe aggressivo, si usa un pastello con testo scuro tintato.
+    const navBrandPieno = getReadableTextColor(colorTema) === '#ffffff';
+    const colorNavBgLt = navBrandPieno ? colorTema : oklchToHex(liftNav(0.965), Math.min(C_t * 0.20, 0.020), H_t);
     // In dark mode, we always want a very dark background to respect the dark theme,
     // but elegantly tinted with the brand color. `liftNav`: la navbar resta legata al brand
     // (mai a `background`), quindi il target del lift è sempre colorTema, non C_bg/H_bg.
     const colorNavBgDk = oklchToHex(liftNav(0.150), Math.min(C_t * 0.25, 0.030), H_t);
+    // Prima dei testi della navbar: il ripiego di un testo si zittisce solo se il suo fondo è già fra i muti.
+    if (nascosto) fondiMuti = new Set([...fondiMuti, nascosto === 'light' ? colorNavBgLt : colorNavBgDk]);
+    const colorNavTextLt = navBrandPieno
+        ? findContrastOnSurfaces(0, 0, [colorNavBgLt], TARGET_TEXT, 1, -0.01)
+        : findContrastOnSurfaces(Math.min(C_t * 0.40, 0.040), H_t, [colorNavBgLt], TARGET_TEXT, 0.200, -0.01);
     const colorNavTextDk = findContrastOnSurfaces(Math.min(C_t * 0.06, 0.010), H_t, [colorNavBgDk], TARGET_TEXT, 0.920, +0.01);
 
     // Bordo navbar decorativo: 15% del testo sul fondo, nessun contrasto garantito.
-    if (nascosto) fondiMuti = new Set([...fondiMuti, nascosto === 'light' ? colorNavBgLt : colorNavBgDk]);
     const colorNavBorderLt = mixHexColors(colorNavBgLt, colorNavTextLt, 0.15);
     const colorNavBorderDk = mixHexColors(colorNavBgDk, colorNavTextDk, 0.15);
 

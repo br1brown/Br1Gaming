@@ -116,7 +116,7 @@ if (CAMPIONI.length > 0 && !CAMPIONI.includes(hexNormalizzato(COLOR_TEMA))) {
 // Tono fisso del design system attivo (`tono.sito` 'light' o 'dark'), già risolto da siteBuilder.ts.
 const FORCE_THEME_TONE: 'light' | 'dark' | undefined = tonoFisso(ContestoSito.config.aspetto.tono.sito);
 /** I toni che il sito mostra (`tono.visibili`, risolto da `risolviAspetto`): ripieghi, palette degenere e avvisi di contrasto
- *  contano solo quelli. */
+ *  contano solo quelli; l'altro tono ha una riga riassuntiva, senza fermare il build. */
 const TONI_VISIBILI = ContestoSito.config.aspetto.tono.visibili;
 
 /** Palette del build (manifest e tema Sass), calcolata una volta. I ripieghi di contrasto del motore colore
@@ -151,6 +151,19 @@ function buildPalette(): PaletteTokens {
     const avvisiTesto = COLOR_OVERRIDES.testo ? auditTextContrast(_palette, TONI_VISIBILI) : [];
     for (const message of avvisiTesto) {
         warn(`[statics] Palette: ${message} Lo decide \`colori.testo\` del design system.`);
+    }
+    // Il tono che il sito non mostra da sé resta nel CSS, per un blocco di pagina col suo `data-bs-theme`: gli stessi
+    // controlli, ma in una riga sola e senza fermare il build (chi non mette blocchi su quel tono non ha niente da correggere).
+    for (const tono of (['light', 'dark'] as const).filter(t => !TONI_VISIBILI.includes(t))) {
+        const duri = auditPaletteContrast(_palette, [tono]).length + (COLOR_OVERRIDES.testo ? auditTextContrast(_palette, [tono]).length : 0);
+        const trovati = [
+            ...(paletteDegenerata(_palette, COLOR_TEMA, ContestoSito.config.aspetto.colori.tinta, [tono]) ? ['le cinque superfici coincidono in un colore solo'] : []),
+            ...(duri > 0 ? [`${duri} ${duri === 1 ? 'avviso' : 'avvisi'} di contrasto sui colori duri (colori.palette, colori.testo)`] : []),
+        ];
+        if (trovati.length > 0) {
+            warn(`[statics] Palette, tono ${tono === 'light' ? 'chiaro' : 'scuro'} (il sito non lo mostra da sé): ${trovati.join('; ')}. ` +
+                `Conta solo per un blocco di pagina con data-bs-theme="${tono}".`);
+        }
     }
     // `link.sottolineatura: 'passaggio'`: dove nessun colore del link regge 4.5:1 sul fondo e 3:1 sul testo, resta la sottolineatura.
     if (COLOR_OVERRIDES.linkSenzaSottolineatura) {

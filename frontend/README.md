@@ -725,6 +725,12 @@ Gli interruttori del sito (navbar, footer, pannello, breadcrumb, smoke, fade) la
 
 Dark mode: il CSS è compilato per `[data-bs-theme="light"]` e `[data-bs-theme="dark"]`, e cambiare tono cambia l'attributo e basta. I token sono emessi dentro quei due selettori, così un sottoalbero col proprio `data-bs-theme` (il pannello chiaro in una pagina scura) riceve i valori del suo tono, compresi l'anello di focus, le immagini di spunta/radio/switch e il cursore del range. La navbar non ha un proprio `data-bs-theme`: segue la pagina.
 
+**Un riquadro sul tono opposto.** I due toni si compilano sempre, anche con `tono.sito: 'light'` o `'dark'`: una pagina può mettere un blocco suo sull'altro tono, per farlo stagliare, con `data-bs-theme` sull'elemento. Dentro, le classi per ruolo prendono i colori di quel tono, senza dichiarare niente nel design system.
+```html
+<div data-bs-theme="light" class="card p-3">Un avviso che deve stagliare in un sito scuro</div>
+```
+I controlli del build (contrasto dei colori duri, palette degenere, conteggio dei ripieghi) guardano invece solo i toni che il sito mostra da sé, `aspetto.tono.visibili`: quello del sito e quello del pannello se `tono.pannello` è l'altro (entrambi senza un tono fisso). L'altro tono, che serve solo a un blocco messo a mano col suo `data-bs-theme`, ha gli stessi controlli riassunti in una riga di avviso (quanti colori duri sotto soglia, superfici collassate su un colore solo) che non ferma mai il build; senza niente da segnalare la riga non c'è.
+
 Gli overlay CDK (menu contestuale, lightbox, dropdown montati in `.cdk-overlay-container`) stanno fuori dal pannello e prendono il tono della pagina, non quello del pannello da cui partono.
 
 ### Colori
@@ -1136,7 +1142,7 @@ export const editoriale = extendDesignSystem(cartaDesignSystem, {
 **Nomi negli stili**, in quest'ordine:
 1. **Classi di Bootstrap**: `.btn-primary`, `.text-secondary`, `.bg-body-tertiary`, `.alert-info`, `.border-primary`, `.link-<nome>`… Portano già i colori del design system nel tono in cui stanno.
 
-   **Mai `light` e `dark` nei nomi** (`.btn-light`, `.bg-dark`, `.text-bg-dark`, `.text-light`, `.navbar-dark`, `.table-dark`, `data-bs-theme="dark"` su un blocco): sono colori fissi, non seguono il tono né il design system, e se il tema cambia (un sito che passa da chiaro a scuro, un altro design system) vanno cambiati uno a uno. Le coppie che si adattano da sole sono quelle per ruolo: `bg-body`, `bg-body-secondary`, `bg-body-tertiary`, `text-body`, `text-body-secondary`, `text-body-emphasis`, `border`, `btn-secondary` e i `*-subtle` / `*-emphasis` dei colori di tema. Un blocco che deve restare scuro in ogni tono (un banner, un pannello a contrasto) è la scelta di un design system (`tono.pannello`), non una classe `dark` nella pagina.
+   **Mai `light` e `dark` nei nomi** (`.btn-light`, `.bg-dark`, `.text-bg-dark`, `.text-light`, `.navbar-dark`, `.table-dark`): sono colori fissi, non seguono il tono né il design system, e se il tema cambia (un sito che passa da chiaro a scuro, un altro design system) vanno cambiati uno a uno. Le coppie che si adattano da sole sono quelle per ruolo: `bg-body`, `bg-body-secondary`, `bg-body-tertiary`, `text-body`, `text-body-secondary`, `text-body-emphasis`, `border`, `btn-secondary` e i `*-subtle` / `*-emphasis` dei colori di tema. Un blocco che deve restare su un tono (un banner, un riquadro a contrasto) non è una classe `dark` nella pagina: è `data-bs-theme` sul blocco (§«Tono»); il pannello contenuti è `tono.pannello`.
 2. **Variabili di Bootstrap `--bs-*`**, per un componente tuo: `--bs-body-bg`, `--bs-body-color`, `--bs-emphasis-color`, `--bs-secondary-color`, `--bs-secondary-bg`, `--bs-tertiary-bg`, `--bs-border-color`, `--bs-border-color-translucent`, `--bs-link-color`, `--bs-primary` / `--bs-primary-rgb`, `--bs-primary-bg-subtle`, `--bs-primary-text-emphasis` e le stesse per ogni colore di tema, `--bs-focus-ring-color`.
 3. **Token dell'Engine `--tone-*`**, per i ruoli che Bootstrap non ha, un valore per tono, nella grammatica di Bootstrap (`-bg`, `-color`, `-border-color`):
 
@@ -1212,7 +1218,7 @@ site.aspetto.elevazione.angoli;     // 'vivi' | 'morbidi' | 'tondi'
 // valori derivati
 site.aspetto.pannello;              // c'è il pannello (da elevazione.pannello)
 site.aspetto.tono.sito;             // 'auto' | 'light' | 'dark' | 'scelta'
-site.aspetto.tono.visibili;         // i toni che il sito mostra (da tono.sito e dal tono del foglio)
+site.aspetto.tono.visibili;         // i toni che il sito mostra da sé (da tono.sito e dal tono del foglio): quelli che il build controlla
 site.aspetto.transizioni;           // tutto tranne movimento 'fermo'
 site.aspetto.pulsazione;            // 'assente' | 'lieve' | 'marcata' (da movimento)
 site.aspetto.colori.vividezza;      // 0 | 0.5 | 1 (da colori.tinta)

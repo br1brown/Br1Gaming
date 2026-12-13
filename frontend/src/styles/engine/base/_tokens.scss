@@ -1,4 +1,3 @@
-@use 'sass:list';
 @use 'lib';
 @use '../generated/theme'; // generato da `npm run generate:statics` (pre-hook di start/dev/build/watch)
 
@@ -72,8 +71,6 @@
 
 /* Filo delle barre staccate (navbar e barra dei cookie con --barreStacco): in tono scuro l'ombra non si vede sul fondo,
    e senza un bordo la barra si confonde con la pagina. In tono chiaro basta l'ombra. */
-@if list.index(theme.$theme-toni, dark) {
-    [data-bs-theme="dark"] {
-        --barreFilo: var(--bs-border-color-translucent);
-    }
+[data-bs-theme="dark"] {
+    --barreFilo: var(--bs-border-color-translucent);
 }

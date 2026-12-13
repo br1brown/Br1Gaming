@@ -1245,7 +1245,8 @@ export const emptyDesignSystem: DesignSystemFactory = () => ({});
  *  valore tranne quelli la cui assenza è essa stessa una scelta (`colori.sfondo`, `colori.testo`, i tre ruoli di
  *  `font`, `og.testo`). Un font custom è già risolto (`resolveFontChoice`: `family` e facce in forma piena). */
 export interface Aspetto {
-    /** `visibili`: i toni che il sito mostra, entrambi senza un tono fisso; con un tono fisso quello, più il tono del foglio se è l'altro. */
+    /** `visibili`: i toni che il sito mostra, entrambi senza un tono fisso; con un tono fisso quello, più il tono del foglio se è l'altro.
+     *  Decide solo i controlli di build (contrasto, palette degenere, ripieghi): il CSS porta sempre i due toni. */
     tono: { sito: TonoSito; pannello: 'light' | 'dark' | 'auto'; visibili: readonly ('light' | 'dark')[] };
     colori: {
         tinta: Tinta;

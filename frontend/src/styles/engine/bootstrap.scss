@@ -117,10 +117,6 @@ $link-hover-decoration: if($theme-link-per-tono, underline, null);
 // Separatore del breadcrumb (`breadcrumb.stile`), con testo alternativo vuoto: è decorazione, un lettore di schermo lo salta.
 $breadcrumb-divider: string.unquote('"#{$theme-breadcrumb-divider}" / ""');
 
-// Un sito che non mostra mai il tono scuro (`tono.sito: 'light'` con il pannello chiaro) non ne compila i blocchi.
-// Il chiaro resta sempre: è il :root di Bootstrap.
-$enable-dark-mode: list.index($theme-toni, dark) != null;
-
 // ── Ombre (`elevazione.ombra`): la scala di Bootstrap, quindi anche --bs-box-shadow* e .shadow-* ──
 $box-shadow-sm: lib.required($theme-ombre, 'sm');
 $box-shadow:    lib.required($theme-ombre, 'base');
@@ -299,12 +295,9 @@ $_maps-dk: ($theme-colors-text-dark, $theme-colors-bg-subtle-dark, $theme-colors
 $_tenui-lt: _tenui($theme-colors-bg-subtle, $theme-colors-border-subtle, $_lt, 'light', $_polarity-lt);
 $theme-colors-bg-subtle:     list.nth($_tenui-lt, 1);
 $theme-colors-border-subtle: list.nth($_tenui-lt, 2);
-// Senza il tono scuro le sue mappe non arrivano nel CSS: non si derivano.
-@if $enable-dark-mode {
-    $_tenui-dk: _tenui($theme-colors-bg-subtle-dark, $theme-colors-border-subtle-dark, $_dk, 'dark', $_polarity-dk);
-    $theme-colors-bg-subtle-dark:     list.nth($_tenui-dk, 1);
-    $theme-colors-border-subtle-dark: list.nth($_tenui-dk, 2);
-}
+$_tenui-dk: _tenui($theme-colors-bg-subtle-dark, $theme-colors-border-subtle-dark, $_dk, 'dark', $_polarity-dk);
+$theme-colors-bg-subtle-dark:     list.nth($_tenui-dk, 1);
+$theme-colors-border-subtle-dark: list.nth($_tenui-dk, 2);
 
 // ── Pavimento di contrasto: le derivazioni a percentuale fissa di Bootstrap non lo verificano ──
 // (brand nero: emphasis su subtle in scuro = 3.66:1). Il testo emphasis si sposta finché regge 4.5:1
@@ -351,10 +344,8 @@ $theme-colors-border-subtle: list.nth($_tenui-lt, 2);
 @each $name, $fg in $theme-colors-text {
     $theme-colors-text: map.merge($theme-colors-text, ($name: _readable-emphasis($name, $fg, lib.required($theme-colors-bg-subtle, $name), $_lt, 'chiaro')));
 }
-@if $enable-dark-mode {
-    @each $name, $fg in $theme-colors-text-dark {
-        $theme-colors-text-dark: map.merge($theme-colors-text-dark, ($name: _readable-emphasis($name, $fg, lib.required($theme-colors-bg-subtle-dark, $name), $_dk, 'scuro')));
-    }
+@each $name, $fg in $theme-colors-text-dark {
+    $theme-colors-text-dark: map.merge($theme-colors-text-dark, ($name: _readable-emphasis($name, $fg, lib.required($theme-colors-bg-subtle-dark, $name), $_dk, 'scuro')));
 }
 
 // ── Colori di tema per tono: (fill, variante da testo). Il testo lo usano .text/.border/.link/outline ──
@@ -564,15 +555,15 @@ code {
     }
 }
 
-@if $enable-dark-mode {
-    [data-bs-theme="dark"] {
-        color-scheme: #{$_polarity-dk};
-        @include engine-tone-tokens($_dk);
-        @include tone-browser-ui;
-        @include tone-form-images($_dk);
-        @each $name, $tones in $_tone-colors {
-            @include tone-color-vars($name, list.nth(lib.required($tones, 'dark'), 1), list.nth(lib.required($tones, 'dark'), 2));
-        }
+// I due toni si compilano sempre, anche con un tono fisso del sito: un blocco di pagina col suo `data-bs-theme`
+// (un riquadro chiaro in un sito scuro, o viceversa) trova i colori del suo tono senza dichiarare niente.
+[data-bs-theme="dark"] {
+    color-scheme: #{$_polarity-dk};
+    @include engine-tone-tokens($_dk);
+    @include tone-browser-ui;
+    @include tone-form-images($_dk);
+    @each $name, $tones in $_tone-colors {
+        @include tone-color-vars($name, list.nth(lib.required($tones, 'dark'), 1), list.nth(lib.required($tones, 'dark'), 2));
     }
 }
 
