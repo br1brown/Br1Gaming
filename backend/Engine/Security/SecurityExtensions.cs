@@ -137,7 +137,8 @@ public static class SecurityExtensions
 
         // ── CORS ────────────────────────────────────────────────────────
         // CorsOrigins vuoto = AllowAnyOrigin deliberato: la protezione reale è l'API key.
-        // Valorizzare Security.CorsOrigins solo per domini admin separati o multi-tenant.
+        // Security.CorsOrigins restringe le origini che chiamano le API pubbliche con la chiave. Il login no: la sessione sta in un
+        // cookie `__Host-` letto solo da richieste dello stesso sito (SessionCookie), quindi un'origine diversa non resta loggata.
         services.AddCors(options =>
         {
             options.AddDefaultPolicy(policy =>

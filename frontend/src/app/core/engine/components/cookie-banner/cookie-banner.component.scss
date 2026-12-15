@@ -113,8 +113,7 @@ app-cookie-banner .cookie-banner__close {
     align-self: start;
 }
 
-/* Barra che senza tetto sarebbe più alta del 60% della finestra sotto md, del 40% da md in su (zoom, testo ingrandito, schermo
-   basso; `inFlow` nel TS): nel flusso in cima alla pagina, senza tetto né scorrimento interno, come la navbar che si sgancia.
+/* Barra che senza tetto sarebbe più alta del 60% della finestra (zoom, testo ingrandito, schermo basso; `inFlow` nel TS): nel flusso in cima alla pagina, senza tetto né scorrimento interno, come la navbar che si sgancia.
    Si legge e si sceglie, poi si scorre oltre. */
 app-cookie-banner .cookie-banner--in-flusso {
     position: static;

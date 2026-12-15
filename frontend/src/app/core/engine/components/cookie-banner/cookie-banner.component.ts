@@ -11,17 +11,16 @@ import { injectIsBrowser } from '../../utils/platform';
 import { observeSize } from '../../utils/element-height';
 import { joinList } from '../../utils/list-format';
 import { PageDirective } from '../../directives/page.directive';
-import { injectMediaQuery, viewportAtLeastQuery } from '../../utils/breakpoints';
 
 /** Id del pannello delle preferenze nella Cookie Policy: chiusa la barra su quella pagina, il focus va lì. */
 const COOKIE_PANEL_ID = 'preferenze-cookie';
 
 /** Quota massima dell'altezza visibile che la barra fissa può coprire: oltre (zoom, testo ingrandito, schermo basso) torna nel
  *  flusso in cima alla pagina, invece di lasciare alla lettura una fessura. Si confronta l'altezza NATURALE della barra (quella che
- *  avrebbe senza il tetto `max-height` della shell), non quella già tagliata dal tetto: sotto md (un telefono) il 60%, lo stesso
- *  del tetto, così la barra fissa non scorre mai dentro di sé se non quando il contenuto cresce dopo (una tendina aperta); da md in
- *  su il 40%, perché lì lo schermo è largo e la barra bassa: oltre vuol dire testo ingrandito o finestra schiacciata. */
-const MAX_FIXED_VIEWPORT_SHARE = { mobile: 0.6, md: 0.4 } as const;
+ *  avrebbe senza il tetto `max-height` della shell), non quella già tagliata dal tetto. Il 60%, lo stesso del tetto, così la barra
+ *  fissa non scorre mai dentro di sé se non quando il contenuto cresce dopo (una tendina aperta). Uguale su telefono e desktop:
+ *  la barra resta in fondo come quella degli altri siti, e passa in cima solo quando coprirebbe più di metà dello schermo. */
+const MAX_FIXED_VIEWPORT_SHARE = 0.6;
 
 /** Isteresi del ritorno al fisso: una barra nel flusso torna fissa solo quando la sua altezza naturale scende sotto questa frazione
  *  della quota. L'altezza naturale è la stessa nei due stati (fissa sotto la quota non scorre, quindi niente barra di scorrimento che
@@ -137,10 +136,7 @@ export class CookieBannerComponent {
     private readonly barHeight = signal(0);
     private readonly naturalHeight = signal(0);
     private readonly viewportHeight = signal(Number.POSITIVE_INFINITY);
-    /** Finestra larga almeno il breakpoint md di Bootstrap: decide quale quota di MAX_FIXED_VIEWPORT_SHARE vale. */
-    private readonly atLeastMd = injectIsBrowser() ? injectMediaQuery(viewportAtLeastQuery('md').media) : signal(false);
-    private readonly fixedLimit = computed(() =>
-        this.viewportHeight() * (this.atLeastMd() ? MAX_FIXED_VIEWPORT_SHARE.md : MAX_FIXED_VIEWPORT_SHARE.mobile));
+    private readonly fixedLimit = computed(() => this.viewportHeight() * MAX_FIXED_VIEWPORT_SHARE);
     /** La barra, senza tetto, coprirebbe più della quota MAX_FIXED_VIEWPORT_SHARE della finestra: sta nel flusso in cima alla pagina,
      *  senza tetto d'altezza, e non copre niente (niente spazio da riservarle in fondo). Ci resta finché non scende sotto
      *  FIXED_RETURN_RATIO della quota. */

@@ -2,6 +2,17 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Breadcrumb sulla riga, barra dei cookie in fondo anche da desktop, 404 sui contenitori, menu mobile a fisarmonica
+
+- **Breadcrumb.** Una pagina corrente col titolo più corto di 8rem («Curriculum», «Social») andava a capo da sola, a qualunque larghezza, lasciando la riga sopra con la sola casa: la sua base di 8rem non entrava nella pillola, larga quanto il contenuto. Ora la base non supera la larghezza del titolo; un titolo lungo resta accanto alle altre voci e va a capo dentro di sé come prima.
+- **Barra dei cookie.** Da md in su passava in cima alla pagina quando sarebbe stata più alta del 40% della finestra, e su un portatile con lo zoom al 125-150% succedeva spesso. Ora la soglia è il 60%, la stessa del telefono: la barra resta in fondo come quella degli altri siti, e va in cima solo quando coprirebbe più di metà dello schermo.
+- **404 sui contenitori.** L'indirizzo di una pagina-contenitore senza una figlia `path: ''` (`/policy`, `/en/policy`) rispondeva 404 dal server ma nel browser mostrava una pagina vuota. Ora mostra la pagina d'errore.
+- **Menu mobile.** Il pannello del menu aveva preso un id generato (`navbar-menu-0`), e gli stili che sul telefono aprono le tendine nel flusso del menu cercavano `#navbar-menu`: una tendina si apriva come la scheda flottante del desktop, sopra le voci sotto. L'id torna fisso.
+- **Vecchio token di sessione.** Il token stava in localStorage (`bearerToken`) prima del cookie HttpOnly, e restava sul dispositivo di chi aveva fatto l'accesso allora. Ora si cancella all'avvio.
+- **Export dei dati personali.** Da quando le risposte omettono i campi `null`, `GET /me/data` dava `{}` invece di `{ "data": null }` e toglieva dall'export i campi vuoti dello store. L'export torna a tenerli.
+
+**Al merge:** niente da fare, salvo un caso. Il `Program.cs` del template non registra più `AddHttpContextAccessor()`, che serviva al vecchio store dei caricamenti: un servizio del progetto che riceve `IHttpContextAccessor` lo registra nel blocco «SERVIZI APPLICATIVI» (`builder.Services.AddHttpContextAccessor();`), o il backend non parte.
+
 ### Testi legali confrontati con le fonti: deploy coi fatti dell'installazione, contenuti degli utenti, conservazione presso i fornitori; via la Dichiarazione formale (breaking)
 
 - **Perché.** Le pagine legali generate sono state confrontate con GDPR art. 13, linee guida EDPB sulla trasparenza (WP260), linee guida cookie del Garante, D.Lgs. 70/2003, Codice del Consumo e Digital Services Act. Dove il sito diceva meno del minimo, ora lo dice o il build e il deploy lo chiedono.

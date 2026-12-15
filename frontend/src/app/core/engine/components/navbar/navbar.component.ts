@@ -23,7 +23,6 @@ import { observeHeight } from '../../utils/element-height';
 import { NavMenuState } from '../../nav-menu-state';
 import { injectIsBrowser } from '../../utils/platform';
 import { injectIsPathActive } from '../../utils/route-active';
-import { injectUniqueId } from '../../services/unique-id.service';
 import { injectBrand } from './brand';
 import { injectNavOverflow } from './nav-overflow';
 import { AppearanceService, type SceltaTono } from '../../services/appearance.service';
@@ -133,8 +132,10 @@ export class NavbarComponent {
      *  quando non ci sono altre voci di menu. Indipendente da `showLoginInHeader` (nasconde solo il link). */
     readonly hasAuthPage = ContestoSito.config.loginPage != null;
     readonly menuOpen = signal(false);
-    /** Id del pannello del menu mobile, collegato al toggler con `aria-controls`. */
-    protected readonly menuId = injectUniqueId('navbar-menu');
+    /** Id del pannello del menu mobile, collegato al toggler con `aria-controls`. Fisso, non da `injectUniqueId`: la navbar è
+     *  una per pagina, e la fisarmonica mobile dei menu a tendina (`styles/engine/nav/_dropdown.scss`) lo seleziona per id,
+     *  il peso che le serve per vincere sulle regole della tendina flottante. */
+    protected readonly menuId = 'navbar-menu';
     protected readonly openDropdown = signal<OpenDropdown>(null);
     private readonly tonoWrapEl = viewChild('tonoWrapEl', { read: ElementRef<HTMLElement> });
     private readonly tonoPicker = viewChild('tonoWrapEl', { read: NavPickerComponent });

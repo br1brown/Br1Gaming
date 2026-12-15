@@ -15,6 +15,10 @@ namespace Backend.Controllers;
 [Route("me/data")]
 public sealed class EngineDataPrivacyController : EngineProtectedController
 {
+    /// <summary>Le opzioni di <see cref="EngineJson.Web"/> senza omettere i <c>null</c>: nell'export un campo vuoto è un dato anche lui
+    /// (chi chiede i suoi dati vede che il campo esiste e non ha valore), e <c>{ "data": null }</c> resta tale.</summary>
+    private static readonly JsonSerializerOptions ExportJson = new(EngineJson.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never };
+
     private readonly IPersonalDataStore<DataErasureRequest> _store;
     private readonly ISessionRevocation _revocation;
 
@@ -33,7 +37,7 @@ public sealed class EngineDataPrivacyController : EngineProtectedController
         var data = await _store.ExportAsync(User, cancellationToken);
         // Dati personali: né il browser né un proxy ne tengono una copia.
         Response.Headers.CacheControl = "no-store";
-        return new JsonResult(new { data }, EngineJson.Web);
+        return new JsonResult(new { data }, ExportJson);
     }
 
     /// <summary>Cancella con le regole di serie: la <see cref="DataErasureRequest"/> vuota (<c>new()</c>). Senza corpo apposta: un
