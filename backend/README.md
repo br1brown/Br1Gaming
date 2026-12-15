@@ -689,6 +689,7 @@ Le funzioni che toccano dati personali o servizi esterni partono spente e si acc
 | `Mail` | `Mail.Host` + `Mail.FromAddress` | `IEngineMailer.IsEnabled` vero ([§5](#5-mailer-ienginemailer)). |
 | `ErrorReporting` | `ErrorReporting.WebhookUrl` | `IErrorReportingService.IsEnabled` vero ([§10](#10-error-reporting-webhook)). |
 | `Forms` | — | Nessuno: accende la parte `form` della Privacy Policy. |
+| `UserContent` | — | Nessuno: chi usa il sito vi carica o pubblica contenuti che altri vedono. Accende le parti `TOS/userContent` e `privacy/userContent` del progetto (le regole sui contenuti, come segnalarne uno illegale, cosa è visibile) e, nei Termini, il punto di contatto unico (Digital Services Act). |
 
 **Il backend non parte** (`InvalidOperationException` con messaggio esplicito) se:
 - un flag è acceso senza la sua configurazione (`FeaturesOptions.EnsureRequirements`), compresa una `SecretKey` non valida ([regole](#riferimento-completo-securityoptions-global-settingslocaljson--security));

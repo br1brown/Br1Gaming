@@ -2,9 +2,9 @@ import {
     renderHostingNote, renderInstallationDetails, renderNavigationData, renderNavigationSummary, renderRecipients, renderThirdParties,
     type LegalFacts,
 } from './hosting-info';
-import { resolveLegalLinks, type LegalContent, type LegalPageSpec, type LegalPartial } from './legal-pages';
+import { hasThirdPartyConsentEntries, resolveLegalLinks, type LegalContent, type LegalPageSpec, type LegalPartial } from './legal-pages';
 import {
-    accessibilitySummary, accessibilityTexts, cookieDetails, cookieIntro, cookieSections, privacyClosing, privacyPreamble, privacySections,
+    accessibilityTexts, cookieDetails, cookieIntro, cookieSections, privacyClosing, privacyPreamble, privacySections,
     tosClosing, tosDetails, type LegalTextContext,
 } from './legal-texts';
 import { cookieInventorySummary, type CookieInventoryGroup } from './cookie-inventory';
@@ -77,14 +77,17 @@ export function composeLegalPage(page: LegalPageSpec | null | undefined, content
     switch (page?.recipe.engine) {
         case 'privacy':
             // Ambito e «Dati di navigazione» dai fatti; dopo le parti per funzione backup, servizi di terze parti e destinatari (posta e
-            // segnalazioni dalle funzioni accese; gli strumenti della Cookie Policy se ne ha); in chiusura i diritti.
+            // segnalazioni dalle funzioni accese; i fornitori di terze parti come titolari autonomi); in chiusura i diritti.
             summary = renderNavigationSummary(facts, tr, lang);
             navigation = [privacyPreamble(text), renderNavigationData(facts, tr, lang)].join('\n\n');
             sections = privacySections(text, content.parts);
             details = [
                 renderInstallationDetails(facts, tr, lang),
                 renderThirdParties(facts, tr, lang),
-                renderRecipients(facts, tr, lang, { posta: partials.mail, segnalazioni: partials.errorReporting, strumentiCookie: partials.tracking }),
+                renderRecipients(facts, tr, lang, {
+                    posta: partials.mail, segnalazioni: partials.errorReporting, strumentiCookie: partials.tracking,
+                    terzi: (facts?.terzi?.servizi.length ?? 0) > 0 || hasThirdPartyConsentEntries(), cookiePolicy: partials.cookiePolicy,
+                }),
             ].filter(Boolean).join('\n\n');
             closing = privacyClosing(text);
             break;
@@ -97,7 +100,7 @@ export function composeLegalPage(page: LegalPageSpec | null | undefined, content
             break;
         }
         case 'termini':
-            sections = (['login', 'form'] as const).flatMap(p => partials[p] && content.parts[p] ? [content.parts[p]] : []);
+            sections = (['login', 'form', 'userContent'] as const).flatMap(p => partials[p] && content.parts[p] ? [content.parts[p]] : []);
             details = tosDetails(text, ctx.pageOf('accessibility'));
             closing = tosClosing(text);
             break;
@@ -105,9 +108,7 @@ export function composeLegalPage(page: LegalPageSpec | null | undefined, content
             details = renderHostingNote(facts, tr, lang);
             break;
         case 'accessibilita': {
-            const formale = page.obbligato === true;
-            const testi = accessibilityTexts(text, formale);
-            summary = formale ? accessibilitySummary(tr, page) : null;
+            const testi = accessibilityTexts(text);
             intro = testi.intro;
             closing = testi.closing;
             break;

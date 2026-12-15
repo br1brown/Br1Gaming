@@ -77,6 +77,11 @@ export interface ConsentEntry {
     providerCountry?: string;
     /** Base del trasferimento fuori dallo Spazio economico europeo (vedi {@link TransferSafeguard}). */
     transferSafeguard?: TransferSafeguard;
+    /** Per quanti mesi il fornitore conserva i dati che raccoglie (non la durata del cookie sul dispositivo, che è `durationKey`): la Cookie
+     *  Policy lo scrive accanto al fornitore. Obbligatorio sulle voci `Analytics` e `Profiling` di un fornitore terzo, o il build si ferma.
+     *  `'non-indicata'` quando il fornitore non pubblica un periodo: la Cookie Policy dice che lo decide lui, come titolare autonomo, e
+     *  rimanda alla sua informativa, che va indicata in `providerUrl`. */
+    providerRetentionMonths?: number | 'non-indicata';
     /** Gli host di terzi che la voce fa contattare al browser, nella forma della CSP: `{ 'frame-src': ['https://www.youtube-nocookie.com'] }`.
      *  Entrano da soli nella Content-Security-Policy del sito e nei servizi di terze parti della Privacy, con l'uso dato dalla direttiva.
      *  Solo `https://host` o `https://*.dominio`: niente parole chiave, schemi nudi o `*`. */

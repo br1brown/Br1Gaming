@@ -11,10 +11,10 @@ import { FooterField } from '../footer-field';
  *  statistica e profilazione (e `tracking` se ce n'è uno), esistenza della Cookie Policy. Le prime due hanno anche una parte Markdown
  *  del progetto (`assets/legal/<pagina>/<nome>/<lingua>.md`, la finalità), obbligatoria a funzione accesa e mai letta a funzione spenta;
  *  il resto lo scrive l'Engine (`legal-texts.ts`). */
-export type LegalPartial = 'login' | 'form' | 'mail' | 'errorReporting' | 'analytics' | 'profiling' | 'tracking' | 'cookiePolicy';
+export type LegalPartial = 'login' | 'form' | 'mail' | 'errorReporting' | 'analytics' | 'profiling' | 'tracking' | 'cookiePolicy' | 'userContent';
 
 /** Parti Markdown del progetto legate a una funzione: le sole che una pagina può dichiarare in `LegalRecipe.partials`. */
-export type LegalMarkdownPartial = Extract<LegalPartial, 'login' | 'form'>;
+export type LegalMarkdownPartial = Extract<LegalPartial, 'login' | 'form' | 'userContent'>;
 
 /** Sezione d'identità in coda a una policy: titolo (chiave i18n) e campi di `Identity` che la pagina
  *  deve mostrare, nell'ordine; un campo non valorizzato non compare, e senza campi la sezione non c'è. */
@@ -73,10 +73,15 @@ export interface LegalContent {
     outro: string | null;
 }
 
+/** Una voce di CONSENT_MAP con un fornitore: un terzo che riceve i dati dal browser come titolare autonomo. */
+export function hasThirdPartyConsentEntries(): boolean {
+    return (Object.values(CONSENT_MAP) as ConsentEntry[]).some(c => c.provider != null);
+}
+
 /** Quali parti contestuali sono attive: `Features` compilato (login solo se pubblico: quello riservato
  *  è degli amministratori), categorie di CONSENT_MAP, esistenza della Cookie Policy. */
 export function activeLegalPartials(
-    features: { publicLogin: boolean; forms: boolean; mail: boolean; errorReporting: boolean } | undefined,
+    features: { publicLogin: boolean; forms: boolean; mail: boolean; errorReporting: boolean; userContent: boolean } | undefined,
     hasCookiePolicy: boolean,
 ): Record<LegalPartial, boolean> {
     const categories = (Object.values(CONSENT_MAP) as ConsentEntry[]).map(c => c.category);
@@ -87,6 +92,7 @@ export function activeLegalPartials(
         form: features?.forms ?? false,
         mail: features?.mail ?? false,
         errorReporting: features?.errorReporting ?? false,
+        userContent: features?.userContent ?? false,
         analytics,
         profiling,
         tracking: analytics || profiling,
@@ -119,50 +125,8 @@ export type LegalSlot = PageType | LegalSlotFields;
 /** I campi di uno slot dato in forma d'oggetto. */
 interface LegalSlotFields { page: PageType; path?: LegalPath; markdown?: string }
 
-/** Perché un contenuto non è accessibile: `non-conformita`, requisito non rispettato; `onere-sproporzionato`, deroga motivata;
- *  `fuori-ambito`, contenuto escluso dalla normativa (es. di terze parti fuori dal tuo controllo). */
-const MOTIVI_NON_ACCESSIBILE = ['non-conformita', 'onere-sproporzionato', 'fuori-ambito'] as const;
-export type MotivoNonAccessibile = (typeof MOTIVI_NON_ACCESSIBILE)[number];
-
-/** Contenuto non accessibile noto, con testi in `addon.*.json`. */
-export interface ContenutoNonAccessibile {
-    /** Chiave i18n: quale contenuto e perché non è accessibile. */
-    descrizioneKey: string;
-    motivo: MotivoNonAccessibile;
-    /** Chiave i18n dell'alternativa accessibile offerta, se c'è. */
-    alternativaKey?: string;
-    /** Criteri WCAG non soddisfatti, per numero (`['1.2.2', '1.4.3']`): il modello di dichiarazione dell'AgID li chiede per ogni non conformità. */
-    criteri?: readonly string[];
-}
-
-/** Stato di conformità dichiarato, come nel modello dell'AgID (Decisione UE 2018/1523): `conforme` solo se ogni requisito è stato
- *  verificato e rispettato, senza non conformità né deroghe per onere sproporzionato; `parziale` (il default) se qualche requisito
- *  non è rispettato o non è stato verificato del tutto; `non-conforme` se la maggior parte dei requisiti non è rispettata. */
-const STATI_CONFORMITA = ['conforme', 'parziale', 'non-conforme'] as const;
-export type StatoConformita = (typeof STATI_CONFORMITA)[number];
-
-/** Campi propri della pagina sull'accessibilità. Di serie è un «Impegno per l'accessibilità» scritto dall'Engine: i requisiti che i
- *  controlli automatici del template verificano a ogni aggiornamento e il recapito per segnalare un problema, con la data calcolata dal
- *  server come per le altre pagine legali. `obbligato: true` ne fa la Dichiarazione di accessibilità del modello dell'AgID, per chi è
- *  tenuto a pubblicarla: stato di conformità, contenuti non accessibili, date di redazione e di riesame dichiarate qui e la procedura
- *  di attuazione. Gli altri campi valgono solo con `obbligato: true`. */
-interface AccessibilityFields {
-    /** La pagina è la Dichiarazione di accessibilità formale (chi è soggetto agli obblighi della Legge 4/2004); assente = l'impegno. */
-    obbligato?: boolean;
-    /** Contenuti non accessibili noti, che l'Engine elenca sotto lo stato di conformità. */
-    nonAccessibili?: readonly ContenutoNonAccessibile[];
-    /** Stato di conformità dichiarato; assente = `parziale`: un'autovalutazione non basta a dire che ogni requisito è rispettato. */
-    stato?: StatoConformita;
-    /** Data dell'ultimo riesame della dichiarazione, mostrata sotto il titolo: la certifica chi la riesamina, quindi si scrive qui e non
-     *  la calcola il server come per le altre pagine legali. */
-    updated?: Date;
-    /** Data della prima redazione della dichiarazione, mostrata insieme a `updated` (l'ultimo riesame), come chiede il modello dell'AgID:
-     *  obbligatoria con `obbligato: true`. */
-    redatta?: Date;
-}
-
-/** Slot dell'accessibilità: come gli altri, più la forma formale (`obbligato`) con stato di conformità, date di riesame e di redazione e contenuti non accessibili noti. */
-export type AccessibilitySlot = PageType | (LegalSlotFields & AccessibilityFields);
+/** Campi della Dichiarazione di accessibilità formale, tolta dall'Engine: uno slot che li ha ancora ferma il build e dice cosa fare. */
+const CAMPI_DICHIARAZIONE = ['obbligato', 'stato', 'nonAccessibili', 'redatta', 'updated'] as const;
 
 /** Pagina legale in più (es. diritto di recesso): stesso trattamento delle standard (rotta sotto
  *  `policy/`, markdown in `assets/legal`, link nella fascia del footer), ma rotta e testi li dichiari tu. */
@@ -188,7 +152,9 @@ export interface LegalDefinition {
     cookie?: LegalSlot;
     termsOfService?: LegalSlot;
     legalNotice?: LegalSlot;
-    accessibility?: AccessibilitySlot;
+    /** «Impegno per l'accessibilità», scritto dall'Engine. Una Dichiarazione di accessibilità (dovuta dalla Pubblica Amministrazione,
+     *  Legge 4/2004) è un testo del progetto: `markdown`. */
+    accessibility?: LegalSlot;
     /** Pagine legali in più, in coda alle standard. */
     extra?: readonly ExtraLegalPage[];
     /** Mappa del sito in HTML (WCAG 2.4.5, secondo modo di trovare le pagine): **accesa di serie**, nella fascia delle policy del footer, senza dichiarare niente.
@@ -205,8 +171,6 @@ export interface LegalPageSpec {
     /** Cartella `assets/legal/<folder>/` dei testi del progetto di una pagina composta; assente con `markdown` e nelle pagine scritte
      *  tutte dall'Engine (Cookie Policy, accessibilità). */
     folder?: string;
-    /** Solo Dichiarazione di accessibilità formale: data dell'ultimo riesame. Le altre pagine hanno la data calcolata dal server (`LegalFacts.versioni`). */
-    updated?: Date;
     recipe: LegalRecipe;
     /** Markdown sostitutivo: la pagina è `assets/legal/<markdown>.<lingua>.md`, senza composizione. */
     markdown?: string;
@@ -214,14 +178,6 @@ export interface LegalPageSpec {
     extra?: boolean;
     /** Slot standard da cui viene la pagina (bersaglio dei link `policy:<slot>`); assente per le `extra`. */
     slot?: StandardSlot;
-    /** Solo accessibilità: la Dichiarazione formale (`obbligato: true`) invece dell'impegno. */
-    obbligato?: boolean;
-    /** Solo Dichiarazione di accessibilità: contenuti non accessibili noti. */
-    nonAccessibili?: readonly ContenutoNonAccessibile[];
-    /** Solo Dichiarazione di accessibilità: stato di conformità dichiarato (assente = `parziale`). */
-    stato?: StatoConformita;
-    /** Solo Dichiarazione di accessibilità: data della prima redazione. */
-    redatta?: Date;
 }
 
 /** Slot standard, nell'ordine della fascia del footer: validi anche come bersaglio di `policy:<slot>`. */
@@ -229,10 +185,10 @@ export const STANDARD_SLOTS = ['privacy', 'cookie', 'termsOfService', 'legalNoti
 export type StandardSlot = (typeof STANDARD_SLOTS)[number];
 
 /** Rotta, chiavi i18n, cartella e ricetta di ogni slot standard, nell'ordine della fascia del footer. */
-const STANDARD: Record<StandardSlot, Omit<LegalPageSpec, 'page' | 'updated' | 'slot'>> = {
+const STANDARD: Record<StandardSlot, Omit<LegalPageSpec, 'page' | 'slot'>> = {
     privacy: {
         path: 'privacy', titleKey: 'privacyPolicyMenu', descriptionKey: 'privacyPolicyDescrizione', folder: 'privacy',
-        recipe: { engine: 'privacy', partials: ['login', 'form'], identity: IDENTITA_TITOLARE },
+        recipe: { engine: 'privacy', partials: ['login', 'form', 'userContent'], identity: IDENTITA_TITOLARE },
     },
     cookie: {
         path: 'cookie', titleKey: 'cookiePolicyMenu', descriptionKey: 'cookiePolicyDescrizione',
@@ -240,7 +196,7 @@ const STANDARD: Record<StandardSlot, Omit<LegalPageSpec, 'page' | 'updated' | 's
     },
     termsOfService: {
         path: { it: 'termini', en: 'terms' }, titleKey: 'terminiPolicyMenu', descriptionKey: 'terminiPolicyDescrizione', folder: 'TOS',
-        recipe: { engine: 'termini', partials: ['login', 'form'], identity: IDENTITA_GESTORE },
+        recipe: { engine: 'termini', partials: ['login', 'form', 'userContent'], identity: IDENTITA_GESTORE },
     },
     legalNotice: {
         path: 'legal', titleKey: 'noteLegaliPolicyMenu', descriptionKey: 'noteLegaliPolicyDescrizione', folder: 'legal',
@@ -267,7 +223,7 @@ export function resolveLegalLinks(markdown: string, pathOf: (slot: string) => st
 /** Nome di un Markdown sostitutivo o di una pagina `extra`: un solo nome di file, senza estensione né lingua. */
 export const LEGAL_MARKDOWN_NAME = /^[A-Za-z0-9_-]+$/;
 
-function unwrap(slot: LegalSlot | AccessibilitySlot): LegalSlotFields & AccessibilityFields {
+function unwrap(slot: LegalSlot): LegalSlotFields {
     return typeof slot === 'object' ? slot : { page: slot };
 }
 
@@ -291,73 +247,6 @@ export function pathPerLingua(engine: LegalPath, progetto: LegalPath | undefined
         [lang, progetto?.[lang] ?? base[lang] ?? neutro]));
 }
 
-/** Numero di un criterio di successo WCAG: principio, linea guida, criterio (`1.4.3`). */
-const CRITERIO_WCAG = /^[1-4]\.\d{1,2}\.\d{1,2}$/;
-
-/** Campi dello slot dell'accessibilità coerenti con la forma: senza `obbligato` (l'impegno) nessun campo della Dichiarazione formale;
- *  con `obbligato`, `redatta` obbligatoria, date valide, voci di `nonAccessibili` complete, e niente `conforme` con non conformità o
- *  deroghe. Con `markdown` la pagina è il file: restano solo `obbligato` (il titolo) e le date. */
-function checkAccessibility(declared: AccessibilityFields, markdown: boolean): void {
-    const where = '[SiteBuilder] legal.accessibility';
-    if (declared.obbligato !== undefined && typeof declared.obbligato !== 'boolean') {
-        throw new Error(`${where}: obbligato deve essere true o false.`);
-    }
-    if (!declared.obbligato) {
-        const formali = (['stato', 'nonAccessibili', 'redatta', 'updated'] as const).filter(k => declared[k] !== undefined);
-        if (formali.length) {
-            throw new Error(`${where}: ${formali.map(k => `\`${k}\``).join(', ')}: solo nella Dichiarazione di accessibilità formale (\`obbligato: true\`). ` +
-                'Senza, la pagina è l\'impegno per l\'accessibilità scritto dall\'Engine, con la data calcolata dal server.');
-        }
-        return;
-    }
-    const data = (d: Date | undefined, campo: string) => {
-        if (d !== undefined && (!(d instanceof Date) || isNaN(d.getTime()))) throw new Error(`${where}: ${campo} deve essere una data valida (new Date('2026-09-01')).`);
-    };
-    data(declared.redatta, 'redatta');
-    data(declared.updated, 'updated');
-    if (declared.redatta === undefined) {
-        throw new Error(`${where}: con \`obbligato: true\` serve \`redatta\`, la data della prima redazione della dichiarazione (new Date('2026-09-01')).`);
-    }
-    if (markdown) {
-        if (declared.nonAccessibili != null || declared.stato != null) {
-            throw new Error(`${where}: con \`markdown\` la pagina è il file e basta, \`nonAccessibili\` e \`stato\` non si usano.`);
-        }
-        return;
-    }
-    if (declared.stato !== undefined && !(STATI_CONFORMITA as readonly string[]).includes(declared.stato)) {
-        throw new Error(`${where}: stato "${String(declared.stato)}" non valido (${STATI_CONFORMITA.join(' | ')}).`);
-    }
-    for (const c of declared.nonAccessibili ?? []) {
-        if (!c?.descrizioneKey?.trim()) throw new Error(`${where}.nonAccessibili: ogni voce vuole una descrizioneKey.`);
-        if (!(MOTIVI_NON_ACCESSIBILE as readonly string[]).includes(c.motivo)) {
-            throw new Error(`${where}.nonAccessibili: motivo "${c.motivo}" non valido (${MOTIVI_NON_ACCESSIBILE.join(' | ')}).`);
-        }
-        const errato = (c.criteri ?? []).find(k => typeof k !== 'string' || !CRITERIO_WCAG.test(k));
-        if (errato !== undefined) throw new Error(`${where}.nonAccessibili: criterio "${String(errato)}" non valido (il numero del criterio WCAG, es. "1.4.3").`);
-        // «Conforme» vuol dire ogni requisito rispettato: una non conformità o una deroga lo rendono parziale (un contenuto fuori ambito no).
-        if (declared.stato === 'conforme' && c.motivo !== 'fuori-ambito') {
-            throw new Error(`${where}: stato "conforme" con un contenuto "${c.motivo}" (${c.descrizioneKey}): lo stato è "parziale".`);
-        }
-    }
-}
-
-/** Avvisi (non errori) sulle pagine legali risolte, da stampare al build, sulla Dichiarazione di accessibilità formale: senza `updated`,
- *  la data dell'ultimo riesame che il modello dell'AgID chiede insieme a quella di redazione; `parziale` (anche di serie) senza nessun
- *  contenuto in `nonAccessibili`, cioè una conformità parziale che non dice dove. */
-export function legalPageWarnings(pages: readonly LegalPageSpec[]): string[] {
-    const dichiarazione = pages.find(p => p.slot === 'accessibility' && p.obbligato);
-    if (!dichiarazione) return [];
-    return [
-        ...(dichiarazione.updated == null
-            ? ['legal.accessibility: manca `updated`, la data dell\'ultimo riesame della dichiarazione (con `redatta`, la data della prima redazione).'] : []),
-        ...(dichiarazione.markdown == null && (dichiarazione.stato ?? 'parziale') === 'parziale' && !dichiarazione.nonAccessibili?.length
-            ? ['legal.accessibility: stato "parziale" senza contenuti in `nonAccessibili`: elenca le parti non accessibili note e i criteri WCAG che non rispettano.'] : []),
-    ];
-}
-
-/** Titolo e descrizione della pagina sull'accessibilità: l'impegno, o la Dichiarazione formale con `obbligato`. */
-const ACCESSIBILITA_FORMALE = { titleKey: 'accessibilitaPolicyMenu', descriptionKey: 'accessibilitaPolicyDescrizione' } as const;
-
 /** Pagine legali del sito: gli slot valorizzati, con la Cookie Policy solo se `usesCookies`
  *  (`hasCookiesConfigured`), poi `extra`. */
 export function resolveLegalPages(legal: LegalDefinition, usesCookies: boolean): LegalPageSpec[] {
@@ -367,21 +256,25 @@ export function resolveLegalPages(legal: LegalDefinition, usesCookies: boolean):
             'valorizzato in site.ts: la Cookie Policy è obbligatoria, assegnale un PageType.'
         );
     }
+    // Le regole sui contenuti caricati (TOS/userContent: cosa è vietato, come si segnala, come si contesta una rimozione) stanno nei Termini.
+    if (environment.features?.userContent && legal.termsOfService == null) {
+        throw new Error(
+            '[SiteBuilder] Features.UserContent è acceso ma `legal.termsOfService` non è valorizzato in site.ts: le regole sui ' +
+            'contenuti caricati dagli utenti (Digital Services Act, artt. 14, 16 e 17) stanno nei Termini, assegna loro un PageType.'
+        );
+    }
     const markdownNames = new Set<string>();
     const standard = STANDARD_SLOTS
         .filter(slot => legal[slot] != null && (slot !== 'cookie' || usesCookies))
         .map((slot): LegalPageSpec => {
             const declared = unwrap(legal[slot]!);
-            if (slot === 'accessibility') checkAccessibility(declared, declared.markdown != null);
-            else {
-                // Le date le calcola il server dal testo; i campi dell'accessibilità non hanno senso altrove.
-                const estranei = (['updated', 'obbligato', 'stato', 'nonAccessibili', 'redatta'] as const).filter(k => declared[k] !== undefined);
-                if (estranei.length) throw new Error(`[SiteBuilder] legal.${slot}: ${estranei.join(', ')} valgono solo per legal.accessibility.`);
+            // Un site.ts scritto per la Dichiarazione formale: le date le calcola il server, e il testo di una Dichiarazione è del progetto.
+            const residui = CAMPI_DICHIARAZIONE.filter(k => (declared as unknown as Record<string, unknown>)[k] !== undefined);
+            if (residui.length) {
+                throw new Error(`[SiteBuilder] legal.${slot}: ${residui.join(', ')} non esistono più. La pagina sull'accessibilità dell'Engine è l'Impegno, ` +
+                    'con la data calcolata dal server; una Dichiarazione di accessibilità (Pubblica Amministrazione) è un testo tuo: `markdown` nello slot.');
             }
-            const spec: LegalPageSpec = {
-                ...STANDARD[slot], ...(slot === 'accessibility' && declared.obbligato ? ACCESSIBILITA_FORMALE : {}),
-                ...declared, slot, path: pathPerLingua(STANDARD[slot].path, declared.path),
-            };
+            const spec: LegalPageSpec = { ...STANDARD[slot], ...declared, slot, path: pathPerLingua(STANDARD[slot].path, declared.path) };
             if (declared.markdown == null) return spec;
             checkMarkdownName(declared.markdown, `legal.${slot}`, markdownNames);
             // Il testo è del progetto; l'elenco cookie resta dell'Engine, perché lo genera CONSENT_MAP.
@@ -393,10 +286,6 @@ export function resolveLegalPages(legal: LegalDefinition, usesCookies: boolean):
     });
     return [...standard, ...extra];
 }
-
-/** La pagina ha la data dichiarata da chi la riesamina (Dichiarazione di accessibilità formale) e non quella calcolata dal server:
- *  fuori dalle impronte, dall'archivio e dall'elenco delle versioni precedenti. */
-export const hasDeclaredDates = (page: LegalPageSpec): boolean => page.slot === 'accessibility' && page.obbligato === true;
 
 // import dinamico → nessun arco statico Engine→dominio; un solo chunk condiviso per le policy.
 const loadPolicyComponent = (): Promise<Type<PageBaseComponent<LegalContent>>> =>

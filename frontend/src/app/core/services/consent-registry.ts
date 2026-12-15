@@ -12,15 +12,12 @@ export const CONSENT_MAP = {
     //     category: ConsentCategory.Analytics, descriptionKey: 'cookieDescGa',
     //     provider: 'Google Ireland Limited', providerUrl: 'https://policies.google.com/privacy',
     //     providerCountry: 'US', transferSafeguard: 'clausole-standard',   // fuori dallo SEE: senza garanzie il build si ferma
+    //     providerRetentionMonths: 14,   // mesi presso il fornitore, dalla sua informativa o dalla tua proprietà; 'non-indicata' se non lo pubblica
     //     csp: { 'script-src': ['https://www.googletagmanager.com'], 'connect-src': ['https://*.google-analytics.com'] },
     // },
-    // Un cookie che il player di YouTube scrive dopo «Carica»; l'embed lo cita: consent: ['VISITOR_INFO1_LIVE']
-    // 'VISITOR_INFO1_LIVE': {
-    //     category: ConsentCategory.Profiling, descriptionKey: 'cookieDescYouTube', durationKey: 'durataSeiMesiListaCookie',
-    //     provider: 'Google Ireland Limited', providerUrl: 'https://policies.google.com/privacy',
-    //     providerCountry: 'US', transferSafeguard: 'clausole-standard',
-    //     csp: { 'frame-src': ['https://www.youtube-nocookie.com'] },
-    // },
+    // Il player di YouTube (anche 'vimeo', 'spotify', 'instagram'): fornitore, paese, garanzia, conservazione e host li mette l'Engine
+    // (embedConsent da core/engine/legal/embed-consent); l'embed lo cita: consent: ['VISITOR_INFO1_LIVE']
+    // 'VISITOR_INFO1_LIVE': embedConsent('youtube', { descriptionKey: 'cookieDescYouTube', durationKey: 'durataSeiMesiListaCookie' }),
     // Solo un collegamento, senza archiviazione (riceve l'IP, non scrive nulla): fuori dall'elenco cookie, nel banner e nella Privacy.
     // 'mappaTiles': {
     //     category: ConsentCategory.TechnicalOptional, storage: 'none',

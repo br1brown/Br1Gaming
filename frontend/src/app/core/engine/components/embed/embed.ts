@@ -1,6 +1,7 @@
 import type { ConsentKey } from '../../../services/consent-registry';
 import { tryParseUrl } from '../../utils/url-parse';
 import { ConsentCategory } from '../../services/cookie/cookie-type';
+import { EMBED_FORNITORI } from '../../legal/embed-consent';
 
 /** Embed di terze parti, parte pura: un provider valida l'id e costruisce l'indirizzo dell'iframe, `resolveEmbed` lo accetta solo `https:`
  *  e con l'host nella lista `hosts` del provider, altrimenti dà `null`. */
@@ -79,7 +80,7 @@ const hostIs = (url: URL, ...names: string[]): boolean => names.includes(url.hos
 
 const youtube = defineEmbedProvider({
     key: 'youtube', label: 'YouTube', glyph: 'fa-brands fa-youtube', category: ConsentCategory.Profiling,
-    privacyUrl: 'https://policies.google.com/privacy',
+    privacyUrl: EMBED_FORNITORI.youtube.providerUrl,
     // youtube-nocookie.com: lo stesso player senza cookie finché non si preme play; l'host va in `csp['frame-src']` della voce di CONSENT_MAP che l'embed cita.
     hosts: ['www.youtube-nocookie.com'],
     idPattern: /^[A-Za-z0-9_-]{11}$/,
@@ -97,7 +98,7 @@ const youtube = defineEmbedProvider({
 
 const vimeo = defineEmbedProvider({
     key: 'vimeo', label: 'Vimeo', glyph: 'fa-brands fa-vimeo-v', category: ConsentCategory.Profiling,
-    privacyUrl: 'https://vimeo.com/privacy',
+    privacyUrl: EMBED_FORNITORI.vimeo.providerUrl,
     hosts: ['player.vimeo.com'],
     // `12345` oppure `12345/hash` (video non in elenco: l'hash è nell'indirizzo pubblico e va nell'embed come `?h=`).
     idPattern: /^\d{1,12}(\/[A-Fa-f0-9]{6,20})?$/,
@@ -115,7 +116,7 @@ const vimeo = defineEmbedProvider({
 
 const spotify = defineEmbedProvider({
     key: 'spotify', label: 'Spotify', glyph: 'fa-brands fa-spotify', category: ConsentCategory.Profiling,
-    privacyUrl: 'https://www.spotify.com/legal/privacy-policy/',
+    privacyUrl: EMBED_FORNITORI.spotify.providerUrl,
     hosts: ['open.spotify.com'],
     idPattern: /^(episode|show|track|album|playlist|artist)\/[A-Za-z0-9]{22}$/,
     embedUrl: id => `https://open.spotify.com/embed/${id}`,
@@ -155,7 +156,7 @@ const INSTAGRAM_RISERVATI = new Set(['explore', 'accounts', 'about', 'developer'
 
 const instagram = defineEmbedProvider({
     key: 'instagram', label: 'Instagram', glyph: 'fa-brands fa-instagram', category: ConsentCategory.Profiling,
-    privacyUrl: 'https://privacycenter.instagram.com/policy',
+    privacyUrl: EMBED_FORNITORI.instagram.providerUrl,
     hosts: ['www.instagram.com'],
     // Un post (`p/CODICE`), un reel (`reel/CODICE`) o il riquadro di un profilo (il nome utente).
     idPattern: /^(?:(?:p|reel)\/[A-Za-z0-9_-]{5,40}|[A-Za-z0-9._]{1,30})$/,

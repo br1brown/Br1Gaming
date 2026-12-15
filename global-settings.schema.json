@@ -124,7 +124,8 @@
         "PublicLogin": { "type": "boolean", "default": false, "description": "Login pubblico: link di login in navbar e sezione dedicata nella Privacy Policy. Vince su Login, che non serve accendere. Richiede Security.Token.SecretKey." },
         "Mail": { "type": "boolean", "default": false, "description": "Invio email. Richiede Mail.Host e Mail.FromAddress. Accende la sezione dedicata della Privacy Policy." },
         "ErrorReporting": { "type": "boolean", "default": false, "description": "Segnalazione errori via webhook. Richiede ErrorReporting.WebhookUrl. Accende la sezione dedicata della Privacy Policy." },
-        "Forms": { "type": "boolean", "default": false, "description": "Il sito raccoglie dati personali tramite form (contatti, newsletter, prenotazioni...). Accende la sezione dedicata della Privacy Policy." }
+        "Forms": { "type": "boolean", "default": false, "description": "Il sito raccoglie dati personali tramite form (contatti, newsletter, prenotazioni...). Accende la sezione dedicata della Privacy Policy." },
+        "UserContent": { "type": "boolean", "default": false, "description": "Chi usa il sito vi carica o pubblica contenuti visibili ad altri (file, commenti, schede). Accende le parti del progetto assets/legal/TOS/userContent (le regole sui contenuti, come segnalarne uno illegale e come si contesta una rimozione) e assets/legal/privacy/userContent (cosa è visibile), e nei Termini il punto di contatto unico per autorità e utenti (Regolamento UE 2022/2065, Digital Services Act, artt. 11-17). Lo decide il progetto: l'Engine non sa chi vede ciò che il sito conserva." }
       }
     },
     "Api": {

@@ -19,7 +19,7 @@ import { pickLocaleText, resolvePagePath, type SitePage } from '../../siteBuilde
 import { chiaveSmoke, chiaveVelo, type SmokeSettings } from '../../smoke';
 import { checkLegalFolders, listLegalFiles } from './legal-check';
 import { buildWebFonts, ensureSystemFontSources } from './system-font-files';
-import { activeLegalPartials, legalPageWarnings } from '../../legal/legal-pages';
+import { activeLegalPartials } from '../../legal/legal-pages';
 import { readProjectSettings } from '../config/project-settings';
 import { composeSecurityExtensions } from '../config/security-extensions';
 import { CONSENT_MAP } from '../../../services/consent-registry';
@@ -194,7 +194,6 @@ const SECURITY_EXTENSIONS = composeSecurityExtensions(ROOT, CONSENT_MAP);
 
 const LEGAL_DIR = join(ROOT, 'src', 'assets', 'legal');
 const LEGAL_PAGES = ContestoSito.config.legalPages.filter(s => ContestoSito.getLegalPage(s.page) != null);
-for (const w of legalPageWarnings(LEGAL_PAGES)) console.warn('[statics] ' + w);
 const legalErrors = checkLegalFolders(
     LEGAL_DIR,
     LEGAL_PAGES,
@@ -345,6 +344,8 @@ export interface AppFeatures {
     mail: boolean;
     errorReporting: boolean;
     forms: boolean;
+    /** Chi usa il sito vi carica o pubblica contenuti: i Termini dicono cosa non è ammesso e come segnalarlo. */
+    userContent: boolean;
 }
 
 export interface AppEnvironment {

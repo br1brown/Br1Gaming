@@ -30,9 +30,6 @@
             @if (p.details) {
                 <div [innerHTML]="p.details | markdown"></div>
             }
-            @if (accessibilityStatus(); as a) {
-                <app-accessibility-statement [nonAccessibili]="a.nonAccessibili" [stato]="a.stato" />
-            }
             @if (p.outro) {
                 <div [innerHTML]="p.outro | markdown"></div>
             }

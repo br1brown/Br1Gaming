@@ -328,7 +328,7 @@ br1_check_secrets() {
     local errs_file _err
     errs_file="$(mktemp)"
     if _br1_config check-secrets "$BR1_SETTINGS_FILE" 2>"$errs_file"; then
-        ok "Segreti di produzione validi"
+        ok "Segreti di produzione e fatti dell'installazione validi"
     else
         # Anche un errore di node (JSON illeggibile) arriva qui: almeno un fail, mai un controllo muto.
         local _n=0
@@ -597,7 +597,7 @@ br1_require_secrets() {
     br1_check_secrets
     if (( ERRORS > 0 )); then
         echo
-        die "Correggi i segreti in global-settings.local.json prima di pubblicare"
+        die "Correggi global-settings.local.json (e il file dei fatti dell'installazione) prima di pubblicare"
     fi
 }
 

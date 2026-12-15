@@ -1,6 +1,8 @@
 import { ConsentCategory, CONSENT_CSP_DIRECTIVES, type ConsentCspDirective, type ConsentEntry } from '../services/cookie/cookie-type';
 import { GARANZIE, inSee, paeseIso, type BaseTerzo, type ServizioTerzo, type UsoTerzi } from './hosting-info';
 import { isPlainObject } from '../utils/object';
+import { tryParseUrl } from '../utils/url-parse';
+import { fornitoreEmbedDiHost } from './embed-consent';
 
 /** Gli host di terzi del registro del consenso (`CONSENT_MAP`), in un posto solo: la loro validazione (al build, da `buildSite`), le
  *  aggiunte alla Content-Security-Policy (server SSR), i servizi di terze parti della Privacy e la copertura del frame di un embed.
@@ -70,11 +72,35 @@ export function consentMapErrors(map: ConsentMapLike): string[] {
                     `(${GARANZIE.join(' | ')}): la Privacy deve dire su che base i dati escono dallo SEE.`);
             }
         }
+        const conservazione = e.providerRetentionMonths;
+        if (conservazione === 'non-indicata') {
+            if (tryParseUrl(e.providerUrl)?.protocol !== 'https:') {
+                errori.push(`${where}: providerRetentionMonths "non-indicata" rimanda all'informativa del fornitore: serve "providerUrl", un indirizzo https.`);
+            }
+        } else if (conservazione !== undefined && !(Number.isInteger(conservazione) && conservazione >= 1 && conservazione <= 120)) {
+            errori.push(`${where}.providerRetentionMonths deve essere un intero di mesi, da 1 a 120, o "non-indicata".`);
+        }
+        if (e.provider?.trim() && conservazione === undefined && (e.category === ConsentCategory.Analytics || e.category === ConsentCategory.Profiling)) {
+            errori.push(`${where}: una voce di statistica o profilazione di un fornitore terzo vuole "providerRetentionMonths", per quanti mesi il ` +
+                'fornitore conserva i dati che raccoglie (es. 14 per Google Analytics, come impostato nella sua proprietà): l\'art. 13 GDPR chiede il periodo. ' +
+                'Se il fornitore non lo pubblica, "non-indicata" con "providerUrl" verso la sua informativa.');
+        }
         if (e.transferSafeguard !== undefined && !GARANZIE.includes(e.transferSafeguard)) {
             errori.push(`${where}.transferSafeguard "${String(e.transferSafeguard)}" non valida (${GARANZIE.join(' | ')}).`);
         }
         if ((e.providerCountry !== undefined || e.transferSafeguard !== undefined || e.providerUrl !== undefined) && !e.provider?.trim()) {
             errori.push(`${where}: providerCountry, transferSafeguard e providerUrl descrivono un fornitore: serve "provider".`);
+        }
+        // L'host di un player di serie ha i fatti del suo fornitore, quelli dell'Engine: scritti a mano divergono alla prima modifica.
+        for (const host of new Set(hosts)) {
+            const preset = fornitoreEmbedDiHost(host);
+            if (!preset) continue;
+            const [nome, f] = preset;
+            if (e.provider !== f.provider || e.providerUrl !== f.providerUrl || e.providerCountry !== f.providerCountry
+                || e.transferSafeguard !== f.transferSafeguard || e.providerRetentionMonths !== f.providerRetentionMonths) {
+                errori.push(`${where}: ${host} è il player di ${nome}, e fornitore, paese, garanzia, conservazione e informativa li dà l'Engine: ` +
+                    `scrivi la voce come embedConsent('${nome}', { … }) (core/engine/legal/embed-consent.ts).`);
+            }
         }
         // Lo stesso host in due voci: la Privacy ne scrive una riga sola, quindi fornitore, paese, garanzie e base devono coincidere.
         const firma = [e.provider ?? '', e.providerCountry ?? '', e.transferSafeguard ?? '', baseDi(e.category)].join('|');

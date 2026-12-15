@@ -20,6 +20,8 @@ export interface CookieInventoryItem {
     /** Paese dei server del fornitore terzo e, fuori dallo SEE, la base del trasferimento: l'intro della Cookie Policy dice dove vanno i dati. */
     providerCountry?: string;
     transferSafeguard?: TransferSafeguard;
+    /** Mesi di conservazione presso il fornitore, o `'non-indicata'` (`providerRetentionMonths`). */
+    providerRetentionMonths?: number | 'non-indicata';
     duration: string;
 }
 
@@ -78,6 +80,7 @@ export function buildCookieInventory(all: Readonly<Record<string, ConsentEntry>>
             thirdParty: config.provider != null,
             providerUrl: config.provider ? config.providerUrl : undefined,
             ...(config.provider && config.providerCountry ? { providerCountry: config.providerCountry, transferSafeguard: config.transferSafeguard } : {}),
+            ...(config.provider && config.providerRetentionMonths ? { providerRetentionMonths: config.providerRetentionMonths } : {}),
             duration: durata(config, medium, t),
         };
     });

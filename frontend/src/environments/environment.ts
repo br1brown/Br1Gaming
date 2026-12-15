@@ -14,6 +14,8 @@ export interface AppFeatures {
     mail: boolean;
     errorReporting: boolean;
     forms: boolean;
+    /** Chi usa il sito vi carica o pubblica contenuti: i Termini dicono cosa non è ammesso e come segnalarlo. */
+    userContent: boolean;
 }
 
 export interface AppEnvironment {
@@ -45,9 +47,9 @@ export const environment: AppEnvironment = {
                     "en": "Base template showcasing the core building blocks"
             }
     },
-    features: {"login":true,"publicLogin":true,"mail":false,"errorReporting":false,"forms":false},
+    features: {"login":true,"publicLogin":true,"mail":false,"errorReporting":false,"forms":false,"userContent":false},
     apiPrefix: "/api",
-    configFingerprint: "ac25fd0a969f",
-    legalFiles: {"privacy":["form","intro","login"],"TOS":["form","intro","login"],"legal":["intro","outro"]},
+    configFingerprint: "cdedf6a0e888",
+    legalFiles: {"privacy":["form","intro","login","userContent"],"TOS":["form","intro","login","userContent"],"legal":["intro","outro"]},
     securityExtensions: {"csp":{},"permissionsPolicy":{}}
 };

@@ -112,6 +112,10 @@ export interface GlobalSettings {
      * Il sito raccoglie dati personali tramite form (contatti, newsletter, prenotazioni...). Accende la sezione dedicata della Privacy Policy.
      */
     Forms?: boolean;
+    /**
+     * Chi usa il sito vi carica o pubblica contenuti visibili ad altri (file, commenti, schede). Accende le parti del progetto assets/legal/TOS/userContent (le regole sui contenuti, come segnalarne uno illegale e come si contesta una rimozione) e assets/legal/privacy/userContent (cosa è visibile), e nei Termini il punto di contatto unico per autorità e utenti (Regolamento UE 2022/2065, Digital Services Act, artt. 11-17). Lo decide il progetto: l'Engine non sa chi vede ciò che il sito conserva.
+     */
+    UserContent?: boolean;
   };
   /**
    * Indirizzo delle API visto dal browser. Letto dal frontend a compilazione e dal backend all'avvio: solo in questo file, né in global-settings.local.json né in variabili d'ambiente, come Features.

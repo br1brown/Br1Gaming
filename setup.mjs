@@ -545,7 +545,7 @@ function rinomina(displayName, { primoBattesimo }) {
         // Sostituzione come funzione: un nome con `$&` o `$'` in una stringa di sostituzione corromperebbe il JSON.
         const out = src.replace(/("name"\s*:\s*)"[^"]*"/, (_, key) => key + JSON.stringify(displayName));
         return primoBattesimo
-            ? out.replace(/("Features"\s*:\s*)\{[^}]*\}/, '$1{ "Login": false, "PublicLogin": false, "Mail": false, "ErrorReporting": false, "Forms": false }')
+            ? out.replace(/("Features"\s*:\s*)\{[^}]*\}/, '$1{ "Login": false, "PublicLogin": false, "Mail": false, "ErrorReporting": false, "Forms": false, "UserContent": false }')
             : out;
     });
 

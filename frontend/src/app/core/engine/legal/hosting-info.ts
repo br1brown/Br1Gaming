@@ -61,8 +61,9 @@ export interface HostingInfo extends ServerInfo {
     backend?: ServerInfo;
     /** Il fornitore di posta (SMTP) dei siti del server: nominato nei Destinatari, col paese dei server, solo dove `Features.Mail` è acceso. */
     posta?: FornitoreInfrastruttura;
-    /** Il servizio che riceve le segnalazioni di errore (il webhook): nominato solo dove `Features.ErrorReporting` è acceso. */
-    segnalazioni?: FornitoreInfrastruttura;
+    /** Il servizio che riceve le segnalazioni di errore (il webhook): nominato solo dove `Features.ErrorReporting` è acceso, con i giorni
+     *  dopo cui il titolare cancella le segnalazioni dal servizio. */
+    segnalazioni?: FornitoreInfrastruttura & { conservazioneGiorni?: number };
 }
 
 /** A cosa serve un servizio esterno, dalla direttiva CSP che lo ammette. */
@@ -93,8 +94,7 @@ export interface LegalFacts {
     backup: BackupFatti | null;
     /** Data dell'ultima modifica del testo composto di ogni pagina legale, per lingua: chiave `<PageType>|<lingua>`, valore `YYYY-MM-DD`.
      *  La calcola il server dall'impronta del testo, identità compresa, quando il backend gliela dà (`server/legal-versions.ts`): fino ad
-     *  allora è vuota, e una pagina assente non ha data. La Dichiarazione
-     *  di accessibilità non c'è: le sue date (`updated`, `redatta`) le dichiara chi la riesamina. */
+     *  allora è vuota, e una pagina assente non ha data. */
     versioni: Readonly<Record<string, string>>;
     /** URL del sito coperto dall'informativa (`FRONTEND_BASE_URL` o `frontend.hostname`); null se non noto. */
     sito: string | null;
@@ -132,8 +132,8 @@ export const paeseIso = (paese: unknown): paese is string =>
     typeof paese === 'string' && /^[A-Z]{2}$/.test(paese) && new Intl.DisplayNames('en', { type: 'region' }).of(paese) !== paese;
 
 /** Un fornitore `{ fornitore, paese?, garanzie? }`: nome, paese ISO e, fuori dallo Spazio economico europeo, la base del trasferimento. */
-function validaFornitore(v: unknown, where: string, fail: (msg: string) => never): void {
-    const ammessi = ['fornitore', 'paese', 'garanzie'];
+function validaFornitore(v: unknown, where: string, fail: (msg: string) => never, extra: readonly string[] = []): void {
+    const ammessi = ['fornitore', 'paese', 'garanzie', ...extra];
     if (!isPlainObject(v)) return fail(`${where} deve essere un oggetto { ${ammessi.map((k, i) => i ? `${k}?` : k).join(', ')} }.`);
     for (const k of Object.keys(v)) if (!ammessi.includes(k)) fail(`${where}: campo "${k}" sconosciuto (ammessi: ${ammessi.join(', ')}).`);
     if (typeof v['fornitore'] !== 'string' || !v['fornitore'].trim()) fail(`${where}.fornitore deve essere il nome del fornitore.`);
@@ -205,7 +205,11 @@ export function parseHostingInfo(raw: unknown, source: string): HostingInfo {
     onlyKeys(raw, CHIAVI_RADICE, 'radice');
     server(raw, '');
     if (raw['posta'] !== undefined) fornitore(raw['posta'], 'posta');
-    if (raw['segnalazioni'] !== undefined) fornitore(raw['segnalazioni'], 'segnalazioni');
+    if (raw['segnalazioni'] !== undefined) {
+        validaFornitore(raw['segnalazioni'], 'segnalazioni', fail, ['conservazioneGiorni']);
+        const giorni = (raw['segnalazioni'] as Record<string, unknown>)['conservazioneGiorni'];
+        if (giorni !== undefined && !giorniValidi(giorni)) fail(`segnalazioni.conservazioneGiorni deve essere un intero di giorni, da 1 a ${GIORNI_MAX}.`);
+    }
     if (raw['backend'] !== undefined) {
         if (!isPlainObject(raw['backend'])) return fail('backend deve essere un oggetto con gli stessi campi della radice (hosting, cdn, reverseProxy, log).');
         onlyKeys(raw['backend'], CHIAVI_SERVER, 'backend');
@@ -249,7 +253,7 @@ function rangeConservazione(logs: readonly LogServer[]): { min: number; max: num
 const unitaFmt = (lang: string, valore: number, unit: 'day' | 'week' | 'second' | 'minute' | 'hour') =>
     new Intl.NumberFormat(lang, { style: 'unit', unit, unitDisplay: 'long' }).format(valore);
 const unitaGiorni = (g: number) => g >= 14 && g % 7 === 0 ? { valore: g / 7, unit: 'week' as const } : { valore: g, unit: 'day' as const };
-const giorniFmt = (lang: string, g: number) => { const { valore, unit } = unitaGiorni(g); return unitaFmt(lang, valore, unit); };
+export const giorniFmt = (lang: string, g: number) => { const { valore, unit } = unitaGiorni(g); return unitaFmt(lang, valore, unit); };
 /** Estremo basso di un intervallo di durate: il solo numero se l'unità è la stessa dell'estremo alto ("da 4 a 10 settimane"). */
 const giorniMinFmt = (lang: string, min: number, max: number) =>
     unitaGiorni(min).unit === unitaGiorni(max).unit ? new Intl.NumberFormat(lang).format(unitaGiorni(min).valore) : giorniFmt(lang, min);
@@ -262,6 +266,11 @@ export function luogoFornitore(f: FornitoreInfrastruttura, t: Translate, lang: s
     if (SEE_EXTRA_UE.has(f.paese)) return t('navLuogoSee', nome);
     const frase = t('navLuogoExtra', nome, t(f.garanzie === 'adeguatezza' ? 'navGaranziaAdeguatezza' : 'navGaranziaClausole'));
     return f.garanzie === 'adeguatezza' ? frase : `${frase} ${t('navCopiaClausole')}`;
+}
+
+/** «Quanto a <fornitore>: <luogo>»: la frase del luogo prosegue dopo i due punti, con la minuscola. */
+export function luogoDelFornitore(t: Translate, lang: string, fornitore: string, luogo: string): string {
+    return t('destLuogo', fornitore, luogo.charAt(0).toLocaleLowerCase(lang) + luogo.slice(1));
 }
 
 /** Sezione "Copie di sicurezza" della Privacy Policy, in Markdown (un paragrafo), dal fatto che il testo delle parti per funzione non può
@@ -322,7 +331,8 @@ export function renderHostingNote(facts: LegalFacts | null, t: Translate, lang: 
 
 /** Funzioni accese del sito che portano un destinatario in più (`environment.features` + `CONSENT_MAP`), lette dal chiamante:
  *  posta e segnalazioni (per nome se il file dei fatti le dichiara, altrimenti per categoria; mai per host); gli strumenti della Cookie Policy. */
-export interface DestinatariOpzioni { posta: boolean; segnalazioni: boolean; strumentiCookie: boolean }
+/** `terzi`: servizi di terze parti nella Privacy o fornitori nella Cookie Policy (titolari autonomi, non responsabili); `cookiePolicy`: la pagina esiste. */
+export interface DestinatariOpzioni { posta: boolean; segnalazioni: boolean; strumentiCookie: boolean; terzi: boolean; cookiePolicy: boolean }
 
 /** `true` solo se i fatti sostengono che i dati restano nello Spazio economico europeo: hosting (e CDN, server delle API se dichiarato) con paese dichiarato dentro lo
  *  SEE; posta e segnalazioni, se accese, e ogni servizio esterno, solo con un fornitore dichiarato nello SEE; nessuno strumento di statistica o profilazione. */
@@ -343,8 +353,7 @@ function soloSee(facts: LegalFacts | null, opzioni: DestinatariOpzioni): boolean
 
 /** Sezione "Destinatari" della Privacy Policy, in Markdown, scritta dai fatti: chi tratta i dati per conto del titolare è chi il sito
  *  dichiara (hosting, CDN, server delle API, per nome) più, a funzione accesa, il fornitore di posta e il servizio che riceve le segnalazioni
- *  (per nome e paese dei server se il file li dichiara, altrimenti per categoria) e, con strumenti di statistica o profilazione, i loro
- *  fornitori nella Cookie Policy. Senza fatti d'installazione: "il fornitore che ospita il sito". Mai un fornitore che i fatti non nominano. */
+ *  (per nome e paese dei server se il file li dichiara, altrimenti per categoria); a parte, i fornitori di terze parti, titolari autonomi. Senza fatti d'installazione: "il fornitore che ospita il sito". Mai un fornitore che i fatti non nominano. */
 export function renderRecipients(facts: LegalFacts | null, t: Translate, lang: string, opzioni: DestinatariOpzioni): string {
     const info = facts?.installazione;
     const posta = opzioni.posta ? info?.posta : undefined;
@@ -356,14 +365,15 @@ export function renderRecipients(facts: LegalFacts | null, t: Translate, lang: s
         ...(info?.backend?.cdn ? [t('destCdn', info.backend.cdn.fornitore)] : []),
         ...(opzioni.posta ? [posta ? t('destPostaFornitore', posta.fornitore) : t('destPosta')] : []),
         ...(opzioni.segnalazioni ? [segnalazioni ? t('destSegnalazioniFornitore', segnalazioni.fornitore) : t('destSegnalazioni')] : []),
-        ...(opzioni.strumentiCookie ? [t('destStrumentiCookie')] : []),
     ];
     // Dove hanno i server posta e segnalazioni dichiarate (hosting e CDN lo dicono già i dati di navigazione): una riga per fornitore.
     const luoghi = [posta, segnalazioni].flatMap(f => {
         const luogo = f ? luogoFornitore(f, t, lang) : '';
-        return f && luogo ? [t('destLuogo', f.fornitore, luogo)] : [];
+        return f && luogo ? [luogoDelFornitore(t, lang, f.fornitore, luogo)] : [];
     });
-    const testo = [t('destTesto', joinList(lang, chi)), ...luoghi].join(' ');
+    // I fornitori di terze parti non lavorano per conto del titolare: ricevono i dati come titolari autonomi (art. 26 GDPR per la sola raccolta).
+    const terzi = opzioni.terzi ? [t('destTerziAutonomi', t(opzioni.cookiePolicy ? 'destTerziDoveCookie' : 'destTerziDove'))] : [];
+    const testo = [t('destTesto', joinList(lang, chi)), ...luoghi, ...terzi].join(' ');
     return `## ${t('destTitolo')}\n\n${soloSee(facts, opzioni) ? `${testo}\n\n${t('destSee')}` : testo}`;
 }
 

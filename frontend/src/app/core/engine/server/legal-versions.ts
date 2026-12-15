@@ -5,8 +5,7 @@
  *  `<POLICY_TRACKING_DIR>/legal-archive/<PageType>/<lingua>/<giorno>-<impronta8>.md`: è il testo esatto da cui viene l'impronta (sha256 del
  *  file = impronta), la prova di quale testo valeva a una data. Finché l'identità non arriva dal backend le pagine escono senza data; poi
  *  il server la rilegge ogni pochi minuti e ricalcola se cambia (`watchLegalVersions`).
- *  La Dichiarazione di accessibilità formale (`obbligato: true`) non passa da qui: le sue date (`updated`, `redatta`) le certifica chi la
- *  riesamina. L'archivio lo legge `legalArchiveReader`, per l'elenco delle versioni precedenti in fondo a ogni pagina. */
+ *  L'archivio lo legge `legalArchiveReader`, per l'elenco delle versioni precedenti in fondo a ogni pagina. */
 
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -16,7 +15,7 @@ import { ContestoSito } from '../../../site';
 import { environment } from '../../../../environments/environment';
 import { CONSENT_MAP } from '../../services/consent-registry';
 import { composeLegalIdentity, composeLegalPage, type ComposedLegalPage, type LegalIdentityItem } from '../legal/legal-compose';
-import { hasDeclaredDates, siteLegalPartials, type LegalContent, type LegalPageSpec } from '../legal/legal-pages';
+import { siteLegalPartials, type LegalContent, type LegalPageSpec } from '../legal/legal-pages';
 import { LEGAL_ARCHIVE_ID, type LegalArchiveEntry, type LegalArchiveReader } from '../legal/legal-archive';
 import { buildCookieInventory, type CookieInventoryGroup } from '../legal/cookie-inventory';
 import { listedEngineCookies } from '../legal/engine-cookies';
@@ -201,7 +200,7 @@ export function composeLegalTexts(facts: LegalFacts, assets: string, identities:
     const i18n = join(assets, 'i18n');
     const config = ContestoSito.config;
     const partials = siteLegalPartials(config.cookiePolicy != null);
-    const pages = config.legalPages.filter(spec => !hasDeclaredDates(spec) && ContestoSito.getLegalPage(spec.page) !== null);
+    const pages = config.legalPages.filter(spec => ContestoSito.getLegalPage(spec.page) !== null);
     const voci = { ...listedEngineCookies(config, CONSENT_MAP), ...CONSENT_MAP };
     const testi: ComposedLegalText[] = [];
     for (const lang of environment.availableLanguages) {
@@ -313,7 +312,7 @@ const ARCHIVIO_FILE = /^(\d{4}-\d{2}-\d{2})-([0-9a-f]{8})\.md$/;
 export function legalArchiveReader(stateDir: string): LegalArchiveReader {
     const cartella = (pageType: string, lang: string): string | null => {
         const page = ContestoSito.config.legalPages.find(p => p.page === pageType);
-        if (!page || hasDeclaredDates(page) || !environment.availableLanguages.includes(lang)) return null;
+        if (!page || !environment.availableLanguages.includes(lang)) return null;
         return join(stateDir, LEGAL_ARCHIVE_DIR, segmento(pageType), segmento(lang));
     };
     return {

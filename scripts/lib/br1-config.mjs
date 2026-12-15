@@ -12,7 +12,7 @@
 //   node br1-config.mjs fingerprints <file-effettivo>   le due impronte dei file montati, separate da uno spazio
 //   node br1-config.mjs project-json                sezioni di progetto del file base, minificate
 //   node br1-config.mjs content-warnings            promemoria di pre-lancio, una riga ciascuno
-//   node br1-config.mjs check-secrets <file-effettivo>  un errore per riga su stderr, esce con 1 se ce ne sono
+//   node br1-config.mjs check-secrets <file-effettivo>  segreti, funzioni accese e fatti dell'installazione: un errore per riga su stderr, esce con 1 se ce ne sono
 //   node br1-config.mjs mailer-state <file-effettivo>   "on|off json|nojson"
 //
 // Gli errori di configurazione escono su stderr con il prefisso [br1-config] e codice 1.
@@ -244,7 +244,7 @@ function contentWarnings() {
 }
 
 // ── check-secrets ────────────────────────────────────────────────────────────
-// Segreti e configurazione delle funzioni accese, sul file effettivo.
+// Segreti, configurazione delle funzioni accese e fatti dell'installazione, sul file effettivo.
 function checkSecrets(effective) {
     const s = readJson(effective);
     // Segnaposto dell'esempio letto dal file stesso (se c'è), così resta allineato a quello.
@@ -281,7 +281,26 @@ function checkSecrets(effective) {
     ]) {
         if (on && !configured) errs.push('Features.' + name + ' e acceso ma manca ' + what + ' in global-settings.local.json.');
     }
+    errs.push(...hostingInfoErrors(s));
     if (errs.length) { console.error(errs.join('\n')); process.exit(1); }
+}
+
+// I fatti dell'installazione, obbligatori per pubblicare: senza, la Privacy non sa dire chi ospita il sito né per quanto restano
+// i dati di navigazione, e l'art. 13, par. 2, lett. a GDPR vuole il periodo di conservazione al momento della raccolta. La forma
+// completa del file la controlla il server frontend all'avvio; qui solo ciò senza cui il testo resta generico.
+function hostingInfoErrors(s) {
+    const path = String(s.frontend?.hostingInfo ?? '').trim();
+    const esempio = ' Parti da hosting-info.example.json.';
+    if (!path) return ['frontend.hostingInfo non impostato in global-settings.local.json: la Privacy Policy non saprebbe dire chi ospita il sito né per quanto restano i dati di navigazione.' + esempio];
+    if (!existsSync(path)) return ['frontend.hostingInfo punta a ' + path + ', che non esiste.' + esempio];
+    let info;
+    try { info = readJson(path); } catch (e) { return [path + ' non è un JSON valido: ' + e.message]; }
+    const errs = [];
+    if (!String(info.hosting?.fornitore ?? '').trim() || !info.hosting?.paese) errs.push(path + ': manca "hosting" con "fornitore" e "paese" (dove stanno i server).');
+    if (!Array.isArray(info.log) || info.log.length === 0) errs.push(path + ': manca "log" (i registri del server e per quanto restano).');
+    if (s.Features?.ErrorReporting === true && !(String(info.segnalazioni?.fornitore ?? '').trim() && info.segnalazioni?.conservazioneGiorni))
+        errs.push(path + ': con Features.ErrorReporting acceso manca "segnalazioni" con "fornitore" e "conservazioneGiorni" (dopo quanti giorni cancelli una segnalazione dal servizio).');
+    return errs;
 }
 
 // ── mailer-state ─────────────────────────────────────────────────────────────

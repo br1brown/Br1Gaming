@@ -32,15 +32,14 @@ export const ContestoSito = buildSite({
     // Pagine legali (rotte /policy/* create dall'Engine): lo slot dice cos'è la pagina, il PageType
     // la identifica nel sito. Privacy obbligatoria; Cookie Policy obbligatoria con cookie o PWA (qui
     // c'è: la demo è una PWA); slot assente = pagina non creata. La data di ultimo aggiornamento la calcola
-    // il server dal testo composto; solo la Dichiarazione di accessibilità formale (`obbligato: true`) ha le sue
-    // (`redatta`, la prima redazione, e `updated`, l'ultimo riesame).
+    // il server dal testo composto, per ogni pagina.
     legal: {
         privacy: PageType.PrivacyPolicy,
         cookie: PageType.CookiePolicy,
         termsOfService: PageType.TermsOfService,
         legalNotice: PageType.LegalNotice,
-        // Impegno per l'accessibilità, scritto dall'Engine. Chi è tenuto alla Dichiarazione di accessibilità formale (Legge 4/2004):
-        // `{ page, obbligato: true, redatta: new Date('…'), updated: new Date('…'), stato?, nonAccessibili?: [{ descrizioneKey, motivo, … }] }`.
+        // Impegno per l'accessibilità, scritto dall'Engine. Una Pubblica Amministrazione, tenuta alla Dichiarazione di accessibilità
+        // (Legge 4/2004), la scrive lei: `{ page: PageType.AccessibilityStatement, markdown: 'dichiarazione-accessibilita' }`.
         accessibility: PageType.AccessibilityStatement,
     },
 

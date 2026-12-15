@@ -48,7 +48,7 @@ async function computeLlmsTxt(): Promise<string> {
         const catalog = await readCatalogs(entry.lang);
         // Nome: il titolo della pagina; una voce dinamica (`groupKey`) ha quello del modello, uguale per tutte, e prende il path.
         const title = entry.groupKey ? null : catalogText(catalog, ContestoSito.getPageInfo(entry.pageType, entry.lang)?.title);
-        const name = (title ?? entry.path).replace(/[[\]]/g, '\\$&');
+        const name = (title ?? entry.path).replace(/[\\[\]]/g, '\\$&');
         const description = catalogText(catalog, entry.description);
         items.push(`- [${name}](${baseUrl}${encodePath(entry.path)})${description ? `: ${description}` : ''}`);
     }

@@ -20,6 +20,9 @@ public class FeaturesOptions
     /// <summary>Il sito raccoglie dati personali tramite form: accende la sezione dedicata della Privacy Policy.</summary>
     public bool Forms { get; set; }
 
+    /// <summary>Chi usa il sito vi carica o pubblica contenuti: accende nei Termini le regole sui contenuti e come segnalarne uno illegale.</summary>
+    public bool UserContent { get; set; }
+
     /// <summary>Login attivo, riservato o pubblico: richiede <c>Security.Token.SecretKey</c>.</summary>
     public bool LoginActive => Login || PublicLogin;
 

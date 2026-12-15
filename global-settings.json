@@ -17,7 +17,7 @@
     }
   },
   "Api": { "Prefix": "/api" },
-  "Features": { "Login": false, "PublicLogin": true, "Mail": false, "ErrorReporting": false, "Forms": false },
+  "Features": { "Login": false, "PublicLogin": true, "Mail": false, "ErrorReporting": false, "Forms": false, "UserContent": false },
   "Custom": {
     "esempio": "valore di progetto leggibile anche dal browser via APP_CUSTOM"
   }

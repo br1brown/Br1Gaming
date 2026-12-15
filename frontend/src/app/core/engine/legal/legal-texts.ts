@@ -1,7 +1,9 @@
+import { environment } from '../../../../environments/environment';
 import { joinList } from '../utils/list-format';
+import { tryParseUrl } from '../utils/url-parse';
 import { ConsentCategory } from '../services/cookie/cookie-type';
-import { luogoFornitore, type LegalFacts } from './hosting-info';
-import type { LegalPageSpec, LegalPartial } from './legal-pages';
+import { giorniFmt, luogoDelFornitore, luogoFornitore, type LegalFacts } from './hosting-info';
+import type { LegalMarkdownPartial, LegalPageSpec, LegalPartial } from './legal-pages';
 import type { CookieInventoryGroup } from './cookie-inventory';
 
 /** Testi delle pagine legali scritti dall'Engine: le formule che non dipendono dal sito (un articolo del GDPR, una base giuridica, un
@@ -40,8 +42,9 @@ export function privacyPreamble(ctx: LegalTextContext): string {
 /** Le sezioni della Privacy per funzione, nell'ordine della pagina: `parts` sono i testi del progetto (la finalità, col suo titolo) delle
  *  funzioni che ne hanno uno (login, moduli), a cui l'Engine aggiunge base giuridica, conservazione e obbligatorietà; le altre le scrive
  *  l'Engine per intero. Una funzione spenta non c'è; a moduli spenti, «Contatti via email» solo se la pagina ha una mail a cui scrivere. */
-export function privacySections(ctx: LegalTextContext, parts: Readonly<Partial<Record<'login' | 'form', string>>>): string[] {
+export function privacySections(ctx: LegalTextContext, parts: Readonly<Partial<Record<LegalMarkdownPartial, string>>>): string[] {
     const { tr, partials } = ctx;
+    const segnalazioniGiorni = ctx.facts?.installazione?.segnalazioni?.conservazioneGiorni;
     const cookiePolicy = legalLink(tr, 'cookie', 'cookiePolicyMenu');
     const conProgetto = (testo: string | undefined, ...aggiunte: string[]) => paragrafi(testo?.trimEnd(), frasi(...aggiunte));
     const sezione = (titleKey: string, ...corpo: (string | false)[]) => paragrafi(`### ${tr(titleKey)}`, ...corpo);
@@ -56,9 +59,11 @@ export function privacySections(ctx: LegalTextContext, parts: Readonly<Partial<R
                 tr('privacyEmailDati'),
                 frasi(tr('privacyEmailBase'), tr('privacyEmailConservazione')),
                 tr('privacyEmailCanale')),
+        partials.userContent && conProgetto(parts.userContent, tr('privacyContenutiBase'), tr('privacyContenutiSegnalazioni')),
         partials.mail && sezione('privacyMailTitolo', frasi(tr('privacyMailTesto'), tr('privacyMailBase'))),
         partials.errorReporting && sezione('privacySegnalazioniTitolo',
-            frasi(tr('privacySegnalazioniTesto'), tr('privacySegnalazioniDati')), tr('privacySegnalazioniBase')),
+            frasi(tr('privacySegnalazioniTesto'), tr('privacySegnalazioniDati')),
+            frasi(tr('privacySegnalazioniBase'), segnalazioniGiorni ? tr('privacySegnalazioniConservazione', giorniFmt(ctx.lang, segnalazioniGiorni)) : tr('privacySegnalazioniConservazioneCriterio'))),
         partials.analytics && sezione('privacyStatisticheTitolo', frasi(tr('privacyStatisticheTesto', cookiePolicy), tr('privacyConsensoBase', cookiePolicy))),
         partials.profiling && sezione('privacyProfilazioneTitolo', frasi(tr('privacyProfilazioneTesto', cookiePolicy), tr('privacyConsensoBase', cookiePolicy))),
         sezione('privacyCookieTitolo', partials.cookiePolicy ? tr('privacyCookieTesto', cookiePolicy) : tr('privacyCookieAssenti')),
@@ -95,11 +100,18 @@ export function privacyClosing(ctx: LegalTextContext): string {
 
 // ── Termini di servizio ──────────────────────────────────────────────────────
 
-/** Dopo i testi del progetto: il rimando alla pagina sull'accessibilità, se il sito ne ha una (l'European Accessibility Act chiede che le
- *  condizioni generali dicano come il servizio rispetta i requisiti di accessibilità). */
+/** Dopo i testi del progetto: con `Features.UserContent`, il punto di contatto unico per autorità e utenti con le lingue del sito (Digital
+ *  Services Act, artt. 11 e 12: i recapiti sono quelli in coda alla pagina); poi il rimando alla pagina sull'accessibilità, se il sito ne
+ *  ha una (l'European Accessibility Act chiede che le condizioni generali dicano come il servizio rispetta i requisiti di accessibilità). */
 export function tosDetails(ctx: LegalTextContext, accessibility: LegalPageSpec | null): string | null {
-    if (!accessibility) return null;
-    return paragrafi(`## ${ctx.tr('tosAccessibilitaTitolo')}`, ctx.tr('tosAccessibilita', legalLink(ctx.tr, 'accessibility', accessibility.titleKey)));
+    const lingue = environment.availableLanguages.map(l => {
+        try { return new Intl.DisplayNames(ctx.lang, { type: 'language' }).of(l) ?? l; } catch { return l; }
+    });
+    const parti = [
+        ctx.partials.userContent ? paragrafi(`## ${ctx.tr('tosContattoTitolo')}`, ctx.tr('tosContattoTesto', joinList(ctx.lang, lingue))) : '',
+        accessibility ? paragrafi(`## ${ctx.tr('tosAccessibilitaTitolo')}`, ctx.tr('tosAccessibilita', legalLink(ctx.tr, 'accessibility', accessibility.titleKey))) : '',
+    ].filter(Boolean);
+    return parti.length ? parti.join('\n\n') : null;
 }
 
 /** La chiusura dei Termini: come cambiano e da quando valgono; con gli account pubblici, da quando valgono per chi ne ha uno. */
@@ -111,7 +123,7 @@ export function tosClosing(ctx: LegalTextContext): string {
 
 /** L'intro della Cookie Policy, dalle voci: cosa elenca la pagina, i tecnici senza consenso (se ce ne sono), gli altri solo col consenso
  *  (se ce ne sono), chi sono le terze parti (una o più) e, per quelle che dichiarano il paese dei server, dove vanno i dati e su che base
- *  escono dallo Spazio economico europeo. */
+ *  escono dallo Spazio economico europeo, e per quanto conservano i dati raccolti. */
 export function cookieIntro(ctx: LegalTextContext, groups: readonly CookieInventoryGroup[]): string {
     const { tr, lang } = ctx;
     const tecnici = groups.some(g => g.category === ConsentCategory.Technical);
@@ -121,11 +133,23 @@ export function cookieIntro(ctx: LegalTextContext, groups: readonly CookieInvent
     const luoghi = fornitori.flatMap(f => {
         const voce = terzi.find(c => c.provider === f && c.providerCountry);
         const luogo = voce ? luogoFornitore({ fornitore: f, paese: voce.providerCountry, garanzie: voce.transferSafeguard }, tr, lang) : '';
-        return luogo ? [tr('destLuogo', f, luogo)] : [];
+        return luogo ? [luogoDelFornitore(tr, lang, f, luogo)] : [];
     });
+    // Per quanto tiene i dati il fornitore, accanto al suo nome: la voce che lo dichiara (le voci di un fornitore possono differire: vale la più
+    // lunga). Un fornitore che non pubblica un periodo ha il rimando alla sua informativa, solo se nessuna sua voce dà un numero.
+    const conservazioni = fornitori.flatMap(f => {
+        const voci = terzi.filter(c => c.provider === f);
+        const mesi = Math.max(0, ...voci.map(c => typeof c.providerRetentionMonths === 'number' ? c.providerRetentionMonths : 0));
+        if (mesi) return [tr('cookiePolicyConservazioneFornitore', f, new Intl.NumberFormat(lang, { style: 'unit', unit: 'month', unitDisplay: 'long' }).format(mesi))];
+        const informativa = tryParseUrl(voci.find(c => c.providerRetentionMonths === 'non-indicata')?.providerUrl);
+        // Le parentesi chiuderebbero il link Markdown prima del tempo.
+        const href = informativa?.protocol === 'https:' ? informativa.href.replace(/\(/g, '%28').replace(/\)/g, '%29') : null;
+        return href ? [tr('cookiePolicyConservazioneNonIndicata', f, href)] : [];
+    });
+    const facoltativi = groups.some(g => g.category === ConsentCategory.TechnicalOptional);
     return paragrafi(
-        frasi(tr('cookiePolicyIntro'), tecnici && tr('cookiePolicyTecnici'), conConsenso && tr('cookiePolicyConsenso')),
-        fornitori.length > 0 && frasi(tr(fornitori.length === 1 ? 'cookiePolicyTerzo' : 'cookiePolicyTerzi', joinList(lang, fornitori)), ...luoghi),
+        frasi(tr('cookiePolicyIntro'), tecnici && tr('cookiePolicyTecnici'), conConsenso && tr(facoltativi ? 'cookiePolicyConsensoFacoltativi' : 'cookiePolicyConsenso')),
+        fornitori.length > 0 && frasi(tr(fornitori.length === 1 ? 'cookiePolicyTerzo' : 'cookiePolicyTerzi', joinList(lang, fornitori)), ...luoghi, ...conservazioni),
     );
 }
 
@@ -169,33 +193,12 @@ function segnalazioni(ctx: LegalTextContext): string {
         email ? tr('accSegnalazioniEmail', `[${email}](mailto:${email})`) : tr('accSegnalazioniRecapiti'));
 }
 
-/** Il testo dell'Engine sull'accessibilità. Impegno (di serie): l'intento, i requisiti verificati, il recapito. Dichiarazione formale
- *  (`obbligato`): l'intro qui, lo stato di conformità lo rende `AccessibilityStatementComponent` fra intro e chiusura; la chiusura dice
- *  come è stata redatta (coi requisiti verificati), come segnalare e la procedura di attuazione presso il Difensore civico per il digitale. */
-export function accessibilityTexts(ctx: LegalTextContext, obbligato: boolean): { intro: string; closing: string } {
+/** Il testo dell'Engine sull'accessibilità, l'«Impegno»: l'intento, i requisiti verificati, il recapito. Una Dichiarazione di accessibilità
+ *  (Pubblica Amministrazione) non la scrive l'Engine: è il `markdown` del progetto nello slot. */
+export function accessibilityTexts(ctx: LegalTextContext): { intro: string; closing: string } {
     const { tr } = ctx;
-    if (!obbligato) {
-        return {
-            intro: paragrafi(tr('accImpegnoIntro'), `## ${tr('accImpegniTitolo')}`, tr('accImpegniElenco'), requisitiVerificati(ctx), tr('accImpegniVerifica')),
-            closing: segnalazioni(ctx),
-        };
-    }
     return {
-        intro: tr('accDichiarazioneIntro'),
-        closing: paragrafi(
-            `## ${tr('accRedazioneTitolo')}`, tr('accRedazioneTesto'), requisitiVerificati(ctx), tr('accRedazioneLimiti'),
-            segnalazioni(ctx),
-            `## ${tr('accProceduraTitolo')}`, tr('accProcedura'),
-        ),
+        intro: paragrafi(tr('accImpegnoIntro'), `## ${tr('accImpegniTitolo')}`, tr('accImpegniElenco'), requisitiVerificati(ctx), tr('accImpegniVerifica')),
+        closing: segnalazioni(ctx),
     };
-}
-
-/** Riepilogo «in sintesi» della Dichiarazione formale: lo stato dichiarato e, se ce ne sono, quante eccezioni note (una o più). */
-export function accessibilitySummary(tr: Translate, page: LegalPageSpec): string {
-    const stato = page.stato ?? 'parziale';
-    const n = page.nonAccessibili?.length ?? 0;
-    if (stato === 'conforme') return tr('accessibilitaSintesiPiena');
-    if (stato === 'non-conforme') return tr('accessibilitaSintesiNonConforme');
-    if (n === 0) return tr('accessibilitaSintesiParzialeNessuna');
-    return tr(n === 1 ? 'accessibilitaSintesiParzialeUna' : 'accessibilitaSintesiParziale', n);
 }

@@ -143,7 +143,7 @@ export async function cdnAssetHandler(req: Request, res: Response): Promise<void
                 } catch (err) {
                     // Solo i byte di un blob, e non per un timeout (può essere solo il carico del momento).
                     if (Buffer.isBuffer(source) && !/timeout/i.test(err instanceof Error ? err.message : String(err))) {
-                        console.warn(`[Asset] blob ${id} non leggibile come immagine:`, err);
+                        console.warn('[Asset] blob %s non leggibile come immagine:', id, err);
                         throw new UnreadableBlob();
                     }
                     throw err;

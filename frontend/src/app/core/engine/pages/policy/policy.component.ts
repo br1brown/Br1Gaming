@@ -13,9 +13,8 @@ import { ContestoSito } from '../../../../site';
 import { IdentityService } from '../../services/identity.service';
 import { SITE_CONFIG } from '../../siteBuilder';
 import { CookieBannerComponent } from '../../components/cookie-banner/cookie-banner.component';
-import { AccessibilityStatementComponent } from '../../components/accessibility-statement/accessibility-statement.component';
 import { LocalizationService } from '../../services/localization.service';
-import { hasDeclaredDates, siteLegalPartials, type LegalContent } from '../../legal/legal-pages';
+import { siteLegalPartials, type LegalContent } from '../../legal/legal-pages';
 import { LEGAL_ARCHIVE, LEGAL_ARCHIVE_ID, legalArchiveStateKey, type LegalArchiveView } from '../../legal/legal-archive';
 import { internalPathOf } from '../../services/page-prefetch';
 import { tryParseUrl } from '../../utils/url-parse';
@@ -29,7 +28,7 @@ import { TranslatePipe } from '../../pipes/translate.pipe';
 
 @Component({
     selector: 'app-policy',
-    imports: [MarkdownPipe, TranslatePipe, NgComponentOutlet, NgTemplateOutlet, CookieBannerComponent, AccessibilityStatementComponent, NuovaSchedaDirective],
+    imports: [MarkdownPipe, TranslatePipe, NgComponentOutlet, NgTemplateOutlet, CookieBannerComponent, NuovaSchedaDirective],
     templateUrl: './policy.component.html',
     host: { '(click)': 'onTextClick($event)' },
     // Gruppi collassabili via <details> nativo (niente JS: il progetto bundle solo il CSS di
@@ -99,16 +98,8 @@ export class PolicyComponent extends PageBaseComponent<LegalContent> {
     /** Identità del sito (risorsa condivisa dell'Engine, già chiesta dal footer), per la sezione in coda. */
     readonly identity = this.identityService.identity;
 
-    /** Pagina legale corrente come risolta dalla sezione `legal` di site.ts (ricetta, slot, forma e date della pagina sull'accessibilità). */
+    /** Pagina legale corrente come risolta dalla sezione `legal` di site.ts (ricetta, slot, percorso). */
     private readonly legalPage = computed(() => ContestoSito.getLegalPage(this.pageType()));
-
-    /** Stato di conformità della Dichiarazione di accessibilità formale (`obbligato: true`), con i contenuti non accessibili dichiarati
-     *  nello slot; null sulle altre pagine e sull'impegno per l'accessibilità. */
-    readonly accessibilityStatus = computed(() => {
-        const page = this.legalPage();
-        return page?.recipe.engine === 'accessibilita' && page.obbligato
-            ? { nonAccessibili: page.nonAccessibili ?? [], stato: page.stato ?? 'parziale' } : null;
-    });
 
     /** Elenco cookie per categoria (riepilogo-first: un pannello collassabile per categoria presente, con conteggio), dalle voci attive
      *  dell'Engine più `CONSENT_MAP`: lo compone `buildCookieInventory`. */
@@ -116,29 +107,18 @@ export class PolicyComponent extends PageBaseComponent<LegalContent> {
 
     /** Data "ultimo aggiornamento" della pagina corrente, in ISO (YYYY-MM-DD) per il `datetime` del `<time>` semantico — sorgente unica
      *  anche per og:updated_time/dateModified (PageBaseComponent), così i due non possono disallinearsi. La calcola il server dal testo
-     *  composto (`LegalFacts.versioni`); la Dichiarazione di accessibilità formale ha invece il suo `updated`, l'ultimo riesame dichiarato. */
+     *  composto (`LegalFacts.versioni`);  */
     protected override pageUpdatedOn(): string | null {
         const page = this.legalPage();
         if (!page) return null;
-        if (hasDeclaredDates(page)) {
-            return page.updated && !isNaN(page.updated.getTime()) ? page.updated.toISOString().slice(0, 10) : null;
-        }
         const since = this.legalFacts()?.versioni?.[legalVersionKey(page.page, this.lang())];
         return since && /^\d{4}-\d{2}-\d{2}$/.test(since) ? since : null;
     }
 
-    /** Date sotto il titolo: l'ultimo aggiornamento e, nella Dichiarazione di accessibilità formale, la prima redazione (`redatta`): il
-     *  modello dell'AgID le chiede entrambe. Etichetta, data ISO per il `<time>` e data formattata. */
+    /** Data sotto il titolo: l'ultimo aggiornamento, con la data ISO per il `<time>` e la data formattata. */
     private policyDates(): { label: string; iso: string; formatted: string }[] {
-        const page = this.legalPage();
         const iso = this.pageUpdatedOn();
-        const redatta = page && hasDeclaredDates(page) && page.redatta && !isNaN(page.redatta.getTime()) ? page.redatta : null;
-        return [
-            ...(redatta ? [{ label: this.tr('redattaPolicy'), iso: redatta.toISOString().slice(0, 10), formatted: this.localization.formatter.date(redatta) }] : []),
-            ...(iso
-                ? [{ label: this.tr(redatta ? 'ultimoRiesamePolicy' : 'ultimoAggiornamentoPolicy'), iso, formatted: this.localization.formatter.date(new Date(iso)) }]
-                : []),
-        ];
+        return iso ? [{ label: this.tr('ultimoAggiornamentoPolicy'), iso, formatted: this.localization.formatter.date(new Date(iso)) }] : [];
     }
 
     /** Sezione dell'identità, ultima della pagina: titolo e campi dalla ricetta della policy (`composeLegalIdentity`, la stessa da cui il
@@ -185,8 +165,8 @@ export class PolicyComponent extends PageBaseComponent<LegalContent> {
     /** Percorso della pagina nella lingua corrente, per i link dell'archivio. */
     readonly pagePath = computed(() => ContestoSito.getPath(this.pageType(), this.lang()));
 
-    /** La pagina ha versioni archiviate: tutte quelle con la data calcolata dal server (non la Dichiarazione formale, datata a mano). */
-    readonly hasArchive = computed(() => { const page = this.legalPage(); return page != null && !hasDeclaredDates(page); });
+    /** La pagina ha versioni archiviate: tutte le pagine legali risolte, che hanno la data calcolata dal server. */
+    readonly hasArchive = computed(() => this.legalPage() != null);
 
     /** Vista dell'archivio, al posto del testo in vigore: `?versioni` l'elenco, `?versione=<id>` un testo. La legge il server dal disco
      *  (`LEGAL_ARCHIVE`) durante il render e la passa al browser in TransferState: per questo i link verso l'archivio ricaricano la
