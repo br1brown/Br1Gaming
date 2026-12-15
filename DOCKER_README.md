@@ -8,12 +8,12 @@ Il template Docker e' progettato per essere riusabile su piu' progetti sulla ste
 
 ### Inizializzazione (una volta, alla nascita del progetto)
 
-La configurazione è divisa in quattro file per proprietario (i primi due validati da `global-settings.schema.json` per l'autocomplete):
+La configurazione è divisa in file per proprietario (i primi due validati da `global-settings.schema.json` per l'autocomplete):
 
-- **`global-settings.json`** — del **progetto**, committabile: identità e funzioni del sito (`project`, `Localization`, `site`, `Features`, `Api`, `Backup`, `Media`, `Notifications`, `Custom`); l'aspetto è del design system, in `site.ts`.
+- **`global-settings.json`** — del **progetto**, committabile: identità e funzioni del sito (`project`, `Localization`, `site`, `Features`, `Api`, `Media`, `Notifications`, `Custom`) e le copie di sicurezza (`Backup`, applicato da `backup.sh` e scritto dalla Privacy Policy dallo stesso valore; il `.local` lo cambia su un server); l'aspetto è del design system, in `site.ts`.
 - **`global-settings.local.json`** — **gitignored**: pubblicazione e segreti del singolo ambiente (`frontend`, `backend`, `Security`, `Mail`, `ErrorReporting`, `deploy-istanza`).
 - **`security-headers.json`** — del **template**, non si tocca: header di sicurezza fissi. Il Node SSR ne verifica lo sha256 all'avvio e si rifiuta di partire se è stato modificato a mano.
-- **`security-headers.override.json`** — del **progetto**, committabile: estensioni dichiarative alla CSP (nuovi domini in `connect-src`/`img-src`/`frame-src`/...), senza toccare il file del template. Vedi [frontend/README.md](frontend/README.md) §"Estendere la CSP".
+- **`frontend/security-headers.override.json`** — del **progetto**, committabile: parole chiave CSP (`'wasm-unsafe-eval'`, `data:`, `blob:`) e Permissions-Policy, senza toccare il file del template. Gli host di terzi non stanno qui ma nelle voci di `CONSENT_MAP` (`frontend/src/app/core/services/consent-registry.ts`). Le une e gli altri li compone il **build** del frontend, non il deploy: entrano nell'immagine, e cambiarli vuole un nuovo deploy. Vedi [frontend/README.md](frontend/README.md) §"Estendere la CSP".
 
 `scripts/deploy.sh` fonde i primi due e monta il risultato; backend e Node SSR lo leggono. La scorciatoia `node setup.mjs "Nome Progetto"` imposta il nome nel file di progetto e scrive il `.local` coi segreti generati.
 
@@ -27,10 +27,11 @@ Per il percorso guidato passo-passo vedi [QUICKSTART.md](QUICKSTART.md). Il mecc
 
 - Ogni progetto espone il frontend su una porta host dedicata (`frontend.port`, es. `http://IP:3000`, `http://IP:3001`)
 - L'indirizzo dell'host su cui Docker pubblica la porta lo decide `frontend.bind`: di serie `0.0.0.0`, anche con `Security.BehindProxy: true`. Un reverse proxy in un container (es. Nginx Proxy Manager) dalla sua rete non raggiunge il `127.0.0.1` dell'host: con il loopback il sito va in timeout o 504. Docker apre le porte pubblicate anche oltre il firewall dell'host (ufw compreso), quindi con `0.0.0.0` la porta si raggiunge anche da fuori, scavalcando il proxy. Per chiuderla: con un proxy nativo sulla stessa macchina (o in `network_mode: host`) `frontend.bind: "127.0.0.1"`; con un proxy in container l'indirizzo del bridge Docker (es. `172.17.0.1`), che il container raggiunge e da fuori no. Il bind su `127.0.0.1` isola davvero la porta da Docker Engine 28 in su: sotto, resta raggiungibile da chi sta sulla stessa rete locale, e il deploy lo avvisa
+- IPv6 e `X-Forwarded-For`: se il server ha IPv6, Docker inoltra anche le connessioni IPv6 alla porta pubblicata, e al container arrivano dal gateway del bridge. Con `Security.BehindProxy: true` il Node SSR considera quel gateway un proxy fidato (è un indirizzo privato, come quello di un proxy in container), quindi chi raggiunge la porta direttamente può dichiarare un IP falso in `X-Forwarded-For` e scavalcare il limite di richieste per IP. Con `frontend.bind: "0.0.0.0"` la porta del frontend va chiusa da fuori col firewall, IPv6 compreso, in modo che la raggiunga solo il reverse proxy: firewall del provider, o regole nella catena `DOCKER-USER` (`iptables` e `ip6tables`), perché, come detto sopra, Docker scavalca ufw
 - Il backend puo' essere esposto impostando `backend.public: true` (richiede `docker-compose.backend-exposed.yml`), sull'indirizzo di `backend.bind` (stesso default)
 - Frontend e backend comunicano sempre tramite rete Docker interna
 - **Una istanza di backend per progetto.** Notifiche realtime, cache e revoca delle sessioni (`ISessionRevocation`, che respinge i JWT dopo la cancellazione dell'account) vivono nella memoria del processo backend. Un reverse proxy davanti, o il frontend su un'altra macchina, non cambiano nulla: la revoca sta dove si validano i token. Due istanze del backend dietro un bilanciatore invece non si vedono fra loro: prima di scalare così vanno sostituite con un backplane condiviso (Redis) le implementazioni in memoria, vedi [backend/README.md](backend/README.md) «Sostituire un servizio dell'Engine». Un server più grande è la strada prevista
-- Davanti alle porte di solito c'è un reverse proxy della VPS (Nginx, Caddy…) che instrada per hostname. Il suo access log registra l'IP di ogni richiesta: è un dato di navigazione della Privacy Policy. I fatti del server (fornitore, paese, CDN, reverse proxy, log e loro durata, compresi quelli dei container, che il compose ruota per dimensione, `max-size` 10m e `max-file` 3, e per questo si dichiarano senza `conservazioneGiorni`: la Privacy dice che hanno dimensione limitata e ruotano) vanno in un file JSON per server, fuori dai progetti (es. `/home/deploy/hosting.json`, modello in `hosting-info.example.json`), e ogni progetto lo indica in `global-settings.local.json` con `frontend.hostingInfo` (relativo alla root del progetto, es. `../hosting.json`). Il deploy lo monta in sola lettura nel frontend; se il file indicato non c'è lo segnala e la Privacy usa il testo generico, se c'è ma non è valido il frontend non parte. La Privacy di ogni sito genera da lì la sezione "Dati di navigazione". Cambi la rotazione di Nginx (`rotate` in `/etc/logrotate.d/nginx`)? Aggiorni `conservazioneGiorni` in quel file e riavvii i frontend.
+- Davanti alle porte di solito c'è un reverse proxy della VPS (Nginx, Caddy…) che instrada per hostname. Il suo access log registra l'IP di ogni richiesta: è un dato di navigazione della Privacy Policy. I fatti del server (fornitore, paese, CDN, reverse proxy, log e loro durata, compresi quelli dei container, che il compose ruota per dimensione, `max-size` 10m e `max-file` 3, e per questo si dichiarano senza `conservazioneGiorni`: la Privacy dice che hanno dimensione limitata e ruotano; con il cron di [«Conservazione dei log dei container»](#conservazione-dei-log-dei-container) hanno un limite in giorni, e lo si dichiara) vanno in un file JSON per server, fuori dai progetti (es. `/home/deploy/hosting.json`, modello in `hosting-info.example.json`), e ogni progetto lo indica in `global-settings.local.json` con `frontend.hostingInfo` (relativo alla root del progetto, es. `../hosting.json`). Il deploy lo monta in sola lettura nel frontend; se il file indicato non c'è lo segnala e la Privacy usa il testo generico, se c'è ma non è valido il frontend non parte. La Privacy di ogni sito genera da lì la sezione "Dati di navigazione". Cambi la rotazione di Nginx (`rotate` in `/etc/logrotate.d/nginx`)? Aggiorni `conservazioneGiorni` in quel file e riavvii i frontend.
 
 ### Esempio: due progetti sulla stessa VPS
 
@@ -84,10 +85,19 @@ sono documentati in `global-settings.schema.json`: l'editor offre autocomplete e
 
 Al deploy, `scripts/deploy.sh` fonde `global-settings.local.json` sopra `global-settings.json` (merge
 profondo; gli array come `ApiConfig.Keys`/`SupportedLanguages` vengono sostituiti), genera
-`.br1-settings.effective.json` (gitignorato) e monta quello nei container. Il file nuovo sostituisce
-quello in uso solo dopo un preflight riuscito: un deploy fallito lascia alla produzione, anche dopo un
+`.br1-settings.effective.json` (gitignorato) e monta quello nei container. Il file effettivo (e la candidata del
+deploy, `.br1-settings.candidate.json`) nasce `0640`: lo legge chi lancia il deploy
+e il gruppo che il compose aggiunge agli utenti dei container (`group_add`, `BR1_CONFIG_GID`), nessun altro utente
+dell'host, perché la configurazione ha chiave API, `SecretKey` e password SMTP. Il gruppo è quello principale di chi
+lancia il deploy; da root il `10001` del frontend (assegnato al file), con Docker rootless lo `0` del container.
+`Backup` si controlla prima del preflight, con le regole di `global-settings.schema.json`: scritto con queste maiuscole,
+solo `Retention` (obbligatoria) e `MaxDays`, interi da 1 a 3650 senza virgolette. Un errore ferma il deploy col nome
+della chiave, prima che un deploy parziale ricrei l'altro lato con un valore che lo spegnerebbe. Un `data-policy.json`
+o `data-policy.local.json` rimasto nella cartella ferma deploy, backup, backend e server SSR con un messaggio che dice
+dove va `Backup`: nessuno lo legge, e il `Backup` che contiene non varrebbe. Il file nuovo sostituisce
+quello in uso solo dopo un preflight riuscito e, in `deploy.sh`, dopo il build delle immagini di produzione: un deploy fallito lascia alla produzione, anche dopo un
 riavvio del server, la configurazione con cui gira. Quando cambia un file montato (configurazione,
-`security-headers.override.json`, `fonts/`, il file di `frontend.hostingInfo`) il deploy ricrea il container
+`fonts/`, il file di `frontend.hostingInfo`) il deploy ricrea il container
 che lo legge, anche con l'immagine invariata. Le sezioni di
 `global-settings.json` che il build del frontend legge (`project`, `Localization`, `site`, `Features`, `Api`; mai il `.local`: niente segreti) passano
 al build come ARG `BR1_PROJECT_JSON` e finiscono in `environment.ts`. Le calcola `br1_project_json` in
@@ -116,13 +126,12 @@ lingue supportate (sezione `Localization`) per SEO e `environment.ts`: non servo
 | `Localization.SupportedLanguages` | `[DefaultLanguage]` | Lingue supportate, codici a due lettere; deve includere `DefaultLanguage`. Per ognuna servono i cataloghi i18n e i testi legali |
 | `site.description` | — | Descrizione per-lingua `{ it, en, … }` (SEO, footer, social); build usa la lingua default, SSR localizza |
 | `Api.Prefix` | `/api` | Primo segmento degli indirizzi delle API visti dal browser (un segmento, minuscolo). Letto da build, Node SSR, proxy di sviluppo e backend; come `Features`, nel `.local` o in una variabile d'ambiente ferma build, deploy o backend. Non deve coincidere con una lingua, una pagina, un percorso del server Node o una rotta del backend |
-| `Backup.Retention` | assente | Quante copie tiene `scripts/backup.sh` (1-3650). Dichiararlo accende il backup prima di ogni pubblicazione del backend e la sezione «Copie di sicurezza» della Privacy Policy; vedi «Backup dei dati» sotto |
-| `Media.WebOptQuality` | `85` | Qualità WebP (1-100) dei blob ridimensionati con `?webopt=true`, letta da backend e Node SSR |
+| `Media.WebOptQuality` | `85` | Qualità WebP (1-100) dei blob ridimensionati con `?webopt=true`, letta dal backend |
 | `Notifications.HeartbeatSeconds` / `ReconnectDelaySeconds` | `25` / `5` | Keep-alive e ritardo di riconnessione dello stream SSE delle notifiche: un proxy che chiude le connessioni inattive prima di 25 secondi vuole un heartbeat più basso. Fra 1 e 300: fuori, il backend non parte |
 | `Custom` | `{}` | Valori liberi leggibili da backend (`IConfiguration["Custom:..."]`), Node SSR (`getBr1Settings().Custom`) e browser (`inject(APP_CUSTOM)`, sulle pagine rese dal server): niente segreti |
 | `Features.*` | `false` | Interruttori booleani: `Login` (riservato agli amministratori), `PublicLogin` (link in navbar e parte `login` nella Privacy Policy, vince su `Login`), `Mail`, `ErrorReporting`, `Forms`. Vivono qui e in nessun altro file: il frontend li compila, il server SSR esce se il file montato diverge da quelli compilati, il backend non parte con una qualunque chiave `Features`/`Features__*` da variabili d'ambiente o riga di comando (qualunque valore), il deploy si ferma con `Features` nel `.local`. Chiave sconosciuta, maiuscole diverse o valore non booleano fermano il build. Acceso senza configurazione nel `.local` = backend e deploy si fermano; configurazione senza flag = funzione spenta |
 
-> Struttura e aspetto (`navbar`, `footer`, `breadcrumb`, `tono`, `movimento`, `og`, l'effetto `smoke`, i colori `colori.brand`/`colori.sfondo`/`colori.palette`, il font) non stanno in `global-settings.json`: sono campi del design system attivo (`DesignSystemPreset`, `frontend/src/app/core/engine/design-system-presets.ts`), scelto o esteso in `frontend/src/app/site.ts` (`shell.designSystem`); vedi [frontend/README.md](frontend/README.md), capitolo «Design system e tema». Sono flag di `site.ts`, non estetici, `shell.showNotifications` e `isWebApp`; il link di login in navbar lo decide `Features.PublicLogin` in `global-settings.json`. L'icona di brand nella navbar è `ShellNavResolver.brandIcon` in `nav.ts`, dato risolto a runtime (SE mostrarla lo decide `marchio.icona` del design system). Tema e font si compilano al build: un cambio al design system vuole un nuovo build (o, in sviluppo, il riavvio del dev server).
+> Struttura e aspetto (`navbar`, `footer`, `breadcrumb`, `tono`, `movimento`, `og`, l'effetto `smoke`, i colori `colori.brand`/`colori.sfondo`/`colori.palette`, il font) non stanno in `global-settings.json`: sono campi del design system attivo (`DesignSystemPreset`, `frontend/src/app/core/engine/design-system-presets.ts`), scelto o esteso in `frontend/src/app/site.ts` (`shell.designSystem`); vedi [frontend/README.md](frontend/README.md), capitolo «Design system e tema». Sono flag di `site.ts`, non estetici, `shell.showNotifications` e `isWebApp`; il link di login in navbar lo decide `Features.PublicLogin` in `global-settings.json`. L'icona di brand nella navbar è `ShellNavResolver.brandIcon` in `nav.ts`, dato risolto a runtime (SE mostrarla lo decide `navbar.marchio.icona` del design system). Tema e font si compilano al build: un cambio al design system vuole un nuovo build (o, in sviluppo, il riavvio del dev server).
 
 ### `global-settings.local.json` — pubblicazione + segreti (gitignored)
 
@@ -149,7 +158,9 @@ lingue supportate (sezione `Localization`) per SEO e `environment.ts`: non servo
 > (X-Frame-Options, X-Content-Type-Options, Referrer-Policy, HSTS, Permissions-Policy, CSP) sono
 > uguali per ogni progetto: vivono in `security-headers.json` (file del template, montato in
 > entrambi i container e letto da backend e Node SSR). Appartiene al template, non al progetto figlio: lo riceve e lo aggiorna col merge dal template. Le
-> estensioni del progetto (domini della CSP, voci della Permissions-Policy) vanno in `security-headers.override.json`. In
+> estensioni del progetto non passano dal deploy: gli host di terzi stanno nelle voci di `CONSENT_MAP`, parole chiave e Permissions-Policy in
+> `frontend/security-headers.override.json`, e le compone il build del frontend (`npm run build`, lo stesso dentro il Dockerfile), che le
+> mette nell'immagine. Nessun mount, nessun ARG: un deploy senza Docker ha la stessa CSP. In
 > `global-settings` resta la sicurezza del progetto e nient'altro: `ApiConfig`, `CorsOrigins`, `BehindProxy`, `Token`.
 
 `BACKEND_ORIGIN` (`http://backend:8080`) resta una variabile d'ambiente del compose: è l'indirizzo Docker-interno del backend, non una scelta di configurazione utente. Stesso trattamento, direzione opposta, per `Frontend__Origin` (`http://frontend:3000`, sezione `Frontend` del backend, convenzione .NET `Frontend:Origin`): l'indirizzo Docker-interno del frontend, che serve a `SitemapNotifier` per invalidare la cache di `/sitemap.xml` dopo una scrittura su un catalogo `dynamicParams` (dettaglio in [backend/README.md](backend/README.md)).
@@ -178,7 +189,7 @@ Stessa logica del frontend sopra: non stanno in `global-settings.json`, si impos
 
 | Chiave | Default | Descrizione |
 |---|---|---|
-| `BLOB_WEBOPT_CACHE_MAX_MB` | `500` | Cap della `MemoryCache` in-process che tiene i blob ridimensionati/riconvertiti al volo (`GET /blob/{slug}?webopt=true`) — dedicata, separata dalla `IMemoryCache` condivisa usata per i JSON di config. Superato il tetto, l'eviction è automatica (nativa di `MemoryCache`, non uno sweep a orario come `IMAGE_CACHE_MAX_MB`). Dettaglio in [backend/README.md](backend/README.md) § `EngineBlobController` |
+| `Media__WebOptCacheMaxMb` | `500` | Il valore di `Media.WebOptCacheMaxMb` (in `global-settings.json` o nel `.local`, come ogni altra chiave; la variabile serve solo a cambiarlo per un container). La vecchia `BLOB_WEBOPT_CACHE_MAX_MB` non si legge più. Cap della `MemoryCache` in-process che tiene i blob ridimensionati/riconvertiti al volo (`GET /blob/{slug}?webopt=true`) — dedicata, separata dalla `IMemoryCache` condivisa usata per i JSON di config. Superato il tetto, l'eviction è automatica (nativa di `MemoryCache`, non uno sweep a orario come `IMAGE_CACHE_MAX_MB`). Dettaglio in [backend/README.md](backend/README.md) § `EngineBlobController` |
 
 ### Font custom (opzionale)
 
@@ -230,15 +241,13 @@ Frontend e backend sono disaccoppiati: puoi pubblicarli insieme o uno alla volta
 > - **`Security.BehindProxy` non `true`** → avviso non bloccante: dietro nginx il Node SSR non si fiderebbe degli `X-Forwarded-For` del proxy, e il rate limiter conterebbe tutti gli utenti come un unico IP (quello del proxy), condividendo lo stesso budget di 500 req/min. Impostalo a `true` se usi un proxy; ignora l'avviso se esponi il sito senza proxy.
 > - **Porta su `127.0.0.1` con Docker Engine sotto la 28** → avviso non bloccante: lì il bind su loopback non isola la porta dalla rete locale. Aggiorna Docker.
 
-> Checklist di pre-lancio (automatico, non bloccante): promemoria incorporati nello script invece che in un documento a parte — un file che nessuno riapre non serve a niente il giorno del deploy vero. Avvisa (senza fermarsi) se `project.name` è ancora il default `"App"`, se `backend/data/identity.json` è ancora l'identità di esempio del template (Esempio S.r.l., `@esempio.it`: finirebbe in footer, pagine legali, JSON-LD e `security.txt`), e se non ha nome e recapito del titolare del trattamento (la Privacy Policy composta dall'Engine resta senza titolare; se l'identità arriva da un `IIdentityStore` o la Privacy è un testo tuo, ignoralo). `deploy-release.sh` verifica `project.name` e basta: nel modello artifact-based non c'è sorgente sulla VPS, `identity.json` non è lì da controllare.
+> Checklist di pre-lancio (automatico, non bloccante): promemoria incorporati nello script invece che in un documento a parte — un file che nessuno riapre non serve a niente il giorno del deploy vero. Avvisa (senza fermarsi) se `project.name` è ancora il default `"App"`. L'identità non la legge: il deploy non sa da dove arriva (il file, `ComposeIdentityAsync`, uno `IIdentityStore` del progetto). La controlla il sito: senza il nome o un'email del titolare `GET /identity` risponde 503 e il Node SSR in produzione si rifiuta di partire (exit 1), quindi l'healthcheck del deploy fallisce da solo. `deploy-release.sh` fa lo stesso controllo su `project.name`.
 
 > Password SMTP fuori dal disco: `docker-compose.yml` dichiara un passthrough `Mail__Password` (convenzione .NET: `Mail:Password`). Esportandola nell'ambiente prima del deploy (`export Mail__Password='...'; ./scripts/deploy.sh`), il backend la legge con precedenza sul JSON montato e la password non finisce mai nel file su disco. Se la variabile non è impostata vale il valore (eventuale) di `Mail.Password` nel `.local`.
 
 Il frontend gira su Node SSR: serve l'app Angular e proxya `/api/*` al backend sulla rete Docker interna, iniettando l'API key lato server.
 
-> `security-headers.override.json` si monta senza che Docker lo crei (`create_host_path: false`): se manca, il deploy scrive un file vuoto `{}` (la CSP resta quella del template). Una **cartella** con quel nome, rimasta da un deploy vecchio (quando il mount di un file assente la creava), ferma il deploy: va tolta a mano e sostituita col file del progetto, o con `{}`.
-
-> Utenti dei container: il codice delle immagini è di root, in sola lettura per l'utente che le fa girare. Il backend (`appuser`, UID 1000, invariato perché proprietario dei volumi esistenti) scrive solo in `/app/uploads` e `/app/db`; il frontend (`app`, UID/GID 10001) scrive solo nella cache delle immagini, sul volume `<progetto>_image-cache` montato in `/app/cache`. Il compose monta i container in sola lettura (`read_only: true`) con `/tmp` in memoria: un dato del progetto va in una sottocartella di `/app/db`, mai altrove nel filesystem del container, dove la scrittura fallisce con `Read-only file system`. Un volume diverso montato per `IMAGE_CACHE_DIR` va reso scrivibile dall'UID 10001.
+> Utenti dei container: il codice delle immagini è di root, in sola lettura per l'utente che le fa girare. Il backend (`appuser`, UID 1000, invariato perché proprietario dei volumi esistenti) scrive solo in `/app/uploads` e `/app/db`; il frontend (`app`, UID/GID 10001) scrive solo nella cache delle immagini, sul volume `<progetto>_image-cache` montato in `/app/cache`, e nello storico delle policy, sul volume `<progetto>_policy-tracking` montato in `/app/policy-tracking` (`POLICY_TRACKING_DIR`; fuori da Docker `frontend/.policy-tracking/`, gitignorata). Il compose monta i container in sola lettura (`read_only: true`) con `/tmp` in memoria: un dato del progetto va in una sottocartella di `/app/db`, mai altrove nel filesystem del container, dove la scrittura fallisce con `Read-only file system`. Un volume diverso montato per `IMAGE_CACHE_DIR` va reso scrivibile dall'UID 10001.
 
 Come funziona `scripts/deploy.sh`, in breve:
 1. **Build + preflight isolato**: costruisce le nuove immagini (incluso `npm run lint`, con `--pull`: le immagini base `node` e `dotnet` si riscaricano invece di restare vecchie in cache) e le avvia in una **copia usa-e-getta su porte effimere** (`FRONTEND_PORT=0`/`BACKEND_PORT=0`: niente collisioni con la produzione), attendendo che diventino **sane** tramite gli HEALTHCHECK dei Dockerfile (`--wait`). Se la build non compila **o** non parte sana, ci si ferma qui e il sito attuale **resta intatto**.
@@ -329,21 +338,35 @@ Nota: la porta pubblicata riguarda la porta sull'host e nient'altro. Il containe
 Lo script esegue anche un controllo intelligente sulle porte: legge le etichette (`com.docker.compose.project`) dei container Docker per capire se una porta occupata appartiene allo stesso progetto (che sta per essere aggiornato) o a un altro progetto, prevenendo conflitti incrociati.
 Con `--no-cache` forza la ricostruzione delle immagini partendo da zero.
 
+## Pubblicare senza Docker
+
+Docker e gli script non aggiungono niente al sito che il build non abbia già: il Dockerfile del frontend esegue `npm run build` come lo si esegue a mano, e la CSP (template + `frontend/security-headers.override.json` + host di `CONSENT_MAP`) esce dal build. Chi pubblica altrove (un altro hosting, un processo di sistema) builda il frontend con `npm run build`, avvia `node dist/app/server/server.mjs` e il backend con `dotnet`, e deve occuparsi da sé solo di ciò che qui fanno compose e script:
+- **i file della radice** che il server legge all'avvio (`global-settings.json` col `.local`, `security-headers.json`, il file dei fatti dell'installazione, `fonts/`): accanto alla cartella di lavoro o indicati con le variabili (`GLOBAL_SETTINGS_PATH`, `SECURITY_HEADERS_PATH`, `HOSTING_INFO_PATH`, `FONTS_DIR`). Lanciato da `frontend/` di un clone li trova da sé;
+- **lo storico delle policy**, `POLICY_TRACKING_DIR`: l'equivalente del volume `<progetto>_policy-tracking`, cioè `legal-versions.json` (date e impronte delle pagine legali) e `legal-archive/` (il testo di ogni versione pubblicata, mostrato da «Versioni precedenti»). È l'unico stato del frontend che non si ricostruisce: perso, ogni pagina legale riparte con la data del giorno e l'archivio vuoto. Va in una cartella **fuori da quella del deploy** (che un aggiornamento sostituisce), scrivibile dall'utente del processo Node, usata da un solo processo per sito, e **nelle copie di sicurezza**: `backup.sh` copre solo i volumi Docker. Senza la variabile il server usa `frontend/.policy-tracking/`, buona solo in sviluppo;
+- **il backup** dei dati del backend (le cartelle `uploads` e `db` accanto al backend, se il progetto le usa) e dello storico delle policy, con la stessa conservazione di `Backup` in `global-settings.json`, che la Privacy dichiara.
+
+Il dettaglio (tabella dei file e delle variabili) è in [frontend/README.md](frontend/README.md) «Build e avvio senza Docker».
+
 ## Backup dei dati (`scripts/backup.sh`)
 
-I dati che sopravvivono ai deploy vivono in due volumi Docker: `<progetto>_uploads-data` (file caricati) e `<progetto>_db-data`. Lo script `scripts/backup.sh` ne produce archivi `.tar.gz` datati con retention automatica.
+I dati che sopravvivono ai deploy vivono in tre volumi Docker: i dati del progetto, `<progetto>_uploads-data` (file caricati) e `<progetto>_db-data`, e lo storico delle policy, `<progetto>_policy-tracking` (montato dal solo frontend). Lo script `scripts/backup.sh` ne produce archivi `.tar.gz` datati, uno per volume, con retention automatica: lo storico delle policy finisce in un archivio suo (`policy-tracking-AAAAmmGG-HHMMSS.tar.gz`), separato da quelli dei dati del progetto, con la stessa rotazione (`Retention`, `MaxDays`).
 
 > Gli archivi contengono dati personali (account, file caricati): nascono leggibili dal solo proprietario (`umask 077`), in una cartella `0700`, e appartengono all'utente che lancia lo script (con Docker rootless lo sono già senza `chown`). Il ripristino passa da un `docker run` come quello sotto.
 
-> Consistenza: i container restano in esecuzione, senza stop. `uploads-data` si archivia così com'è, dal volume montato in sola lettura: gli slug sono immutabili, un file caricato non viene mai riscritto (vedi backend/README.md § `FileBlobStore`). In `db-data` (il database SQLite `app.db` con la proprietà dei file caricati, più le entità che il progetto aggiunge ad `AppDbContext`) ogni database SQLite passa dall'API di backup di SQLite (`.backup`, con l'utente proprietario dei dati), che dà una copia coerente anche con scritture in corso e in modalità WAL; gli altri file del volume si copiano. `sqlite3` si scarica a ogni backup in un container `alpine` effimero. Se il progetto passa a un altro database (es. PostgreSQL) la copia coerente è il suo strumento nativo (`pg_dump`).
+> Consistenza: i container restano in esecuzione, senza stop. `uploads-data` si archivia così com'è, dal volume montato in sola lettura: gli slug sono immutabili, un file caricato non viene mai riscritto (vale per uno store su disco del progetto che rispetti la regola del contratto `IBlobStore`, vedi backend/README.md § `IBlobStore<TDetails>`; lo store demo del template tiene i file in memoria e il volume resta vuoto). In `db-data` (il database SQLite del progetto, se ne ha uno: il template non ne usa e il volume resta vuoto) ogni database SQLite passa dall'API di backup di SQLite (`.backup`, con l'utente proprietario dei dati), che dà una copia coerente anche con scritture in corso e in modalità WAL; gli altri file del volume si copiano. `policy-tracking` si archivia così com'è, dal volume montato in sola lettura, come `uploads-data`. `sqlite3` si scarica in un container `alpine` effimero, solo quando nel volume c'è un database SQLite: senza, non scarica nessun pacchetto. Se il progetto passa a un altro database (es. PostgreSQL) la copia coerente è il suo strumento nativo (`pg_dump`).
 
 ```bash
-./scripts/backup.sh                  # backup in ./backups, tiene Backup.Retention archivi per volume (14 se non è dichiarato)
-RETENTION=30 ./scripts/backup.sh     # cambia quanti archivi tenere (è un conteggio, non giorni); vince su Backup.Retention
+./scripts/backup.sh                  # backup in ./backups, tiene Backup.Retention archivi per volume, non più vecchi di Backup.MaxDays giorni
+./scripts/backup.sh db-data          # solo i volumi nominati (uploads-data, db-data, policy-tracking)
 BACKUP_DIR=/mnt/dati ./scripts/backup.sh
+./scripts/backup.sh --help
 ```
 
-Il numero di archivi sta in `global-settings.json`, blocco `Backup` (`"Backup": { "Retention": 14 }`), ed è la stessa fonte che la Privacy Policy usa per la sezione «Copie di sicurezza». **Dichiararlo attiva il backup nel deploy**: `deploy.sh` e `deploy-release.sh` lanciano `backup.sh` (con quel numero come `RETENTION`) prima di pubblicare il backend, dopo il preflight e prima di toccare configurazione e container; un backup fallito ferma il rilascio e la produzione resta com'è (`--no-backup` pubblica comunque, con un avviso), e al primo deploy, senza ancora volumi, viene saltato. Nessun container in più. Senza il blocco il deploy non fa nessun backup e la policy non parla di backup; lanciare `backup.sh` a mano resta possibile e tiene 14 archivi. Per copie periodiche, oltre a quella di ogni rilascio, serve il cron qui sotto.
+Il numero di archivi e la loro età massima stanno in `global-settings.json` (o nel `.local` di un server), blocco `Backup` (`"Backup": { "Retention": 14, "MaxDays": 30 }`; `Retention` da 1 a 3650 copie, `MaxDays` da 1 a 3650 giorni, assente = conta solo `Retention`), ed è la stessa fonte che la Privacy Policy usa per la sezione «Copie di sicurezza». **Dichiararlo attiva il backup nel deploy**: `deploy.sh` e `deploy-release.sh` lanciano `backup.sh` sui volumi del lato che pubblicano (`uploads-data` e `db-data` col backend, `policy-tracking` col frontend), dopo il preflight e prima di toccare configurazione e container; un backup fallito ferma il rilascio e la produzione resta com'è (`--no-backup` pubblica comunque, con un avviso), e al primo deploy, senza ancora volumi, viene saltato. Nessun container in più. Senza il blocco il deploy non fa nessun backup e la policy non parla di backup, e `backup.sh` lanciato a mano si ferma senza fare copie: una conservazione che la policy non dichiara non la sceglie lo script. Copie ed età massima le dice solo `Backup`, letto come il deploy (`global-settings.json` più `global-settings.local.json` fusi e controllati): nessuna variabile d'ambiente le cambia, così la Privacy Policy e le copie dicono la stessa cosa (`RETENTION` e `MAX_DAYS` rimaste in un cron sono ignorate, con un avviso).
+
+`backup.sh` esce con un codice diverso da zero, e il cron lo scrive nel log, se Docker non risponde, se la copia di un volume fallisce o se manca un volume di cui in `BACKUP_DIR` ci sono già archivi (il progetto Docker ha cambiato nome, o il volume è stato rimosso): in quel caso i dati non sono più dove lo script li cerca, e non è un backup riuscito. Un volume che non c'è mai stato (primo deploy, o un lato mai pubblicato) si salta con un avviso.
+
+**Con `MaxDays` il cron è un passo richiesto.** La Privacy Policy promette che nessuna copia è più vecchia di `MaxDays` giorni, ma le copie vecchie le toglie solo `backup.sh` quando gira: il deploy lo lancia solo sui volumi del lato che pubblica, e con pochi deploy, senza cron, una copia resterebbe ben oltre il termine scritto. Il deploy avvisa (senza fermarsi) se in `BACKUP_DIR` c'è già una copia più vecchia di `MaxDays` e se nel crontab di chi lo lancia (`crontab -l`) non c'è `backup.sh`; un backup pianificato altrove (un altro utente, `/etc/cron.d`, un timer systemd) da lì non si vede, e l'avviso si ignora. Lancialo almeno una volta al giorno, così nessuna copia supera il termine di più di un giorno.
 
 Pianificalo via cron (la cartella `backups/` è gitignorata; nel deploy bundle di una release lo script sta alla radice, `./backup.sh`):
 
@@ -351,12 +374,27 @@ Pianificalo via cron (la cartella `backups/` è gitignorata; nel deploy bundle d
 0 3 * * * cd /percorso/progetto && ./scripts/backup.sh >> backups/backup.log 2>&1
 ```
 
-Ripristino di un volume da un archivio (sovrascrive i dati; per `db-data` a backend fermo):
+> Cifratura e copia altrove (facoltative, non fatte dallo script): gli archivi sono `.tar.gz` in chiaro sullo stesso server dei dati, quindi un guasto del disco o un accesso al server li prende insieme al sito. Chi vuole di più li cifra e li porta fuori dopo il backup, nello stesso cron: ad esempio con [`age`](https://age-encryption.org) e una chiave pubblica (la privata resta fuori dal server), `age -r age1… -o f.tar.gz.age f.tar.gz && rm f.tar.gz`, poi `rclone copy backups/ remoto:backup-sito` o `rsync` verso un'altra macchina. Lo spazio remoto va tenuto con la stessa età massima (`rclone delete --min-age 30d`), o la Privacy Policy direbbe un tempo che le copie remote non rispettano.
+
+Ripristino di un volume da un archivio (sovrascrive i dati; per `db-data` a backend fermo, per `policy-tracking` a frontend fermo):
 
 ```bash
 docker run --rm -v <progetto>_uploads-data:/data -v "$PWD/backups":/b alpine \
   sh -c 'rm -rf /data/* && tar xzf /b/uploads-data-AAAAmmGG-HHMMSS.tar.gz -C /data'
 ```
+
+## Conservazione dei log dei container
+
+I log dei container (`docker compose logs`) sono i log applicativi del sito: col login acceso registrano ogni accesso (riuscito con l'identificativo dell'account, fallito con un'impronta del nome digitato, mai il nome stesso) e gli errori. Il compose li ruota **per dimensione** (`max-size` 10m, `max-file` 3), non per età: nessuno dei driver di log di Docker che scrivono su file (`json-file`, `local`) ha un'opzione di età, e su un sito con poco traffico 30 MB di log possono coprire anni. Per questo, senza altro, si dichiarano in `hosting-info` senza `conservazioneGiorni` e la Privacy dice solo che ruotano; all'avvio il frontend avvisa se il login è acceso e il log `applicazione` non ha una durata.
+
+Un limite in giorni lo dà un cron sul server, di root (i file stanno sotto `/var/lib/docker`), che svuota i log dei container del progetto a intervalli fissi: una volta alla settimana vuol dire che nessuna riga ha più di 7 giorni.
+
+```bash
+# ogni lunedì alle 4: i log dei container del progetto ripartono da zero (<progetto> = COMPOSE_PROJECT_NAME, lo stampa il deploy, o `docker compose ls`)
+0 4 * * 1 for c in $(docker ps -aq --filter label=com.docker.compose.project=<progetto>); do f=$(docker inspect -f '{{.LogPath}}' "$c"); [ -n "$f" ] && truncate -s 0 "$f" && rm -f "$f".*; done
+```
+
+Poi in `hosting-info` il log diventa `{ "tipo": "applicazione", "conservazioneGiorni": 7 }`, e la Privacy scrive la durata. `truncate` svuota il file che Docker tiene aperto (Docker continua a scriverci); `rm` toglie le rotazioni già chiuse (`.1`, `.2`). Il driver `journald` con `MaxRetentionSec` in `journald.conf` è l'alternativa, ma vuole il `logging` di `docker-compose.yml` cambiato, un file del template che al merge vince sul tuo: il cron non tocca file del progetto.
 
 ## Comandi utili
 

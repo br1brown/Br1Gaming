@@ -29,7 +29,7 @@ L'app è zoneless: non c'è `zone.js`, la change detection è guidata dai signal
 L'Engine inietta i meccanismi di base per l'Accessibilità (WCAG) e alcuni helper della shell già montati: un banner cookie integrato e un pulsante "torna su" (back-to-top) che compare dopo lo scroll. Non vanno istanziati né configurati.
 
 ### 5. Policy Pages Integrate
-Le pagine legali le costruisce l'Engine sotto `/policy/*`, dagli slot della sezione `legal` di `site.ts` (uno per pagina standard, valorizzato con un `PageType` del progetto): Privacy obbligatoria, Cookie Policy obbligatoria se il sito usa cookie o PWA, le altre se il loro slot è valorizzato. I testi vivono in `src/assets/legal/<pagina>/` come Markdown localizzati a pezzi (`intro`, parti legate a `Features` e a `COOKIE_MAP`, `outro`); il `PolicyComponent` li mette in fila e chiude con la sezione dell'identità del sito (`GET /identity`). Dettaglio in «Pagine legali (`legal`)».
+Le pagine legali le costruisce l'Engine sotto `/policy/*`, dagli slot della sezione `legal` di `site.ts` (uno per pagina standard, valorizzato con un `PageType` del progetto): Privacy obbligatoria, Cookie Policy obbligatoria se il sito usa cookie, PWA o login pubblico, le altre se il loro slot è valorizzato. Le frasi che dipendono dalle funzioni accese (dati di navigazione, posta, segnalazioni, statistiche, profilazione, Cookie Policy, Impegno o Dichiarazione di accessibilità, diritti e reclamo) sono testi dell'Engine e si aggiornano col merge; al progetto restano pochi Markdown in `src/assets/legal/<pagina>/` (l'introduzione e le finalità di login e modulo). Il `PolicyComponent` li mette in fila e chiude con la sezione dell'identità del sito (`GET /identity`, obbligatoria). Dettaglio in «Pagine legali (`legal`)».
 
 ### 6. Catalogo Design System (sempre in home)
 Perché è utile: chi valuta l'aspetto di un sito (un designer, un Art Director) di norma dovrebbe leggere il codice o entrare con le credenziali demo per capire che faccia ha il sistema.
@@ -49,7 +49,7 @@ Prima di scrivere una riga, tieni a mente una linea di confine. Ciò che vive so
 | `nav.ts` | Tuo | Le voci di menu (navbar/footer), risolte a runtime da `ShellNavService` (Engine) tramite l'injection token `SHELL_NAV_RESOLVER`: lo implementi tu, l'Engine lo consuma |
 | `app.component.ts` / `.html` | **Template** (scaffold: la **shell**, al merge vince il template) | Monta navbar, footer, cookie banner, fascia offline, back-to-top, pausa e smoke, e avvia `VersionCheckService.init()`. Non si modifica: un servizio sempre attivo di progetto (es. un handler di `NotificationStreamService`) va in un componente o servizio tuo. `<app-navbar>` resta figlio diretto di `app-root`: è l'host ad agganciarsi in cima con `navbar.fissa` |
 | `components/shared/**` (tranne `design-systems/engine/`) | Tuo | I TUOI componenti riusabili, legati al dominio del progetto (una card di prodotto, un widget specifico), o un bottone/canale in più che estende una base dell'Engine. Esempi vivi: `login-form/` estende `BaseLoginFormComponent` (Engine) con uno username visibile, vedi «Personalizzare il Login»; `user-nav/` è il menu utente, collegato da `shell.menuUtente` in `site.ts` (nome e forma liberi), vedi «Componenti Pronti all'Uso»; `design-systems/example.design-system.ts` estende il preset `muro` con `extendDesignSystem` e una palette propria, vedi «Preset di Design System: scegliere ed estendere» |
-| `core/services/**` | Tuo | `api.service.ts` (il client API che estendi con i tuoi endpoint), `auth.service.ts` (`AuthService`, la sessione tipizzata sul tuo `SessionInfo`), `cookie-registry.ts` (`COOKIE_MAP`) |
+| `core/services/**` | Tuo | `api.service.ts` (il client API che estendi con i tuoi endpoint), `auth.service.ts` (`AuthService`, la sessione tipizzata sul tuo `SessionInfo`), `consent-registry.ts` (`CONSENT_MAP`) |
 | `core/dto/**` | Tuo | `session.dto.ts` allineato a mano al record C#; `auth.dto.ts` riesporta i tipi del login dell'Engine |
 | `pages/**` | Tuo | Le schermate, ognuna estende `PageBaseComponent` |
 | `styles/**` | Tuo (entry `styles.scss`) | Stili globali: parti da `styles.scss`, i tuoi partial in `styles/app/`. `styles/engine/` è dell'Engine e non si tocca |
@@ -216,13 +216,13 @@ Per passare qualcosa a una pagina ci sono quattro canali, tutti letti come input
 
 ### Aspetto & i18n
 
-Il colore del brand (`colori.brand`, letto nel codice come `ContestoSito.config.colorTema`) e il resto dell'aspetto li decide il design system attivo (`shell.designSystem`), compilato nel CSS in build. Per validare un contrasto c'è `calcContrastRatio()` in `core/engine/utils/color.ts` (modello WCAG 2.1). Le stringhe del progetto e le sovrascritture vanno in `addon.{lang}.json`, che ha la precedenza su `basic` (Engine, mai toccato); la lingua si cambia navigando alla rotta dell'altra lingua, come fa il selettore della navbar. Vedi «Design system e tema», «Usare il tema nel codice», «Internazionalizzazione (i18n)», «Lingua a Runtime».
+Il colore del brand (`colori.brand`, letto nel codice come `ContestoSito.config.aspetto.colori.brand`) e il resto dell'aspetto li decide il design system attivo (`shell.designSystem`), compilato nel CSS in build. Per validare un contrasto c'è `calcContrastRatio()` in `core/engine/utils/color.ts` (modello WCAG 2.1). Le stringhe del progetto e le sovrascritture vanno in `addon.{lang}.json`, che ha la precedenza su `basic` (Engine, mai toccato); la lingua si cambia navigando alla rotta dell'altra lingua, come fa il selettore della navbar. Vedi «Design system e tema», «Usare il tema nel codice», «Internazionalizzazione (i18n)», «Lingua a Runtime».
 
 ### Servizi & componenti
 
-Estendi il client API aggiungendo path e metodo pubblico in `api.service.ts` (con `{ silent: true }` per gestire l'errore con una UI tua); accendi le notifiche realtime con il campanellino via `shell: { showNotifications: true }`; registri un cookie o una voce di Web Storage aggiungendo una riga a `COOKIE_MAP`; adatti il DTO di sessione in `core/dto/session.dto.ts` (allineato a mano al record C#); i DTO del login sono dell'Engine. Ricette rapide: [AGENTS.md](../AGENTS.md#aggiungere-un-endpoint-al-client) (endpoint), [AGENTS.md](../AGENTS.md#persistere-dati-lato-client-cookie-web-storage-consenso) (cookie/Web Storage).
+Estendi il client API aggiungendo path e metodo pubblico in `api.service.ts` (con `{ silent: true }` per gestire l'errore con una UI tua); accendi le notifiche realtime con il campanellino via `shell: { showNotifications: true }`; registri un cookie o una voce di Web Storage aggiungendo una riga a `CONSENT_MAP`; adatti il DTO di sessione in `core/dto/session.dto.ts` (allineato a mano al record C#); i DTO del login sono dell'Engine. Ricette rapide: [AGENTS.md](../AGENTS.md#aggiungere-un-endpoint-al-client) (endpoint), [AGENTS.md](../AGENTS.md#persistere-dati-lato-client-cookie-web-storage-consenso) (cookie/Web Storage).
 
-Per comporre le UI riusi le direttive dichiarative (`[appPage]` per i link interni, `[appImgRender]`/`[appQrContent]` per immagini e QR generati, `[appContextMenu]` per i menu contestuali), la pipe `markdown` (sanitizzata), l'editor `app-markdown-editor` e i componenti pronti (`app-link-badge` e le famiglie azione/contatto). Per una modale di progetto c'è `notify.modal()` (Modal di Bootstrap: focus trap, Escape, backdrop e `canClose`, stesso `NotificationService` di messaggi e toast; con `title` disegna da sé l'intestazione e la X di chiusura e con `actions` il piè coi pulsanti, descritti come le voci di un menu contestuale: così tutte le modali sono uguali; con intestazione e piè del servizio il corpo scorre e i pulsanti restano in basso (`scrollable: false` per toglierlo); `key` impedisce due istanze, `owner` la chiude con il componente che l'ha aperta, `afterClosed` dice come si è chiusa), per le modifiche non salvate `LeaveGuardService` (consultato dal `canDeactivate` di ogni pagina e da `beforeunload`), per il tempo relativo `formatter.relativeTime`, per le animazioni JS `injectPrefersReducedMotion()`, per le mappe `ContactUrl.maps`, per le card che si sollevano la classe `lift-on-hover`. La PWA si attiva con `isWebApp`. Vedi «Aggiungere un Endpoint», «Errori Silenziosi per UI Custom», «NotificationStreamService», «Aggiungere voci in `COOKIE_MAP`», «DTO di Sessione e Login», «`[appPage]`», «Directive di Rendering Dichiarativo», «Editor Markdown», «Componenti di Azione», «Componenti di Contatto».
+Per comporre le UI riusi le direttive dichiarative (`[appPage]` per i link interni, `[appImgRender]`/`[appQrContent]` per immagini e QR generati, `[appContextMenu]` per i menu contestuali), la pipe `markdown` (sanitizzata), l'editor `app-markdown-editor` e i componenti pronti (`app-link-badge` e le famiglie azione/contatto). Per una modale di progetto c'è `notify.modal()` (Modal di Bootstrap: focus trap, Escape, backdrop e `canClose`, stesso `NotificationService` di messaggi e toast; con `title` disegna da sé l'intestazione e la X di chiusura e con `actions` il piè coi pulsanti, descritti come le voci di un menu contestuale: così tutte le modali sono uguali; con intestazione e piè del servizio il corpo scorre e i pulsanti restano in basso (`scrollable: false` per toglierlo); `key` impedisce due istanze, `owner` la chiude con il componente che l'ha aperta, `afterClosed` dice come si è chiusa), per le modifiche non salvate `LeaveGuardService` (consultato dal `canDeactivate` di ogni pagina e da `beforeunload`), per il tempo relativo `formatter.relativeTime`, per le animazioni JS `injectPrefersReducedMotion()`, per le mappe `ContactUrl.maps`, per le card che si sollevano la classe `lift-on-hover`. La PWA si attiva con `isWebApp`. Vedi «Aggiungere un Endpoint», «Errori Silenziosi per UI Custom», «NotificationStreamService», «Aggiungere voci in `CONSENT_MAP`», «DTO di Sessione e Login», «`[appPage]`», «Directive di Rendering Dichiarativo», «Editor Markdown», «Componenti di Azione», «Componenti di Contatto».
 
 ### Bundling & build (`angular.json`)
 
@@ -258,7 +258,7 @@ Per l'URL canonico della pagina corrente (condivisioni, link assoluti, `<link re
 
 ## 🔐 Sistema di Autenticazione (JWT)
 
-**Scadenza della sessione.** Il JWT ha una durata (`Security.Token.ExpirationSeconds`): il cookie scade con lui e allo scadere `SessionStateService` toglie lo stato della sessione. `SessionExpiryNoticeService` (Engine, attivato da `app.config.ts`) la rende visibile: due minuti prima un avviso con il pulsante **«Resta connesso»** (WCAG 2.2.1: il limite di tempo lo prolunga l'utente), che chiama `POST /session/refresh` (`SessionRefreshService`) e mette nel cookie un token nuovo, stessi dati e nuova scadenza; il toast resta finché non si sceglie. Il rinnovo ha un tetto, `ExpirationSeconds × 9,5` dal login (7 ore e 55 con i 50 minuti di serie, non configurabile: segue la durata del token): oltre, il backend risponde `403` e l'avviso dice di salvare e accedere di nuovo. Alla scadenza un toast e, se la pagina corrente è `requiresAuth`, lo stesso redirect al login del guard, con `returnUrl` (si torna alla pagina, parametri compresi). Una sessione che il server respinge (`401` su una chiamata partita da loggati: sessione revocata da `DELETE /me/data` o da un logout con effetto sul server) vale come una scadenza: `apiErrorInterceptor` la toglie con `SessionStateService.clear('rejected')`, e seguono lo stesso toast e lo stesso ritorno al login. In quel caso la modale d'errore 401 non compare: l'avviso di scadenza basta, anche per le altre chiamate in volo respinte subito dopo. Un logout voluto non produce niente; con una vita residua sotto i due minuti l'avviso è saltato. Testi `sessioneScadeTraAvviso` (con `{0}` = minuti), `sessioneProlunga`, `sessioneProlungata`, `sessioneNonProlungabile`, `sessioneProlungaErrore`, `sessioneScadutaAvviso`.
+**Scadenza della sessione.** Il JWT ha una durata (`Security.Token.ExpirationSeconds`): il cookie scade con lui e allo scadere `SessionStateService` toglie lo stato della sessione. `SessionExpiryNoticeService` (Engine, attivato da `app.config.ts`) la rende visibile: due minuti prima un avviso con il pulsante **«Resta connesso»** (WCAG 2.2.1: il limite di tempo lo prolunga l'utente), che chiama `POST /session/refresh` (`SessionRefreshService`) e mette nel cookie un token nuovo, stessi dati e nuova scadenza; il toast resta finché non si sceglie. Prolungare è un'azione semplice anche da tastiera: all'apertura dell'avviso il focus va su «Resta connesso» (Invio prolunga, Escape chiude), e alla chiusura torna dov'era; se il rinnovo non riesce il focus resta sul pulsante, per riprovare. Il rinnovo ha un tetto, `ExpirationSeconds + 10 × (ExpirationSeconds − 120 s)` (al massimo 20 ore) dal login (8 ore e 50 con i 50 minuti di serie, almeno dieci proroghe complete, non configurabile: segue la durata del token): oltre, il backend risponde `403` e l'avviso dice di salvare e accedere di nuovo. Alla scadenza un toast e, se la pagina corrente è `requiresAuth`, lo stesso redirect al login del guard, con `returnUrl` (si torna alla pagina, parametri compresi). Una sessione che il server respinge (`401` su una chiamata partita da loggati: sessione revocata da `DELETE /me/data` o da un logout con effetto sul server) vale come una scadenza: `apiErrorInterceptor` la toglie con `SessionStateService.clear('rejected')`, e seguono lo stesso toast e lo stesso ritorno al login. In quel caso la modale d'errore 401 non compare: l'avviso di scadenza basta, anche per le altre chiamate in volo respinte subito dopo. Un logout voluto non produce niente; con una vita residua sotto i due minuti l'avviso è saltato. Testi `sessioneScadeTraAvviso` (con `{0}` = minuti), `sessioneProlunga`, `sessioneProlungata`, `sessioneNonProlungabile`, `sessioneProlungaErrore`, `sessioneScadutaAvviso`.
 
 Il login è opzionale e si accende in `Features` di `global-settings.json` (letto a compilazione e scritto in `environment.features`), con `Security.Token.SecretKey` (`global-settings.local.json`) come requisito:
 - `Features.Login`: login riservato agli amministratori. La pagina esiste ma non è linkata in navbar, e la Privacy Policy non ne parla.
@@ -336,7 +336,7 @@ I contratti di autenticazione vivono fuori da `core/engine/**` (`src/app/core/dt
 
 | DTO | File | Cos'è |
 | :--- | :--- | :--- |
-| `SessionInfo` | `core/dto/session.dto.ts` | Payload del claim `session` del JWT, decodificato da `AuthService`. Corrisponde al record C# `SessionInfo` (`backend/Models/SessionInfo.cs`): i due vanno tenuti in sincronia **a mano** (niente codegen). |
+| `SessionInfo` | `core/dto/session.dto.ts` | Payload del claim `session` del JWT. Il browser non legge il token (sta nel cookie HttpOnly): il payload arriva nel `SessionState` di login, rinnovo e `GET /session`, lo tiene `SessionStateService` e lo leggi da `AuthService.session()`. Corrisponde al record C# `SessionInfo` (`backend/Models/SessionInfo.cs`): i due vanno tenuti in sincronia **a mano** (niente codegen). |
 | `LoginRequest` / `SessionState` | `core/engine/dto/auth.dto.ts` (Engine), riesportati da `core/dto/auth.dto.ts` | Body del login (`POST /auth/login`) e risposta di login e rinnovo (payload di sessione e scadenza; il token resta nel cookie): la forma la fissa l'Engine, che invia e legge. |
 
 Aggiungere un campo al profilo di sessione (es. `brandColor`) è un'unica modifica coordinata: il campo nel record C# e lo stesso campo qui in `SessionInfo`.
@@ -352,15 +352,15 @@ Aggiungere un campo al profilo di sessione (es. `brandColor`) è un'unica modifi
 | `FieldErrorDirective` (Engine, `core/engine/directives/field-error.directive.ts`) | `[appFieldError]="id-errore"` | Su un campo di form: `.is-invalid`, `aria-invalid` e `aria-describedby` verso il messaggio, insieme e solo a campo toccato (o form inviato con `markAllAsTouched`). `[appFieldHint]` aggiunge l'id di un testo d'aiuto sempre letto. Il messaggio lo mostra `app-field-error`, con la stessa condizione (`touched && invalid`). |
 | `BusyIconComponent` (Engine) | `app-busy-icon` | Glifo di un bottone che diventa spinner nello stesso box (il bottone non cambia misura). Il bottone porta `[disabled]` e `[attr.aria-busy]`: è il pattern di ogni azione asincrona (bottoni azione, login, upload). |
 | `EmptyStateComponent` (Engine) | `app-empty-state` | Lista, ricerca o filtro senza risultati: icona, messaggio (`titleKey`), spiegazione (`descriptionKey`) e un'azione proiettata per uscirne. `[compact]` dentro dropdown e card piccole. |
-| `MotionPauseComponent` (Engine, `core/engine/components/motion-pause/`) | `app-motion-pause` | Pulsante pausa/riprendi dello smoke (WCAG 2.2.2), sopra quello dei cookie; `sticky-bottom` fra `<main>` e footer, quindi si ferma da solo dove il footer inizia. La shell lo monta solo dove lo smoke si vede; nascosto col banner dei cookie aperto e con `prefers-reduced-motion`. Nessuna configurazione. |
-| `MotionToggleComponent` (Engine, `core/engine/components/motion-toggle/`) | `app-motion-toggle` | Interruttore «Animazione di sfondo» (WCAG 2.2.2): ferma o riprende l'effetto smoke e ricorda la scelta sul dispositivo (`AppearanceService.setSmokePaused`). **Non compare se il design system non accende lo smoke**: lo si mette dove serve (impostazioni, `addCustom` del footer) senza `@if`, e un sito senza effetto non ha un controllo che non fa niente. `[hint]="false"` toglie il testo d'aiuto. |
+| `MotionPauseComponent` (Engine, `core/engine/components/motion-pause/`) | `app-motion-pause` | Pulsante pausa/riprendi dello smoke (WCAG 2.2.2), sopra quello dei cookie; `sticky-bottom` fra `<main>` e footer, quindi si ferma da solo dove il footer inizia. La shell lo monta solo dove lo smoke si vede; nascosto col banner dei cookie aperto, con `prefers-reduced-motion`, con `movimento: 'fermo'` (lo smoke è un fotogramma immobile) e con le preferenze che tolgono lo smoke (contrasto elevato, colori forzati, meno trasparenze). Nessuna configurazione. |
+| `MotionToggleComponent` (Engine, `core/engine/components/motion-toggle/`) | `app-motion-toggle` | Interruttore «Animazione di sfondo» (WCAG 2.2.2): ferma o riprende l'effetto smoke e ricorda la scelta sul dispositivo (`AppearanceService.setSmokePaused`). **Non compare se il design system non accende lo smoke, se nessuna pagina lo mostra, con `movimento: 'fermo'` e con le preferenze che lo tolgono** (contrasto elevato, colori forzati, meno trasparenze): lo si mette dove serve (impostazioni, `addCustom` del footer) senza `@if`, e un sito senza effetto non ha un controllo che non fa niente. `[hint]="false"` toglie il testo d'aiuto. |
 | `SiteMapComponent` (Engine, `core/engine/components/site-map/`) | `app-site-map` | Mappa del sito in HTML (WCAG 2.4.5): l'elenco delle pagine pubbliche nella lingua corrente, anche fuori indice (`getSiteMapPages()`; riservate, login, rotte con `:param` e pagine con `inSiteMap: false` no; una pagina nuova compare da sola). **L'Engine la monta già da sé** come pagina e link nella fascia delle policy del footer (`legal.siteMap: false` la spegne): il componente serve solo a chi la vuole dentro una pagina sua. |
 | `LoadingComponent` (Engine) | `app-loading` | Blocco di contenuto in attesa (`[loading]`): spinner con `role="status"`, poi il contenuto proiettato. Per un bottone si usa `BusyIconComponent`. |
 | `ImgFallbackDirective` (Engine) | `img[appImgFallback]` | Per un `<img>` con `src` diretto: segnaposto neutro se il file non si carica (`[appAsset]` lo fa già da sé). Un'immagine decorativa (`alt=""`) invece sparisce. |
 | `OfflineBannerComponent` (Engine) | `app-offline-banner` | Fascia fissa in fondo allo schermo quando la rete del browser cade ("Sei offline…"), che diventa "Connessione ripristinata" per pochi secondi al ritorno; `role="status"`, annunciata senza interrompere. Distinta dall'errore API (backend giù ≠ telefono senza rete). Finché è visibile conta nella somma `--bottomBarOffset` su `<html>` (`BottomBarsService`), che i FAB (torna su, cookie) aggiungono al loro `bottom` per non finire coperti. Una barra tua fissa in fondo (un carrello, un totale) fa lo stesso con `appBarraFondo` (sotto). Montata dalla shell accanto al cookie banner; testi `offlineAvviso`/`offlineRipristinato`, sovrascrivibili in `addon.<lang>.json`. |
 | `BarraFondoDirective` (Engine, `core/engine/directives/bottom-bar.directive.ts`) | `[appBarraFondo]` | Una barra fissa in fondo allo schermo: la classe `barra-fondo` (fissa, area sicura dei telefoni, fondo del tema, ombra verso l'alto, nascosta in stampa) e la sua altezza nella somma `--bottomBarOffset`, così i FAB e lo `scroll-padding` del focus le restano sopra. Più barre si sommano. `<div appBarraFondo>…</div>` |
 | `NuovaSchedaDirective` (Engine, `core/engine/directives/new-tab.directive.ts`) | `a[appNuovaScheda]` | Un link verso fuori che apre una nuova scheda: `target="_blank"`, `rel="noopener noreferrer"` e in coda il testo nascosto «(si apre in una nuova scheda)» per chi usa uno screen reader. Con un valore (`[appNuovaScheda]="cond"`) decide link per link. La usano `app-nav-link`, `app-link-badge`, l'embed e le pagine legali; `[appPage]` fa lo stesso da sé sulle pagine esterne. `<a [href]="url" appNuovaScheda>Sito del fornitore</a>` |
-| `.velo-sfondo` (classe, Engine) | — | Un testo sopra l'effetto smoke o un'immagine: un velo del colore di fondo del tema (75%, `--veloSfondo` per cambiarlo) dietro al solo testo, che resta leggibile senza spegnere l'effetto. In `forced-colors` diventa il fondo di sistema. `<h1><span class="velo-sfondo px-2">Titolo</span></h1>` |
+| `.velo-sfondo` (classe, Engine) | — | Un testo sopra l'effetto smoke o un'immagine: un velo del colore di fondo del tema dietro al solo testo, che resta leggibile senza spegnere l'effetto. Sopra lo smoke copre quanto calcola il build per quello smoke, nel tono corrente: testo, titoli, testo attenuato, link e testi nei colori d'accento restano a 4.5:1 anche dove le nuvole sono più fitte (`--tone-velo`), e durante un cambio di pagina tiene la copertura più alta finché lo smoke vecchio svanisce. Altrove copre il 75%. `--veloSfondo` lo fissa a mano. In `forced-colors` diventa il fondo di sistema. `<h1><span class="velo-sfondo px-2">Titolo</span></h1>` |
 | `.testo-righe` (classe, Engine) | — | Testo semplice scritto dalle persone (note, descrizioni, condizioni): gli a capo di chi l'ha scritto restano (`white-space: pre-line`). Per un testo con formattazione, la pipe `markdown`. `<p class="testo-righe">{{ nota }}</p>` |
 | `.ultimo-a-filo` (classe, Engine) | — | Contenuto che non si scrive a mano (pipe `markdown`, `ng-content`) dentro un riquadro: l'ultimo blocco non lascia il suo margine sotto, dove su un HTML scritto a mano basterebbe `mb-0`. `<div class="ultimo-a-filo" [innerHTML]="descrizione | markdown"></div>` |
 | `.apribile` / `.freccia-apri` (classi, Engine) | — | Un `<details>` con la freccia che gira all'apertura al posto del marcatore del browser, ferma con "meno movimento". Una freccia in giù si capovolge, una verso destra (`fa-chevron-right`) scende. `<details class="apribile"><summary>Altro <i class="freccia-apri fa-solid fa-chevron-down" aria-hidden="true"></i></summary>…</details>` |
@@ -413,11 +413,11 @@ Per cambiare anche la logica (un altro endpoint, un campo aggiuntivo nel form, u
 
 ### Ciclo di vita della sessione
 
-Il token sta nel cookie `__Host-session`, scritto dal backend al login e al rinnovo: `HttpOnly` (nessuno script della pagina lo legge, nemmeno uno iniettato), `Secure`, `SameSite=Strict`, e il backend lo accetta solo da una richiesta della stessa origine (`Sec-Fetch-Site`). Il browser lo manda da sé a ogni chiamata `/api`, quindi nel client non c'è un header da scrivere. Al browser il backend restituisce lo stato della sessione (`SessionState`: il payload `SessionInfo` e la scadenza), che `SessionStateService` (Engine) ricorda in `localStorage` (voce `sessione` di `ENGINE_COOKIE_MAP`, scritta da `CookieConsentService` come ogni altra): sopravvive a F5, nuove schede e chiusura del browser, e all'avvio ogni scheda lo rilegge da lì (`AuthService.restoreSession()`) per disegnare subito navbar e guard, e lo fa confermare al server (`GET /session`, solo se ricorda una sessione: un visitatore anonimo non fa richieste in più). Lo stato non autentica niente: senza il cookie vale zero, e la conferma o il primo `401` lo tolgono, con l'avviso di sessione scaduta. Vale finché il JWT non scade (`Security.Token.ExpirationSeconds`, 50 minuti di serie, prolungabile dall'utente con «Resta connesso» fino a `ExpirationSeconds × 9,5` dal login, vedi «Scadenza della sessione») o l'utente esce. `SessionStateService` avvia un timer che toglie lo stato alla scadenza, e gestisce il limite JavaScript di 24 giorni con un rescheduling ricorsivo. Un client che non è il browser del sito (un'app, uno script) può ancora mandare il token in `Authorization: Bearer`: lo ottiene da `AuthService.GenerateToken` in un endpoint del progetto.
+Il token sta nel cookie `__Host-session`, scritto dal backend al login e al rinnovo: `HttpOnly` (nessuno script della pagina lo legge, nemmeno uno iniettato), `Secure`, `SameSite=Strict`, e il backend lo accetta solo da una richiesta della stessa origine (`Sec-Fetch-Site`). Il browser lo manda da sé a ogni chiamata `/api`, quindi nel client non c'è un header da scrivere. Al browser il backend restituisce lo stato della sessione (`SessionState`: il payload `SessionInfo` e la scadenza), che `SessionStateService` (Engine) ricorda in `localStorage` (voce `sessione` di `ENGINE_CONSENT_MAP`, scritta da `CookieConsentService` come ogni altra): sopravvive a F5, nuove schede e chiusura del browser, e all'avvio ogni scheda lo rilegge da lì (`AuthService.restoreSession()`) per disegnare subito navbar e guard, e lo fa confermare al server (`GET /session`, solo se ricorda una sessione: un visitatore anonimo non fa richieste in più). Lo stato non autentica niente: senza il cookie vale zero, e la conferma o il primo `401` lo tolgono, con l'avviso di sessione scaduta. Vale finché il JWT non scade (`Security.Token.ExpirationSeconds`, 50 minuti di serie, prolungabile dall'utente con «Resta connesso» fino a `ExpirationSeconds + 10 × (ExpirationSeconds − 120 s)` (al massimo 20 ore) dal login, vedi «Scadenza della sessione») o l'utente esce. `SessionStateService` avvia un timer che toglie lo stato alla scadenza, e gestisce il limite JavaScript di 24 giorni con un rescheduling ricorsivo. Un client che non è il browser del sito (un'app, uno script) può ancora mandare il token in `Authorization: Bearer`: lo ottiene da `AuthService.GenerateToken` in un endpoint del progetto.
 
 > Logout senza rete: la pagina esce subito, ma il cookie lo toglie solo il server. Finché `POST /session/logout` non arriva, `SessionLogoutService` tiene il logout in sospeso (chiave `sessione`) e lo riprova a tempo (da 15 secondi a 5 minuti), al ritorno della rete e alla prossima apertura del sito.
 
-> Più schede: il cookie è uno per tutto il browser, lo stato in memoria uno per scheda. Il logout raggiunge le altre schede alla loro prima chiamata: il cookie non c'è più, il server risponde `401` e la scheda lo tratta come una scadenza. Un login fatto in una scheda non viene cancellato dalla scadenza di uno stato più vecchio tenuto da un'altra. Una sessione oltre il tetto di `ExpirationSeconds × 9,5` va oltre l'Engine.
+> Più schede: il cookie è uno per tutto il browser, lo stato in memoria uno per scheda. Il logout raggiunge le altre schede alla loro prima chiamata: il cookie non c'è più, il server risponde `401` e la scheda lo tratta come una scadenza. Un login fatto in una scheda non viene cancellato dalla scadenza di uno stato più vecchio tenuto da un'altra. Una sessione oltre il tetto di `ExpirationSeconds + 10 × (ExpirationSeconds − 120 s)` (al massimo 20 ore) va oltre l'Engine.
 
 ### Gestione Errori di Login
 
@@ -447,7 +447,7 @@ Le rotte d'errore sono generate dall'Engine (`core/engine/routing.ts`):
 | :--- | :--- |
 | `**` (qualsiasi URL non riconosciuto) | rende `ErrorPageComponent` (404) direttamente, senza redirect, nella lingua del prefisso (`/en/…` in inglese): ogni lingua ha la sua |
 | `error/:errorCode` | mostra `ErrorPageComponent` con quel codice |
-| `error/offline`, `error/502`, `error/503`, `error/504` | Problemi di **disponibilità** della pagina che stava caricando (`isAvailabilityError` di `base-api.service.ts`, usata da `content.resolver.ts`): il resolver dei contenuti ci arriva da sé, con l'URL da ritentare nel query param `retry` (solo path interni; in query e non nello state perché in SSR il redirect è un 302 HTTP e un reload lo perderebbe), e `ErrorPageComponent` offre un bottone **Riprova** che torna a quell'URL (rilancia il resolver); senza `retry` (pagina aperta da sé) resta solo "Torna alla home". Tre situazioni, distinte da ciò che il browser vede: status 0 senza rete → "Sei offline" (dispositivo); status 0 con la rete → "Server non raggiungibile" (il server del sito non risponde: hosting, DNS); 502/504 dal proxy SSR (backend irraggiungibile o in timeout) e 503 dal backend (manutenzione, saturo) → "Servizio non disponibile" (il sito risponde, il backend no). Un 500 resta fuori: è un bug, segnalato da `ErrorReporting`, non un "riprova". **Lato server**: con `BACKEND_ORIGIN` configurato l'SSR chiama il backend direttamente, e un backend irraggiungibile (status 0 sul server) è un 502 come per il proxy: 302 verso `error/502?retry=…`, servita con status HTTP 502 (`getSeoStatusForPath`); `error/offline` chiesta al server risponde 503 con `Retry-After: 60`. Senza `BACKEND_ORIGIN` (`npm run start`, estrazione rotte in CI) le chiamate SSR sono rifiutate con `SsrBackendUnconfiguredError`, che **non** è un problema di disponibilità: contenuto vuoto e il browser ricarica dopo l'idratazione, come prima. Con la PWA attiva `error/offline` è la pagina che si vede aprendo senza rete un URL non in cache: il service worker serve la shell, il resolver fallisce, si finisce qui invece che su una pagina vuota. Chiavi `erroreOffline*`, `erroreIrraggiungibile*`, `erroreServizio*`, `riprovaAzione`. |
+| `error/offline`, `error/502`, `error/503`, `error/504` | Problemi di **disponibilità** della pagina che stava caricando (`isAvailabilityError` di `base-api.service.ts`, usata da `content.resolver.ts`): il resolver dei contenuti ci arriva da sé, con l'URL da ritentare nel query param `retry` (solo path interni; in query e non nello state perché in SSR il redirect è un 302 HTTP e un reload lo perderebbe), e `ErrorPageComponent` offre un bottone **Riprova** che torna a quell'URL (rilancia il resolver); senza `retry` (pagina aperta da sé) resta solo "Torna alla home". Tre situazioni, distinte da ciò che il browser vede: status 0 senza rete → "Sei offline" (dispositivo); status 0 con la rete → "Server non raggiungibile" (il server del sito non risponde: hosting, DNS); 502/504 dal proxy SSR (backend irraggiungibile o in timeout) e 503 dal backend (manutenzione, saturo) → "Servizio non disponibile" (il sito risponde, il backend no). Un 500 resta fuori: è un bug, segnalato da `ErrorReporting`, non un "riprova". **Lato server**: con `BACKEND_ORIGIN` configurato l'SSR chiama il backend direttamente, e un backend irraggiungibile (status 0 sul server) è un 502 come per il proxy: 302 verso `error/502?retry=…`, servita con status HTTP 502 (`classifyPagePath`, `server/page-status.ts`); `error/offline` chiesta al server risponde 503 con `Retry-After: 60`. Senza `BACKEND_ORIGIN` (`npm run start`, estrazione rotte in CI) le chiamate SSR sono rifiutate con `SsrBackendUnconfiguredError`, che **non** è un problema di disponibilità: contenuto vuoto e il browser ricarica dopo l'idratazione, come prima. Con la PWA attiva `error/offline` è la pagina che si vede aprendo senza rete un URL non in cache: il service worker serve la shell, il resolver fallisce, si finisce qui invece che su una pagina vuota. Chiavi `erroreOffline*`, `erroreIrraggiungibile*`, `erroreServizio*`, `riprovaAzione`. |
 | `error` | redirect a `error/500` |
 | `error/401` | redirect alla pagina di login (`slot.login`), se configurata |
 
@@ -494,17 +494,19 @@ Un 404 di pagina e un 404 di una `GET` falliscono con parole adatte al contesto,
 - **Analytics**: tracciamento e statistiche. Vogliono il consenso.
 - **Profiling**: pubblicità e profilazione. Vogliono il consenso.
 
-Nel banner Rifiuta, Accetta e Salva scelte hanno pari evidenza (tutti `btn-primary`, come chiedono le Linee guida cookie del Garante del 10/06/2021). La X di chiusura equivale a Rifiuta tutto, e il testo del banner (`introBannerCookie`) lo dice. Ogni switch, compreso quello dei tecnici facoltativi, parte spento (CGUE, Planet49). La scelta resta valida 180 giorni: il Garante non consente di riproporre il banner prima di sei mesi. `consent_log` è l'ultima scelta salvata sul dispositivo, non un registro con valore probatorio.
+Nel banner Rifiuta, Accetta e Salva scelte hanno pari evidenza (tutti `btn-primary`, come chiedono le Linee guida cookie del Garante del 10/06/2021). La X di chiusura equivale a Rifiuta tutto, e il testo del banner lo dice. Ogni switch, compreso quello dei tecnici facoltativi, parte spento (CGUE, Planet49). La scelta resta valida 184 giorni: il Garante non consente di riproporre il banner prima di sei mesi, e 184 giorni lo sono anche quando quattro mesi su sei ne hanno 31. `consent_log` è l'ultima scelta salvata sul dispositivo, non un registro con valore probatorio: un sito con voci Analytics o Profiling, che deve poter dimostrare il consenso (art. 7.1 GDPR), tiene un registro lato server (un endpoint di progetto che salva un identificativo pseudonimo, data, versione del sito, versione delle voci e categorie). Il primo livello del banner nomina anche i terzi che scrivono le voci soggette a consenso, presi dal `provider` delle voci di `CONSENT_MAP` (`CookieConsentService.thirdPartyProviders`).
 
-La scelta vale per le voci di allora. `consent_log` tiene un'impronta delle voci di `COOKIE_MAP` di ogni categoria soggetta a consenso (chiave e `provider`): quando un aggiornamento del sito aggiunge, toglie o rinomina una voce, o ne cambia il fornitore, al caricamento successivo quella categoria torna senza risposta e il banner la richiede; le altre scelte restano. Un consenso salvato prima delle impronte vale per le voci correnti: il primo aggiornamento non ripropone il banner a nessuno. Cambiare `descriptionKey` o `durationKey` non conta.
+Il testo del banner non è una frase fissa: lo compone l'Engine dalle voci attive, perché le Linee guida del Garante (10/06/2021, §7.1) chiedono che il primo livello dica quali cookie usa il sito e per cosa, e una frase generica («usiamo cookie per migliorare la tua esperienza») non lo fa. Nomina i tecnici necessari se ci sono, poi solo le categorie a consenso con almeno una voce (tecnici facoltativi, statistica, profilazione), al singolare o al plurale secondo quante sono, i terzi, la X e il link alla Cookie Policy, che passa dal router (`[appPage]`). Le frasi sono chiavi `cookieBanner*` in `basic.<lang>.json` (`cookieBannerApertura…`, `cookieBannerFacoltativoUno`/`…Piu`, `cookieBannerStatistica…`, `cookieBannerProfilazione…`, `cookieBannerTerzoUno`/`cookieBannerTerziPiu`, `cookieBannerChiusura`, `cookieBannerLink`): per riscriverne una la si ridefinisce in `addon.<lang>.json`.
 
-### Aggiungere voci in `COOKIE_MAP`
-Registra le voci in `src/app/core/services/cookie-registry.ts` per automatizzare consenso, banner e policy:
+La scelta vale per le voci di allora (Linee guida cookie del Garante, 2021: il banner si ripresenta prima dei sei mesi se cambia il trattamento). Ogni scelta porta con sé, nel valore del suo cookie (`1.3f9a0c12`: accettata o no, e la versione), la versione delle voci non tecniche della mappatura attiva (quelle dell'Engine e di `CONSENT_MAP`: chiave, categoria e `provider`), che `consent_log` annota anche lui: scelta e versione vivono e muoiono insieme, e un `localStorage` svuotato o negato non lascia una scelta senza versione. Quando un aggiornamento del sito aggiunge, toglie o rinomina una di quelle voci, ne cambia il fornitore o la categoria, al caricamento successivo tutte le scelte sulle categorie a consenso decadono e il banner si ripresenta. Una voce tecnica cambiata non ripropone niente, e nemmeno `descriptionKey` o `durationKey`. A scelta decaduta `consent_log` toglie le categorie della scelta vecchia, che tornano solo con la nuova, e il Service Worker non si registra più (`provideServiceWorker` lo accende solo con un consenso TechnicalOptional dato per le voci di adesso, `isTechnicalOptionalConsentGiven(ContestoSito.config)`) e viene tolto con le sue cache. Un consenso salvato prima della versione delle voci (un cookie `1`/`0`, senza versione né in lui né in `consent_log`) non vale più a scatola chiusa: se `consent_log` conserva le impronte per categoria del formato precedente, l'Engine le confronta con quelle delle voci di adesso, e se una categoria è cambiata decadono tutte le scelte, come per un cambio di versione (vale anche per il Service Worker, `isTechnicalOptionalConsentGiven`). Con impronte uguali, o senza impronte, la scelta riceve la versione corrente e il banner non si ripresenta.
+
+### Aggiungere voci in `CONSENT_MAP`
+Registra le voci in `src/app/core/services/consent-registry.ts`: è il registro unico del consenso, sia di ciò che il sito scrive sul dispositivo (cookie, Web Storage) sia dei servizi di terzi che fa contattare al browser. Una voce basta per l'interruttore nel banner, la tipizzazione di `set`/`get`, la riga nella Cookie Policy, la pulizia alla revoca, l'host nella CSP e il fornitore nella Privacy:
 
 ```typescript
-import { ConsentCategory, type CookieConfig } from '../engine/services/cookie/cookie-type';
+import { ConsentCategory, type ConsentEntry } from '../engine/services/cookie/cookie-type';
 
-export const COOKIE_MAP = {
+export const CONSENT_MAP = {
     'mioTracker': {
         category: ConsentCategory.Analytics,
         descriptionKey: 'mioTrackerDescrizioneListaCookie', 
@@ -512,9 +514,20 @@ export const COOKIE_MAP = {
     },
     '_ga': {
         category: ConsentCategory.Analytics,
-        provider: 'Google Analytics',
+        provider: 'Google Ireland Limited',
         providerUrl: 'https://policies.google.com/privacy',
+        providerCountry: 'US',                   // ISO 3166: obbligatorio con csp
+        transferSafeguard: 'clausole-standard',  // fuori dallo SEE: 'adeguatezza' | 'clausole-standard', senza il build si ferma
+        csp: { 'script-src': ['https://www.googletagmanager.com'], 'connect-src': ['https://*.google-analytics.com'] },
         durationKey: 'gaDurataListaCookie',
+    },
+    'mappaTiles': {
+        category: ConsentCategory.TechnicalOptional,
+        storage: 'none',                         // solo un collegamento: niente cookie né storage
+        provider: 'OpenStreetMap Foundation',
+        providerCountry: 'GB',
+        transferSafeguard: 'adeguatezza',
+        csp: { 'img-src': ['https://tile.openstreetmap.org'] },
     },
     'mioSalvataggio': {
         category: ConsentCategory.Technical,
@@ -530,10 +543,14 @@ export const COOKIE_MAP = {
         providerUrl: 'https://esempio.tld/privacy',
         descriptionKey: 'sdkTelemetriaDescrizioneListaCookie',
     },
-} as const satisfies Readonly<Record<string, CookieConfig>>;
+} as const satisfies Readonly<Record<string, ConsentEntry>>;
 ```
 
-Una voce Analytics o Profiling accende anche la parte omonima della Privacy Policy e la parte `tracking` della Cookie Policy (vedi «Pagine legali (`legal`)»): il testo relativo va scritto in ogni lingua, o il build si ferma.
+**Servizi di terzi (`csp`).** Un host che il browser contatta (uno script, le tile di una mappa, un player, un'API) si dichiara solo qui, nella voce del servizio: `csp` per direttiva (`script-src`, `script-src-elem`, `style-src`, `style-src-elem`, `img-src`, `font-src`, `connect-src`, `frame-src`, `media-src`), sorgenti solo nella forma `https://host` o `https://*.dominio`. Con `csp` servono `provider` e `providerCountry` (codice ISO del paese dei server); un paese fuori dallo SEE vuole `transferSafeguard` (`'adeguatezza'`: decisione di adeguatezza della Commissione; `'clausole-standard'`: clausole contrattuali tipo). Lo stesso host in due voci deve avere lo stesso fornitore, paese, garanzia e base. Ogni errore ferma il build (`siteBuilder.ts`, `assertConsentMap`). Il build compone la CSP del sito (`generate:statics` → `environment.securityExtensions`), la Privacy nomina il fornitore con il paese dei server, la garanzia e la base del collegamento, la Cookie Policy dice dove vanno i dati delle voci di quel fornitore, il banner lo nomina fra i terzi.
+
+**La base viene dalla categoria**, che resta obbligatoria: `Technical` = legittimo interesse (niente interruttore), ogni altra = consenso. Una voce che non scrive niente sul dispositivo è `storage: 'none'`: non compare nella Cookie Policy (non c'è niente da elencare), compare nel banner se è a consenso e nella Privacy fra i servizi di terze parti, e `set`/`get` non la accettano (lo vietano i tipi). Il codice che la usa contatta il servizio solo a categoria accettata (`technicalOptionalAccepted()`, `isCategoryAccepted(...)`).
+
+Una voce Analytics o Profiling accende anche la sezione omonima della Privacy Policy e la parte sul tracciamento della Cookie Policy (vedi «Pagine legali (`legal`)»): sono testi dell'Engine, non c'è niente da scrivere.
 
 **Uso nei componenti (tipizzato e reattivo):**
 ```typescript
@@ -558,7 +575,23 @@ this.consent.accept();
 this.consent.reject();
 ```
 
-> ⚠️ **Niente storage diretto:** la regola ESLint `no-restricted-globals` blocca `localStorage`/`sessionStorage` fuori dal servizio. Ogni scrittura passa dal gate del consenso.
+**Alla revoca** le voci della categoria si cancellano da sole, ma uno script di terzi già caricato continua a girare e le riscrive. `revoked` annuncia ogni revoca (le categorie spente, un oggetto nuovo ogni volta): il servizio che ha caricato l'SDK lo ferma, o ricarica la pagina, che riparte senza.
+```typescript
+effect(() => {
+    const revoca = this.consent.revoked();
+    if (revoca?.categories.includes(ConsentCategory.Analytics)) location.reload();   // l'SDK non riparte: il consenso ora è negato
+});
+```
+
+> ⚠️ **Niente storage diretto:** le regole ESLint `no-restricted-globals`, `no-restricted-properties` e `no-restricted-syntax` bloccano fuori dal servizio `localStorage`/`sessionStorage` (anche come `window.*`), `document.cookie`, `indexedDB`, `caches` e `navigator.serviceWorker`. Ogni scrittura passa dal gate del consenso; per IndexedDB, che il servizio non gestisce, censisci la voce in `CONSENT_MAP` e apri il database solo a categoria accettata (`isCategoryAccepted`), con un `eslint-disable-next-line` motivato.
+
+### Statistiche anonime senza consenso (assimilate ai tecnici)
+Le Linee guida cookie del Garante (10/06/2021, §4) ammettono uno strumento di statistica senza consenso, come un cookie tecnico, a tre condizioni, tutte insieme:
+1. **IP mascherato** (almeno l'ultimo ottetto) prima di ogni conservazione, e nessun altro identificativo diretto;
+2. **dati solo aggregati**, usati dal titolare (o da un responsabile del trattamento vincolato a non usarli per sé) per le statistiche del sito, e per niente altro;
+3. **nessun incrocio** con altri dati o altri strumenti, e nessuna profilazione.
+
+Un servizio che le soddisfa (di solito uno strumento self-hosted, o un fornitore che si impegna per contratto alle tre) si censisce con `category: ConsentCategory.Technical`, `provider` se è di terzi, e un `descriptionKey` che dica che le statistiche sono anonime e aggregate: niente switch, niente banner per lui. La Privacy Policy lo dichiara nel testo del progetto (Markdown della privacy), con le tre condizioni. Basta che ne manchi una, o che il fornitore usi i dati per sé (il caso di Google Analytics), e lo strumento torna `Analytics`, a consenso. Nel dubbio, `Analytics`.
 
 ### Global Privacy Control (GPC)
 - Rilevato da `navigator.globalPrivacyControl`.
@@ -566,16 +599,55 @@ this.consent.reject();
 - L'avviso nel banner compare per le categorie che il segnale tiene spente e nomina quelle presenti nel sito (chiavi `gpcRilevatoAnalyticsBannerCookie`, `gpcRilevatoProfilazioneBannerCookie`, `gpcRilevatoBannerCookie` per entrambe).
 
 ### Dichiarazione Cookie in Policy
-La Cookie Policy mostra, dopo la sua `intro` (dopo il testo, con uno slot `markdown`), l'elenco per categorie che unisce le voci dell'Engine che il sito usa davvero (i cookie che ricordano il consenso e `consent_log` quando c'è una categoria da accettare, `ngsw-worker.js` con `isWebApp`, il cookie `__Host-session` e lo stato `sessione` quando il login è acceso, anche riservato, `smokePaused` con lo smoke acceso, `tonoScelto` con `tono.sito: 'scelta'`) e quelle di `COOKIE_MAP`. Le parti di testo legate a una funzione (`login`, `form`, `analytics`…) sono in «Pagine legali (`legal`)».
+La Cookie Policy mostra, dopo la sua `intro` (dopo il testo, con uno slot `markdown`), l'elenco per categorie che unisce le voci dell'Engine che il sito usa davvero (i cookie che ricordano il consenso e `consent_log` quando c'è una categoria da accettare, `ngsw-worker.js` con `isWebApp`, il cookie `__Host-session` e lo stato `sessione` con il login pubblico (con il login riservato agli amministratori no: chi visita il sito non li riceve mai, come nella parte `login` della Privacy), `smokePaused` con lo smoke acceso, `tonoScelto` con `tono.sito: 'scelta'`) e quelle di `CONSENT_MAP`. Le parti di testo legate a una funzione (`login`, `form`, `analytics`…) sono in «Pagine legali (`legal`)».
 
 ### Google Consent Mode v2
-Con GA4 o Ads:
-1. **`src/index.html`**: aggiungi lo stub predefinito (`denied`) prima di GTM/gtag.
-2. **`security-headers.override.json`**: autorizza gli script Google (vedi «Estendere la CSP»; non toccare `security-headers.json`).
-3. **`cookie-registry.ts`**: censisci `_ga` e soci.
-4. **`analytics.service.ts`**: un servizio di progetto con un `effect()` che chiama `gtag('consent', 'update', ...)` in base ai signal di `CookieConsentService`.
+Con GA4 o Ads, in modalità **base**: `gtag.js` non si carica finché chi legge non accetta, così prima del consenso non parte nessuna richiesta a Google (art. 5.3 ePrivacy; la modalità «avanzata», con lo script sempre caricato e i ping senza cookie prima della scelta, il Garante e l'EDPB la considerano comunque un accesso al dispositivo). I pezzi:
+1. **`consent-registry.ts`**: censisci `_ga` e soci in `Analytics` (GA4) o `Profiling` (Ads e remarketing), con `provider`, `providerCountry: 'US'`, `transferSafeguard: 'clausole-standard'` e gli host di Google in `csp` (`script-src`/`connect-src`, come nell'esempio di «Aggiungere voci in `CONSENT_MAP`»): il build li mette nella CSP, e banner e Privacy nominano Google.
+2. **Un nuovo build e deploy**: la CSP la compone il build (vedi «Estendere la CSP»; non toccare `security-headers.json`).
+3. **Un servizio di progetto** (es. `core/services/analytics.service.ts`) che fa tutto: imposta i default a `denied`, carica `gtag.js` solo al primo consenso, poi aggiorna Consent Mode a ogni scelta. Niente stub inline in `src/index.html`: in produzione la CSP lo blocca, perché il nonce arriva solo agli script che crea l'app (§«CSP Nonce Per-Request»). Se i default devono stare prima di ogni altro script, mettili in un file `.js` dello stesso sito caricato con `src`, come `theme-init.js`.
 
-Le quattro chiavi di Consent Mode v2 e il signal da cui prendono il valore (`'granted'` se accettato, `'denied'` altrimenti; nello stub tutte `'denied'`):
+```typescript
+// core/services/analytics.service.ts — Dominio; avviato da un effect o da un provideAppInitializer di progetto
+@Injectable({ providedIn: 'root' })
+export class AnalyticsService {
+    private readonly consent = inject(CookieConsentService);
+    private readonly document = inject(DOCUMENT);
+    private caricato = false;
+
+    constructor() {
+        if (!injectIsBrowser()) return;
+        effect(() => {
+            const g = (ok: boolean) => ok ? 'granted' : 'denied';
+            const analytics = this.consent.analyticsAccepted(), profiling = this.consent.profilingAccepted();
+            if (!this.caricato && !analytics && !profiling) return;   // nessun consenso: Google non viene nemmeno contattato
+            this.carica();
+            gtag('consent', 'update', {
+                analytics_storage: g(analytics),
+                ad_storage: g(profiling), ad_user_data: g(profiling), ad_personalization: g(profiling),
+            });
+        });
+        // Revoca: le voci sono già cancellate, ma gtag.js resta in pagina; la ricarica riparte senza.
+        effect(() => { if (this.consent.revoked()) location.reload(); });
+    }
+
+    private carica(): void {
+        if (this.caricato) return;
+        this.caricato = true;
+        window.dataLayer = window.dataLayer ?? [];
+        window.gtag = function () { window.dataLayer.push(arguments); };   // la forma che gtag.js si aspetta
+        gtag('consent', 'default', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
+        gtag('js', new Date());
+        gtag('config', 'G-XXXXXXX');                                         // l'ID, es. da APP_CUSTOM
+        const s = this.document.createElement('script');
+        s.async = true;
+        s.src = 'https://www.googletagmanager.com/gtag/js?id=G-XXXXXXX';
+        this.document.head.appendChild(s);
+    }
+}
+```
+
+Le quattro chiavi di Consent Mode v2 e il signal da cui prendono il valore (`'granted'` se accettato, `'denied'` altrimenti; nei default tutte `'denied'`):
 
 | Chiave Google | Signal di `CookieConsentService` |
 | :--- | :--- |
@@ -635,7 +707,7 @@ buildSite({ shell: { designSystem: clienteX } });
 
 Contratto:
 - **Tipi.** Un nome di campo sbagliato o un valore fuori elenco è un errore di `tsc`, con la patch-oggetto come con la patch-funzione (radice, gruppi, ruoli).
-- **Validazione.** `validateDesignSystemPreset` gira a ogni risoluzione (in `buildSite` e in `generate:statics`) e ferma tutto con un messaggio in italiano su: valore fuori elenco (con l'elenco ammesso), booleano che non è booleano, `og.testo` che non è una funzione, `smoke.opacity` non finita o fuori da 0–1, `font.scala` non numerica o fuori da 0.875–1.5, `breadcrumb.maxVoci` che non è un intero ≥ 3 né `'none'`, un colore fuori da `colori.campioni` quando c'è (§«Campionario»), campo sconosciuto (radice, gruppo, ruolo), `ruoloPagina.naked`, nome di palette non ammesso (§«Colori»), font non valido (§«Font: tre ruoli e gli aggiuntivi, come i colori»), hex non validi. Un design system nuovo non vuole uno spec dedicato: la struttura la garantisce questa validazione, e il contrasto di una palette specifica è contenuto che il progetto cambia a piacere.
+- **Validazione.** `validateDesignSystemPreset` gira a ogni risoluzione (in `buildSite` e in `generate:statics`) e ferma tutto con un messaggio in italiano su: valore fuori elenco (con l'elenco ammesso), booleano che non è booleano, `og.testo` che non è una funzione, lo smoke (un nome fuori scala, un numero fuori limite, un colore che il tema non ha, il vecchio gruppo `{ enable, color… }` con la riscrittura pronta), `font.scala` non numerica o fuori da 0.875–1.5, `breadcrumb.maxVoci` che non è un intero ≥ 3 né `'none'`, un colore fuori da `colori.campioni` quando c'è (§«Campionario»), campo sconosciuto (radice, gruppo, ruolo), `ruoloPagina.naked`, nome di palette non ammesso (§«Colori»), font non valido (§«Font: tre ruoli e gli aggiuntivi, come i colori»), hex non validi. Un design system nuovo non vuole uno spec dedicato: la struttura la garantisce questa validazione, e il contrasto di una palette specifica è contenuto che il progetto cambia a piacere.
 
 **Gli 8 preset condivisi** (`components/shared/design-systems/engine/`, Engine: al merge vince il template) sono pappa pronta: si estendono con `extendDesignSystem`, o si copiano in un file di progetto in `components/shared/design-systems/` per farne un design system tuo. Non si modificano sul posto.
 
@@ -696,7 +768,7 @@ Ogni campo è facoltativo; il default è quello che vale senza design system. Og
 | `breadcrumb.maxVoci` | intero ≥ 3 o `'none'` | `4` | Oltre la soglia il percorso diventa "Home … penultimo ultimo" |
 | `fab.tornaSuSoglia` | `'pronta'` / `'standard'` / `'tardiva'` | `'standard'` | Scroll (150/300/600px) oltre cui compare "torna su" |
 | `fab.cookie` | `'discreto'` / `'standard'` | `'discreto'` | Dimensione del bottone che riporta il banner cookie |
-| `smoke` | `{ enable, color, opacity?, intensita? }` | spento | Effetto di particelle di sfondo (§«Effetto smoke») |
+| `smoke` | `(s, ctx) => s.atmosfera('nebbia')…` o `false` | spento | Atmosfera di particelle di sfondo, con un builder (§«Effetto smoke») |
 | `font.principale` | `SystemFont` o `CustomFontDef` | **obbligatorio** | Font del corpo (`--bs-body-font-family`) e delle og:image (§«Font: tre ruoli e gli aggiuntivi, come i colori») |
 | `font.mono` | `SystemFont` o `CustomFontDef` | monospace di Bootstrap | `--bs-font-monospace`: codice e `.font-monospace` |
 | `font.titoli` | `SystemFont` o `CustomFontDef` | il font del corpo | `--bs-font-headings`: `h1`-`h6` e `.display-*` |
@@ -731,7 +803,7 @@ Dark mode: il CSS è compilato per `[data-bs-theme="light"]` e `[data-bs-theme="
 ```
 I controlli del build (contrasto dei colori duri, palette degenere, conteggio dei ripieghi) guardano invece solo i toni che il sito mostra da sé, `aspetto.tono.visibili`: quello del sito e quello del pannello se `tono.pannello` è l'altro (entrambi senza un tono fisso). L'altro tono, che serve solo a un blocco messo a mano col suo `data-bs-theme`, ha gli stessi controlli riassunti in una riga di avviso (quanti colori duri sotto soglia, superfici collassate su un colore solo) che non ferma mai il build; senza niente da segnalare la riga non c'è.
 
-Gli overlay CDK (menu contestuale, lightbox, dropdown montati in `.cdk-overlay-container`) stanno fuori dal pannello e prendono il tono della pagina, non quello del pannello da cui partono.
+Gli overlay CDK (menu contestuale, dropdown montati in `.cdk-overlay-container`) e le modali di `NotificationService` (lightbox compreso, montate in fondo al `body`) stanno fuori dal pannello e prendono il tono della pagina, non quello del pannello da cui partono.
 
 ### Colori
 
@@ -755,7 +827,7 @@ Con `'tenue'` e `'piena'` card, hover, muted e tertiary si staccano dalla base p
 
 `colori.campioni`: i colori del brand si dichiarano una volta, con `campionario()`, e gli altri campi colore li usano per riferimento: cambiare il colore del testo è cambiare un riferimento, senza togliere niente da nessuna parte. `campionario()` restituisce l'oggetto così com'è, ma tipizzato: un nome scritto male è un errore di `tsc` (con il suggerimento del nome giusto) e un valore senza `#` è rifiutato dal tipo. I campioni da soli non generano classi (a differenza di `colori.palette`, che ne genera una famiglia per voce): diventano solo le variabili `--campione<Nome>` (`sabbia` → `--campioneSabbia`) per lo SCSS di progetto. Nomi camelCase, valori hex, controllati da `validateDesignSystemPreset`; estendendo un design system i campioni si fondono con quelli della base.
 
-Dichiarato un campionario, è lui la sola fonte dei colori: ogni colore che il design system scrive (`colori.brand`, `colori.sfondo`, `colori.testo`, le voci di `colori.palette`, `smoke.color`, di cui conta il colore e non l'alpha) deve essere uno dei campioni, o la validazione si ferma col nome del campo e l'hex da aggiungere. Il controllo è sul valore (un riferimento `c.sabbia` è un hex come un altro, quindi passa anche lo stesso hex scritto a mano), e insieme ai nomi controllati da `tsc` copre entrambi i modi di sbagliare: nome inesistente e colore fuori dal campionario. Una variante di lavoro (un colore ufficiale schiarito per il fondo) si registra come campione a sé, col suo nome. Un campionario senza `colori.brand` lascia il brand sul blu di Bootstrap, e `generate:statics` lo segnala (avviso, non errore). Senza campionario nessuno di questi controlli.
+Dichiarato un campionario, è lui la sola fonte dei colori: ogni colore che il design system scrive (`colori.brand`, `colori.sfondo`, `colori.testo`, le voci di `colori.palette`, l'hex di `smoke` (`colore(…)`, di cui conta il colore e non l'alpha)) deve essere uno dei campioni, o la validazione si ferma col nome del campo e l'hex da aggiungere. Il controllo è sul valore (un riferimento `c.sabbia` è un hex come un altro, quindi passa anche lo stesso hex scritto a mano), e insieme ai nomi controllati da `tsc` copre entrambi i modi di sbagliare: nome inesistente e colore fuori dal campionario. Una variante di lavoro (un colore ufficiale schiarito per il fondo) si registra come campione a sé, col suo nome. Un campionario senza `colori.brand` lascia il brand sul blu di Bootstrap, e `generate:statics` lo segnala (avviso, non errore). Senza campionario nessuno di questi controlli.
 
 ```typescript
 import { campionario, extendDesignSystem } from '../../../core/engine/design-system-presets';
@@ -812,7 +884,7 @@ Limiti:
 
 ### Chrome del sito: navbar, footer, breadcrumb, movimento
 
-**Navbar e footer.** `navbar.show: false` e `footer.show: false` li tolgono da ogni pagina. `navbar.fissa` aggancia la navbar in cima allo scroll: è `position: sticky` sull'host `app-navbar` e resta nel flusso e nessuna pagina deve riservarle spazio (niente margini da indovinare, vale per ogni ruolo e per `fitViewport`). Quando supererebbe un quinto dell'altezza visibile (zoom del browser, testo ingrandito, telefono in orizzontale, voci che vanno a capo) si sgancia e scorre con la pagina, per non togliere lettura (WCAG 1.4.10). Agganciata, focus da tastiera e ancore si fermano sotto di lei (`scroll-padding-top` da `--navOffset`, WCAG 2.4.11). Lo stesso in fondo: `scroll-padding-bottom` da `--bottomOverlayOffset`, la parte più alta fra la fascia offline (`--bottomBarOffset`), la barra dei cookie (`--cookieBarOffset`, scritta dal banner con la sua altezza reale) e l'angolo del «Torna su» quando c'è. Un overlay fisso in basso di progetto che deve tenere il focus fuori da sotto di sé scrive la propria altezza in una di quelle variabili. Funziona perché `app-navbar` è figlio diretto di `app-root` nella shell: non avvolgerlo in un contenitore. `navbar.superficie` decide lo sfondo di entrambi: `'brand'` è una superficie immersiva ricavata dal brand (`colori.brand`) (il brand pieno se è scuro, un pastello se è chiaro; nel tono scuro un quasi-nero tinto), riconoscibile a colpo d'occhio; `'body'` usa gli stessi valori dello sfondo pagina, senza cesura fra chrome e contenuto (serve ai design system a superficie unica come `muro`). `marchio.icona: false` toglie l'icona di brand (`marchio.nome` e `marchio.dimensioneIcona` ne regolano nome e altezza); QUALE icona mostrare lo decide `brandIcon` in `nav.ts` (vedi «Navigazione Multilivello»).
+**Navbar e footer.** `navbar.show: false` e `footer.show: false` li tolgono da ogni pagina. `navbar.fissa` aggancia la navbar in cima allo scroll: è `position: sticky` sull'host `app-navbar` e resta nel flusso e nessuna pagina deve riservarle spazio (niente margini da indovinare, vale per ogni ruolo e per `fitViewport`). Quando supererebbe un quinto dell'altezza visibile (zoom del browser, testo ingrandito, telefono in orizzontale, voci che vanno a capo) si sgancia e scorre con la pagina, per non togliere lettura (WCAG 1.4.10). Agganciata, focus da tastiera e ancore si fermano sotto di lei (`scroll-padding-top` da `--navOffset`, WCAG 2.4.11). Lo stesso in fondo: `scroll-padding-bottom` da `--bottomOverlayOffset`, la parte più alta fra la fascia offline (`--bottomBarOffset`), la barra dei cookie (`--cookieBarOffset`, scritta dal banner con la sua altezza reale) e l'angolo del «Torna su» quando c'è. Un overlay fisso in basso di progetto che deve tenere il focus fuori da sotto di sé scrive la propria altezza in una di quelle variabili. Funziona perché `app-navbar` è figlio diretto di `app-root` nella shell: non avvolgerlo in un contenitore. `navbar.superficie` decide lo sfondo di entrambi: `'brand'` è una superficie immersiva ricavata dal brand (`colori.brand`) (il brand pieno se è scuro, un pastello se è chiaro; nel tono scuro un quasi-nero tinto), riconoscibile a colpo d'occhio; `'body'` usa gli stessi valori dello sfondo pagina, senza cesura fra chrome e contenuto (serve ai design system a superficie unica come `muro`). `navbar.marchio.icona: false` toglie l'icona di brand (`navbar.marchio.nome` e `navbar.marchio.dimensioneIcona` ne regolano nome e altezza); QUALE icona mostrare lo decide `brandIcon` in `nav.ts` (vedi «Navigazione Multilivello»).
 
 **Breadcrumb.** Spento di default. Con `breadcrumb.show: true` compare su ogni pagina tranne la home, e un ruolo lo toglie dove non serve. `breadcrumb.stile` sceglie il separatore, `breadcrumb.maxVoci` la soglia oltre cui il percorso si accorcia. Il percorso e il suo override (`breadcrumb` in `nav.ts`) sono in «`app-breadcrumb`».
 
@@ -866,7 +938,7 @@ Una pagina dichiara CHE COSA è (`layout: { role }`), mai COME appare: navbar, f
 | `breadcrumb.show` | `breadcrumb.show: true` (default `false`) |
 | `fade` | `movimento` diverso da `'fermo'` |
 | `pannello` | `elevazione.pannello: 'foglio'` (il default) |
-| `smoke` | `smoke.enable: true` |
+| `smoke` | `smoke` scritto (una funzione) |
 | `fitViewport` | nessun vincolo: lo decide il ruolo |
 
 **Default, non interruttori.** Questi campi del ruolo non sono nella tabella perché il design system dà il valore di partenza e il ruolo lo cambia liberamente, in entrambe le direzioni (anche accendere ciò che il design system tiene spento). Un ruolo che non li nomina segue il design system.
@@ -890,7 +962,7 @@ Un ruolo che estende un altro design system si fonde a ogni livello: `{ navbar: 
 | :--- | :--- | :--- |
 | `'default'` | pagina di contenuto (il ruolo di una pagina senza `layout`) | i default globali del design system |
 | `'legal'` | testo lungo: l'Engine lo assegna alle pagine legali generate | niente smoke né apertura, og:image `editoriale` (`LEGAL_CHROME_DEFAULT`), sovrascrivibile in `ruoloPagina.legal` |
-| `'error'` | le rotte di errore (`routing.ts`), fuori dalla DSL delle pagine | niente pannello né apertura (`ERROR_CHROME_DEFAULT`), sovrascrivibile in `ruoloPagina.error` |
+| `'error'` | le rotte di errore (`routing.ts`), fuori dalla DSL delle pagine | niente pannello, smoke né apertura (`ERROR_CHROME_DEFAULT`), sovrascrivibile in `ruoloPagina.error` |
 | `'naked'` | pagina nuda (landing, embed) | niente navbar, footer, pannello, breadcrumb, smoke né apertura; il fade segue `movimento`. Fisso: `ruoloPagina.naked` è un errore di validazione |
 
 **Ruoli custom.** Un progetto registra un ruolo scrivendone la chiave in `ruoloPagina`, nella patch di `extendDesignSystem`; da lì `layout.role: '<nome>'` è valido in qualunque pagina. `PageRole` accetta qualunque stringa (con l'autocomplete sui quattro di serie): il controllo lo fa `buildSite()` al boot, che si ferma con un errore leggibile su un ruolo né di serie né registrato (conta la chiave propria: `'toString'` non è un ruolo). Un ruolo custom non eredita i default di `'error'` o `'legal'`: i campi che non nomina seguono i default globali. Per partire da uno di quei default, componilo (`ERROR_CHROME_DEFAULT` e `LEGAL_CHROME_DEFAULT` sono esportati da `design-system-presets.ts`).
@@ -914,7 +986,7 @@ export const mioDesign = extendDesignSystem(cartaDesignSystem, {
 
 #### Vista a tutto schermo: `fitViewport`
 
-Per viste in cui lo scroll di pagina spezzerebbe l'esperienza (mappe, giochi, dashboard). Un ruolo con `fitViewport: true` rende il `<main>` full-bleed: niente container, padding, pannello, breadcrumb né footer, e niente smoke salvo un `smoke: true` nel ruolo, e una regola CSS (`.fit-viewport`) fa riempire al contenuto lo spazio sotto la navbar, senza scroll se il contenuto ci sta. La navbar resta, se il ruolo e il design system la tengono. Vale per tutte le pagine di quel ruolo: per una pagina isolata registra un ruolo custom dedicato, come `mappa` sopra.
+Per viste in cui lo scroll di pagina spezzerebbe l'esperienza (mappe, giochi, dashboard). Un ruolo con `fitViewport: true` rende il `<main>` full-bleed: niente container, padding, pannello, breadcrumb né footer, e niente smoke salvo un `smoke: true` (o una funzione) nel ruolo, e una regola CSS (`.fit-viewport`) fa riempire al contenuto lo spazio sotto la navbar, senza scroll se il contenuto ci sta. La navbar resta, se il ruolo e il design system la tengono. Vale per tutte le pagine di quel ruolo: per una pagina isolata registra un ruolo custom dedicato, come `mappa` sopra.
 
 Lato pagina serve una cosa: l'elemento radice del componente cresce con `flex-grow-1` (o `h-100`). L'Engine dà già `display: block` all'host di ogni pagina e, in full-bleed, costruisce la catena flex fino al viewport adattandosi a navbar, footer e orientamento, anche in SSR.
 
@@ -1055,29 +1127,58 @@ I consumer (`theme-scss.ts`, `server.ts`, `ImgBuilderService`, `PreviewBuilder`)
 
 ### Effetto smoke
 
-Un'animazione di particelle dietro il pannello contenuti, puramente decorativa, spenta di default.
+Un'atmosfera di particelle dietro il contenuto, puramente decorativa, spenta di default. Si scrive come il footer di `nav.ts`: una funzione che riceve un builder già riempito e cambia solo quello che le serve.
 
 ```typescript
-smoke: { enable: true, color: '#1f40ff', opacity: 0.4, intensita: 'bruma' },
+// nel design system
+smoke: (s) => s.atmosfera('nebbia'),                          // un'atmosfera pronta, nel colore del brand
+smoke: (s, ctx) => s.atmosfera('bruma').colore(ctx.campioni.sabbia).densita('rada'),   // poi una parte alla volta
+smoke: (s) => s.colore('oro'),                               // senza atmosfera: si parte da quello che c'è
+smoke: false,                                                // spento (anche sopra un preset che lo accende)
 ```
 
-**Pausa (WCAG 2.2.2).** Un movimento che parte da solo e dura più di 5 secondi deve potersi fermare. `prefers-reduced-motion` lo spegne già per chi lo ha chiesto al sistema; per tutti gli altri `AppearanceService` espone `smokeAvailable` (il design system lo accende?), `smokePaused()` e `setSmokePaused(paused)`; il `SmokeEffectComponent` li ascolta (in pausa il loop si ferma e il canvas si svuota, alla ripresa le particelle ripartono da dove erano). La scelta si ricorda sul dispositivo (voce `smokePaused`, `Technical`: preferenza chiesta dall'utente, esente da consenso, elencata nella Cookie Policy solo se lo smoke è acceso). La shell monta già il pulsante `app-motion-pause` (sopra quello dei cookie): nessun sito deve fare niente. Finché il banner dei cookie è aperto il pulsante è nascosto, e lo sfondo resta fermo su un fotogramma: riparte quando il visitatore risponde al banner. Per una voce in più (impostazioni, footer) c'è `<app-motion-toggle />`, che non compare da solo se lo smoke è spento **o se nessuna pagina lo mostra** (il builder lo conta come spento): un sito senza effetto non ha niente da fermare e non ha bisogno di una pagina di impostazioni per questo.
+**Da dove parte il builder.** In un design system scritto da zero, dall'atmosfera di serie (`pulviscolo` nel colore del brand); con `extendDesignSystem`, da quella del preset esteso (le due funzioni girano una dopo l'altra sullo stesso builder); in un ruolo, da quella del sito. `atmosfera(...)` è facoltativo: riempie tutte le parti tranne il colore, e rimette la velocità a quella di `movimento`.
+
+**Ogni parte, due livelli.** Un nome è la scala (la gestione dell'atmosfera), un numero il valore effettivo (l'impostazione custom). Le scale stanno in `core/engine/smoke.ts`.
+
+| Metodo | Nomi | Numero | Se non lo chiami |
+| :--- | :--- | :--- | :--- |
+| `atmosfera` | `'pulviscolo'` (granelli di polvere che non si toccano), `'bruma'` (sbuffi sparsi che si sfiorano), `'nebbia'` (un velo continuo di sbuffi grandi che si fondono), `'foschia'` (un velo enorme, lento, tenue) | — | `pulviscolo` |
+| `particelle` | `'fini'`, `'medie'`, `'ampie'` | raggio in px, 1–800 (sotto i 900 px di schermo scende in proporzione) | dall'atmosfera |
+| `densita` | `'rada'`, `'media'`, `'fitta'`: metà, uguale, doppio di quelle dell'atmosfera | particelle per milione di px, 0.5–200 (uno schermo Full HD ne ha 2) | dall'atmosfera |
+| `velocita` | `'quieta'`, `'calma'`, `'viva'` (metà, uguale, doppio della velocità dell'atmosfera) | px al secondo, 0–400 | da `movimento`: `morbido` quieta, `svelto` calma, `scatto` viva |
+| `presenza` | `'sussurro'`, `'presente'`, `'protagonista'` | opacità del velo, 0.01–1: dove le particelle si sovrappongono, insieme arrivano lì, quante che siano | dall'atmosfera |
+| `colore` | `'brand'`, `primary`, `secondary`, un nome di `colori.palette` (anche `info`, `success`, `warning`, `danger`, se la palette li sostituisce) | un hex `#RGB`, `#RRGGBB`, `#RRGGBBAA` | `'brand'` |
+
+Il colore è la tinta a cui l'atmosfera si ispira, risolta per tono come il resto del tema: lo smoke segue chiaro e scuro, anche col selettore di `tono.sito: 'scelta'`. Con un campionario un hex dev'essere un campione (`colore(c.sabbia)` o `colore(ctx.campioni.sabbia)`).
+
+**Lo smoke si vede sempre.** Lo smoke sta sopra il fondo della pagina, quello che risulta da `colori.sfondo` e `colori.tinta`. Il motore colore, in build, prende il colore scelto in ogni tono (il fill del primary per `'brand'`, il colore di palette, l'hex) e, se sul fondo di quel tono non arriva a 3:1, ne sposta la luminosità quanto basta: tinta e saturazione restano, salvo abbassare la saturazione dove lo schermo non la mostra (un giallo scurito diventa un oliva, non un marrone). Un colore che regge già resta quello. Così un `#b5d9ff` su un `colori.sfondo` chiaro diventa un azzurro più profondo, e sul tono scuro resta il suo. Per uno smoke discreto si abbassa `presenza`, non si cerca un colore che sparisce. I semantici di Bootstrap (`info`, `success`, `warning`, `danger`) valgono solo se il design system li sostituisce in `colori.palette`: quelli di serie il motore non li corregge, e il builder li rifiuta.
+
+La funzione riceve anche il contesto (`ctx`: `movimento`, `campioni`, i nomi di `palette`), e restituisce il builder o niente.
+
+**Dove si vede: lo decide il ruolo.** Acceso nel design system, lo smoke c'è su ogni pagina, tranne dove il ruolo lo spegne: di serie `'legal'`, `'error'`, `'naked'` e le viste `fitViewport`. Il pannello non conta: in un design system senza foglio (`elevazione.pannello: 'superficie'`) il testo sta sopra lo smoke, e per un titolo c'è `.velo-sfondo`. In `ruoloPagina` lo smoke è un interruttore che spegne (`false`), accende anche in una vista `fitViewport` (`true`), o accende e cambia l'atmosfera di quel ruolo partendo da quella del sito:
+
+```typescript
+ruoloPagina: {
+    vetrina: { smoke: (s) => s.densita('fitta').presenza('protagonista') },   // il ruolo della pagina «Che faccio», più densa
+    mappa: { fitViewport: true, smoke: false },
+},
+```
+
+Come per gli altri interruttori, un ruolo non riaccende uno smoke che il design system tiene spento. Fra due pagine con atmosfere diverse le particelle vecchie svaniscono mentre le nuove compaiono; anche la prima atmosfera compare piano.
+
+**Il movimento.** Le particelle curvano in una corrente lenta invece di andare dritte, alla stessa velocità a 60 o 120 Hz. Con `movimento: 'fermo'` lo smoke è un fotogramma immobile: si vede, non si muove, e non c'è niente da mettere in pausa.
+
+**Preferenze che lo tolgono.** Con colori forzati, `prefers-contrast: more` o `prefers-reduced-transparency: reduce` lo smoke non c'è (`SMOKE_SPENTO_QUERY` in `smoke.ts`): il CSS ne nasconde l'host, il componente non disegna, e né il pulsante di pausa né `app-motion-toggle` compaiono. Un fondo colorato e semitrasparente dietro il testo è proprio quello che queste preferenze chiedono di togliere.
+
+**Pausa (WCAG 2.2.2).** Un movimento che parte da solo e dura più di 5 secondi deve potersi fermare. `prefers-reduced-motion` lo spegne già per chi lo ha chiesto al sistema; per tutti gli altri `AppearanceService` espone `smokeAvailable` (il design system lo accende, almeno un ruolo lo mostra e si muove?), `smokePaused()` e `setSmokePaused(paused)`; il `SmokeEffectComponent` li ascolta (in pausa il loop si ferma e il canvas si svuota, alla ripresa le particelle ripartono da dove erano). La scelta si ricorda sul dispositivo (voce `smokePaused`, `Technical`: preferenza chiesta dall'utente, esente da consenso, elencata nella Cookie Policy solo se lo smoke si muove). La shell monta già il pulsante `app-motion-pause` (sopra quello dei cookie): nessun sito deve fare niente. Finché il banner dei cookie è aperto il pulsante è nascosto, e lo sfondo resta fermo su un fotogramma: riparte quando il visitatore risponde al banner. Per una voce in più (impostazioni, footer) c'è `<app-motion-toggle />`, che non compare da solo se lo smoke è spento, fermo **o se nessuna pagina lo mostra** (il builder lo conta come spento): un sito senza effetto non ha niente da fermare e non ha bisogno di una pagina di impostazioni per questo.
 
 ```typescript
 // Facoltativo, oltre al pulsante flottante — nav.ts, nel footer (o in una pagina di impostazioni: `<app-motion-toggle />`)
 g.addCustom(MotionToggleComponent, { inputs: { hint: false } });
 ```
 
-- `color`: hex a 3, 6 o 8 cifre (alpha ammesso). `opacity`: numero finito fra 0 e 1 (default 0.5).
-- `intensita`, al posto dei parametri grezzi della simulazione:
-
-| `intensita` | Resa |
-| :--- | :--- |
-| `'pulviscolo'` (default) | puntini piccoli, lenti, radi |
-| `'bruma'` | macchie medie, deriva moderata |
-| `'nebbia'` | macchie grandi e dense |
-
-Senza `smoke.enable: true` lo smoke non compare su nessuna pagina. Con l'effetto acceso, un ruolo che non nomina `smoke` lo mostra dove c'è il pannello e la vista non è full-bleed; il ruolo `'legal'` lo spegne di default, `'naked'` sempre. Con `prefers-reduced-motion` l'effetto non parte. In `aspetto.smoke` l'effetto arriva già risolto in numeri (`SmokeSettings`).
+Un nome fuori scala, un numero fuori limite, un colore che il tema non ha o fuori campionario fermano il build col nome del design system e del ruolo (`"demo.design-system.ts:12".ruoloPagina.vetrina.smoke: densita("tanta"): …`). In `aspetto.smoke` l'effetto arriva già risolto in valori effettivi (`SmokeSettings`), e quello di un ruolo nella chrome della rotta.
 
 ### og:image generata
 
@@ -1224,7 +1325,7 @@ site.aspetto.pulsazione;            // 'assente' | 'lieve' | 'marcata' (da movim
 site.aspetto.colori.vividezza;      // 0 | 0.5 | 1 (da colori.tinta)
 // fuori da aspetto
 site.appName; site.version;
-site.colorTema;                     // il brand, = site.aspetto.colori.brand
+site.colorTema;                     // deprecato: alias di site.aspetto.colori.brand, usa quello
 site.fonts;                         // font risolti: stack dei ruoli e degli aggiuntivi, @font-face, SystemFont e font custom usati
 site.legalPages;                    // le pagine legali che l'Engine genera
 site.cookiePolicy;                  // PageType della Cookie Policy, o null
@@ -1248,15 +1349,15 @@ Il tono giusto è in pagina prima che Angular parta, senza lampi al primo carica
 
 | Metodo | Quando usarlo |
 | :--- | :--- |
-| `toast(msg, icon?, opts?)` | Notifica rapida (di serie in alto a destra, 3 s, non bloccante). `icon`: `'success'` \| `'error'` \| `'info'` \| `'warning'`. `opts.position`: `'top'` \| `'top-left'` \| `'top-right'` \| `'center'` \| `'center-left'` \| `'center-right'` \| `'bottom'` \| `'bottom-left'` \| `'bottom-right'`; `opts.durationMs`: millisecondi, `null` = resta finché non lo chiudi; `opts.action`: pulsante d'azione (`{ text, run, keepOpen? }`) |
+| `toast(msg, icon?, opts?)` | Notifica rapida (di serie in alto a destra, 3 s, non bloccante). `icon`: `'success'` \| `'error'` \| `'info'` \| `'warning'`. `opts.position`: `'top'` \| `'top-left'` \| `'top-right'` \| `'center'` \| `'center-left'` \| `'center-right'` \| `'bottom'` \| `'bottom-left'` \| `'bottom-right'`; `opts.durationMs`: millisecondi, `null` = resta finché non lo chiudi; `opts.action`: pulsante d'azione (`{ text, run, keepOpen? }`); `opts.focusAction`: all'apertura il focus va sul pulsante d'azione e alla chiusura torna dov'era, per un avviso su cui agire subito (es. «Resta connesso»). Il timer resta fermo finché il focus è nel toast, anche sul suo pulsante |
 | `toastOnce(key, msg, icon?, opts?)` | Come `toast`, al più una volta per sessione per `key`: avvisi che non devono ripetersi |
 | `success(msg, onClose?)` | Popup di conferma operazione riuscita |
 | `alert(title, text?, opts?)` | Popup informativo con un solo pulsante → `Promise<void>` |
-| `error(title, msg)` | Popup di errore con titolo esplicito |
+| `error(title, msg)` | Popup di errore con titolo esplicito. Un toast persistente aperto (l'avviso «Resta connesso») non si perde: il dialogo lo sostituisce e alla chiusura torna |
 | `confirm(title, text, opts?)` | Modale Sì/No → restituisce `Promise<boolean>` |
 | `choose(title, text, opts?)` | Modale a 3 vie Sì/No/Annulla (rifiuto ≠ annullamento) → restituisce `Promise<'confirm' \| 'deny' \| 'cancel'>` |
-| `prompt(title, label, ...)` | Modale con input testuale → restituisce `Promise<string \| null>` |
-| `openLoading(msg?)` / `closeLoading()` | Spinner bloccante (es. durante un upload) |
+| `prompt(title, label, { confirmText, cancelText, defaultValue, validator })` | Modale con input testuale → restituisce `Promise<string \| null>` |
+| `openLoading(msg?)` / `closeLoading()` | Spinner bloccante (es. durante un upload). `closeLoading()` non chiude un toast persistente che ne ha preso il posto |
 | `promise(work, cfg?)` | Esegue un lavoro async con spinner + toast di esito; **rilancia in ogni caso** l'eccezione → `Promise<T>` |
 | `validationErrors(title, errors)` | Popup con lista di errori di validazione |
 | `modal(componente \| ng-template, opts?)` | Modale di contenuto (Modal di Bootstrap) → `ModalRef` con `afterClosed`; opzioni `title`, `actions`, `canClose`, `key`, `owner`, `scrollable`… (vedi «Servizi & componenti» sopra e «Overlay/modali custom» in [AGENTS.md](../AGENTS.md)) |
@@ -1370,10 +1471,10 @@ Due percorsi distinti portano all'URL di un'immagine ottimizzata. Si comportano 
 | :--- | :--- | :--- |
 | Endpoint | `/cdn-cgi/asset?id=…&w=…` | `/api/blob/{slug}` |
 | Identificatore | **id** dell'asset gestito | **slug** assegnato all'upload |
-| Sorgente | Asset registrati in `mapping.json`, mantenuto a mano (id → nome file) | File caricati a runtime nel volume `uploads` via `uploadBlob()` |
+| Sorgente | Asset registrati in `mapping.json`, mantenuto a mano (id → nome file) | File caricati a runtime via `uploadBlob()`, tenuti dove li mette lo store del progetto (`IBlobStore`) |
 | Quando | Immagini che fanno parte del progetto: hero, loghi, illustrazioni statiche | Contenuti caricati dagli utenti / dall'app dopo il deploy |
 
-In breve: un'immagine già nel repo/build è un asset → `asset.getUrl('hero', 640)`. Un'immagine caricata a runtime e identificata da uno slug → `api.getBlobUrl(slug)`. Ognuno legge dalla propria sorgente: lo slug del blob dal volume `uploads`, l'id dell'asset da `mapping.json`.
+In breve: un'immagine già nel repo/build è un asset → `asset.getUrl('hero', 640)`. Un'immagine caricata a runtime e identificata da uno slug → `api.getBlobUrl(slug)`. Ognuno legge dalla propria sorgente: lo slug del blob dallo store dei caricamenti del progetto, l'id dell'asset da `mapping.json`.
 
 Registrare un nuovo asset:
 1. Copia il file immagine nella cartella indicata da `ASSETS_DIR` (valorizzata a `src/assets/files/` da `npm start` e `start-frontend-dev.sh`; senza, il server cerca in `dist/browser/assets/files`; è la stessa cartella che `AssetService` serve via `/cdn-cgi/asset`, vedi `frontend/src/app/core/engine/server/asset-mapping.ts`).
@@ -1485,7 +1586,7 @@ Le traduzioni vivono in `src/assets/i18n/` (la copia in `public/` è output di b
 1. In `global-settings.json`: `"Localization.SupportedLanguages": ["it", "en", "fr"]` (codici a 2 lettere, **sottotag lingua base**, non varianti regionali come voci distinte, vedi limite sotto). Il nome nativo ("Français") lo deriva il frontend via `Intl.DisplayNames` (`LocalizationService`), e la tendina lo prende da lì.
 2. Aggiungi `basic.fr.json` e `addon.fr.json` in `src/assets/i18n/`. Il template porta i `basic` delle sue lingue (`it`, `en`) e non tocca quello di una lingua in più, che scrivi e mantieni tu: quando un merge aggiunge chiavi Engine, `i18n-check.sh` elenca quelle che mancano in `basic.fr.json`. Senza catalogo per la lingua i testi, legali generati compresi, ricadono su quelli della lingua di default; URL e `lang` restano della lingua chiesta.
 3. Aggiungi `fr.md` in ogni cartella di testo legale (`src/assets/legal/<pagina>/<parte>/`) e `<markdown>.fr.md` per ogni pagina con `markdown`: il build si ferma se ne manca uno (vedi «Pagine legali (`legal`)»). Nei path legali una lingua senza chiave usa il segmento inglese.
-4. `i18n-check.sh` in CI verifica che nessuna chiave manchi, fra le lingue e rispetto al codice: una chiave scritta per esteso in un template o in `translate.translate('…')` che non sta né in `basic` né in `addon` ferma il controllo.
+4. `i18n-check.sh` in CI verifica che nessuna chiave manchi, fra le lingue e rispetto al codice: una chiave scritta per esteso in un template o in `translate.translate('…')` che non sta né in `basic` né in `addon` ferma il controllo. Con una lingua sola è solo un avviso: `translate()` restituisce il testo così com'è, quindi si può scrivere il testo per esteso e farne una chiave quando arriva la seconda lingua.
 5. Nessun passo di routing: rotte, `hreflang` e sitemap per la nuova lingua si generano al prossimo `generate:statics` (vedi «Lingua nell'URL»).
 
 Togliere una lingua: basta rimuoverla da `SupportedLanguages`. I file `basic.*.json`/`addon.*.json` della lingua tolta restano orfani e nessun controllo li guarda (limite noto): cancellali a mano.
@@ -1548,11 +1649,6 @@ await this.translate.setLanguage('en');
 
 `setLanguage(lang)` carica i cataloghi della nuova lingua, aggiorna il signal `currentLang` e scrive `<html lang>`. Aggiornando `currentLang`, ogni contenuto reattivo via `httpResource` (es. `IdentityService.identity()`) si ri-fetcha da sé con il nuovo `Accept-Language`. Il tag passato è normalizzato BCP-47 e ricondotto a una lingua supportata: un tag non riconosciuto ricade su `defaultLang`.
 
-```typescript
-// t() è alias di translate(): stessa firma, comodo per template densi
-this.translate.t('miaChiave');                    // = translate('miaChiave')
-```
-
 ### Normalizzazione BCP-47
 
 L'Engine normalizza internamente i tag lingua:
@@ -1610,8 +1706,8 @@ Per una stringa con un link e un grassetto e nient'altro (es. un testo i18n in u
 | `getSocial(nomi?)` *(demo)* | `Promise<Record<string, string>>` | Galleria social demo; `nomi` opzionale filtra (es. `['facebook','instagram']`) con query a chiavi ripetute (`?nomi=facebook&nomi=instagram`). **Esempio: il `setup.mjs` lo rimuove dal progetto figlio (con l'endpoint `/social`).** |
 | `getBlobUrl(slug, webopt?, size?)` | `string` | URL relativo del file (`/api/blob/{slug}`) per `<img src>` / `<a href>`, senza download in memoria. Anche in GET passa dal proxy `/api` protetto da API key |
 | `getBlob(slug)` | `Promise<Blob>` | File scaricato in memoria (anteprima locale, download forzato) |
-| `uploadBlob(file)` | `Promise<{ slug }>` | Carica un file nel volume uploads (vuole il JWT) |
-| `uploadBlobs(files)` | `Promise<string[]>` | Carica più file in sequenza, stesso ordine di `files`; un fallimento a metà propaga l'errore senza rollback dei file già caricati. I quattro metodi blob sono ereditati da `BaseApiService` |
+| `uploadBlob(file, details?)` | `Promise<{ slug }>` | Carica un file, con il DTO del progetto (`details`, facoltativo) accanto (vuole il JWT) |
+| `uploadBlobs(files, details?)` | `Promise<string[]>` | Carica più file in sequenza, stesso ordine di `files`; un fallimento a metà propaga l'errore senza rollback dei file già caricati. Ogni file porta lo stesso `details`. I quattro metodi blob sono ereditati da `BaseApiService` |
 | `getHealth()` | `Promise<void>` | Raggiungibilità del backend (`GET /health`), ereditato da `BaseApiService` |
 
 > L'identità del sito non sta in `ApiService`. Footer, pagine legali e SEO la leggono dalla risorsa condivisa dell'Engine `IdentityService` (`identity()` signal, `GET /identity`, una fetch per lingua). Vedi «IdentityService».
@@ -1620,7 +1716,7 @@ Per una stringa con un link e un grassetto e nient'altro (es. un testo i18n in u
 
 `getBlobUrl` restituisce un path relativo con prefisso `/api` (es. `/api/blob/{slug}`): il browser raggiunge il file attraverso il proxy SSR del frontend, non l'URL interno del backend. Il prefisso è `Api.Prefix` di `global-settings.json` (`/api` se assente), compilato in `environment.apiPrefix`.
 
-Le immagini caricate passano dal backend, che ne toglie i metadati di posizione (EXIF GPS, XMP, IPTC, dati in coda) senza ricodificarle, e rifiuta con un 400 un JPEG, PNG o WebP malformato: dettaglio in [backend/README.md](../backend/README.md).
+Le immagini caricate passano dal backend, che ne toglie i metadati di posizione (EXIF GPS, XMP, IPTC, dati in coda) e i campi EXIF con l'autore o il numero di serie dell'apparecchio senza ricodificarle, e rifiuta con un 400 un JPEG, PNG o WebP malformato: dettaglio in [backend/README.md](../backend/README.md).
 
 #### Quale metodo usare per mostrare un file
 
@@ -1648,7 +1744,7 @@ const { angularUrl, rawUrl } = this.asset.getUrlFromBlob(blob); // SafeUrl; da r
 
 #### Caricare uno o più file (`uploadBlob`/`uploadBlobs`)
 
-`uploadBlob(file)` carica un file e restituisce lo `slug` con cui recuperarlo in seguito (via `getBlobUrl` / `getBlob`). Si abbina a `app-upload-form`, il componente drag-and-drop riusabile, che emette `File[]` (`filesConfirmed`) anche fuori da `[multiple]`:
+`uploadBlob(file, details?)` carica un file e restituisce lo `slug` con cui recuperarlo in seguito (via `getBlobUrl` / `getBlob`). Si abbina a `app-upload-form`, il componente drag-and-drop riusabile, che emette `File[]` (`filesConfirmed`) anche fuori da `[multiple]`:
 
 ```typescript
 // <app-upload-form (filesConfirmed)="onFilesConfirmed($event)" [isLoading]="isUploading()" />
@@ -1663,7 +1759,13 @@ async onFilesConfirmed([file]: File[]): Promise<void> {
 }
 ```
 
-Con `[multiple]="true"` sul componente, usa `uploadBlobs(files)`: carica in sequenza (l'endpoint accetta un `IFormFile` alla volta) e restituisce gli slug nello stesso ordine di `files`.
+Il secondo argomento è il DTO che il progetto ha dichiarato per i caricamenti (`UploadDetails` nel backend, `BlobController : EngineBlobController<UploadDetails>`): viaggia come parte `details` della stessa richiesta multipart, in JSON, e arriva allo store insieme al file. Assente vale `{}`; un JSON rotto risponde 400, e un validatore registrato per il DTO lo controlla prima del salvataggio. La demo lo usa per una descrizione:
+
+```typescript
+const { slug } = await this.api.uploadBlob(file, { description: this.descrizione() || undefined });
+```
+
+Con `[multiple]="true"` sul componente, usa `uploadBlobs(files, details?)`: carica in sequenza (l'endpoint accetta un file alla volta, ognuno con lo stesso `details`) e restituisce gli slug nello stesso ordine di `files`.
 
 ```typescript
 // <app-upload-form [multiple]="true" (filesConfirmed)="onFilesConfirmed($event)" [isLoading]="isUploading()" />
@@ -1745,9 +1847,9 @@ this.identityService.loading();   // Signal<boolean>
 
 - **Una fetch condivisa.** È un `httpResource` su `GET /identity`, ri-fetchato al cambio lingua. Footer, pagine legali (sezione titolare/gestore) e `PageMetaService` (JSON-LD `sameAs`/`@type`) leggono tutti da qui: niente N chiamate sparse.
 - **SSR-aware.** In SSR la risorsa è risolta prima della serializzazione, e i dati strutturati finiscono già nell'HTML server-rendered (la SEO non aspetta il browser).
-- **Degrada da sé.** Identità non configurata (o backend irraggiungibile) → `identity()` è `null`: footer, social e JSON-LD relativi si nascondono senza errori, e la sezione identità delle pagine legali non compare.
+- **Degrada da sé, salvo le pagine legali.** Backend irraggiungibile → `identity()` è `null`: footer, social e JSON-LD relativi si nascondono senza errori. Le pagine legali invece non si mostrano senza titolare: le loro rotte chiedono l'identità con `fetchOnce()` (una lettura sola, senza risorsa reattiva) e, se `GET /identity` non risponde o risponde 503 perché manca l'email, vanno alla pagina d'errore 503. Il Node SSR in produzione non parte nemmeno senza un'email nell'identità: vedi «Pagine legali (`legal`)».
 
-I dati vivono nel backend (`data/identity.json`, servito dall'Engine): il frontend li consuma e basta. Nel footer si compongono con `addField`/`addSocialLink` di `nav.ts`; fuori dal footer `resolveFooterFields(campi, identity, deps)` (`footer-content.ts`) dà le stesse voci, pronte per un `@for`.
+I dati vivono nel backend (`data/identity.json`, o uno store di progetto, servito dall'Engine): il frontend li consuma e basta. Un'email (`contatti.email` o `contatti.pec`) è obbligatoria. Nel footer si compongono con `addField`/`addSocialLink` di `nav.ts`; fuori dal footer `resolveFooterFields(campi, identity, deps)` (`footer-content.ts`) dà le stesse voci, pronte per un `@for`.
 
 ---
 
@@ -1837,7 +1939,7 @@ Ritorna `{ success: true, blob: Blob }` oppure `{ success: false, error: QrError
 
 Caching: cache LRU (max 32 QR), QR identici con gli stessi colori escono dalla memoria senza ricalcolo.
 
-Varianti utili: `toSVG(config)` restituisce il QR come stringa SVG (vettoriale, scalabile; `null` in caso d'errore) invece del Blob PNG, `toSVGWithColors(config, fg, bg)` lo stesso con colori espliciti; `createWithColors(config, fg, bg)` genera il QR con colori espliciti invece di leggerli dal tema (`create` è la scorciatoia che passa `colorTemaText` / `colorTema`, il brand).
+Varianti utili: `createSvg(config)` restituisce il QR come stringa SVG (vettoriale, scalabile: `{ success: true, svg }` o lo stesso errore tipizzato) invece del Blob PNG, `createSvgWithColors(config, fg, bg)` lo stesso con colori espliciti; `createWithColors(config, fg, bg)` genera il QR con colori espliciti invece di leggerli dal tema (`create` è la scorciatoia che passa `colorTemaText` / `colorTema`, il brand).
 
 ---
 
@@ -1891,7 +1993,7 @@ const canvas = await this.img.buildCanvas({
 
 Per allegare l'immagine a un `FormData`/upload c'è `buildFile(spec, filename?)`, che restituisce un `File` WebP pronto, o `null` come `buildBlob` (è `buildBlob` avvolto in un `new File([...])`).
 
-SSR-safe: i metodi statici (`ImgBuilderService.layoutPlain()`, `buildPill()`, `buildCaption()`, `fitTextBlocks()`, `wrapText()`…) non toccano DOM né Angular e girano in Node.js; il server delle og:image usa `wrapText` e `normalizeWhitespace`.
+SSR-safe: le funzioni dell'impaginazione in `img-layout.ts` (`layoutPlain()`, `buildPill()`, `buildCaption()`, `fitTextBlocks()`, `wrapText()`…) non toccano DOM né Angular e girano in Node.js; il server delle og:image usa `wrapText` e `normalizeWhitespace`.
 
 Due limiti impliciti, nessuno dei due segnalato al chiamante:
 - **Clamp dimensionale silenzioso**: canvas finale fra 125 e 8000 px per lato (`DIMENSIONE_MIN_PX`/`DIMENSIONE_MAX_PX`). Un testo lunghissimo o un `ratio` estremo oltre il tetto viene riportato al valore massimo/minimo senza errore né warning: un layout inatteso, non un'eccezione.
@@ -1928,7 +2030,7 @@ L'og:image esiste in SSR: i crawler non eseguono JavaScript e vedono la versione
 
 - **`{ id }`**: asset statico risolto da `mapping.json`, come ogni altro `appAsset`. Disponibile a build time.
 - **Per lingua**: `ogImage` della pagina è lo stesso in tutte le lingue. Senza immagine la card si genera dal titolo già tradotto; con un'immagine per lingua l'`id` si sceglie nel `contentLoader` (`ctx.lang`), e `soloSfondo` della pagina resta. Ricetta in `AGENTS.md`.
-- **`{ blobGuid }`**: contenuto caricato a runtime (upload via `EngineBlobController`/`AppBlobStore`) che porta la propria immagine di anteprima, senza registrare nulla in `mapping.json`. Il Node SSR risolve l'URL con la convenzione di default `blob/{guid}?webopt=true`; un figlio con un endpoint blob diverso la sovrascrive con `backend: { blobUrl: (guid: string) => string }` in `site.ts`: l'Engine non assume la forma dell'URL.
+- **`{ blobGuid }`**: contenuto caricato a runtime (upload via `BlobController`, il controller del progetto su `EngineBlobController`, e lo store `IBlobStore` del progetto; lo slug ha la forma di serie, 32 esadecimali più estensione) che porta la propria immagine di anteprima, senza registrare nulla in `mapping.json`. Il Node SSR risolve l'URL con la convenzione di default `blob/{guid}?webopt=true`; un figlio con un endpoint blob diverso la sovrascrive con `backend: { blobUrl: (guid: string) => string }` in `site.ts`: l'Engine non assume la forma dell'URL.
 
 - **`og.soloFoto`** (design system, default `false`): `true` mostra la foto intatta, senza titolo né favicon, su tutto il sito; `ruoloPagina.<ruolo>.og.soloFoto` lo cambia per le pagine di un ruolo, `soloSfondo` per una pagina.
 - **`soloSfondo`** (accanto a `id` o `blobGuid`): `true` = immagine intatta, senza titolo né favicon; `false` = con titolo e favicon; omesso = vale `og.soloFoto` del ruolo della pagina, o del design system. Serve per il contenuto: un'immagine col testo già scritto. La pagina può andare in entrambe le direzioni. Conta solo un booleano: un altro valore (per esempio la stringa `"false"` arrivata da JSON) vale come omesso. Serve un'immagine (`id` o `blobGuid`): la card testuale non ha uno sfondo da mostrare. Con un `contentLoader`, l'`ogImage` del loader si fonde con quello statico della pagina (`mergeOgImage`): un'immagine del loader (`id` o `blobGuid` non vuoto) sostituisce quella statica, senza immagine nel loader (anche `id: undefined` o `''`) resta la statica, o la card generata se la pagina non ne ha, e `soloSfondo` è quello del loader se lo dichiara, altrimenti quello della pagina; un `ogImage` `false` del loader vale `false`, mentre `null` o `undefined` valgono «nessun valore» e resta quello della pagina. Es. `ogImage: { id: 'img4k', soloSfondo: true }`.
@@ -2157,7 +2259,7 @@ pages: (ctx) => [
 
 Il menu di header/footer vive in `frontend/src/app/nav.ts`, un `ShellNavResolver` (tipo esportato da `core/engine/shell-nav.ts`) fornito a `SHELL_NAV_RESOLVER` in `app.config.ts`: quali destinazioni mostrare, in che ordine, con che etichetta, è un **dato** risolto a runtime (anche da un'API, anche diverso per utente loggato), mentre `ContestoSito`/`buildSite()` (`site.ts`) sono build-time (Angular vuole `routes` statico al bootstrap). `ShellNavService` (Engine) lo risolve una volta, condiviso da navbar e footer (non un fetch a testa), prima che qualunque componente si costruisca, e lo ri-risolve quando cambiano lingua, login o identità. Una voce che viene da un'API (es. un gruppo «Servizi» letto dal backend) arriva aggiornata a ogni caricamento di pagina; nella scheda di chi l'ha appena cambiata, dopo il salvataggio, `inject(ShellNavService).refresh()` ricompone il menu senza ricaricare.
 
-`header`/`footer` sono **callback** che ricevono un builder, non array: sincrone (`void`) per una dichiarazione statica, o `async` se dipendono da un'API (stesso builder, cambia soltanto se la callback aspetta qualcosa prima di chiamarlo). Il builder espone tre azioni: `addPage(PageType, { label? })` (voce singola, con etichetta custom opzionale al posto del titolo della pagina), `addLink('chiaveLabel', 'https://…')` (URL esterno; per una pagina interna usa `addPage`), `addGroup('chiaveLabel', b => …)` (gruppo/dropdown), e i gruppi sono annidabili. Le options (`NavItemOptions`) sono `label`, `params` e `queryParams` (valori per i `:param` del path e query string, mai concatenati a mano), `authOnly` (sotto) e `itemClass?: string`: una classe in più sul contenitore di QUELLA voce, che si aggiunge allo stile di default senza sostituirlo (header e footer, stesso campo).
+`header`/`footer` sono **callback** che ricevono un builder, non array: sincrone (`void`) per una dichiarazione statica, o `async` se dipendono da un'API (stesso builder, cambia soltanto se la callback aspetta qualcosa prima di chiamarlo). Il builder espone tre azioni: `addPage(PageType, { label? })` (voce singola, con etichetta custom opzionale al posto del titolo della pagina), `addLink('chiaveLabel', 'https://…')` (URL esterno; per una pagina interna usa `addPage`), `addGroup('chiaveLabel', b => …)` (gruppo/dropdown), e i gruppi sono annidabili. Le options (`NavItemOptions`) sono `label`, `params` e `queryParams` (valori per i `:param` del path e query string, mai concatenati a mano), `authOnly` e `requiresRole` (sotto: la voce compare solo a chi è loggato o ha almeno uno dei ruoli) e `itemClass?: string`: una classe in più sul contenitore di QUELLA voce, che si aggiunge allo stile di default senza sostituirlo (header e footer, stesso campo).
 
 ```typescript
 // nav.ts
@@ -2195,7 +2297,7 @@ Limiti di profondità: oltre i 3 livelli, in sviluppo, un avviso di usabilità i
 
 Voci di primo livello (Navbar Desktop): le voci che non entrano nella riga finiscono in un dropdown finale "Altro", senza configurazione. L'Engine misura lo spazio disponibile a runtime (`ResizeObserver`, ricalcolo anche dopo il caricamento dei font e al cambio di lingua o login), qualunque sia il numero di voci: un'etichetta lunga a volte non entra anche con poche voci. Oltre le 6 voci dirette in `header` resta un avviso in console, in sviluppo. Su mobile (dove il menu è impilato) nulla cambia.
 
-Tastiera e screen reader, senza configurazione: ogni dropdown e sottomenu dichiara il pannello che apre (`aria-controls`, `aria-expanded`). Il sottomenu è un disclosure: su desktop il flyout si apre col suo bottone (click, Invio, Spazio, che lo alternano) o col passaggio del mouse, non al focus; si chiude quando il focus esce dal gruppo, e fra voce e flyout non c'è spazio in cui il mouse lo perda. Il CSS che lo mostra guarda la classe `.dropdown-submenu.expanded`, non più `:hover`/`:focus-within`. Escape chiude **solo il livello aperto più di recente** e ridà il focus al suo bottone (dropdown dentro il menu mobile: prima il dropdown, poi il menu), il click fuori dalla navbar chiude i dropdown e richiude anche i sottomenu annidati. Il menu mobile è un pannello a tutto schermo: aprendolo il focus entra nella prima voce e il resto della pagina diventa `inert` (fuori da Tab e screen reader) finché non si chiude; allargando la finestra oltre md si chiude da solo. Lo stesso comportamento di chiusura (Escape a pila, click fuori, focus di ritorno) è disponibile per un pannello tuo con `injectDismiss({ open, close, returnFocus })` da `core/engine/utils/dismiss.ts`; i pannelli su CDK Overlay (menu contestuale, lightbox) usano già quello di CDK.
+Tastiera e screen reader, senza configurazione: ogni dropdown e sottomenu dichiara il pannello che apre (`aria-controls`, `aria-expanded`). Il sottomenu è un disclosure: su desktop il flyout si apre col suo bottone (click, Invio, Spazio, che lo alternano) o col passaggio del mouse, non al focus; si chiude quando il focus esce dal gruppo, e fra voce e flyout non c'è spazio in cui il mouse lo perda. Il CSS che lo mostra guarda la classe `.dropdown-submenu.expanded`, non più `:hover`/`:focus-within`. Escape chiude **solo il livello aperto più di recente** e ridà il focus al suo bottone (dropdown dentro il menu mobile: prima il dropdown, poi il menu), il click fuori dalla navbar chiude i dropdown e richiude anche i sottomenu annidati. Il menu mobile è un pannello a tutto schermo: aprendolo il focus entra nella prima voce e il resto della pagina diventa `inert` (fuori da Tab e screen reader) finché non si chiude; allargando la finestra oltre md si chiude da solo. Lo stesso comportamento di chiusura (Escape a pila, click fuori, focus di ritorno) è disponibile per un pannello tuo con `injectDismiss({ open, close, returnFocus })` da `core/engine/utils/dismiss.ts`; il menu contestuale (CDK Overlay) usa già quello di CDK, il lightbox quello della modale di `NotificationService`.
 
 Voci per login e ruolo: la voce di una pagina segue la pagina. `addPage` di una pagina `requiresAuth` compare in navbar e footer solo a chi è loggato, una `requiresRole` solo a chi ha uno dei ruoli; visitatori e bot non vedono link a pagine dove non entrerebbero. Le opzioni lo cambiano: `addPage` (secondo parametro), `addLink` e `addGroup` (terzo) accettano `{ authOnly, requiresRole }`. Su `addGroup` vale per l'intero gruppo coi suoi figli; `authOnly: false` su una pagina riservata la mostra comunque (chi clicca va al login).
 
@@ -2236,7 +2338,7 @@ export const navResolver: ShellNavResolver = {
 
 - **`addField(FooterField.<Campo>, { itemClass? })`**: legge e formatta il campo da `Identity` (`GET /identity`), con la formattazione di `identity-format.ts` (indirizzo, valuta...). Si nasconde da sé se l'identità del sito non valorizza quel campo: nessuna chiave i18n né forma dei dati da conoscere lato Dominio. `FooterField` (`core/engine/footer-content.ts`) copre 20 campi: dati societari (`RagioneSociale`/`PartitaIva`/`CodiceFiscale`/`PartitaIvaCodiceFiscale`/`RegistroImprese`/`NumeroRea`/`Albo`/`CodiceSdi`/`CapitaleSociale`/`CapitaleVersato`/`SocioUnico`/`InLiquidazione`/`RappresentanteLegale`), contatti (`SedeLegale`/`Telefono`/`Email`/`Pec`), ruoli GDPR (`TitolareDelTrattamento`/`ResponsabileProtezioneDati`), orari (`OpeningHours`).
 - **`addText(label, value, { itemClass?, kind?, skipEmptyValue? })`**: coppia libera etichetta/valore; `value` non passa MAI da i18n (è un dato, non una stringa di interfaccia). `kind`: `'text'` (di serie, in grassetto), `'code'` (in monospazio, come P.IVA e REA dei campi dell'identità) o `'badge'`. Un valore lungo va a capo dentro la colonna, mai troncato: un IBAN si scrive a gruppi di quattro separati da spazi (il formato a stampa), che vanno a capo nei punti giusti. `skipEmptyValue` (default `true`) nasconde la voce se `value` è vuoto, utile quando il valore viene da un'API.
-- **`addSocialLink(url, label?, { itemClass?, authOnly?, requiresRole? })`**: deliberatamente NON un `FooterField`: quali profili social mostrare, e in che ordine, è una scelta di progetto esplicita.
+- **`addSocialLink(url, label?, { itemClass?, authOnly?, requiresRole? })`**: deliberatamente NON un `FooterField`: quali profili social mostrare, e in che ordine, è una scelta di progetto esplicita. Qui e nei contatti di `addField` (telefono, email, PEC) `itemClass` va sul link stesso (`cssClass` dei componenti link, il cui host non ha un box suo): margini, bordi e padding hanno effetto come su ogni altra voce.
 - **`addCustom(component, { inputs?, itemClass?, authOnly?, requiresRole?, key? })`**: via di fuga per contenuto arbitrario, reso via `NgComponentOutlet`, stesso ruolo di `kind: 'raw'` in `structured-data.ts`: quando le altre forme non bastano.
 - **Mattoncini e colonne**: ogni `addGroup` di primo livello è un mattoncino, una cella della griglia col suo titolo. Di serie (`footer.colonne: null`) la griglia mette tante colonne quante ne entrano. Con `footer.colonne: 3` nel design system le colonne sono tre e un mattoncino ne occupa quante dice `larghezza` (`f.addGroup('contatti', g => …, { larghezza: 2 })`: due terzi; di serie le sue colonne interne), mai più di tre; a riga piena si va a capo nell'ordine di `nav.ts`, e uno spazio che il mattoncino dopo non riempie resta vuoto. Sei gruppi con `colonne: 3` e `marchio: false` fanno due righe da tre. Dove le colonne non entrano nel footer (un telefono) torna la griglia libera: ogni mattoncino vale 1, uno con colonne interne prende la riga.
 - **Colonne interne** (`colonne` su un `addGroup`, a ogni livello, default 1): le voci del gruppo si dividono in colonne, dall'alto in basso e poi nella colonna dopo, e un sottogruppo non si spezza. Dove non stanno (mai sotto 10rem l'una) se ne mostrano meno, fino a una sul telefono. `f.addGroup('menuPolicy', g => { … cinque addPage … }, { colonne: 5 })` è una riga di cinque link affiancati: con `footer.colonne` occupa le colonne della sua `larghezza` (di serie 5, ridotte alle colonne del footer), nella griglia libera la riga intera. Mai una regola CSS sul footer né una classe `col-*` di Bootstrap in `itemClass`: la griglia del footer non è un `.row`. Un testo senza spazi (una PEC, un URL) va a capo dentro la sua colonna.
@@ -2271,24 +2373,33 @@ L'Engine genera le pagine legali: rotta sotto `/policy/`, `PolicyComponent` (`co
 La sezione `legal` di `site.ts` funziona come `slot: { home, login }`: uno slot per pagina standard, valorizzato con un `PageType` del progetto. Il nome dell'ID è libero (la demo li dichiara nel `PageType` di `site.ts`), il significato lo dà lo slot:
 ```typescript
 legal: {
-  privacy: { page: PageType.PrivacyPolicy, updated: new Date('2026-09-22') },  // obbligatoria
-  cookie: PageType.CookiePolicy,          // obbligatoria con cookie o PWA; senza, la pagina non viene generata
+  privacy: PageType.PrivacyPolicy,        // obbligatoria
+  cookie: PageType.CookiePolicy,          // obbligatoria con cookie, PWA o login pubblico; senza, la pagina non viene generata
   termsOfService: { page: PageType.TermsOfService, path: { fr: 'conditions' } },  // path: solo se vuoi un segmento tuo
   legalNotice: { page: PageType.LegalNotice, markdown: 'note-legali' },  // testo tuo: assets/legal/note-legali.<lingua>.md
-  accessibility: {
-    page: PageType.AccessibilityStatement, updated: new Date('2026-09-23'),
-    nonAccessibili: [{ descrizioneKey: 'accMappa', motivo: 'fuori-ambito', alternativaKey: 'accMappaAlternativa' }],
-  },
+  accessibility: PageType.AccessibilityStatement,   // «Impegno per l'accessibilità», scritto dall'Engine
+  // obbligati per legge (Legge 4/2004): la Dichiarazione di accessibilità formale
+  // accessibility: { page: PageType.AccessibilityStatement, obbligato: true, redatta: new Date('2026-03-01'), updated: new Date('2026-09-23'),
+  //   nonAccessibili: [{ descrizioneKey: 'accMappa', motivo: 'fuori-ambito', alternativaKey: 'accMappaAlternativa' }] },
   extra: [{ page: PageType.WithdrawalPolicy, path: { it: 'recesso', en: 'withdrawal' }, titleKey: 'recessoPolicyMenu',
-            descriptionKey: 'recessoPolicyDescrizione', markdown: 'recesso', updated: new Date('2026-09-22') }],  // assets/legal/recesso.<lingua>.md
+            descriptionKey: 'recessoPolicyDescrizione', markdown: 'recesso' }],  // assets/legal/recesso.<lingua>.md
   siteMap: false,                         // facoltativo: spegne la Mappa del sito (accesa di serie)
 },
 ```
-- **Slot**: il `PageType` nudo basta; `{ page, updated }` aggiunge la data di aggiornamento, formattata in UTC e mostrata sotto il titolo, che finisce anche in `og:updated_time` e nel `dateModified` del JSON-LD. La data sta in `site.ts`, mai nel Markdown. Slot assente = pagina non generata.
+- **Slot**: il `PageType` nudo basta; la forma oggetto aggiunge `path` e `markdown`. Slot assente = pagina non generata.
+- **Data di ultimo aggiornamento**: non si scrive, né in `site.ts` né nel Markdown. La calcola il server Node: compone ogni pagina legale in ogni lingua come la vede chi legge (Markdown, parti accese da `Features`, fatti di `hostingInfo`, `Backup` di `global-settings`, i testi dell'Engine nella lingua della pagina, l'elenco cookie con le voci di `CONSENT_MAP` e quelle dell'Engine attive, e in coda la sezione identità), ne fa un'impronta (sha256 del testo composto) e la confronta con quella salvata; impronta nuova o diversa = la data diventa oggi (UTC), uguale = resta quella di prima. Vale anche per le pagine con `markdown` e per le voci `extra`, ognuna con la sua impronta: cambiare un testo sposta la data della sola pagina e lingua che lo usano. Cambiare il titolare o un suo recapito sposta la data di ogni pagina con la sezione identità.
+  - **Identità dal backend.** La sezione identità viene da `GET /identity`, una richiesta per lingua (con `Accept-Language`, come il browser). L'identità ha sempre il nome del titolare (`ragioneSociale` o `titolareDelTrattamento.nome`) e una sua mail (`contatti.email` o `contatti.pec`): senza uno dei due, `GET /identity` risponde 503 con `type: urn:br1:identity-contact-missing`. All'avvio il server aspetta la prima risposta al più 5 secondi: con un'identità senza nome o mail scrive il motivo nel log ed esce con codice 1 prima di mettersi in ascolto, così l'healthcheck del deploy fallisce da solo e non va in linea un sito con pagine legali che rimandano a recapiti che non ci sono. Se il backend non è ancora pronto il server parte lo stesso e ritenta in sottofondo (da 2 secondi, raddoppiando, fino a uno al minuto); intanto le pagine legali escono senza data, con una riga nel log, e se la prima identità che arriva non li ha il processo esce allora. Quando l'identità arriva calcola le date; poi la rilegge ogni 5 minuti e ricalcola se è cambiata (un `IIdentityStore` dinamico compreso). Una rilettura fallita tiene le date di prima; dopo una prima identità valida il server non esce più, e una mail persa va nel log, una volta. Le pagine con la sezione identità chiedono comunque l'identità nel resolver (`ContentResolver.requireIdentity`): se il backend non la dà (senza nome o mail, giù, malformata) rispondono 503 con la pagina d'errore dell'Engine, il motivo va nel log del server e il resto del sito resta su. Nel dev server (`ng serve`) il calcolo parte alla prima richiesta, mai durante il build, e un'identità senza nome o mail scrive solo l'errore.
+  - **Dove sta.** Le impronte stanno in `legal-versions.json` nella cartella dello storico delle policy, `POLICY_TRACKING_DIR`: nel container `/app/policy-tracking`, il volume `policy-tracking`, che resta fra i deploy; in sviluppo `frontend/.policy-tracking/` (fuori da git). Il file è `{ "<PageType>|<lingua>": { "hash", "since" } }`, scritto in modo atomico. Senza il file ogni pagina parte da oggi, e il log lo dice in chiaro: «prima esecuzione, o volume policy-tracking perso: tutte le date delle pagine legali partono da oggi». Un volume perso, un nome Docker cambiato con `setup.mjs` (volumi nuovi) o un container avviato senza il volume si riconoscono da quella riga. Se la cartella non si può scrivere il server parte lo stesso: le pagine cambiate escono senza data e il log lo dice.
+  - **Archivio dei testi.** Accanto alle impronte resta il testo di ogni versione, in `legal-archive/<PageType>/<lingua>/<giorno>-<impronta8>.md` (es. `legal-archive/legal.privacy/it/2026-12-14-98808c26.md`): il Markdown della pagina com'era in vigore da quel giorno, date escluse, compresi elenco cookie e sezione identità. È il testo esatto da cui viene l'impronta, quindi `sha256sum` del file dà l'`hash` di `legal-versions.json`. Serve al titolare per dimostrare quale informativa o quali Termini valevano a una certa data (responsabilizzazione, art. 5(2) GDPR). Il file si scrive in modo atomico e una volta sola; un archivio che non si scrive lascia la data, con una riga nel log. Non c'è rotazione: l'archivio cresce di un file per pagina e lingua a ogni modifica, e resta finché non lo togli tu. Il volume `policy-tracking` va nel backup del server come gli altri dati. Lo stesso archivio lo vede chi legge: in fondo alla pagina il link «Versioni precedenti» (`?versioni`) apre l'elenco datato, con la versione in vigore marcata, e ogni voce il testo di allora (`?versione=<giorno>-<impronta8>`). Lo legge solo il server durante il render, con l'id validato e il percorso chiuso nella cartella dell'archivio, e lo passa alla pagina in `TransferState`: per questo quei link ricaricano la pagina. Un id che l'archivio non ha mostra «Questa versione non è nell'archivio». Non è un obbligo di legge: è la prova, per chi legge, di quale testo valeva a una data. Non basta però a informare di un cambio sostanziale (finalità, titolare): quello il titolare lo comunica attivamente (linee guida sulla trasparenza WP260 rev.01, adottate dall'EDPB), perché l'Engine non può sapere quale modifica lo è.
+  - **Alla pagina.** La data arriva con gli altri fatti legali (`LegalFacts.versioni`, via `TransferState` o `/internal/legal-facts`) e si mostra sotto il titolo; finisce anche in `og:updated_time` e nel `dateModified` del JSON-LD. Eccezione: la Dichiarazione di accessibilità formale (`obbligato: true`) ha `updated` (l'ultimo riesame) e `redatta` scritti nello slot, perché li certifica chi la riesamina, e non ha archivio né link alle versioni.
 - **`privacy`**: obbligatorio, ogni sito riceve almeno l'IP dei visitatori.
-- **`cookie`**: obbligatorio con voci in `COOKIE_MAP` o `isWebApp: true` (errore al build se manca). Senza cookie la pagina non viene generata anche con lo slot valorizzato. `SiteConfig.cookiePolicy` è il suo `PageType`, oppure `null`.
-- **`accessibility`**: riguarda i siti privati nello scope dell'European Accessibility Act (Direttiva UE 2019/882, dal 28 giugno 2025): tipicamente un sito che vende online (e-commerce, il caso più comune per un sito generico) o eroga uno dei servizi elencati dalla direttiva (bancari, trasporti, e-book, comunicazioni elettroniche…) — a meno che l'impresa sia una **microimpresa** (meno di 10 dipendenti e fatturato o bilancio annuo ≤2M€), sempre esente per i servizi (art. 4, par. 5). Il regime esatto per i privati in Italia (D.Lgs. 82/2022) va verificato caso per caso con un consulente legale: non è la stessa cosa della Legge 4/2004, che resta per la Pubblica Amministrazione. Lo stato di conformità lo scrive l'Engine (chiavi `acc*` di `basic.*.json`) in base a `nonAccessibili`, i contenuti non accessibili noti dichiarati nello slot: `{ descrizioneKey, motivo, alternativaKey? }`, testi in `addon.*.json`, `motivo` fra `'non-conformita'`, `'onere-sproporzionato'` e `'fuori-ambito'`. Senza voci il testo dice che il sito è progettato per rispettare WCAG 2.1 AA; con voci aggiunge che ha le criticità elencate e le elenca. `intro/` tiene titolo e una frase, `outro/` redazione e segnalazioni.
-- **`markdown`** (forma oggetto di ogni slot): un testo tuo al posto della composizione dell'Engine, per esempio una Privacy Policy redatta dal tuo legale. `markdown: 'nome'` fa della pagina il file `src/assets/legal/<nome>.<lingua>.md`, uno per lingua del sito, aperto dal titolo `# `: niente parti per funzione, dati di navigazione generati, stato di accessibilità né sezione identità (il testo del legale li contiene già). Rotta, titolo, data e voce nel footer restano dell'Engine; nella Cookie Policy restano anche l'elenco dei cookie, dopo il testo perché lo genera `COOKIE_MAP`, il pannello delle preferenze e la guida ai browser. `nome` è un nome di file `[A-Za-z0-9_-]`, unico fra le pagine legali.
+- **`cookie`**: obbligatorio con voci in `CONSENT_MAP`, `isWebApp: true` o il login pubblico (`Features.PublicLogin` con `slot.login`), che dà a chi accede il cookie di sessione (errore al build se manca). Il login riservato agli amministratori non lo rende obbligatorio. Senza cookie la pagina non viene generata anche con lo slot valorizzato. `SiteConfig.cookiePolicy` è il suo `PageType`, oppure `null`.
+- **`accessibility`**: riguarda i siti privati nello scope dell'European Accessibility Act (Direttiva UE 2019/882, dal 28 giugno 2025): tipicamente un sito che vende online (e-commerce, il caso più comune per un sito generico) o eroga uno dei servizi elencati dalla direttiva (bancari, trasporti, e-book, comunicazioni elettroniche…) — a meno che l'impresa sia una **microimpresa** (meno di 10 dipendenti e fatturato o bilancio annuo ≤2M€), sempre esente per i servizi (art. 4, par. 5). Il regime esatto per i privati in Italia (D.Lgs. 82/2022) va verificato caso per caso con un consulente legale. La Legge 4/2004 vale per la Pubblica Amministrazione e, dal DL 76/2020 (art. 3, comma 1-bis), anche per i privati con un fatturato medio oltre 500 milioni di euro negli ultimi tre anni che offrono servizi tramite sito o app: questi pubblicano la dichiarazione secondo le linee guida AgID, attraverso il modulo su form.agid.gov.it, e la aggiornano ogni anno. La pagina ha due forme, e il testo lo scrive l'Engine in entrambe (chiavi `acc*` di `basic.*.json`), senza cartella `accessibility/`:
+  - **Impegno per l'accessibilità** (di serie, `accessibility: PageType.X`): i requisiti WCAG 2.2 che i controlli della CI verificano davvero (contrasto 1.4.3/1.4.11, focus 2.4.7/2.4.11, dialoghi 2.1.2/2.4.3/4.1.2, riflusso 1.4.10, spaziatura 1.4.12, bersagli 2.5.8, struttura 1.3.1/2.4.2/3.1.1), detti come impegni del sito, e il recapito per segnalare un problema (la mail del titolare, o la PEC). Non dichiara uno stato di conformità: non c'è chi lo abbia verificato a mano. Ha la data calcolata dal server e l'archivio delle versioni come le altre pagine; titolo e voce di menu «Impegno per l'accessibilità» (`accImpegnoMenu`).
+  - **Dichiarazione di accessibilità** (`obbligato: true`), per chi è tenuto a pubblicarla: stato di conformità, contenuti non accessibili, come è stata redatta (con l'elenco dei requisiti verificati dalla CI e il limite dei controlli automatici), segnalazioni e procedura di attuazione: senza risposta entro 30 giorni, o con una risposta che non soddisfa, la procedura indicata dall'AgID. `stato`: `'conforme'`, `'parziale'` (di serie) o `'non-conforme'` come nel modello AgID, rispetto alla norma UNI CEI EN 301 549; `conforme` vuol dire ogni requisito verificato, anche a mano, e il build lo rifiuta con una non conformità o una deroga dichiarata. `nonAccessibili`, i contenuti non accessibili noti: `{ descrizioneKey, motivo, alternativaKey?, criteri? }`, testi in `addon.*.json`, `motivo` fra `'non-conformita'`, `'onere-sproporzionato'` e `'fuori-ambito'`, `criteri` i numeri dei criteri WCAG non soddisfatti (`['1.4.3']`). `redatta` (la prima redazione, obbligatoria: errore di build senza) e `updated` (l'ultimo riesame) sono le sole date legali scritte a mano, mostrate insieme sotto il titolo: il modello AgID chiede entrambe; senza `updated` il build avvisa, e così con `stato: 'parziale'` senza `nonAccessibili`. Titolo «Dichiarazione di Accessibilità» (`accessibilitaPolicyMenu`).
+  - `stato`, `nonAccessibili`, `redatta` e `updated` senza `obbligato: true` fermano il build: sono campi della sola Dichiarazione.
+  - Con i Termini di servizio accesi, l'Engine vi aggiunge una sezione che rimanda alla pagina sull'accessibilità, col suo titolo vero: l'European Accessibility Act chiede che le condizioni generali dicano come il servizio rispetta i requisiti di accessibilità.
+- **`markdown`** (forma oggetto di ogni slot): un testo tuo al posto della composizione dell'Engine, per esempio una Privacy Policy redatta dal tuo legale. `markdown: 'nome'` fa della pagina il file `src/assets/legal/<nome>.<lingua>.md`, uno per lingua del sito, aperto dal titolo `# `: niente parti per funzione, dati di navigazione generati, stato di accessibilità né sezione identità (il testo del legale li contiene già). Rotta, titolo, data e voce nel footer restano dell'Engine; nella Cookie Policy restano anche l'elenco dei cookie, dopo il testo perché lo genera `CONSENT_MAP`, il pannello delle preferenze e la guida ai browser. `nome` è un nome di file `[A-Za-z0-9_-]`, unico fra le pagine legali.
 - **Path**: `/policy/<segmento>` col prefisso lingua (`/en/policy/...`), un segmento per lingua come il `path` delle pagine. Di serie: `privacy`, `cookie`, `legal` uguali in ogni lingua; `termini`/`terms`, `accessibilita`/`accessibility`. La forma oggetto dello slot accetta `path` (stringa unica o `{ lingua: segmento }`), che si fonde sopra quello dell'Engine; una lingua che nessuno dei due nomina (es. `fr`) usa il segmento inglese. Il `path` di una voce `extra` ha la stessa forma ma nessun segmento dell'Engine sotto: una lingua senza chiave usa quello della lingua di default, come nelle pagine.
 - **Override**: una pagina dichiarata a mano in `pages` con lo stesso `PageType` vince (rotta dedicata, contenuto da API): l'Engine non la genera e non ne carica i testi. Le altre policy restano automatiche.
 - **Footer**: le pagine attive compaiono da sé nella fascia legale a chiusura pagina (lo stesso schema dei footer PA/Designers Italia: link istituzionali separati dal menu, in una riga compatta), e una pagina spenta sparisce. Non vanno aggiunte nei resolver `header`/`footer` di `nav.ts`: comparirebbero due volte (per inserirle a mano in un gruppo si spegne la fascia, `legalStrip: () => {}`, e il gruppo parte da `ctx.legalPages`).
@@ -2297,59 +2408,62 @@ legal: {
 
 #### Testi e ordine della pagina
 
-Una cartella per pagina, `src/assets/legal/<cartella>/` (`privacy`, `cookie`, `TOS`, `legal`, `accessibility`), con dentro una cartella per parte e un file per lingua: `<cartella>/<parte>/<lingua>.md` (es. `privacy/intro/it.md`, `privacy/login/en.md`, `TOS/outro/it.md`). Markdown puro, senza segnaposto. L'Engine compone la pagina in quest'ordine:
-1. `intro/` (obbligatoria): comincia col titolo `# ` della pagina, sotto il quale compare la data di aggiornamento e, in Privacy/Cookie/Accessibilità, un riepilogo **"in sintesi"** generato dall'Engine (vedi sotto), prima del corpo del testo.
-2. Nella Privacy, ambito e dati di navigazione generati dall'Engine (vedi «Dati di navigazione e installazione» sotto).
-3. Nella Cookie Policy composta, l'elenco dei cookie per categoria (Engine + `COOKIE_MAP`).
-4. Le parti delle funzioni attive, nell'ordine della tabella sotto, ognuna col proprio titolo.
-5. Nelle Note legali, la sezione «Hosting e gestione tecnica» generata dall'Engine dai fatti dell'installazione (`renderHostingNote` in `core/engine/legal/hosting-info.ts`).
-6. Nella Dichiarazione di accessibilità, lo stato di conformità con l'eventuale elenco dei `nonAccessibili`.
-7. `outro/` (facoltativa).
-8. Nella Cookie Policy: con `markdown`, l'elenco dei cookie; poi il pannello delle preferenze (quando il visitatore ha già risposto al banner) e la guida ai browser.
-9. In coda, la sezione dell'identità, generata dal codice, con i campi che servono a quella pagina (un campo non valorizzato non compare; senza dati la sezione non compare, titolo compreso):
+**Chi scrive cosa.** Tutto ciò che si deduce dalla configurazione (funzioni accese, `CONSENT_MAP`, fatti dell'installazione, identità) lo scrive l'Engine (`core/engine/legal/legal-texts.ts`), in frasi brevi di `basic.<lang>.json` (prefissi `privacy*`, `tos*`, `cookiePolicy*`, `acc*`, `versioniPolicy*`), con singolare e plurale come chiavi distinte ed elenchi uniti da `joinList`. Al progetto restano in Markdown solo i testi che sono davvero suoi: l'introduzione della Privacy, la finalità del login e del modulo di contatto, i Termini (introduzione, login, modulo) e le Note legali. Il perché: prima i testi di serie arrivavano al figlio come file di Dominio, e un testo scritto male, o superato dal template, restava nel figlio per sempre; una frase dell'Engine arriva col merge. Il testo di serie dei Markdown del progetto è volutamente generico.
+
+Una cartella per pagina composta coi testi del progetto, `src/assets/legal/<cartella>/` (`privacy`, `TOS`, `legal`), con dentro una cartella per parte e un file per lingua: `<cartella>/<parte>/<lingua>.md` (es. `privacy/intro/it.md`, `privacy/login/en.md`, `legal/outro/it.md`). Markdown puro, senza segnaposto, senza sottocartelle. Cookie Policy e pagina sull'accessibilità non hanno cartella: le scrive tutte l'Engine. L'Engine compone la pagina in quest'ordine:
+1. `intro/` (obbligatoria nelle pagine con cartella): comincia col titolo `# ` della pagina, sotto il quale compare la data di aggiornamento (calcolata dal server, vedi «Slot») e, in Privacy, Cookie e Dichiarazione di accessibilità, un riepilogo **"in sintesi"** generato dall'Engine (vedi sotto), prima del corpo del testo. Nelle pagine senza cartella il titolo è quello della pagina e l'introduzione la scrive l'Engine (nella Cookie Policy: cosa elenca la pagina, i tecnici senza consenso, gli altri solo col consenso, le terze parti per nome).
+2. Nella Privacy, il riferimento al GDPR, l'ambito e i dati di navigazione generati dall'Engine (vedi «Dati di navigazione e installazione» sotto).
+3. Nella Cookie Policy composta, l'elenco dei cookie per categoria (Engine + `CONSENT_MAP`).
+4. Le sezioni delle funzioni accese, nell'ordine della tabella sotto. Nella Privacy, per `login` e `form` il testo del progetto (la finalità, col suo titolo) seguito dalla base giuridica, dalla conservazione e dall'obbligatorietà scritte dall'Engine; le altre le scrive per intero l'Engine. Nei Termini, `login` e `form` del progetto. Nella Cookie Policy, il Global Privacy Control, solo con strumenti di tracciamento.
+5. I dettagli generati: nella Privacy copie di sicurezza, servizi di terze parti e destinatari; nei Termini il rimando alla pagina sull'accessibilità; nelle Note legali la sezione «Hosting e gestione tecnica» (`renderHostingNote` in `core/engine/legal/hosting-info.ts`); nella Cookie Policy il rimando alla Privacy.
+6. Nella Dichiarazione di accessibilità formale, lo stato di conformità con l'eventuale elenco dei `nonAccessibili`.
+7. `outro/` del progetto (facoltativa, solo nelle Note legali: nella Privacy e nei Termini la chiusura è dell'Engine, e `generate:statics` rifiuta un `outro/`).
+8. La chiusura dell'Engine: nella Privacy obbligatorietà, decisioni automatizzate, diritti (la revoca del consenso solo se c'è un trattamento che ne dipende: statistica, profilazione, un servizio di terze parti dichiarato «consenso»), reclamo al Garante e modifiche; nei Termini come cambiano; nella pagina sull'accessibilità le segnalazioni e, nella Dichiarazione formale, la redazione e la procedura di attuazione.
+9. Nella Cookie Policy: con `markdown`, l'elenco dei cookie; poi il pannello delle preferenze (quando il visitatore ha già risposto al banner) e la guida ai browser.
+10. In coda, la sezione dell'identità, generata dal codice, con i campi che servono a quella pagina (un campo non valorizzato non compare). C'è sempre: la pagina esce solo con un'identità che ha nome e mail del titolare (vedi «Slot», «Identità dal backend»), perché i testi rimandano «ai recapiti in fondo alla pagina» e la Privacy deve dire chi è il titolare e come contattarlo (art. 13 GDPR):
    - Privacy e Cookie, "Titolare del trattamento" (art. 13 GDPR): ragione sociale, sede legale, P.IVA/CF, titolare del trattamento e DPO se dichiarati, email, PEC, telefono.
    - Termini, "Gestore del sito": ragione sociale, sede legale, P.IVA/CF, email, PEC, telefono.
    - Note legali, "Gestore del sito" (D.Lgs. 70/2003 art. 7, art. 2250 c.c.): in più registro imprese, REA, albo professionale, capitale sociale e versato, socio unico, stato di liquidazione.
-   - Accessibilità, "Contatti": ragione sociale, email, telefono, per segnalare una barriera.
+   - Accessibilità, "Contatti": ragione sociale, email, PEC, telefono, per segnalare una barriera.
    I campi sono `FooterField`, gli stessi del footer, risolti con `resolveFooterFields`: la ricetta di ogni pagina ne fissa l'elenco (`LegalRecipe.identity` in `legal-pages.ts`), i contatti sono i componenti cliccabili del footer.
+11. Il link discreto «Versioni precedenti», nelle pagine con data calcolata dal server (non nella Dichiarazione formale).
 
-| Parte | Pagina | Presente se |
-| :--- | :--- | :--- |
-| `login` | privacy, TOS | `Features.PublicLogin`. Il login riservato (`Features.Login`) è degli amministratori (il titolare, i suoi collaboratori o chi gestisce il sito per suo conto), che non si informano con la privacy policy pubblica |
-| `form` | privacy, TOS | `Features.Forms` in `global-settings.json` |
-| `mail`, `errorReporting` | privacy | `Features.Mail` / `ErrorReporting` in `global-settings.json` |
-| `analytics`, `profiling` | privacy | `COOKIE_MAP` ha voci di quella categoria |
-| `cookiePolicy` | privacy | la Cookie Policy esiste |
-| `tracking` | cookie | `COOKIE_MAP` ha voci Analytics o Profilazione |
+| Funzione | Pagina | Testo del progetto | Presente se |
+| :--- | :--- | :--- | :--- |
+| `login` | privacy, TOS | `privacy/login/`, `TOS/login/` (la finalità) | `Features.PublicLogin`. Il login riservato (`Features.Login`) è degli amministratori (il titolare, i suoi collaboratori o chi gestisce il sito per suo conto), che non si informano con la privacy policy pubblica |
+| `form` | privacy, TOS | `privacy/form/`, `TOS/form/` | `Features.Forms` in `global-settings.json`. Spento, la Privacy ha «Contatti via email» (Engine): chi scrive al titolare ha i suoi dati trattati solo per rispondere |
+| `mail`, `errorReporting` | privacy | — | `Features.Mail` / `ErrorReporting` in `global-settings.json` |
+| `analytics`, `profiling` | privacy | — | `CONSENT_MAP` ha voci di quella categoria |
+| `cookiePolicy` | privacy | — | la Cookie Policy esiste; senza, la Privacy dice che il sito non usa cookie né strumenti di tracciamento |
+| `tracking` | cookie | — | `CONSENT_MAP` ha voci Analytics o Profilazione |
 
-Funzione spenta = la parte non compare. Per dire qualcosa proprio a funzione spenta (es. "il sito non salva nulla sul dispositivo" senza Cookie Policy) c'è la sottocartella `off/` della parte (`privacy/mail/off/it.md`), che prende il posto della parte in quel caso: facoltativa. Di serie l'Engine ne porta due, perché ogni sito ne ha bisogno: `privacy/cookiePolicy/off` (nessun cookie né tracciamento, quindi nessun consenso) e `privacy/form/off` («Contatti via email»: chi scrive al titolare ai recapiti della pagina ha i suoi dati trattati solo per rispondere; la sezione compare solo se l'identità che la pagina ha in mano, qualunque ne sia la fonte, dà almeno un'email o una PEC: lo decide `PolicyComponent` a render, con gli stessi campi del footer, senza leggere nessun file). Un progetto le sostituisce con un file proprio nella stessa posizione.
+Funzione spenta = la sua sezione non compare, e il testo per una funzione spenta, se serve, è dell'Engine: le vecchie sottocartelle `off/` non esistono più. Cosa succede ai file caricati da chi cancella l'account lo decide lo store del progetto (`IPersonalDataStore`, [backend/README.md](../backend/README.md) §9), e la frase sta nella parte `privacy/login` del progetto, scritta come vale per quel codice: quella di serie dice che i file restano finché servono allo scopo e che se ne può chiedere la rimozione al titolare.
 
-**Riepilogo "in sintesi"**: informativa a strati (un riassunto in linguaggio semplice prima del testo esteso) sulla stessa pagina, invece che su una pagina separata — la forma raccomandata dal Garante quando non c'è un'informativa breve a parte. Compare, come citazione Markdown (`> `), sotto il titolo di `intro/` e la data, prima del corpo dell'introduzione, solo sulle pagine dove l'Engine conosce fatti veri da riassumere:
+**Riepilogo "in sintesi"**: informativa a strati (un riassunto in linguaggio semplice prima del testo esteso) sulla stessa pagina, invece che su una pagina separata — la forma raccomandata dal Garante quando non c'è un'informativa breve a parte. Compare, come citazione Markdown (`> `), sotto il titolo e la data, prima del corpo dell'introduzione, solo sulle pagine dove l'Engine conosce fatti veri da riassumere:
 - **Privacy**: da `LegalFacts` (`renderNavigationSummary` in `core/engine/legal/hosting-info.ts`), stessi fatti di «Dati di navigazione e installazione» sotto — quali dati in breve, la conservazione dichiarata (un intervallo, «da 4 a 10 settimane», se i log hanno durate diverse), se l'IP serve anche al rate limiting.
-- **Cookie**: da `COOKIE_MAP` (categorie presenti, quante voci, se serve il consenso — sempre tranne che con le sole voci Technical).
-- **Accessibilità**: dallo stato di conformità (`nonAccessibili` dello slot) — pieno, o parziale col numero di eccezioni note.
+- **Cookie**: da `CONSENT_MAP` (categorie presenti, quante voci, se serve il consenso — sempre tranne che con le sole voci Technical).
+- **Dichiarazione di accessibilità formale**: dallo stato di conformità (`stato` e `nonAccessibili` dello slot) — piena, non conforme, o parziale col numero di eccezioni note.
 
-Termini di servizio e Note legali non ne hanno uno: non c'è un riepilogo verificabile da fare (le Note legali hanno comunque la sezione generata sull'hosting, punto 5 sopra). Come `nav*`/`acc*`, le chiavi `cookieSintesi*`/`accessibilitaSintesi*` di `basic.*.json` si ridefiniscono in `addon.*.json` senza toccare l'Engine.
+Termini di servizio, Note legali e Impegno per l'accessibilità non ne hanno uno: non c'è un riepilogo verificabile da fare. Come `nav*`/`acc*`, le chiavi `cookieSintesi*`/`accessibilitaSintesi*` di `basic.*.json` si ridefiniscono in `addon.*.json` senza toccare l'Engine.
 
-Un link a un'altra pagina legale si scrive col nome del suo slot, `[Cookie Policy](policy:cookie)` (slot: `privacy`, `cookie`, `termsOfService`, `legalNotice`, `accessibility`): la pagina lo trasforma nel percorso di quello slot nella lingua corrente, e se quella pagina non esiste resta il solo testo. Uno slot scritto male ferma il build. Le voci `extra` non hanno uno slot: a una di loro si rimanda col suo percorso.
+Un link a un'altra pagina legale si scrive col nome del suo slot, `[Cookie Policy](policy:cookie)` (slot: `privacy`, `cookie`, `termsOfService`, `legalNotice`, `accessibility`): la pagina lo trasforma nel percorso di quello slot nella lingua corrente, e se quella pagina non esiste resta il solo testo. Uno slot scritto male ferma il build. Le voci `extra` non hanno uno slot: a una di loro si rimanda col suo percorso. I link interni del testo (a un'altra pagina legale o a un percorso del sito) passano dal router, senza ricaricare la pagina.
 
-**Cambiare una frase generata** (esempio: il sito spedisce con Gmail e la titolare vuole nominare Google). La frase è una chiave di `basic.*.json` e la si ridefinisce in `addon.*.json`, con gli stessi segnaposto se ne ha: `"destPosta": "Google (Stati Uniti), che consegna le email inviate dal sito"`. Le chiavi sono: `instBackup` (sezione «Copie di sicurezza»), `destHosting`, `destCdn`, `destBackendHosting`, `destPosta`, `destSegnalazioni` (elenco dei Destinatari), `terzi*` (servizi di terze parti). Per sostituire un'intera sezione si mette invece un proprio file Markdown nella stessa posizione di quello dell'Engine (`assets/legal/privacy/form/off/it.md` per «Contatti via email»: lì si nomina il fornitore della propria casella). Nessuna di queste modifiche tocca il codice dell'Engine, e al merge dal template restano.
-
-I testi di serie (chiavi `nav*` e `acc*` di `basic.*.json` comprese) si cambiano senza toccare l'Engine: le chiavi ridefinite in `addon.*.json` vincono, con gli stessi segnaposto `{0}`, `{1}` dell'originale; le parti Markdown sono file di progetto.
+**Cambiare una frase generata** (esempio: il sito spedisce con Gmail e la titolare vuole nominare Google). La frase è una chiave di `basic.*.json` e la si ridefinisce in `addon.*.json`, con gli stessi segnaposto se ne ha: `"destPosta": "Google (Stati Uniti), che consegna le email inviate dal sito"`. Esempi: `instBackup` (sezione «Copie di sicurezza»), `destHosting`, `destCdn`, `destBackendHosting`, `destPosta`, `destSegnalazioni` (elenco dei Destinatari), `terzi*` (servizi di terze parti), `privacyEmail*` («Contatti via email»: lì si nomina il fornitore della propria casella). È volutamente scomodo: una chiave per frase e per forma. Un testo intero diverso da quello dell'Engine (quello del proprio legale) è `markdown` nello slot, o una voce `extra`. Nessuna di queste modifiche tocca il codice dell'Engine, e al merge dal template restano.
 
 #### Controlli di build
 
 `legal-check`, dentro `generate:statics`, controlla le lingue servite dal sito (`SupportedLanguages` normalizzate, o la lingua di default). Il build si ferma su:
-- dentro la cartella di una pagina composta, una cartella o un file dal nome non previsto, perché non verrebbe mai caricato: sono ammesse le cartelle delle sue parti, e dentro una parte `<lingua>.md` e, per le parti a funzione, la cartella `off/`;
+- dentro la cartella di una pagina composta, una cartella o un file dal nome non previsto, perché non verrebbe mai caricato: sono ammesse `intro`, `outro` e le cartelle delle parti del progetto (`login`, `form`), e dentro una parte solo `<lingua>.md`. Una parte che ora scrive l'Engine (`privacy/mail/`, `privacy/analytics/`…) o una sottocartella come le vecchie `off/` ferma il build; `outro/` invece è ammessa, e si aggiunge prima della chiusura dell'Engine;
 - `intro/` mancante, o un suo file che non comincia con `# `;
 - una parte mancante per una funzione accesa;
-- una cartella di parte presente (compresa `outro/` e `off/`) senza il file di ogni lingua del sito;
+- una cartella di parte presente (compresa `outro/`) senza il file di ogni lingua del sito;
 - una pagina con `markdown` senza il file di ogni lingua del sito, o con un file che non comincia con `# `;
-- un link `policy:<slot>` con uno slot che non esiste.
+- un link `policy:<slot>` con uno slot che non esiste;
+- nella pagina sull'accessibilità: `obbligato: true` senza `redatta`, `stato: 'conforme'` con una non conformità o una deroga in `nonAccessibili`, e `stato`, `nonAccessibili`, `redatta` o `updated` senza `obbligato: true`. Senza `updated`, o con `stato: 'parziale'` e nessun `nonAccessibili`, il build avvisa.
 
-Il titolare del trattamento (nome e recapito, `backend/data/identity.json` o l'`IIdentityStore` in uso) non è un controllo di build: è dato letto a runtime da `GET /identity`, e nessuno script del frontend può saperlo in anticipo — un progetto con l'identità in un DB non ha nulla da vedere qui. Senza titolare valorizzato, la sezione identità della Privacy Policy composta dall'Engine semplicemente non compare (titolo compreso), finché non lo è.
+Il titolare del trattamento (`backend/data/identity.json` o l'`IIdentityStore` in uso) non è un controllo di build: è dato letto a runtime da `GET /identity`, e nessuno script del frontend può saperlo in anticipo — un progetto con l'identità in un DB non ha nulla da vedere qui. Nome e mail del titolare li controlla il runtime: senza, il server SSR non parte, e se spariscono dopo l'avvio le pagine legali rispondono 503 (vedi «Slot», «Identità dal backend»).
 
-Il resto di `assets/legal/` è del progetto e il build non lo guarda: altri Markdown letti da un tuo componente, allegati da scaricare (es. il PDF del modulo di recesso linkato dal testo di una pagina `extra`), cartelle tue. Nome e unicità dei `markdown` li controlla `buildSite()`. Dentro le cartelle delle pagine, i file che iniziano con un punto, `Thumbs.db`, `desktop.ini`, `*~`, `*.swp`, `*.bak` sono ignorati.
+Il resto di `assets/legal/` è del progetto e il build non lo guarda, comprese le cartelle `cookie/` e `accessibility/` rimaste da prima, che nessuno legge più: altri Markdown letti da un tuo componente, allegati da scaricare (es. il PDF del modulo di recesso linkato dal testo di una pagina `extra`), cartelle tue. Nome e unicità dei `markdown` li controlla `buildSite()`. Dentro le cartelle delle pagine, i file che iniziano con un punto, `Thumbs.db`, `desktop.ini`, `*~`, `*.swp`, `*.bak` sono ignorati.
 
 #### Dati di navigazione e installazione
 
@@ -2360,17 +2474,20 @@ I fatti dell'installazione dipendono da dove pubblichi e non dal progetto: un fi
 - `cdn`: un fornitore la elenca come responsabile; `false` (nessuna CDN) vale come l'assenza e nel testo non compare;
 - `reverseProxy`: dice che i dati li registra il server che instrada le richieste;
 - `log` (`tipo` `accessi`/`errori`/`applicazione`, `campi`, `conservazioneGiorni`, `ipAnonimizzato`): l'elenco esatto dei dati salvati (l'unione dei `campi` dei log accessi ed errori) e la conservazione reale: con `conservazioneGiorni` la durata ("per non più di 5 settimane"), da dichiarare quando una rotazione a tempo la garantisce (es. logrotate di Nginx); senza, che il log ha dimensione limitata e viene sovrascritto a rotazione. `applicazione` sono i log dei container del sito, che Docker ruota per dimensione: di norma si dichiarano senza giorni;
-- `backend`: stessi campi, per il server delle API se gira su un altro server; il testo lo descrive in un paragrafo a parte.
+- `backend`: stessi campi, per il server delle API se gira su un altro server; il testo lo descrive in un paragrafo a parte;
+- `posta`, `segnalazioni` (`fornitore`, `paese`, `garanzie`): il fornitore SMTP e il servizio che riceve il webhook delle segnalazioni, di solito gli stessi per i siti di un server. La Privacy di un sito con `Features.Mail` o `Features.ErrorReporting` acceso li nomina fra i Destinatari col paese dei server e, fuori dallo SEE, la base del trasferimento; a funzione spenta non compaiono;
+- i servizi di terze parti **non** stanno qui: sono voci di `CONSENT_MAP` (fornitore, paese, garanzia, host; «Aggiungere voci in `CONSENT_MAP`»), perché dipendono dal progetto e non dal server. Un file che ha ancora `terzi` ferma l'avvio con un messaggio che dice dove spostarlo.
 
-**Posta, segnalazioni e backup non stanno nel file del VPS**, che è condiviso da tutti i siti dello stesso server: sono scelte di ciascun sito, e l'Engine le ricava da ciò che è già configurato, con una sola chiave nuova:
-- **Posta e segnalazioni di errore**: con `Features.Mail` o `Features.ErrorReporting` accese, i Destinatari nominano «il fornitore di posta che consegna le email inviate dal sito» e «il servizio di notifica che riceve le segnalazioni di errore». Per categoria, mai l'host di `Mail.Host` o del webhook: quell'host viaggerebbe in ogni pagina e su `/internal/legal-facts` (ricognizione gratuita) e non direbbe comunque chi è il fornitore. Chi vuole nominarlo ridefinisce `destPosta`/`destSegnalazioni` in `addon.*.json` (sopra);
-- **Backup**: `Backup.Retention` in `global-settings.json` (numero di copie): è lo stesso valore che `scripts/backup.sh` usa come default di `RETENTION` (la variabile nell'ambiente vince). La sezione «Copie di sicurezza» dice «ne restano al massimo 14». Dichiararlo attiva anche il backup nel deploy (`deploy.sh` e `deploy-release.sh` lanciano `backup.sh` prima di pubblicare il backend), così la frase della policy corrisponde a ciò che succede davvero; senza il blocco non c'è né backup nel deploy né frase. Un `Backup` non valido ferma l'avvio con un errore che nomina il campo.
+**Posta, segnalazioni e backup sono anche scelte di ciascun sito**, e l'Engine ne ricava le frasi da ciò che è già configurato:
+- **Posta e segnalazioni di errore**: con `Features.Mail` o `Features.ErrorReporting` accese, i Destinatari nominano il fornitore dichiarato in `posta`/`segnalazioni` del file dei fatti o, senza, «il fornitore di posta che consegna le email inviate dal sito» e «il servizio di notifica che riceve le segnalazioni di errore». Mai l'host di `Mail.Host` o del webhook: quell'host viaggerebbe in ogni pagina e su `/internal/legal-facts` (ricognizione gratuita) e non direbbe comunque chi è il fornitore. Le frasi sono `destPosta`/`destSegnalazioni` (e `destPostaFornitore`/`destSegnalazioniFornitore`), ridefinibili in `addon.*.json` (sopra). Un webhook verso un servizio di chat (Slack, Discord, Telegram) di solito porta i dati fuori dallo SEE: dichiaralo con `paese` e `garanzie`, e verifica che il servizio offra un accordo sul trattamento dei dati (art. 28), che il testo di serie dà per esistente;
+- **Backup**: `Backup.Retention` in `global-settings.json` (numero di copie; un server lo cambia in `global-settings.local.json`): è il valore che `scripts/backup.sh` usa come numero di copie (nessuna variabile d'ambiente lo cambia; senza `Backup` lo script non fa copie). La sezione «Copie di sicurezza» dice «ne restano al massimo 14»; con `Backup.MaxDays` (l'età massima di una copia, in giorni) aggiunge «nessuna più vecchia di …» e che un dato cancellato dal sito sparisce dalle copie entro quel tempo. Dichiararlo attiva anche il backup nel deploy (`deploy.sh` e `deploy-release.sh` lanciano `backup.sh` prima di pubblicare, sui volumi del lato pubblicato), così la frase della policy corrisponde a ciò che succede davvero; senza il blocco non c'è né backup nel deploy né frase. Un `Backup` non valido ferma l'avvio con un errore che nomina il campo. Con `MaxDays` serve il backup periodico da cron: il deploy avvisa se manca.
+- **Si scrive `Backup`, con queste maiuscole**: un `backup` o `BACKUP` in `global-settings(.local).json` ferma l'avvio del server Node (`assertBackupSettings`) e il deploy, perché resterebbe non letto e la Privacy tacerebbe sulle copie. Lo stesso controllo ferma l'avvio se accanto alla configurazione c'è un `data-policy.json` o `data-policy.local.json`, anche col solo `$schema`: nessuno lo legge, e va cancellato (anche sui server) dopo averne spostato il `Backup` in `global-settings`. Cosa resta dei file caricati non è configurazione: lo decide il codice del progetto ([backend/README.md](../backend/README.md) §9).
 
-**Servizi di terze parti e permessi del dispositivo**: l'Engine li legge da `security-headers.override.json`, cioè da ciò che il progetto ha dichiarato di poter contattare. Il template ammette solo il sito stesso (CSP) e nega posizione, fotocamera e microfono (Permissions-Policy): quindi il browser impedisce tutto ciò che il file non aggiunge. La sezione «Servizi di terze parti» elenca gli host aggiunti alle direttive `script-src`, `style-src-elem`, `img-src`, `font-src`, `connect-src`, `frame-src`, `media-src` (con l'uso: immagini, contenuti incorporati, richieste di dati…) e le feature di `permissionsPolicy` aperte (`geolocation`, `camera`, `microphone`). A file vuoto scrive che tutto arriva dal sito stesso e che il sito non chiede posizione, fotocamera o microfono: un'affermazione che il browser fa rispettare. Un progetto che aggiunge, per esempio, un embed YouTube a `frame-src` ha la policy aggiornata senza toccare nulla.
+**Servizi di terze parti e permessi del dispositivo**: l'Engine li legge da ciò che il build ha messo negli header, cioè da ciò che il browser lascerà contattare. Il template ammette solo il sito stesso (CSP) e nega posizione, fotocamera e microfono (Permissions-Policy): quindi il browser impedisce tutto ciò che il progetto non aggiunge. La sezione «Servizi di terze parti» elenca, per ogni host delle voci di `CONSENT_MAP`, l'uso (script, immagini, contenuti incorporati, richieste di dati…), il fornitore, il paese dei server con la garanzia fuori dallo SEE, e la base del collegamento (consenso, o legittimo interesse per una voce `Technical`), poi le feature di `permissionsPolicy` aperte in `frontend/security-headers.override.json` (`geolocation`, `camera`, `microphone`). Senza voci né feature scrive che tutto arriva dal sito stesso e che il sito non chiede posizione, fotocamera o microfono: un'affermazione che il browser fa rispettare. Un progetto che aggiunge, per esempio, la voce del player di YouTube con il suo host ha CSP, banner e policy aggiornati dallo stesso posto.
 
 Un paese fuori dallo Spazio economico europeo vuole `garanzie` (`adeguatezza`, art. 45, o `clausole-standard`, art. 46). Il file lo legge e valida l'SSR del build servito all'avvio e lo passa alla pagina; il deploy lo monta nel container (vedi [DOCKER_README.md](../DOCKER_README.md)). Indicato ma non valido, il frontend non parte; non indicato o assente, la sezione usa il testo generico e l'avvio lo segnala nel log. In `ng serve` il controllo all'avvio non c'è: un file non valido fa fallire il render di ogni pagina.
 
-> I fatti (`LegalFacts`) sono già ridotti a ciò che il testo scrive: il limite di richieste è un solo numero di secondi (la finestra più lunga, quella dei login compresa solo col login acceso) o `null` se spento, e dei log applicativi restano tipo e conservazione. Così né la pagina né l'endpoint dicono più di quanto dice l'informativa (ad esempio che il limite è spento). Passano al browser via `TransferState`, come `APP_CUSTOM` (§«Configurazione di progetto»): ci sono solo se una pagina è stata renderizzata dal server almeno una volta in questa sessione. Se il primo caricamento è una pagina `requiresAuth` (mai renderizzata dal server) e da lì si apre la Privacy senza passare da nessun'altra pagina, `PolicyComponent` li chiede a `/internal/legal-facts` (stessa fonte, lato server): un solo tentativo, un errore di rete lascia il testo generico.
+> I fatti (`LegalFacts`) sono già ridotti a ciò che il testo scrive: il limite di richieste è un solo numero di secondi (la finestra più lunga, quella dei login compresa solo col login acceso) o `null` se spento, e dei log applicativi restano tipo e conservazione. Così né la pagina né l'endpoint dicono più di quanto dice l'informativa (ad esempio che il limite è spento). Passano al browser via `TransferState`, come `APP_CUSTOM` (§«Configurazione di progetto»): ci sono solo se una pagina è stata renderizzata dal server almeno una volta in questa sessione. Se il primo caricamento è una pagina `requiresAuth` (mai renderizzata dal server) e da lì si apre una pagina legale senza passare da nessun'altra pagina, `PolicyComponent` li chiede a `/internal/legal-facts` (stessa fonte, lato server): un solo tentativo, un errore di rete lascia il testo generico e la pagina senza data.
 
 #### Caricamento
 
@@ -2378,11 +2495,11 @@ Il build scrive in `environment.legalFiles` quali parti esistono per ogni pagina
 
 #### Contenuto di serie
 
-La Privacy segue l'art. 13 GDPR e descrive i trattamenti reali: `intro` con titolo e premessa, poi i dati di navigazione generati dall'Engine nella formulazione dell'informativa del Garante; ogni parte con base giuridica, interesse concreto dove la base è il legittimo interesse, e conferimento; `outro` con obbligatorietà, destinatari (il titolare tratta i dati; hosting e fornitori delle funzioni descritte sono responsabili del trattamento, art. 28), assenza di decisioni automatizzate, diritti con tempi di risposta e verifica dell'identità (art. 12), il caso dei dati non riferibili a una persona (art. 11), reclamo all'autorità di controllo del Paese dell'utente (art. 77) e ricorso all'autorità giudiziaria (art. 79). La Cookie Policy distingue i tecnici (senza consenso) dagli altri (con consenso). Termini, Note legali e Accessibilità rimandano ai recapiti della sezione identità finale. I link a norme puntano a EUR-Lex nella lingua del file; il reclamo non linka un'autorità nazionale. Nel progetto si aggiungono a mano fornitori extra-UE, contenuti incorporati e trattamenti propri.
+La Privacy segue l'art. 13 GDPR e descrive i trattamenti reali: `intro` del progetto con titolo e una frase, poi i dati di navigazione generati dall'Engine nella formulazione dell'informativa del Garante; ogni sezione per funzione con base giuridica, interesse concreto dove la base è il legittimo interesse, e conferimento; la chiusura dell'Engine con obbligatorietà, destinatari (il titolare tratta i dati; hosting e fornitori delle funzioni descritte sono responsabili del trattamento, art. 28), assenza di decisioni automatizzate, diritti con tempi di risposta e verifica dell'identità (art. 12), il caso dei dati non riferibili a una persona (art. 11), reclamo all'autorità di controllo del Paese dell'utente (art. 77) e ricorso all'autorità giudiziaria (art. 79). La Cookie Policy distingue i tecnici (senza consenso) dagli altri (con consenso). Termini, Note legali e Accessibilità rimandano ai recapiti della sezione identità finale. I link a norme puntano a EUR-Lex nella lingua del file; il reclamo nomina il Garante per la protezione dei dati personali come autorità italiana, senza escludere quella del Paese dell'utente. Tutto questo, salvo l'introduzione e le finalità di login e modulo, sono frasi dell'Engine e si aggiornano col merge. Nel progetto si aggiungono a mano i trattamenti propri (nell'`outro/` della Privacy, o con `markdown`); fornitori di posta, segnalazioni e servizi di terze parti, coi loro paesi, si dichiarano nel file dei fatti. Le Note legali limitano la responsabilità del gestore «nei limiti consentiti dalla legge, salvo dolo o colpa grave» (art. 1229 c.c.) e fanno salve le norme a tutela del consumatore del suo Paese; i Termini non si dicono accettati col solo uso del sito. Restano testi di partenza: falli rivedere da un legale.
 
 #### Una policy in più
 
-Per esempio il diritto di recesso di un e-commerce: una voce in `extra` con `page` (il suo `PageType`), `path`, `titleKey` e `descriptionKey` (chiavi i18n in `addon.<lang>.json`), `markdown`, `updated` facoltativo. Il testo è un file per lingua, `src/assets/legal/<markdown>.<lingua>.md`, aperto dal titolo `# `: niente parti né identità, come uno slot standard con `markdown`. Stesso trattamento delle standard (rotta, footer, data), in coda nella fascia del footer.
+Per esempio il diritto di recesso di un e-commerce: una voce in `extra` con `page` (il suo `PageType`), `path`, `titleKey` e `descriptionKey` (chiavi i18n in `addon.<lang>.json`), `markdown`. Il testo è un file per lingua, `src/assets/legal/<markdown>.<lingua>.md`, aperto dal titolo `# `: niente parti né identità, come uno slot standard con `markdown`. Stesso trattamento delle standard (rotta, footer, data), in coda nella fascia del footer.
 
 ### Passare Dati a una Pagina: Component Input Binding
 
@@ -2455,6 +2572,25 @@ FRONTEND_BASE_URL=https://tuodominio.it
 ```
 
 Senza `FRONTEND_BASE_URL` il server usa `https://<frontend.hostname>` di `global-settings(.local).json`. Nel browser, dove il server non passa la sua origine, si ricade su `document.location.origin`. Conta nei deployment multi-dominio, dove SSR e browser vedono origini diverse.
+
+### Build e avvio senza Docker
+
+Docker e gli script (`deploy.sh`, `deploy-release.sh`) sono un modo di pubblicare, non l'unico: il Dockerfile esegue lo stesso `npm run build` che si lancia a mano. Chi pubblica in un altro modo (un altro hosting, un servizio di Node gestito, un processo di sistema) parte da qui.
+
+**Cosa fa il build** (`npm run build`, dalla cartella `frontend/` di un clone del progetto): legge `global-settings.json` della radice (mai il `.local`), `site.ts`, il design system, i testi legali, `CONSENT_MAP` e `frontend/security-headers.override.json`, e produce `dist/app/` con dentro tutto ciò che decide l'aspetto e la sicurezza del sito: tema, pagine, testi, **e le estensioni della CSP e della Permissions-Policy già composte**. Un errore di configurazione ferma il build, non l'avvio (elenco in «Script di Build»). La CSP del sito è quindi la stessa con ogni modo di pubblicare, senza niente da passare al server.
+
+**Cosa legge il server all'avvio** (`node dist/app/server/server.mjs`), nella cartella di lavoro o in quella sopra, o dal percorso nella variabile:
+| File o cartella | Variabile | Se manca |
+| :--- | :--- | :--- |
+| `global-settings.json` + `global-settings.local.json` (le chiavi del backend, `frontend.hostname`…) | `GLOBAL_SETTINGS_PATH` (solo il base; il `.local` si cerca accanto) | il server non parte (`Security.ApiConfig.Keys[0]` mancante) |
+| `security-headers.json` del template (gli header di serie, hash controllato) | `SECURITY_HEADERS_PATH` | il server non parte |
+| il file dei fatti dell'installazione | `HOSTING_INFO_PATH`, o `frontend.hostingInfo` | Privacy col testo generico, avviso nel log |
+| `fonts/` (font del progetto) | `FONTS_DIR` | nessun font di progetto |
+| **lo storico delle policy** (cartella scrivibile) | `POLICY_TRACKING_DIR` | `frontend/.policy-tracking/` |
+
+Lanciato dalla cartella `frontend/` di un clone, il server trova i file della radice da sé: `PORT`, `BACKEND_ORIGIN` e, in produzione, `FRONTEND_BASE_URL` bastano. Con il solo `dist/` copiato altrove, i file della tabella vanno accanto (o indicati con le variabili), insieme a `node_modules` di produzione (`npm ci --omit=dev`).
+
+**Lo storico delle policy deve restare fra un deploy e l'altro.** `POLICY_TRACKING_DIR` è l'unica cartella che il server scrive e che non si può ricostruire: dentro c'è `legal-versions.json` (l'impronta e la data di ogni pagina legale, per lingua) e `legal-archive/` (il testo di ogni versione pubblicata, che il link «Versioni precedenti» mostra a chi legge). Se si perde, al primo avvio ogni pagina legale prende la data di oggi e l'archivio riparte vuoto: chi ha accettato un testo a una certa data non può più vedere quale. Con Docker è il volume `<progetto>_policy-tracking`; senza, va messa **fuori dalla cartella del deploy** (es. `POLICY_TRACKING_DIR=/var/lib/mio-sito/policy-tracking`), scrivibile dall'utente del processo Node, con un solo processo che la usa per sito, e **nelle copie di sicurezza** (`scripts/backup.sh` copre solo il volume Docker). Il valore di serie, `frontend/.policy-tracking/` dentro il clone, va bene solo in sviluppo: un deploy che sostituisce la cartella del progetto la cancellerebbe. Il server la crea se manca; se non può scriverci lo dice nel log e le pagine legali cambiate escono senza data.
 
 ---
 
@@ -2699,7 +2835,7 @@ Pulsante social con icona e colore del network. Deduce il network dall'URL (rege
 | `label` | `string` | Etichetta custom (default: nome network dedotto, o hostname) |
 | `showLabel` | `boolean` | Mostra testo accanto all'icona (default: `false`) |
 | `showValue` | `boolean` | Mostra l'URL/handle invece dell'etichetta; con `showLabel` «Etichetta: valore» (default `false`) |
-| `fullWidth`, `truncate`, `action` | | Come in `app-link-badge` (sotto); ereditati da `BaseLinkComponent`, comuni ai componenti di contatto |
+| `fullWidth`, `truncate`, `variant`, `layout`, `action` | | Come in `app-link-badge` (sotto); ereditati da `BaseLinkComponent`, comuni ai componenti di contatto |
 
 Network con branding integrato (30+): `facebook`, `instagram`, `twitter` (X), `linkedin`, `youtube`, `whatsapp`, `telegram`, `tiktok`, `spotify`, `spreaker`, `discord`, `github`, `reddit`, `threads`, `google`, `snapchat`, `pinterest`, `tumblr`, `twitch`, `soundcloud`, `deezer`, `vimeo`, `dribbble`, `mastodon`, `applemusic`, `btc`, `amazon`, `airbnb`, `apple`, `android`, `playstation`, `yahoo`, `audible`, `quora`, `tipeee`, `chrome`, `chromecast` (Google Cast); `skype`, `foursquare` e `itunes` restano per i link vecchi (servizi chiusi o rinominati).
 
@@ -2735,10 +2871,10 @@ Componente presentazionale di basso livello: un `<a>` (in nuova scheda se è un 
 | `text` | `string` | Testo visibile accanto all'icona |
 | `showText` | `boolean` | Rende il testo (default `false`) |
 | `ariaLabel` | `string` | Etichetta per `title`/`aria-label`, distinta dal testo |
-| `fullWidth` | `boolean` | `true` → host `display: block` a tutta larghezza (default `false`, inline-block) |
+| `fullWidth` | `boolean` | `true` → host `display: flex` a tutta larghezza, contenuto centrato (default `false`, inline-flex) |
 | `truncate` | `boolean` | `true` → testo su una riga, tagliato con «…» se non ci sta (intero nel `title`), allineato a sinistra; vale anche per i contatti e `app-social-link` (default `false`, va a capo) |
 | `layout` | `'responsive' \| 'row'` | Disposizione icona/testo: `'responsive'` (colonna su mobile, riga su sm+) o `'row'` (riga in ogni caso, default) |
-| `action` | `() => void \| Promise<void>` | Override opzionale: se presente, al click sostituisce il link |
+| `action` | `() => void \| Promise<void>` | Override opzionale: se presente, al click sostituisce il link. Un errore (eccezione o promessa rifiutata) mostra il toast «errore imprevisto», come nelle azioni |
 
 ### Liste a pagine: `app-paged-list` e `app-pagination`
 
@@ -2919,7 +3055,7 @@ Il dato del canale è un input proprio di ogni componente (sotto). In comune, da
 - `label`: chiave i18n (ogni componente ha la sua di default)
 - `showLabel`: `false` icona senza testo (default)
 - `showValue`: mostra il recapito (l'indirizzo, il numero) invece dell'etichetta; con `showLabel` «Etichetta: valore»
-- `fullWidth`, `truncate`, `action`: come in `app-link-badge`
+- `fullWidth`, `truncate`, `variant`, `layout`, `action`: come in `app-link-badge`
 
 ```html
 <app-mail-contact [config]="{ to: 'info@example.com', subject: 'Contatto' }" [showLabel]="true" />
@@ -3021,7 +3157,7 @@ Funzioni pure per i reactive forms, con i codici d'errore che `app-field-error` 
 | `decimal({ min?, max?, locale?, thousands? })` | `decimal`, `min`, `max` | Un numero con decimali («6 €», «1.200,50»), anche negativo. `thousands: false` per misure e coordinate. |
 | `coordinate(min, max, codice?)`, `latitude`, `longitude` | `coordinate` / `latitude` / `longitude` | «44,5 N», «3.2 W» dentro l'intervallo. |
 | `emailPlausible` | `email` | `a@dominio.it` con estensione di almeno due lettere (più severo di `Validators.email`, che accetta `a@b`). |
-| `phone` | `phone` | Un solo numero (`Validation.phone.isValid`: cifre e separatori, 6-15 cifre, niente lettere). Il prefisso e la normalizzazione di un Paese restano al progetto. |
+| `phone` | `phone` | Un solo numero (`isPhone` di `utils/validation.ts`: cifre e separatori, 6-15 cifre, niente lettere). Il prefisso e la normalizzazione di un Paese restano al progetto. |
 | `sameAs('altroCampo', { ignoreCase? })` | `sameAs` | Uguale a un altro campo dello stesso gruppo (conferma di email o password), messaggio sul campo di conferma. |
 
 **Una regola**: un campo **vuoto è valido** per tutti tranne `requiredTrimmed`. Un campo facoltativo si scrive `[integer()]`, uno obbligatorio `[requiredTrimmed, integer({ min: 1 })]`. `min`/`max` rendono la stessa forma di `Validators.min`/`max` (`{ min: { min, actual } }`): hanno già un testo.
@@ -3042,18 +3178,18 @@ Un video, un podcast, un player di un altro sito, **senza nessuna richiesta a te
 ```html
 <app-embed [source]="{ url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', title: 'Ultimo video', consent: ['ytPlayer'] }" />
 <app-embed [source]="{ provider: 'spreaker', id: 'episode/12345', title: 'Episodio 12', cover: 'copertina', consent: ['spreakerPlayer'] }" />
-<app-embed [source]="{ frame: 'https://mappe.esempio.it/embed?id=42', title: 'Dove siamo', consent: null }" />   <!-- nessun cookie né storage: iframe diretto -->
+<app-embed [source]="{ frame: 'https://mappe.esempio.it/embed?id=42', title: 'Dove siamo', consent: ['mappaEsempio'] }" />   <!-- voce storage: 'none' con l'host in frame-src -->
 @for (e of contenuti().embeds; track e.title) { <app-embed [source]="e" /> }   <!-- l'array arriva tale e quale dal backend o da un file -->
 ```
 | Campo di `EmbedSource` | Significato |
 | :--- | :--- |
 | `url`, **oppure** `provider` + `id`, **oppure** `frame` | L'indirizzo (la pagina pubblica o quello dell'embed: il provider si riconosce da sé, come `detectSocialKey` per i social); il provider (chiave o oggetto) con il suo id; un indirizzo `https:` qualunque, senza provider. |
 | `title` (obbligatorio) | Il nome del contenuto, già tradotto: titolo della facade e `title` dell'iframe. |
-| `consent` (obbligatorio) | Le chiavi di `COOKIE_MAP` che il frame scrive o legge (`CookieKey[]`), oppure `null`. Vedi sotto. |
+| `consent` (obbligatorio) | Le chiavi di `CONSENT_MAP` del frame (`ConsentKey[]`): ciò che scrive o legge, e almeno una voce con il suo host in `csp['frame-src']`. Vedi sotto. |
 | `subtitle`, `cover`, `height`, `link` | Sottotitolo; id di un asset per la copertina; altezza in px (al massimo 1600); dove porta «Apri su…» (solo `https:`; per un `frame` di serie l'indirizzo del frame). |
 | `label`, `privacyUrl` | Il nome del servizio nella facade (per un `frame`, di serie l'host); l'informativa linkata nell'avviso (per un `frame` compare solo se la passi). |
 
-| Provider | `id` | Host dell'iframe (da mettere in `frame-src`) |
+| Provider | `id` | Host dell'iframe (in `csp['frame-src']` di una voce citata) |
 | :--- | :--- | :--- |
 | `youtube` | `dQw4w9WgXcQ` (11 caratteri) | `https://www.youtube-nocookie.com` |
 | `vimeo` | `123456` o `123456/hash` (video non in elenco) | `https://player.vimeo.com` |
@@ -3062,16 +3198,17 @@ Un video, un podcast, un player di un altro sito, **senza nessuna richiesta a te
 | `instagram` | `p/<codice>`, `reel/<codice>` o un nome utente (il profilo) | `https://www.instagram.com` |
 
 - **Opzioni del player** (inizio, autoplay, colore): `withEmbedParams(provider, { start: '30' })` da `embed.ts` rende un provider uguale con quei parametri aggiunti all'indirizzo del frame, da passare come `provider` nel `source`. I parametri non toccano host né id, che restano validati.
-- **`consent` si dichiara per ogni embed**, anche con un provider: l'elenco delle voci di `COOKIE_MAP` (`cookie-registry.ts`) che quel frame scrive o legge, tipizzato su `CookieKey`, quindi un refuso fa fallire il build. La categoria **non si scrive**: si ricava da ogni voce, e se una voce cambia categoria (da `Analytics` a `Profiling`) la cambia per ogni embed che la cita. Con più voci il frame parte da solo quando **tutte** le loro categorie sono accettate, altrimenti c'è la facade fino al clic su «Carica»; voci tutte `Technical` partono subito dopo l'idratazione. `null`: il frame non scrive né legge cookie o storage, ed è un **iframe diretto**, subito, senza facade né clic. Valgono solo `null` e un elenco non vuoto di voci che esistono; un contenuto da un file o dal backend che ne è privo, con un elenco vuoto o con una voce che `COOKIE_MAP` non ha ricade sulla categoria tipica del provider (`EmbedProvider.category`), o su `Profiling`, **mai su `null`**. Per un servizio di cui i cookie non si conoscono, le voci vanno comunque censite: la policy deve elencarle.
-- **`null` è una dichiarazione, non una verifica**: l'Engine non può controllarla. L'iframe è anche nell'HTML del server e il browser contatta comunque il terzo, dandogli IP e intestazioni (user agent): le linee guida 2/2023 dell'EDPB (par. 42-43, 54-55) dicono che anche questi possono ricadere nell'art. 5(3) ePrivacy, e al titolare restano base giuridica e informativa. Va dichiarato da chi ha valutato il caso (un servizio dello stesso titolare, uno senza finalità di tracciamento), non per far sparire la facade. In sviluppo un `null` su un provider che di solito imposta cookie dà un avviso.
+- **`consent` si dichiara per ogni embed**, anche con un provider: l'elenco delle voci di `CONSENT_MAP` (`consent-registry.ts`) che quel frame scrive o legge, tipizzato su `ConsentKey`, quindi un refuso fa fallire il build. La categoria **non si scrive**: si ricava da ogni voce, e se una voce cambia categoria (da `Analytics` a `Profiling`) la cambia per ogni embed che la cita. Con più voci il frame parte da solo quando **tutte** le loro categorie sono accettate, altrimenti c'è la facade fino al clic su «Carica»; voci tutte `Technical` sono un **iframe diretto**, subito, senza facade né clic. Vale solo un elenco non vuoto di voci che esistono; un contenuto da un file o dal backend che ne è privo o con un elenco vuoto ricade sulla categoria tipica del provider (`EmbedProvider.category`), o su `Profiling`, **mai su `Technical`**. Con una voce che `CONSENT_MAP` non ha, il frame aspetta le categorie delle voci note **più** quella di ripiego: una voce `Technical` accanto a una chiave sbagliata non lo fa partire da solo. Per un servizio di cui i cookie non si conoscono, le voci vanno comunque censite: la policy deve elencarle.
+- **L'host del frame sta in una voce citata.** Fra le voci di `consent` almeno una dichiara l'host del frame in `csp['frame-src']`, provider di serie compresi (`https://www.youtube-nocookie.com` per YouTube): è da lì che l'host entra nella CSP e il fornitore, col paese dei server e la garanzia, nella Privacy e nella Cookie Policy. Un frame che non scrive niente è una voce `storage: 'none'`. Un embed non coperto non si disegna, e in sviluppo la console dice quale voce scrivere: il build non lo può sapere, perché l'oggetto può arrivare da un template o dal backend.
+- **Una voce `Technical` è una dichiarazione, non una verifica**: l'Engine non può controllarla. L'iframe è anche nell'HTML del server e il browser contatta comunque il terzo, dandogli IP e intestazioni (user agent): le linee guida 2/2023 dell'EDPB (par. 42-43, 54-55) dicono che anche questi possono ricadere nell'art. 5(3) ePrivacy, e al titolare restano base giuridica e informativa (la Privacy lo scrive come legittimo interesse). Va dichiarata da chi ha valutato il caso (un servizio dello stesso titolare, uno senza finalità di tracciamento), non per far sparire la facade.
 - **Prima del consenso: la facade.** Nessun iframe e nessuna richiesta a terzi: il nome del contenuto, un avviso («caricando il player il tuo browser contatta YouTube…»), il pulsante «Carica il player», il link alla privacy e «Apri su…». Un clic su «Carica» carica il frame **di quel contenuto**, per questa visita, e porta il focus sul frame; se lo stesso componente riceve un altro contenuto, torna la facade. Dopo il caricamento «Apri su…» resta sotto il riquadro: se il frame mostra un errore (profilo privato, `X-Frame-Options`), è la via d'uscita.
 - **Con la categoria accettata nel banner** il frame si carica da solo, ma **solo dopo l'idratazione**: il server non conosce il consenso e disegna sempre la facade. Revocando il consenso, un frame non cliccato torna facade; uno caricato con un clic resta (è una scelta di quel contenuto). **Togliere l'iframe non cancella i cookie che il terzo ha già scritto.**
-- **Le voci devono esistere in `COOKIE_MAP`**, ed è ciò che fa comparire l'interruttore nel banner e il cookie nella policy. Nel template `COOKIE_MAP` è vuota: `CookieKey` è allora `never` e per ora un embed può dichiarare solo `null`. In sviluppo la console avvisa di una voce sconosciuta, di un `consent` non valido e di un ripiego che nessuna voce copre (il frame non partirebbe mai da solo, nemmeno dopo «Accetta tutto»).
-- **`youtube-nocookie.com`**: il player di YouTube senza cookie finché non si preme play. L'host va in `frame-src` di `security-headers.override.json` (`"frame-src": ["https://www.youtube-nocookie.com"]`): senza, il browser lo blocca; in sviluppo la console dice quale riga aggiungere.
-- **Sicurezza**: con un provider l'indirizzo dell'iframe nasce **solo** da un id validato (mai da una stringa libera) e il suo host sta nella lista del provider; con un `frame` valgono gli stessi controlli senza lista, perché la porta vera è la CSP. In ogni caso: `https:`, senza credenziali né porta, al massimo 2048 caratteri, **mai della stessa origine del sito** (con `allow-scripts` e `allow-same-origin` insieme toglierebbe da sé la sandbox). Un oggetto non valido non disegna niente e in sviluppo lo dice in console. Il template non ha `frame-src`: di serie ogni frame esterno è bloccato finché l'host non è in `security-headers.override.json`, ed è la difesa anche per un `frame` che arriva dal backend. L'iframe ha `sandbox`, `allow`, `referrerpolicy="strict-origin-when-cross-origin"` e `loading="lazy"`; il link «Apri su…» è solo `https:`.
-- **Permessi del frame**: `sandbox` e `allow` sono input del componente (`[sandbox]`, `[allow]`), non campi dell'oggetto: un contenuto dal backend non li allarga. Di serie un player (provider) ha `allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox` e `allow` per autoplay, schermo intero e simili; un `frame` senza provider ha solo `allow-scripts allow-same-origin` e `allow=""`. Un provider di codice li dichiara nei suoi campi `sandbox` e `allow`. `allow` non supera la Permissions-Policy della pagina: il template manda `geolocation=()`, quindi una mappa con la posizione vuole anche `permissionsPolicy.geolocation` nell'override.
+- **Le voci devono esistere in `CONSENT_MAP`**, ed è ciò che fa comparire l'interruttore nel banner e il cookie nella policy. Nel template `CONSENT_MAP` è vuota (solo esempi commentati): `ConsentKey` è allora `never`, e un embed vuole prima la sua voce. In sviluppo la console avvisa di una voce sconosciuta, di un `consent` non valido e di un ripiego che nessuna voce copre (il frame non partirebbe mai da solo, nemmeno dopo «Accetta tutto»).
+- **`youtube-nocookie.com`**: il player di YouTube senza cookie finché non si preme play. L'host va in `csp: { 'frame-src': ['https://www.youtube-nocookie.com'] }` di una voce citata (con `provider: 'Google Ireland Limited'`, `providerCountry: 'US'`, `transferSafeguard: 'clausole-standard'`): senza, l'embed non si disegna e in sviluppo la console dice quale voce scrivere.
+- **Sicurezza**: con un provider l'indirizzo dell'iframe nasce **solo** da un id validato (mai da una stringa libera) e il suo host sta nella lista del provider; con un `frame` valgono gli stessi controlli senza lista, perché la porta vera è la CSP. In ogni caso: `https:`, senza credenziali né porta, al massimo 2048 caratteri, **mai della stessa origine del sito** (con `allow-scripts` e `allow-same-origin` insieme toglierebbe da sé la sandbox). Un oggetto non valido non disegna niente e in sviluppo lo dice in console. Il template non ha `frame-src`: di serie ogni frame esterno è bloccato finché l'host non è in una voce di `CONSENT_MAP`, ed è la difesa anche per un `frame` che arriva dal backend. L'iframe ha `sandbox`, `allow`, `referrerpolicy="strict-origin-when-cross-origin"` e `loading="lazy"`; il link «Apri su…» è solo `https:`.
+- **Permessi del frame**: `sandbox` e `allow` sono input del componente (`[sandbox]`, `[allow]`), non campi dell'oggetto: un contenuto dal backend non li allarga. Di serie un player (provider) ha `allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox` e `allow` per autoplay, schermo intero e simili; un `frame` senza provider ha solo `allow-scripts allow-same-origin` e `allow=""`. Un provider di codice li dichiara nei suoi campi `sandbox` e `allow`. `allow` non supera la Permissions-Policy della pagina: il template manda `geolocation=()`, quindi una mappa con la posizione vuole anche `permissionsPolicy.geolocation` in `frontend/security-headers.override.json`.
 - **L'altezza dal frame**: un provider con `sizeMessage: { origin, read(data) }`, o l'input `[sizeMessage]` per un `frame`, dichiara come il contenuto comunica la sua altezza con un `postMessage`. Il componente ascolta solo dall'origine esatta e solo dal proprio iframe, applica un numero finito limitato fra `[minHeight]` e `[maxHeight]` (120 e 1600), ignora variazioni sotto i 2 px, applica un valore per disegno e si ferma dopo 30 modifiche in 10 secondi (un frame che reagisce all'altezza ricevuta crescerebbe fino al tetto). Con un `sandbox` senza `allow-same-origin` l'origine dei messaggi è `"null"` e non funziona. `height` e `ratio` restano l'altezza iniziale, valida anche se il messaggio non arriva mai.
-- **Il provider nell'elenco della Cookie Policy**: le voci di `COOKIE_MAP` (`cookie-registry.ts`) citate in `consent`, con `provider` e `providerUrl`, fanno comparire YouTube/Spreaker… nel banner e nella policy: la voce dichiara, non imposta niente.
+- **Il provider nel banner e nelle policy**: le voci di `CONSENT_MAP` (`consent-registry.ts`) citate in `consent`, con `provider`, `providerUrl`, `providerCountry` e la garanzia, fanno comparire YouTube/Spreaker… nel banner, nella Cookie Policy (le voci che scrivono qualcosa) e fra i servizi di terze parti della Privacy: la voce dichiara, non imposta niente.
 - **Un provider tuo** (e ogni regola di validazione dell'embed) vive in `embed.ts`, puro e senza Angular: lo importi da lì, non dal componente. Si scrive con `defineEmbedProvider({ key, label, glyph, category, privacyUrl, hosts, idPattern, embedUrl, openUrl, parseUrl, size })` (rifiuta subito un host con schema o percorso, un `idPattern` con flag `g`, un `sizeMessage.origin` che non è un'origine https esatta; `sandbox`, `allow` e `sizeMessage` sono facoltativi) e si passa come oggetto (`provider: mio`) o, se nei contenuti lo nomina una chiave, con `[providers]="{ ...EMBED_PROVIDERS, mio }"`.
 - Le funzioni pure `resolveEmbed` e `detectEmbed` (`core/engine/components/embed/embed.ts`) servono anche fuori dal componente (un elenco di contenuti da validare lato client).
 
@@ -3094,7 +3231,7 @@ protected async invia(): Promise<void> {
 - **Il titolo della pagina** si fa precedere da «Errore: » (`errorSummaryTitlePrefix`) finché il riepilogo è visibile, e lo perde quando sparisce o il componente è distrutto.
 - `general` sono i messaggi che non appartengono a un campo (un errore del server, una regola fra campi), voci senza link. `heading` cambia il titolo (chiave `errorSummaryTitolo`).
 - **Form a passi (stepper)**: il riepilogo è del passo, non del form. `showFormErrors(form, root)` tocca tutto ciò che sta in `form` e raccoglie tutto ciò che sta in `root`: con il form intero e l'host della pagina, al primo «Avanti» escono gli errori di ogni passo, anche di quelli non ancora visti. A ogni «Avanti» si passano il `FormGroup` e l'elemento di quel passo (`showFormErrors(form.controls.passo2, passo2El)`), con un `<app-error-summary>` in cima al passo; all'invio finale, se un passo già fatto non è più valido, si torna a quel passo e si mostra il suo.
-- **`maxItems`** (default `5`): oltre quel numero di campi l'elenco non si mostra e il focus va al primo campo da correggere, come farebbe `focusFirstInvalid`. Un riepilogo serve per pochi errori sparsi; con tanti (un «Avanti» premuto su un passo vuoto, un invio a form bianco) su un telefono copre il form. `[maxItems]="8"` sposta la soglia, `[maxItems]="null"` elenca sempre (un form lungo a pagina unica dove l'elenco è la mappa di cosa manca). I messaggi `general` si mostrano comunque, anche da soli; se ci sono anche campi oltre la soglia, il riquadro prende il focus e una riga in cima li conta e porta al primo («Campi da correggere: 8. Vai al primo», chiave `errorSummaryCampiNonElencati`). Il titolo «Errore: » segue il riepilogo: senza elenco non compare.
+- **`maxItems`** (default `5`): oltre quel numero di campi l'elenco non si mostra: il riquadro resta, compatto, con il titolo e una riga che conta i campi e porta al primo («Campi da correggere: 8. Vai al primo», chiave `errorSummaryCampiNonElencati`). Un riepilogo serve per pochi errori sparsi; con tanti (un «Avanti» premuto su un passo vuoto, un invio a form bianco) su un telefono l'elenco copre il form. `[maxItems]="8"` sposta la soglia, `[maxItems]="null"` elenca sempre (un form lungo a pagina unica dove l'elenco è la mappa di cosa manca). Annuncio, focus e prefisso «Errore: » restano uguali con o senza elenco; un messaggio `general` si mostra sempre.
 - `focusFirstInvalid(root)` per chi non usa il componente (un editor in una modale): il focus sul primo campo da correggere. Il riepilogo è una tecnica consigliata, non un obbligo: WCAG 3.3.1 chiede che l'errore sia identificato e descritto a parole, e lo fa già il messaggio sotto il campo (`app-field-error`, collegato con `aria-describedby`).
 
 ### Testo senza maiuscole né accenti: `core/engine/utils/text-fold.ts`
@@ -3112,7 +3249,8 @@ Il build si ferma su:
 - un design system non valido (`validateDesignSystemPreset`, `colori.brand` compreso) o una palette degenere;
 - `Localization` non valida (tag non validi o in collisione, `DefaultLanguage` fuori da `SupportedLanguages`), o `project`/`Localization`/`site` presenti nel `.local`;
 - `BR1_PROJECT_JSON` non valido, o un tag atteso mancante in `index.html`;
-- testi legali non conformi (vedi «Pagine legali (`legal`)»).
+- testi legali non conformi (vedi «Pagine legali (`legal`)»);
+- una voce di `CONSENT_MAP` non valida (direttiva o host non ammessi, `csp` senza `provider` o `providerCountry`, paese fuori dallo SEE senza `transferSafeguard`, `storage: 'none'` senza host), un host di terzi in `frontend/security-headers.override.json`, o una copia dell'override rimasta nella radice del repository (vedi «Estendere la CSP»).
 
 ```bash
 npm run generate:statics
@@ -3196,7 +3334,7 @@ Niente `<lastmod>` generico per le pagine STATICHE: una data identica su ogni UR
 
 ### `og:updated_time`
 
-Vale `project.lastModified` di `global-settings.json` (formato italiano `GG/MM/AAAA`, convertito in `YYYY-MM-DD`), da aggiornare a mano quando i contenuti cambiano. Fallback alla data corrente se il campo è assente, o non valido (in questo caso con un avviso al build). Una pagina legale con `updated` usa la propria data, una pagina col `contentLoader` quella di `info.updatedOn` (vedi «Data di ultimo aggiornamento della pagina»). Riguarda il tag Open Graph, non il `<lastmod>` della sitemap (vedi sopra).
+Vale `project.lastModified` di `global-settings.json` (formato italiano `GG/MM/AAAA`, convertito in `YYYY-MM-DD`), da aggiornare a mano quando i contenuti cambiano. Fallback alla data corrente se il campo è assente, o non valido (in questo caso con un avviso al build). Una pagina legale usa la data calcolata dal server dal suo testo (la Dichiarazione di accessibilità il suo `updated`), una pagina col `contentLoader` quella di `info.updatedOn` (vedi «Data di ultimo aggiornamento della pagina»). Riguarda il tag Open Graph, non il `<lastmod>` della sitemap (vedi sopra).
 
 ### `og:locale`
 
@@ -3227,7 +3365,7 @@ Budget iniziale (`1200kB`): il bundle iniziale del template (senza una riga di c
 
 Il limite non cresce con le pagine del progetto figlio: sono lazy-loaded una per una (`component: () => import(...)`, vedi sotto) e non contano nel bundle iniziale (misurato costruendo sia un progetto vuoto sia il template con qualche pagina in più: il numero cambia di pochi kB). È il costo fisso di includere Bootstrap e Font Awesome per intero anziché un sottoinsieme: il template non taglia componenti Bootstrap o icone che un progetto figlio userebbe senza che l'Engine lo sappia (un sito che non usa `.carousel` lo userà magari domani). Il budget alto è la conseguenza di quella scelta: se un progetto figlio arriva a `1200kB` col proprio codice (non con il template e basta) è il segnale reale, e a quel punto si sposta quel contenuto dietro un `import()` dinamico o si alza la soglia nell'Engine, per tutti i figli (vedi ENGINE.md). Se un `ng build` pulito del template appena clonato è già vicino alla soglia, il problema è a monte, qui, non nel figlio.
 
-Code-splitting: automatico, segui il pattern esistente. Ogni pagina, nel suo file di area, si dichiara con `component: () => import('./.../x.component').then(m => m.XComponent)`: il router genera un chunk lazy per pagina senza altra configurazione. Per un SDK di terze parti pesante (mappe, player video, chat) lo stesso principio va applicato a mano: `import()` dinamico dentro il componente/servizio che lo usa, non un import statico in cima al file, così il codice entra nel bundle quando serve (e, se l'SDK scrive cookie/Web Storage, dietro il gate del consenso: vedi «Aggiungere voci in `COOKIE_MAP`», [AGENTS.md](../AGENTS.md#persistere-dati-lato-client-cookie-web-storage-consenso)).
+Code-splitting: automatico, segui il pattern esistente. Ogni pagina, nel suo file di area, si dichiara con `component: () => import('./.../x.component').then(m => m.XComponent)`: il router genera un chunk lazy per pagina senza altra configurazione. Per un SDK di terze parti pesante (mappe, player video, chat) lo stesso principio va applicato a mano: `import()` dinamico dentro il componente/servizio che lo usa, non un import statico in cima al file, così il codice entra nel bundle quando serve (e, se l'SDK scrive cookie/Web Storage, dietro il gate del consenso: vedi «Aggiungere voci in `CONSENT_MAP`», [AGENTS.md](../AGENTS.md#persistere-dati-lato-client-cookie-web-storage-consenso)).
 
 Cosa resta fuori per scelta: chunking manuale, plugin esbuild custom o un builder alternativo (webpack, Vite) non sono seam supportati: vorrebbero sostituire `architect.build.builder`, che è scaffold del template (vince il template al merge). Un progetto che arriva a un limite che budget, code-splitting e CommonJS-allowlist non risolvono lo porta a monte (Engine), senza aggirarlo nel figlio.
 
@@ -3244,6 +3382,7 @@ L'endpoint `/health` restituisce JSON strutturato:
   "status": "ok",
   "mode": "ssr",
   "auditPaths": ["/", "/policy/privacy", "/policy/cookie"],
+  "consentBanner": true,
   "imageCache": { "hits": 120, "misses": 14, "hitRate": 0.8955 }
 }
 ```
@@ -3253,6 +3392,8 @@ L'endpoint `/health` restituisce JSON strutturato:
 Una pagina che senza un query param non ha contenuto, e risponde 404 come deve (un checkout che legge l'ordine da `?dati=…`), dichiara con `liveAudit` come aprirla: `{ query: { dati: '…' } }` la fa controllare con quei valori d'esempio, `false` la toglie dagli audit. Senza, l'audit apre il percorso nudo, prende il 404 e fallisce.
 
 Le pagine `dynamicParams` (rotte parametriche enumerate a runtime dal backend, es. `social-feed/:slug`) NON sono in `auditPaths`: arrivano da un endpoint dedicato, `GET /internal/dynamic-audit-paths`, che le raggruppa per `pageType` (una entry `{ "pageType": ["/path1", "/path2", ...] }` per gruppo, lingua di default). `live-test.sh` (`scripts/test/`) campiona OGNI gruppo per conto suo, non un unico campione su tutte le pagine dinamiche mescolate: un `pageType` con mille entità (es. un blog) non "ruba" campione a uno con cinque (es. la demo `social-feed`), perché sono componenti indipendenti con un proprio profilo di accessibilità e performance. Pa11y campiona fino a 100 istanze per gruppo (`A11Y_DYNAMIC_MAX`), Lighthouse fino a 5 (`LIGHTHOUSE_DYNAMIC_MAX`, seriale e costoso per pagina; le istanze di uno stesso `pageType` condividono template); oltre il tetto ciascun gruppo seleziona un campione distribuito e deterministico sul proprio elenco.
+
+`consentBanner` dice se il sito mostra il banner dei cookie (c'è almeno una voce attiva, dell'Engine o di `CONSENT_MAP`, in una categoria a consenso): dipende solo dalla configurazione compilata, e `a11y-check.sh` lo usa per sapere se il giro a banner aperto è atteso. Un banner atteso che non compare, o uno che compare senza essere atteso, fa fallire il controllo.
 
 `imageCache` sono i contatori hit/miss della cache su disco delle miniature (`/cdn-cgi/asset`, `/cdn-cgi/preview`, vedi «Cache Immagini su Disco»): `hits` sono gli accessi serviti dalla cache, `misses` quelli che hanno lanciato un job sharp (decode/resize), `hitRate` il rapporto (`null` prima del primo accesso). In memoria e per processo, azzerati a ogni riavvio: bastano a valutare se `IMAGE_CACHE_MAX_MB` è dimensionato bene per il traffico reale, senza un sistema di metriche esterno.
 
@@ -3290,7 +3431,7 @@ Su `GET`/`HEAD` (non `/health`) il server risponde `301` verso l'URL canonico qu
 
 In produzione (`node server.mjs`), ogni risposta SSR ha un nonce casuale a 16 byte (base64url):
 - sostituisce `{NONCE_PLACEHOLDER}` nell'header `Content-Security-Policy`, in `script-src` e in `style-src-elem` (lo stesso nonce per le due direttive);
-- Angular inietta `nonce="..."` sugli `<script>` inline e sugli `<style>` di style encapsulation generati in SSR (via `CSP_NONCE`, `app.config.server.ts`);
+- il nonce arriva solo a ciò che l'app crea in SSR: gli `<style>` di style encapsulation di Angular (via `CSP_NONCE`, `app.config.server.ts`) e gli script che l'Engine scrive (JSON-LD). Un `<script>` inline scritto a mano in `src/index.html` non lo riceve, e in produzione la CSP lo blocca: uno script del progetto va in un file `.js` dello stesso sito, caricato con `src` (come `theme-init.js`);
 - `style-src-attr` resta su `'unsafe-inline'`: copre i binding `[style.x]`/`[ngStyle]` (navbar, icone), valori per istanza, e i browser non supportano nonce sugli attributi `style`;
 - in development `script-src` e `style-src-elem` ricevono `'unsafe-inline'` al posto del nonce (lo vuole l'HMR).
 
@@ -3300,20 +3441,22 @@ La Content-Security-Policy base vive in [`security-headers.json`](../security-he
 
 `security-headers.json` è un file del **template**: identico per ogni progetto, aggiornato dal merge dell'upstream. **Non va modificato a mano**: il Node SSR ne verifica lo sha256 all'avvio (`EXPECTED_TEMPLATE_SHA256` in `security-headers.ts`) e non parte se il contenuto su disco non combacia, così una modifica locale non diverge in silenzio dai futuri aggiornamenti del template.
 
-Un servizio di terze parti (tile di una mappa, analytics, font da CDN, un player embed) resta bloccato dal browser finché il suo dominio non è autorizzato nella direttiva giusta, in [`security-headers.override.json`](../security-headers.override.json), anch'esso alla radice: file del **progetto figlio**, committabile (non un segreto), che il template non tocca mai. Ogni chiave sotto `csp` è una direttiva; i valori vengono **aggiunti** a quelli del template, mai in sostituzione:
+Un servizio di terze parti (tile di una mappa, analytics, font da CDN, un player embed) resta bloccato dal browser finché il suo host non è autorizzato nella direttiva giusta. **Gli host di terzi si dichiarano in un posto solo: la voce del servizio in `CONSENT_MAP`** (`src/app/core/services/consent-registry.ts`, campo `csp`, con fornitore, paese dei server e garanzia: «Aggiungere voci in `CONSENT_MAP`»), così lo stesso host è nella CSP, nel banner e nella Privacy. Il resto, che non nomina un sito, sta in [`frontend/security-headers.override.json`](security-headers.override.json), file del **progetto figlio**, committabile (non un segreto), che il template non tocca mai: in `csp` parole chiave fra apici (`'wasm-unsafe-eval'`) e schemi locali (`data:`, `blob:`), in `permissionsPolicy` le feature (sotto). I valori vengono **aggiunti** a quelli del template, mai in sostituzione:
 
-| Cosa integri | Direttiva da estendere |
+| Cosa integri | Direttiva in `csp` della voce |
 | :--- | :--- |
-| fetch/XHR/WebSocket (API esterne, tile mappa) | `connect-src` |
-| `<script>` da CDN | `script-src` |
-| Immagini da host esterni | `img-src` |
-| Font da CDN (es. Google Fonts) | `font-src` (+ `style-src-elem` per il `<link>` del CSS del font; `style-src` è ignorato per `<link>`/`<style>` quando c'è `style-src-elem`) |
+| fetch/XHR (API esterne, tile mappa vettoriali) | `connect-src` |
+| `<script>` da CDN | `script-src` (o `script-src-elem`) |
+| Immagini da host esterni (tile raster) | `img-src` |
+| Font da CDN (es. Google Fonts) | `font-src` (+ `style-src` o `style-src-elem` per il `<link>` del CSS del font: un host dichiarato in `style-src` entra anche in `style-src-elem`, la direttiva che il template dichiara e che il browser guarda per `<link>` e `<style>`) |
 | `<iframe>` embed (YouTube, Vimeo, Spotify, Spreaker, ...) | `frame-src` (vedi sotto: **obbligatorio** per `app-embed`) |
 | Audio/video diretti | `media-src` |
 
-**`app-embed` e `frame-src`: senza, l'iframe è bloccato.** La CSP del template ha `default-src 'self'` e **nessun** `frame-src`: un iframe ricade su `default-src` e il browser rifiuta ogni host di terzi, **anche dopo il clic su «Carica il player»**. Il risultato è un riquadro bianco con questo messaggio in console: `Framing 'https://www.youtube-nocookie.com/' violates the following Content Security Policy directive: "default-src 'self'". The request has been blocked.` (verificato nel browser). Ogni figlio che usa `app-embed` aggiunge l'host del player che usa in `security-headers.override.json` — solo quelli che usa, mai un jolly (`*`):
+**La composizione la fa il build, non il server né il deploy.** `npm run build` (`generate:statics`, `scripts/config/security-extensions.ts`) legge l'override e gli host di `CONSENT_MAP` e li scrive in `environment.ts` (`securityExtensions`), che entra nel bundle del server: il server Node li aggiunge a `security-headers.json` così come sono, senza leggere altri file. Ne seguono tre cose. Un host di terzi scritto nell'override **ferma il build**, con il nome della voce da scrivere in `CONSENT_MAP`. Dopo aver cambiato l'override o la mappa serve **un nuovo build e deploy**: cambiare un file sul server non basta più. E chi pubblica senza Docker né gli script del template (`npm run build` e `node dist/app/server/server.mjs` su un altro hosting) ha la stessa CSP senza fare niente in più (§«Build e avvio senza Docker»).
 
-| Provider di `app-embed` | Host da aggiungere a `frame-src` |
+**`app-embed` e `frame-src`: senza, l'iframe è bloccato.** La CSP del template ha `default-src 'self'` e **nessun** `frame-src`: un iframe ricade su `default-src` e il browser rifiuta ogni host di terzi, **anche dopo il clic su «Carica il player»** (`Framing 'https://www.youtube-nocookie.com/' violates the following Content Security Policy directive: "default-src 'self'"`, verificato nel browser). Per questo l'embed cita una voce che dichiara l'host del suo frame, e senza non si disegna. Solo gli host che usi, mai un jolly (`*`):
+
+| Provider di `app-embed` | Host in `csp['frame-src']` della voce |
 | :--- | :--- |
 | `youtube` | `https://www.youtube-nocookie.com` (**non** `www.youtube.com`: l'embed passa dall'host senza cookie) |
 | `vimeo` | `https://player.vimeo.com` |
@@ -3321,32 +3464,34 @@ Un servizio di terze parti (tile di una mappa, analytics, font da CDN, un player
 | `spreaker` | `https://widget.spreaker.com` |
 | `instagram` | `https://www.instagram.com` |
 
-```json
-{
-  "csp": {
-    "frame-src": ["https://www.youtube-nocookie.com", "https://widget.spreaker.com"]
-  }
-}
+```typescript
+// consent-registry.ts — il cookie che il player di YouTube scrive dopo «Carica»; l'embed lo cita: consent: ['VISITOR_INFO1_LIVE']
+'VISITOR_INFO1_LIVE': {
+    category: ConsentCategory.Profiling, descriptionKey: 'cookieDescYouTube',
+    provider: 'Google Ireland Limited', providerUrl: 'https://policies.google.com/privacy',
+    providerCountry: 'US', transferSafeguard: 'clausole-standard',
+    csp: { 'frame-src': ['https://www.youtube-nocookie.com'] },
+},
 ```
-Chi aveva già `https://www.youtube.com` per un embed scritto a mano lo **sostituisce** (non serve più, se tutti gli embed passano da `app-embed`). Dopo la modifica il server SSR si riavvia: l'override si legge all'avvio. In sviluppo `app-embed` stesso dice cosa manca: se il browser blocca un host, la console scrive `[app-embed] la CSP ha bloccato https://… : aggiungilo a "csp.frame-src" in security-headers.override.json`. Il resto della CSP non cambia: lo `<iframe>` del player ha il suo `sandbox` e il player carica i propri script nel proprio contesto, che la CSP del sito non governa.
+In sviluppo `app-embed` stesso dice cosa manca: un embed non coperto da una voce scrive in console quale voce aggiungere, e se il browser blocca comunque un host la console lo nomina con la voce da correggere. Il resto della CSP non cambia: lo `<iframe>` del player ha il suo `sandbox` e il player carica i propri script nel proprio contesto, che la CSP del sito non governa.
 
-Esempio: abilitare Mapbox:
-```json
-{
-  "csp": {
-    "connect-src": ["https://api.mapbox.com", "https://events.mapbox.com"],
-    "script-src": ["https://api.mapbox.com"]
-  }
-}
+Esempio: abilitare Mapbox (script e richieste, senza cookie: una voce di solo collegamento):
+```typescript
+mapbox: {
+    category: ConsentCategory.TechnicalOptional, storage: 'none',
+    provider: 'Mapbox, Inc.', providerUrl: 'https://www.mapbox.com/legal/privacy', providerCountry: 'US', transferSafeguard: 'clausole-standard',
+    csp: { 'script-src': ['https://api.mapbox.com'], 'connect-src': ['https://api.mapbox.com', 'https://events.mapbox.com'] },
+},
 ```
+e in `frontend/security-headers.override.json` ciò che Mapbox GL vuole senza nominare un sito (`"worker-src": ["blob:"]`, se serve).
 
-Il nonce per risposta (`'nonce-...'`) resta in `script-src` a prescindere da questo file: lo aggiunge il server. Le risposte che non sono un render SSR (statici, `/cdn-cgi/*`, sitemap, `index.csr.html` chiesto come file) hanno una CSP senza script inline: il segnaposto del nonce sparisce da `script-src`, e `'unsafe-inline'` resta nelle sole `style-src*`. Il template dichiara `object-src 'none'`: un override che aggiunge sorgenti a una direttiva `'none'` toglie `'none'` (vale da sola). Una direttiva assente da `security-headers.override.json` (o l'intero file assente) lascia la CSP del template invariata. Una direttiva che il template non ha (es. `media-src`) non parte vuota: parte dalle sorgenti che il browser le applicava già per ripiego (`default-src` per la maggior parte; `script-src-elem` e `script-src-attr` da `script-src`, `style-src-elem`/`style-src-attr` da `style-src`, `frame-src` da `child-src`, `worker-src` da `child-src` e poi `script-src`), e l'override le aggiunge le sue. Così `"media-src": ["https://cdn.tld"]` autorizza il CDN senza togliere i file del sito. `base-uri`, `form-action` e le altre direttive non fetch non ereditano niente.
+Il nonce per risposta (`'nonce-...'`) resta in `script-src` a prescindere: lo aggiunge il server. Le risposte che non sono un render SSR (statici, `/cdn-cgi/*`, sitemap, `index.csr.html` chiesto come file) hanno una CSP senza script inline: il segnaposto del nonce sparisce da `script-src`, e `'unsafe-inline'` resta nelle sole `style-src*`. Il template dichiara `object-src 'none'`: aggiungere sorgenti a una direttiva `'none'` toglie `'none'` (vale da sola). Una direttiva che nessuno estende resta quella del template. Una direttiva che il template non ha (es. `media-src`) non parte vuota: parte dalle sorgenti che il browser le applicava già per ripiego (`default-src` per la maggior parte; `script-src-elem` e `script-src-attr` da `script-src`, `style-src-elem`/`style-src-attr` da `style-src`, `frame-src` da `child-src`, `worker-src` da `child-src` e poi `script-src`), e le estensioni le aggiungono le loro. Così una voce con `media-src: ['https://cdn.tld']` autorizza il CDN senza togliere i file del sito. `base-uri`, `form-action` e le altre direttive non fetch non ereditano niente.
 
 ### Estendere la Permissions-Policy (fotocamera, microfono, geolocalizzazione)
 
 Stesso principio della CSP, stesso file: `security-headers.json` fissa anche la `Permissions-Policy` (default restrittivo: `camera=(), microphone=(), geolocation=(), browsing-topics=()`, nessuna feature autorizzata) ed è protetto dallo stesso controllo di integrità: non va modificato a mano nemmeno per questo.
 
-Una pagina che usa `navigator.geolocation`, la fotocamera o il microfono va autorizzata in [`security-headers.override.json`](../security-headers.override.json), sezione `permissionsPolicy`: ogni chiave è una feature, i valori vengono **aggiunti** a quelli del template, mai in sostituzione. Un valore è `self`, `*`, `src` (senza apici) o un'origine `https://host[:porta]`, scritta nuda nel JSON: il server la emette tra virgolette, come vuole l'header. Un `'self'` con gli apici della CSP, un URL con un percorso, una query o credenziali, o un dominio senza schema fermano l'avvio del Node SSR con un messaggio che nomina feature e valore. Il gate è a livello di sito (l'header vale per l'intero documento, non per rotta): se una pagina usa il GPS, autorizzare `geolocation` qui lo rende disponibile in tutto il sito.
+Una pagina che usa `navigator.geolocation`, la fotocamera o il microfono va autorizzata in [`frontend/security-headers.override.json`](security-headers.override.json), sezione `permissionsPolicy`: ogni chiave è una feature, i valori vengono **aggiunti** a quelli del template, mai in sostituzione. Un valore è `self`, `*`, `src` (senza apici) o un'origine `https://host[:porta]`, scritta nuda nel JSON: il server la emette tra virgolette, come vuole l'header. Un `'self'` con gli apici della CSP, un URL con un percorso, una query o credenziali, o un dominio senza schema fermano il build con un messaggio che nomina feature e valore; come per la CSP, una modifica vuole un nuovo build e deploy. Il gate è a livello di sito (l'header vale per l'intero documento, non per rotta): se una pagina usa il GPS, autorizzare `geolocation` qui lo rende disponibile in tutto il sito.
 
 Esempio: autorizzare la geolocalizzazione per il proprio dominio (una pagina con una mappa che usa la posizione dell'utente):
 ```json
@@ -3357,7 +3502,7 @@ Esempio: autorizzare la geolocalizzazione per il proprio dominio (una pagina con
 }
 ```
 
-Una feature assente da `security-headers.override.json` (o l'intero file assente) lascia la Permissions-Policy del template invariata (negata). Una feature che il template non nomina parte da `self`, l'allowlist che il browser le dà di serie: l'override le aggiunge origini senza togliere il sito stesso.
+Una feature assente da `frontend/security-headers.override.json` (o l'intero file assente) lascia la Permissions-Policy del template invariata (negata). Una feature che il template non nomina parte da `self`, l'allowlist che il browser le dà di serie: l'override le aggiunge origini senza togliere il sito stesso.
 
 ### X-Request-Id: Correlazione SSR ↔ Backend
 
@@ -3444,4 +3589,4 @@ npm run start
 ```
 Il proxy si collega da sé al backend .NET in esecuzione sulla porta di default.
 
-> Il proxy del dev server è configurato da `proxy.local.conf.cjs` (sviluppo locale, backend su `localhost:5000`, o sull'origine della variabile `BACKEND_ORIGIN` se impostata: utile con più progetti in parallelo su porte diverse) o `proxy.docker.conf.cjs` (dev in Docker, backend sul container). Entrambi leggono la `x-api-key` dalla sorgente unica `global-settings(.local).json` tramite il modulo condiviso `proxy.api-key.cjs`, e con il backend spento o in timeout rispondono 502/504 come il proxy SSR di produzione (`proxy.gateway-error.cjs`, stessa mappatura di `api-proxy.ts`) invece del 500 di Vite: in sviluppo si vede la stessa pagina "Servizio non disponibile" dell'utente.
+> Il proxy del dev server è configurato da `proxy.conf.cjs`: backend su `localhost:5000`, o sull'origine della variabile `BACKEND_ORIGIN` se impostata (utile con più progetti in parallelo su porte diverse; `npm run start:docker` la imposta sul container del backend). Legge `x-api-key` e prefisso dalla sorgente unica `global-settings(.local).json` tramite `proxy.settings.cjs`, e con il backend spento o in timeout risponde 502/504 come il proxy SSR di produzione (`server/proxy-shared.cjs`, la stessa regola usata da `api-proxy.ts`) invece del 500 di Vite: in sviluppo si vede la stessa pagina "Servizio non disponibile" dell'utente.

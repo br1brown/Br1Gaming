@@ -2,13 +2,778 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Registro unico del consenso: `CONSENT_MAP`, CSP dal build, banner e Cookie Policy dell'Engine (breaking)
+
+- **Perché.** Un servizio di terzi stava in posti che nessuno teneva allineati: l'host nella CSP (`security-headers.override.json`), i cookie in `COOKIE_MAP`, il nome del fornitore nei testi scritti a mano. Si poteva aprire un host nella CSP senza che il banner o la Privacy ne sapessero niente. Ora il servizio è **una voce sola**, e da lì escono CSP, banner, Cookie Policy, Privacy, versione delle voci, embed e il controllo della prima visita.
+- **Il registro.** `COOKIE_MAP` diventa `CONSENT_MAP`, in `core/services/consent-registry.ts` (resta Dominio a contratto fisso). Una voce (`ConsentEntry`) dichiara anche gli host che il browser contatta, nella forma della CSP: `csp: { 'frame-src': ['https://www.youtube-nocookie.com'] }`. Direttive ammesse: `script-src`, `script-src-elem`, `style-src`, `style-src-elem`, `img-src`, `font-src`, `connect-src`, `frame-src`, `media-src`; sorgenti solo `https://host` o `https://*.dominio`. Un host di `style-src` entra anche in `style-src-elem`: la CSP del template dichiara `style-src-elem`, e il solo `style-src` non aprirebbe un foglio di stile.
+- **Fornitore nella voce.** Con `csp` sono obbligatori `provider` e `providerCountry` (ISO 3166); fuori dallo SEE serve `transferSafeguard` (`'adeguatezza'` | `'clausole-standard'`). Lo stesso host in due voci vuole gli stessi fornitore, paese, garanzia e base. Ogni errore ferma il build (`assertConsentMap` in `buildSite`).
+- **La base viene dalla categoria**, che resta obbligatoria: `Technical` = legittimo interesse, ogni altra = consenso. Ogni ripiego cade su una categoria a consenso, mai su `Technical`.
+- **Voci di solo collegamento.** `storage: 'none'` è un servizio che il browser contatta senza scrivere niente sul dispositivo (le tile di una mappa, un'API): niente riga nella Cookie Policy, ma nel banner se è a consenso e fra i servizi di terze parti della Privacy. `set`/`get`/`remove`/`watch` non la accettano: lo vietano i tipi (`StoredConsentKey`).
+- **Inventario completo.** Nuovo mezzo `'serviceWorker'`: il worker dell'app e la sua cache compaiono come tali nella Cookie Policy. Nuovo `rawName` nella voce, per il nome fisico di `__Host-session`. Le voci dell'Engine attive per configurazione le dice una funzione sola (`legal/engine-cookies.ts`), per banner, elenco e impronta della pagina.
+- **La CSP la compone il build.** `generate:statics` legge `frontend/security-headers.override.json` e gli host di `CONSENT_MAP` e li scrive in `environment.ts` (`securityExtensions`), che entra nel bundle del server: il server Node li aggiunge a `security-headers.json` (sempre controllato con lo sha256 all'avvio) senza leggere altri file. Un deploy senza Docker né script ha la stessa CSP. L'override resta per ciò che non nomina un sito (parole chiave come `'wasm-unsafe-eval'`, `data:`, `blob:`, e la Permissions-Policy) e si sposta in `frontend/`, che è il contesto del build Docker. Un host nell'override **ferma il build** col nome della voce da scrivere; anche un valore di Permissions-Policy non valido ferma il build, non l'avvio.
+- **Embed coperti da una voce.** `consent` di `app-embed` vuole fra le voci citate una che abbia l'host del frame in `csp['frame-src']`, provider di serie compresi. Senza, l'embed non si disegna e in sviluppo la console dice quale voce scrivere (al build non si può sapere: l'oggetto arriva anche dal backend). `consent: null` non esiste più: un frame che non scrive niente è una voce `storage: 'none'`, e con categoria `Technical` parte subito, senza facade. Con una chiave che `CONSENT_MAP` non ha, il frame aspetta le categorie delle voci note **più** quella di ripiego: una voce `Technical` accanto a una chiave sbagliata non lo fa partire da solo.
+- **Banner.** Il testo del primo livello lo compone l'Engine, perché le Linee guida del Garante (10/06/2021, §7.1) chiedono che dica se, previo consenso, ci sono strumenti di tracciamento e a cosa servono, e un testo scritto a mano resta indietro alla prima voce aggiunta. Nomina i tecnici necessari, le sole categorie a consenso con una voce attiva e la loro finalità, i terzi per nome, la X (in una colonna sua) e il link alla Cookie Policy. Chiavi `cookieBanner*` in `basic` (`…Uno`/`…Piu`). La barra entra nel flusso in cima alla pagina, invece di restare fissa, quando la sua altezza naturale supera il 60% della finestra sotto md e il 40% da md in su.
+- **Consenso riproposto quando cambia il trattamento.** Con la scelta si salva una versione delle voci non tecniche (chiave, categoria, fornitore), nel valore del cookie di scelta (`1.<versione>`/`0.<versione>`) e in `consent_log.entriesVersion`: se un aggiornamento aggiunge, toglie o cambia una di quelle voci, le scelte decadono, il Service Worker si toglie finché non c'è un nuovo consenso e il banner torna. Una voce tecnica, o un host aggiunto a una voce che resta uguale, non ripropone niente. Le scelte salvate prima si migrano da sole: le impronte di `consent_log.fingerprints` si confrontano con le voci di adesso, e il banner torna solo se una categoria è cambiata. La memoria del consenso dura 184 giorni. Nuovo signal `CookieConsentService.revoked` (categorie appena spente): alla revoca si ferma l'SDK o si ricarica la pagina.
+- **Cookie Policy** senza Markdown: introduzione, elenco, destinazione dei dati per fornitore (`destLuogo`), preferenze, GPC (solo con voci di tracciamento) e rimando alla Privacy vengono da `CONSENT_MAP` e dalle voci dell'Engine. Con il **login pubblico** (`Features.PublicLogin` e `slot.login`) la pagina è obbligatoria ed elenca le voci di sessione; con il login riservato agli amministratori non le elenca, perché chi visita il sito non le riceve mai, come già faceva la parte `login` della Privacy.
+- **Nuovo controllo: prima visita senza consenso.** `scripts/test/consent-network-check.sh` (nella CI dopo l'accessibilità live, e in `run-all.sh`): un Chromium senza cookie apre le pagine degli audit in ogni lingua, senza cliccare niente, e fallisce se una richiesta, anche da un iframe o da un worker, va a un host dichiarato a consenso (le voci non `Technical`, lette su `/internal/legal-facts`, e i provider di embed). Vede il caricamento, non le interazioni. Fallisce anche se i fatti del server non hanno l'elenco dei servizi.
+- **Google Consent Mode v2** in modalità base (`gtag.js` solo dopo il consenso, mai uno stub inline che la CSP con nonce blocca) e nuova ricetta «Statistiche anonime senza consenso», in frontend/README.
+- **Il consenso segue il trattamento.** L'impronta delle voci non tecniche comprende ora il paese dei server e gli host contattati: se un fornitore sposta i server o la voce contatta un host in più, il banner richiede di nuovo la scelta. Al primo deploy la scelta salvata decade una volta, per chi ha voci non tecniche. All'avvio il log avvisa di un servizio fuori dallo SEE contattato senza consenso (voce `Technical`).
+
+**Al merge:**
+
+1. Sposta il file e rinomina: `git mv frontend/src/app/core/services/cookie-registry.ts frontend/src/app/core/services/consent-registry.ts`, poi `COOKIE_MAP` → `CONSENT_MAP`, `CookieKey` → `ConsentKey`, `CookieConfig` → `ConsentEntry` (`grep -rn "COOKIE_MAP\|CookieKey\|CookieConfig\|cookie-registry" frontend/src`).
+2. Sposta l'override: `git mv security-headers.override.json frontend/` (il build si ferma finché resta nella radice). Togli da lì ogni host: ognuno va nella `csp` della voce del servizio, con `provider`, `providerCountry` e, fuori dallo SEE, `transferSafeguard`. Il build ti dice quali. Un host senza una voce (un'API chiamata dal browser, le tile di una mappa) diventa una voce `storage: 'none'` con la sua categoria.
+3. Ogni `app-embed` cita una voce che ha l'host del suo frame in `csp['frame-src']`; un `consent: null` diventa la chiave di una voce `storage: 'none'` (`Technical` per tenere l'iframe diretto).
+4. **Login pubblico senza `legal.cookie`: il build si ferma.** Assegna allo slot un `PageType`.
+5. **Dopo aver cambiato l'override o la mappa serve un nuovo build e deploy**: il server non legge più l'override, `deploy.sh` non ne crea uno vuoto e il compose non lo monta.
+6. ESLint rifiuta nel codice del progetto `document.cookie`, `indexedDB`, `caches`, `window.localStorage`/`sessionStorage` e `navigator.serviceWorker`: si passa da `CookieConsentService`, con una voce in `CONSENT_MAP`.
+7. `introBannerCookie` non esiste più: se la ridefinivi in `addon.<lang>.json`, toglila. Un testo diverso del banner si ottiene solo ridefinendo le chiavi `cookieBanner*`.
+8. Se fallisce il controllo della prima visita, il messaggio nomina pagina, host e fonte della regola: o la chiamata parte davvero prima del consenso (va dietro `CookieConsentService` o `app-embed`), o la voce ha la categoria sbagliata.
+
+| Vecchio | Nuovo |
+| :--- | :--- |
+| `core/services/cookie-registry.ts` | `core/services/consent-registry.ts` |
+| `COOKIE_MAP`, `CookieKey`, `CookieConfig` | `CONSENT_MAP`, `ConsentKey`, `ConsentEntry` |
+| `ENGINE_COOKIE_MAP`, `EngineCookieKey` (Engine) | `ENGINE_CONSENT_MAP`, `EngineConsentKey` |
+| `security-headers.override.json` (radice), letto dal server all'avvio | `frontend/security-headers.override.json`, letto dal build; solo parole chiave, schemi locali e `permissionsPolicy` |
+| un host in `csp` dell'override | `csp` della voce di `CONSENT_MAP` |
+| `SECURITY_HEADERS_OVERRIDE_PATH`, mount dell'override nel compose | nessuno: le estensioni sono nel bundle |
+| `consent: null` di `app-embed` | la chiave di una voce `storage: 'none'` con l'host in `frame-src` |
+| `LegalFacts.terzi.servizi` dagli host dell'override | dalle voci di `CONSENT_MAP`, con fornitore, paese e base |
+| chiavi `introBannerCookie`, `terziQualsiasiSito` | `cookieBanner*`; tolta |
+| `consent_log.fingerprints` | `consent_log.entriesVersion` (migrato da solo; conta per chi tiene un registro lato server) |
+| cookie di scelta del consenso `1`/`0`; `consent.get('technical_consent_…')` → `boolean` | `1.<versione>`/`0.<versione>` (migrato da solo); `get` → `string`: usa i signal `…Accepted()` |
+| `isTechnicalOptionalConsentGiven()` | `isTechnicalOptionalConsentGiven(siteConfig)` (passa `ContestoSito.config`) |
+
+### Pagine legali: testi dell'Engine, data calcolata, archivio delle versioni (breaking)
+
+- **Perché.** Ciò che si deduce dalla configurazione (funzioni accese, `CONSENT_MAP`, fatti dell'installazione, identità) non è testo del progetto: se vive in un Markdown di Dominio, un aggiornamento del template non lo raggiunge mai, e il primo testo lasciato indietro resta nel figlio per sempre. Ora l'Engine lo compone in `core/engine/legal/legal-texts.ts`, con frasi brevi di `basic.<lang>.json` (prefissi `privacy*`, `tos*`, `cookiePolicy*`, `acc*`, `versioniPolicy*`), singolare e plurale in chiavi distinte.
+- **Cosa resta al progetto in Markdown:** l'introduzione della Privacy e la finalità di `login` e `form`; i Termini (`intro`, `login`, `form`); le Note legali (`intro`, `outro`). Base giuridica, conservazione, diritti e reclamo della Privacy, posta, segnalazioni, statistica, profilazione, i contatti via email a moduli spenti, la Cookie Policy intera e la pagina sull'accessibilità sono dell'Engine. Niente più sottocartelle `off/`: `generate:statics` rifiuta una sottocartella dentro una parte. Cosa succede ai file caricati lo scrive la tua parte `privacy/login`, perché lo decide il tuo store (voce «Caricamenti» sotto).
+- **Frasi dell'Engine generiche.** Una frase di `basic` vale per ogni figlio, quindi non descrive il comportamento della demo: `privacyLoginRegistri` dice che accessi e tentativi falliti finiscono nei registri tecnici, senza il dettaglio del login del template; `privacyFormBase` indica l'art. 6, par. 1, lett. b se la richiesta riguarda un servizio o un contratto e altrimenti il legittimo interesse (lett. f), come `privacyEmailBase`; `privacyCookieAssenti` parla a chi visita (nessuno strumento di tracciamento, profilazione o statistica; le preferenze di visualizzazione restano sul dispositivo). Il diritto di opposizione ha un paragrafo suo (art. 21, par. 4 GDPR); la base giuridica della posta è quella del trattamento per cui la mail parte; la conservazione dei log distingue quelli delle applicazioni del sito da quelli del fornitore di hosting; «I dati non vengono venduti» non c'è più, perché il template non lo sa. Con il login pubblico i Termini dicono da quando una modifica rilevante vale per chi ha un account (`tosModificheAccount`), e con login pubblico o moduli la Privacy promette un avviso prima di un cambio di finalità o di titolare (`privacyModificheAvviso`): è una promessa che il progetto mantiene. Chi ridefinisce una chiave in `addon.<lang>.json` tiene il suo testo.
+- **Data di aggiornamento calcolata.** All'avvio il server frontend compone ogni pagina legale per lingua (la stessa composizione che legge chi visita, sezione identità compresa), ne fa l'impronta sha256 e la confronta con `legal-versions.json` nel volume `policy-tracking` (`POLICY_TRACKING_DIR`, solo nel frontend; in sviluppo `frontend/.policy-tracking/`): se il testo è cambiato, la data diventa il giorno dell'avvio. Il volume lo porta il compose del template, e `backup.sh` lo copia in un archivio suo. Finché il backend non dà l'identità le pagine escono senza data. Il motivo: una data scritta a mano in `site.ts` resta ferma mentre il testo cambia con la configurazione.
+- **«Versioni precedenti».** Ogni versione di ogni pagina e lingua resta in `policy-tracking/legal-archive/`, senza rotazione, per dimostrare quale testo valeva a una data. In fondo alla pagina un link (`?versioni`) apre l'elenco datato e `?versione=<giorno>-<hash8>` ne apre una; l'archivio si legge solo sul server, con l'id validato. Una modifica sostanziale delle finalità o del titolare va comunque comunicata attivamente (linee guida WP260 rev.01): l'Engine non sa se una modifica è sostanziale.
+- **Accessibilità in due forme.** Di serie l'«Impegno per l'accessibilità»: i requisiti WCAG 2.2 che la CI verifica davvero, come impegni del sito, e la mail del titolare per le segnalazioni; datato e archiviato come le altre pagine. Chi è tenuto alla Dichiarazione (Legge 4/2004) mette `obbligato: true`: stato di conformità (`stato`, di serie `parziale`; `conforme` è rifiutato con una non conformità o una deroga), contenuti non accessibili con i `criteri`, come è stata redatta (`redatta`, obbligatoria), segnalazioni e la procedura di attuazione indicata dall'AgID; date scritte a mano e nessun archivio. `stato`, `nonAccessibili`, `redatta` e `updated` senza `obbligato` fermano il build: l'Impegno non dichiara uno stato di conformità. Se il sito ha una pagina sull'accessibilità, i Termini hanno una sezione che la richiama (European Accessibility Act). I testi non promettono una verifica «a ogni aggiornamento»: dicono che il gestore verifica i requisiti anche con controlli automatici.
+- **Fornitori dichiarati.** Il file dei fatti dell'installazione accetta, facoltativi, `posta` e `segnalazioni` (`{ fornitore, paese, garanzie }`): la Privacy li nomina col paese dei server e la base del trasferimento fuori dallo SEE; senza, il testo resta per categoria. All'avvio il log avvisa dei fornitori fuori dallo SEE, di `Features.Mail` o `Features.ErrorReporting` accesi senza il fornitore dichiarato e, con il login acceso, se manca `conservazioneGiorni` sul log `applicazione` (DOCKER_README spiega il cron che svuota i log dei container, che Docker ruota solo per dimensione).
+- **Identità: nuovi campi facoltativi in `datiSocietari`.** `capitaleVersato`, `autoritaVigilanza`, `titoloProfessionale`, `statoRilascio` e `normeProfessionali` (D.Lgs. 70/2003, art. 7): schema, modello C#, `FooterField` omonimi e Note legali.
+- **Link fra pagine legali** passano dal router, senza ricaricare la pagina. Note legali e Termini di serie non escludono la responsabilità del gestore: un'esclusione generale verso un consumatore si presume vessatoria ed è nulla (Codice del Consumo, artt. 33 e 36). Le Note legali dicono solo che il gestore non controlla l'uso dei contenuti da parte di terzi né i siti collegati; nei Termini chi ha un account risponde dell'uso fatto da lui o reso possibile da una sua negligenza, e una sospensione viene comunicata. Le modifiche ai Termini valgono dalla pubblicazione, mai retroattive. **Login riservato:** Privacy e Cookie Policy pubbliche non ne parlano, quindi il form di login mostra una riga su cookie di sessione e registro degli accessi (`loginRiservatoNota`, da `reservedLogin` di `BaseLoginFormComponent`). AGENTS.md elenca gli adempimenti che restano fuori dal sito (DPA con i fornitori, registro dei trattamenti, violazioni dei dati, valutazione d'impatto).
+
+**Al merge:**
+
+- Togli `updated` dagli slot `privacy`, `cookie`, `termsOfService`, `legalNotice` e dalle voci `extra` di `site.ts` (altrimenti `tsc` si ferma).
+- Cancella i Markdown che ora scrive l'Engine: il merge non li tocca, perché sono Dominio. `git rm -r frontend/src/assets/legal/{cookie,accessibility} frontend/src/assets/legal/privacy/{mail,errorReporting,analytics,profiling,cookiePolicy,outro} frontend/src/assets/legal/privacy/form/off frontend/src/assets/legal/TOS/outro` (ignora i path che non hai). Le parti rimaste in `privacy/`, `TOS/outro/` e le `off/` fermano il build come «non previsto»; `cookie/` e `accessibility/` vengono ignorate, ma restano file morti. `outro` resta ammesso solo nelle Note legali: in Privacy e Termini comparirebbe prima della chiusura dell'Engine, che dice le stesse cose.
+- Chi aveva riscritto quelle parti col proprio legale e vuole tenerle usa `markdown` nello slot (la pagina intera è sua) o una voce `extra`. Se avevi copiato base giuridica, conservazione o diritti in `privacy/intro`, `login` o `form`, toglili.
+- `legal.accessibility` con `updated` o `nonAccessibili`: aggiungi `obbligato: true` e `redatta: new Date('…')`. Una dichiarazione senza `nonAccessibili`, che prima diceva «pienamente conforme», ora dice «parzialmente conforme»: chi ha verificato ogni requisito, anche a mano, imposta `stato: 'conforme'`. Senza obbligo legale togli quei campi e lascia `accessibility: PageType.X`: diventa l'Impegno.
+- I Markdown di serie `legal/intro`, `legal/outro` e `TOS/login` sono cambiati nel template, ma i tuoi restano i tuoi: se hai ancora la sezione «Responsabilità» con «non risponde di… danni derivanti dall'accesso», o «sei responsabile… di ciò che avviene con il tuo account», riprendi il testo nuovo dal template o fallo rivedere al tuo legale.
+- Con il login riservato e un tuo template di `app-login-form`: aggiungi sotto il bottone `@if (reservedLogin) { <p class="form-text mt-3 mb-0">{{ 'loginRiservatoNota' | translate }}</p> }`.
+
+| Vecchio | Nuovo |
+| :--- | :--- |
+| `updated` negli slot legali e nelle voci `extra` | tolto: data calcolata (resta solo nella Dichiarazione di accessibilità) |
+| `assets/legal/cookie/`, `accessibility/`, `privacy/{mail,errorReporting,analytics,profiling,cookiePolicy,outro}`, `privacy/form/off`, `TOS/outro` | testi dell'Engine (`legal-texts.ts`, chiavi in `basic`) |
+| `legal.accessibility` con `updated`/`nonAccessibili` | `obbligato: true` e `redatta`, o il solo `PageType` (Impegno) |
+| flag `navigationData`/`hostingNote` di `LegalRecipe` | `LegalRecipe.engine` |
+
+### Identità: nome e mail del titolare sono obbligatori (breaking)
+
+- **Perché.** Le pagine legali rimandano «ai recapiti in fondo alla pagina» e la Privacy deve dire chi è il titolare e come contattarlo (art. 13, par. 1, lett. a GDPR; per chi offre servizi online anche l'art. 7 del D.Lgs. 70/2003): senza il nome o senza una mail il sito non ha pagine legali da servire.
+- **Dove si controlla.** In un punto solo, a runtime: `GET /identity`, sull'identità già composta (file, `ComposeIdentityAsync` o lo `IIdentityStore` del progetto). Senza un nome (`ragioneSociale` o `titolareDelTrattamento.nome`), o senza `contatti.email` né `contatti.pec` validi, risponde **503** con `type: urn:br1:identity-contact-missing` (`IdentityContactMissingException`). 503 e non 500, come `MailNotConfiguredException`: è il sito a non essere pronto, e un'identità composta altrove può tornare valida senza deploy. Non risponde più `204`. Il deploy non lo controlla, perché non sa da dove arriva l'identità: il pre-lancio non legge più `identity.json` né `site.ts`, e resta solo l'avviso su `project.name`.
+- **Formato.** Un indirizzo nudo con un punto nel dominio (`IdentityContacts.IsEmail`): `Nome <a@b.it>` e `admin@localhost` non valgono, e la validazione di `identity.json` li rifiuta.
+- **Server SSR.** All'avvio aspetta la prima risposta di `GET /identity` per al più 5 secondi: identità senza nome o mail = errore nel log ed exit 1 prima di `listen`, e l'healthcheck del deploy fallisce da solo. Backend giù o lento = parte e ritenta in sottofondo. Dopo una prima identità valida non esce più: se nome o mail spariscono, le pagine legali rispondono 503, il resto del sito resta su. Il dev server scrive solo l'errore.
+- **Nuovo `ApiException.ProblemType`** (init protetto): il `type` RFC 9457 di un errore che un client deve riconoscere; null = tipo di serie. `setup.mjs` chiede la mail del titolare finché non è plausibile.
+- **Al merge:** metti in `backend/data/identity.json` il nome del titolare (`ragioneSociale`, o `titolareDelTrattamento.nome`) e una mail valida, indirizzo nudo, in `contatti.email` (o `contatti.pec`), oppure valorizzali in `ComposeIdentityAsync` o nel tuo `IIdentityStore`. Uno store che restituiva `null` per «nessuna identità» ora produce un 503.
+
+### Caricamenti: l'Engine tiene l'involucro, il Dominio tiene i file (breaking)
+
+- **Perché.** Dove stanno i file, chi ne è il proprietario e chi può cancellarli cambiano da sito a sito (disco, storage a oggetti, un database, un file per pratica); il controllo di sicurezza invece no. Prima l'Engine li teneva insieme (`FileBlobStore`, registro `BlobOwnership` in SQLite), e un sito diverso doveva lavorare contro di lui.
+- **Engine.** `EngineBlobController<TDetails>` diventa astratto e generico, senza rotta: la rotta la mette il controller del Dominio. Garantisce, uguale per ogni sito: login per scrivere; limite di dimensione (`protected virtual MaxUploadSizeBytes`, 10 MB di serie, anche oltre 128 MB) applicato prima di leggere il corpo, 413 anche con corpo chunked; estensioni ammesse (`protected virtual AllowedExtensions`, di serie lo stesso elenco di prima); firma delle immagini e posizione tolta da JPEG/PNG/WebP; sessione ricontrollata a corpo arrivato (una revoca durante l'upload dà 401); in lettura content-type sicuri, CSP `sandbox`, ETag e `?webopt=true`. Il limite vive sul controller e può dipendere dall'utente: tolto `DynamicUploadSizeLimitFilter`.
+- **Contratto col Dominio** (`Engine/Blob/Blob.cs`): `IBlobStore<TDetails>` con `SaveAsync(BlobUpload<TDetails>)` → slug, `OpenAsync(slug)` → `StoredBlob?`, `ReplaceAsync(slug, upload)` → nuovo slug o `null`, `DeleteAsync(slug, user)` → `bool`. Proprietà e permessi (`ForbiddenException` = 403) sono dello store. `AddTemplateBlob()` registra solo la cache del webopt.
+- **Stream, non byte.** `BlobUpload<TDetails>(Stream Content, long Length, string Extension, TDetails Details, ClaimsPrincipal User)` e `StoredBlob(Stream Content, long Length, string Extension, DateTimeOffset LastModified)`: un file grande non sta in memoria per essere salvato né servito. Lo store apre senza leggere; l'Engine legge solo quando serve il corpo (non per un 304, non per una variante `webopt` già in cache) e chiude lo stream. `Range` e `Content-Length` solo con uno stream che si riposiziona. L'ETag è l'impronta dello slug con lunghezza e variante, perché uno slug non cambia contenuto per contratto.
+- **Lo slug è testo di chi chiama.** L'Engine risponde 404, senza passare dallo store, a ciò che nessuno slug può essere (`BlobSlug.IsPlausible`: vuoto, oltre 255 caratteri, con `/`, `\`, `..` o caratteri di controllo); il resto lo store lo confronta con gli slug che ha coniato prima di farne un percorso. Per l'og:image da `blobGuid` lo slug ha la forma di serie (32 esadecimali e l'estensione), o serve `backend.blobUrl` in `site.ts`.
+- **`PUT {slug}`** chiama prima `OpenAsync`: uno slug che non c'è risponde 404 senza ricevere il corpo. Il permesso resta di `ReplaceAsync`.
+- **Il DTO del progetto.** Il multipart ha la parte `file` e una parte facoltativa `details`, il DTO in JSON (`EngineJson.Web`): un DTO con oggetti ed elenchi si legge con le regole di ogni corpo JSON. Assente = `{}`; JSON rotto = 400 `error_decoding`; con un `IValidator<TDetails>` registrato, 400 con gli errori per campo prima di toccare lo store. Client: `uploadBlob(file, details?)` e `uploadBlobs(files, details?)`.
+- **Immagini.** Oltre alla posizione, l'EXIF perde Artist, XPAuthor, CameraOwnerName e i numeri di serie di corpo e obiettivo; il Copyright resta (toglierlo è limitato dalla Dir. 2001/29, art. 7). Un JPEG o WebP con la sezione principale dell'EXIF troncata è rifiutato (400 `error_invalid_image`): prima passava senza essere ripulito, e un lettore permissivo ne avrebbe letto le prime voci, GPS compreso. Le GIF si servono inline. I documenti passano con i loro metadati d'autore.
+- **501 senza rumore.** `NotImplementedEndpointException(nota)` ha un secondo costruttore con una nota per chi sviluppa. Un 501 non va alla segnalazione degli errori (dice il vero e chiunque lo provoca con una richiesta) e `ApiExceptionHandler` lo scrive nel log una volta per nota o per endpoint, come avviso.
+- **Dominio del template.** `Controllers/BlobController.cs` (`[Route("blob")]`: gli endpoint restano `POST /blob/up` e `GET/PUT/DELETE /blob/{slug}`), `Models/UploadDetails.cs` (una descrizione facoltativa) e `Validation/UploadDetailsValidator.cs`. `Store/AppBlobStore.cs` è una **demo**, come le credenziali di `AccountService`: in Development tiene i file in memoria (tetto 256 MB, persi al riavvio), in ogni altro ambiente risponde 501 con la nota su cosa implementare. Escono `Models/BlobOwnership.cs` e `Store/BlobOwnershipRegistry.cs`, e con loro il database del template (voce «Database» sotto).
+
+**Al merge:**
+
+1. **Controller.** L'Engine non espone più `/blob` da sé. Se usi i caricamenti prendi dal template `backend/Controllers/BlobController.cs`, `backend/Models/UploadDetails.cs` e `backend/Validation/UploadDetailsValidator.cs` (o scrivi un tuo `[Route("blob")] : EngineBlobController<IlTuoDto>`), e registra un `IBlobStore<…>` in `Program.cs`. Un override di `MaxUploadSizeBytes` o `AllowedExtensions` che avevi in `AppBlobStore` va nel controller, come `protected override`.
+2. **Store.** Scrivi il tuo `IBlobStore<UploadDetails>` (ricetta «Caricare/servire un file» in AGENTS.md), oppure tieni i file su disco col registro dei proprietari, il comportamento di serie fino a ieri, con il codice del punto 3. Con la demo del template, fuori da Development ogni upload risponde 501.
+3. **Per tenere i file su disco col registro dei proprietari:** **non** prendere dal template `Store/AppBlobStore.cs` e `Store/AppPersonalDataStore.cs`; tieni `Models/BlobOwnership.cs` e il tuo database, `Store/AppDbContext.cs` e `Migrations/`, che il merge cancella (comandi nella voce «Database»). Nessuna migrazione tocca la tabella `BlobOwnerships`: resta com'è, con la proprietà di ogni file. Sostituisci i file qui sotto, `BlobOwnershipRegistry.cs` compreso (ha in più `PurgeDeletedHistoryAsync`). Compilati con `-warnaserror` su una copia del backend e provati dal vivo: upload, GET, 304, Range, webopt, PUT, export, DELETE. I file in `uploads/` (volume `uploads-data`, che `backup.sh` continua a copiare) restano dove sono e gli slug non cambiano. `HistoryDays` (per quanti giorni resta la riga di un file cancellato) e `DeleteFilesOnAccountDeletion` (di serie `false`: i file restano, legati a un id anonimo) sono costanti del codice: scrivi lo stesso comportamento nella tua parte `privacy/login`. Valuta `merge=ours` per `AppBlobStore.cs` e `AppPersonalDataStore.cs` nel `.gitattributes` del tuo progetto: sono file che ogni sito riscrive.
+
+**`backend/Store/AppBlobStore.cs`**
+
+```csharp
+using System.Security.Claims;
+using Backend.Blob;
+using Backend.Models;
+using Backend.Security;
+
+namespace Backend.Store;
+
+/// <summary>
+/// I file caricati su disco (<c>uploads/</c>, il volume <c>uploads-data</c> in Docker), con il proprietario di ogni file nel registro
+/// <see cref="BlobOwnershipRegistry"/>: modifica e cancella chi ha caricato il file, o un admin. L'Engine passa uno stream già controllato
+/// (dimensione, estensione, firma delle immagini, posizione tolta) e una sessione ancora valida: qui si decide solo dove va e di chi è.
+/// In lettura restituisce lo stream del file, senza caricarlo in memoria.
+/// </summary>
+public class AppBlobStore : IBlobStore<UploadDetails>
+{
+    /// <summary>Per quanti giorni resta la riga di un file cancellato (chi lo aveva caricato, chi lo ha cancellato, quando): poi
+    /// <see cref="PurgeDeletedHistoryAsync"/> la elimina. Lo stesso numero va scritto nella Privacy Policy (parte <c>privacy/login</c>).</summary>
+    public const int HistoryDays = 90;
+
+    /// <summary>Cartella uploads/ assoluta con separatore finale, richiesto dal controllo <c>StartsWith</c> di <see cref="TryResolve"/>.</summary>
+    private readonly string _uploadsPath;
+    private readonly BlobOwnershipRegistry _ownership;
+
+    /// <summary>Ricava <c>uploads/</c> dalla content root dell'host.</summary>
+    public AppBlobStore(IWebHostEnvironment env, BlobOwnershipRegistry ownership)
+    {
+        // GetFullPath: la stessa forma (separatori compresi) dei percorsi che TryResolve confronta.
+        _uploadsPath = Path.GetFullPath(Path.Combine(env.ContentRootPath, "uploads")) + Path.DirectorySeparatorChar;
+        _ownership = ownership;
+    }
+
+    /// <inheritdoc />
+    public async Task<string> SaveAsync(BlobUpload<UploadDetails> upload, CancellationToken cancellationToken = default)
+    {
+        var ownerId = upload.User.GetSession<SessionInfo>()?.UserId;
+        if (string.IsNullOrEmpty(ownerId))
+            throw new UnauthorizedException();
+
+        Directory.CreateDirectory(_uploadsPath);
+        // L'estensione l'ha già controllata l'Engine (minuscola, solo lettere e cifre, fra quelle ammesse).
+        var slug = $"{Guid.NewGuid():N}.{upload.Extension}";
+        if (!TryResolve(slug, out var path))
+            throw new InvalidParametersException();
+
+        try
+        {
+            // CreateNew: uno slug appena coniato non sovrascrive mai un file che c'è già.
+            await using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 81920, useAsync: true))
+                await upload.Content.CopyToAsync(file, cancellationToken);
+            await _ownership.RecordUploadAsync(slug, location: slug, ownerId, cancellationToken);
+        }
+        catch
+        {
+            // Scrittura interrotta o registro non raggiungibile: senza la riga del proprietario il file non lo cancellerebbe più
+            // nessuno (né l'utente né la pulizia, che guarda solo il registro). Via subito, poi l'errore risale.
+            try { File.Delete(path); } catch { /* best effort */ }
+            throw;
+        }
+        return slug;
+    }
+
+    /// <inheritdoc />
+    public Task<StoredBlob?> OpenAsync(string slug, CancellationToken cancellationToken = default)
+    {
+        if (!TryResolve(slug, out var path))
+            return Task.FromResult<StoredBlob?>(null);
+        try
+        {
+            // Aperto e non letto: l'Engine legge solo ciò che serve (niente per un 304, l'intervallo di un Range) e lo chiude.
+            // FileShare.Delete: una cancellazione mentre il file viene servito non fallisce.
+            var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, bufferSize: 81920, useAsync: true);
+            return Task.FromResult<StoredBlob?>(
+                new StoredBlob(file, file.Length, Path.GetExtension(path).TrimStart('.'), File.GetLastWriteTimeUtc(file.SafeFileHandle)));
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return Task.FromResult<StoredBlob?>(null);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<string?> ReplaceAsync(string slug, BlobUpload<UploadDetails> upload, CancellationToken cancellationToken = default)
+    {
+        if (!TryResolve(slug, out var path) || !File.Exists(path))
+            return null;
+        // Il permesso prima di salvare: un tentativo non autorizzato non lascia un file nuovo orfano.
+        await EnsureCanModifyAsync(slug, upload.User, cancellationToken);
+        var newSlug = await SaveAsync(upload, cancellationToken);
+        await MarkDeletedAndDeleteAsync(slug, upload.User, cancellationToken);
+        return newSlug;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> DeleteAsync(string slug, ClaimsPrincipal user, CancellationToken cancellationToken = default)
+    {
+        if (!TryResolve(slug, out var path) || !File.Exists(path))
+            return false;
+        await EnsureCanModifyAsync(slug, user, cancellationToken);
+        return await MarkDeletedAndDeleteAsync(slug, user, cancellationToken);
+    }
+
+    /// <summary>Cancella per il diritto all'oblio un file di <paramref name="userId"/>, senza la sessione della richiesta: la proprietà
+    /// la verifica il chiamante, che ha avuto lo slug da <see cref="BlobOwnershipRegistry.GetOwnedSlugsAsync"/>. La riga è segnata
+    /// cancellata anche se il file non c'è più, così non resta "presente" per sempre.</summary>
+    public async Task DeleteForErasureAsync(string slug, string userId, CancellationToken cancellationToken = default)
+    {
+        await _ownership.MarkDeletedAsync(slug, userId, cancellationToken);
+        if (TryResolve(slug, out var path) && File.Exists(path))
+            File.Delete(path);
+    }
+
+    /// <summary>Manutenzione periodica del registro (<see cref="BlobHistoryRetentionService"/>): toglie i file già segnati cancellati e
+    /// ancora su disco, poi le righe dei file cancellati da più di <see cref="HistoryDays"/> giorni. Ritorna quante righe ha eliminato.</summary>
+    public async Task<int> PurgeDeletedHistoryAsync(CancellationToken cancellationToken = default)
+    {
+        await CleanupOrphanedFilesAsync(cancellationToken);
+        return await _ownership.PurgeDeletedHistoryAsync(TimeSpan.FromDays(HistoryDays),
+            location => TryResolve(location, out var path) && File.Exists(path), cancellationToken);
+    }
+
+    /// <summary>Ripulisce i file già segnati cancellati nel registro ma ancora su disco (un arresto fra i due passi di
+    /// <see cref="MarkDeletedAndDeleteAsync"/>). Non tocca file senza riga nel registro. Ritorna quanti file ha rimosso.</summary>
+    public async Task<int> CleanupOrphanedFilesAsync(CancellationToken cancellationToken = default)
+    {
+        var removed = 0;
+        foreach (var location in await _ownership.GetPendingCleanupLocationsAsync(cancellationToken))
+        {
+            if (!TryResolve(location, out var path) || !File.Exists(path))
+                continue;
+            try
+            {
+                File.Delete(path);
+                removed++;
+            }
+            catch
+            {
+                // Si ritenta al prossimo giro: il registro dice già "cancellato".
+            }
+        }
+        return removed;
+    }
+
+    /// <summary>Modifica e cancella il proprietario registrato o un admin; un file senza proprietario registrato (messo nel volume a mano,
+    /// o caricato prima del registro) solo un admin.</summary>
+    private async Task EnsureCanModifyAsync(string slug, ClaimsPrincipal user, CancellationToken cancellationToken)
+    {
+        var session = user.GetSession<SessionInfo>();
+        var ownerId = await _ownership.GetOwnerAsync(slug, cancellationToken);
+        var isOwner = ownerId is not null && ownerId == session?.UserId;
+        var isAdmin = session?.Roles.Contains(Ruoli.Admin) ?? false;
+        if (!isOwner && !isAdmin)
+            throw new ForbiddenException();
+    }
+
+    /// <summary>Prima il commit nel registro (il punto di non ritorno), POI la cancellazione del file: se il processo muore fra i due
+    /// resta un file orfano che <see cref="CleanupOrphanedFilesAsync"/> toglie, mai un registro che dice "presente" per un file sparito.</summary>
+    private async Task<bool> MarkDeletedAndDeleteAsync(string slug, ClaimsPrincipal user, CancellationToken cancellationToken)
+    {
+        if (!TryResolve(slug, out var path) || !File.Exists(path))
+            return false;
+        if (user.GetSession<SessionInfo>() is { } session)
+            await _ownership.MarkDeletedAsync(slug, session.UserId, cancellationToken);
+        File.Delete(path);
+        return true;
+    }
+
+    /// <summary>Lo slug come percorso assoluto dentro uploads/; false se non è il nome di un file direttamente lì dentro. Lo slug
+    /// arriva dall'indirizzo della richiesta, anche da un visitatore anonimo: deve essere un nome nudo, senza cartelle.</summary>
+    private bool TryResolve(string slug, out string absolutePath)
+    {
+        absolutePath = string.Empty;
+        if (string.IsNullOrEmpty(slug) || slug != Path.GetFileName(slug))
+            return false;
+        var full = Path.GetFullPath(Path.Combine(_uploadsPath, slug));
+        if (!full.StartsWith(_uploadsPath, StringComparison.Ordinal))
+            return false;
+        absolutePath = full;
+        return true;
+    }
+}
+```
+
+**`backend/Store/BlobOwnershipRegistry.cs`**
+
+```csharp
+using Microsoft.EntityFrameworkCore;
+using Backend.Models;
+
+namespace Backend.Store;
+
+/// <summary>Chi ha caricato/cancellato ogni blob e dove vive: usato per il controllo di proprietà sulla DELETE, storico, e sweep dei file orfani. EF Core/SQLite.</summary>
+public class BlobOwnershipRegistry
+{
+    private readonly IDbContextFactory<AppDbContext> _dbContextFactory;
+
+    /// <summary>Singleton: usa <see cref="IDbContextFactory{TContext}"/> (non un <see cref="AppDbContext"/> diretto) perché un DbContext non è condivisibile tra richieste concorrenti.</summary>
+    public BlobOwnershipRegistry(IDbContextFactory<AppDbContext> dbContextFactory)
+    {
+        _dbContextFactory = dbContextFactory;
+    }
+
+    /// <summary>Registra il caricamento di <paramref name="slug"/> (a <paramref name="location"/>)
+    /// da parte di <paramref name="ownerId"/>.</summary>
+    public async Task RecordUploadAsync(string slug, string location, string ownerId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        db.BlobOwnerships.Add(new BlobOwnership { Slug = slug, Location = location, OwnerId = ownerId, UploadedAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>Proprietario registrato di <paramref name="slug"/>, o <c>null</c>: uno slug senza proprietario
+    /// registrato lo gestisce solo un admin (<c>AppBlobStore</c>).</summary>
+    public async Task<string?> GetOwnerAsync(string slug, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await db.BlobOwnerships
+            .Where(o => o.Slug == slug)
+            .Select(o => o.OwnerId)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    /// <summary>Segna lo slug come cancellato (la riga resta, storico); questo commit, non la cancellazione fisica del file, è il punto di non ritorno — chiamato PRIMA di toccare il disco.</summary>
+    public async Task MarkDeletedAsync(string slug, string deletedBy, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var row = await db.BlobOwnerships.FirstOrDefaultAsync(o => o.Slug == slug, cancellationToken);
+        if (row is null) return; // niente da segnare: slug senza proprietario registrato
+
+        row.DeletedBy = deletedBy;
+        row.DeletedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>Diritto all'oblio (art. 17 GDPR): sostituisce <paramref name="userId"/> con un id casuale in ogni riga
+    /// (proprietario e autore della cancellazione), in un'unica transazione. I file restano.</summary>
+    public async Task AnonymizeUserAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        // Un solo id per cancellazione, casuale così nessun account futuro può coincidere: le righe dell'utente
+        // restano collegabili fra loro (stesso autore), ma a nessuna persona.
+        var anonymous = $"anonimo-{Guid.NewGuid():N}";
+        await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.BlobOwnerships
+            .Where(o => o.OwnerId == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(o => o.OwnerId, anonymous), cancellationToken);
+        await db.BlobOwnerships
+            .Where(o => o.DeletedBy == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(o => o.DeletedBy, anonymous), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>Slug dei blob ancora presenti caricati da <paramref name="userId"/> (export dei dati personali).</summary>
+    public async Task<List<string>> GetOwnedSlugsAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await db.BlobOwnerships
+            .Where(o => o.OwnerId == userId && o.DeletedAt == null)
+            .Select(o => o.Slug)
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <summary>Storico completo dell'utente (export dei dati personali, art. 15 GDPR): ogni riga in cui compare come proprietario
+    /// o come autore della cancellazione, con le date. Sono gli stessi campi che <see cref="AnonymizeUserAsync"/> anonimizza:
+    /// ciò che si considera dato personale da cancellare si deve anche poter esportare.</summary>
+    public async Task<List<BlobHistoryEntry>> GetHistoryAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var rows = await db.BlobOwnerships
+            .Where(o => o.OwnerId == userId || o.DeletedBy == userId)
+            .Select(o => new BlobHistoryEntry(o.Slug, o.OwnerId == userId, o.UploadedAt, o.DeletedAt, o.DeletedBy == userId))
+            .ToListAsync(cancellationToken);
+        // Ordinamento lato client: SQLite non ordina per DateTimeOffset.
+        return rows.OrderBy(r => r.CaricatoIl).ToList();
+    }
+
+    /// <summary>Location segnate cancellate nel database (candidate per lo sweep). Un blob mai tracciato non ha riga, quindi non compare e il suo file non viene mai toccato.</summary>
+    public async Task<List<string>> GetPendingCleanupLocationsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await db.BlobOwnerships
+            .Where(o => o.DeletedAt != null)
+            .Select(o => o.Location)
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <summary>Elimina le righe dei file cancellati da più di <paramref name="retention"/> il cui file non è più nell'archivio
+    /// (<paramref name="fileExists"/>, sulla location della riga); una riga col file ancora presente resta, per il prossimo giro di
+    /// pulizia. Ritorna quante righe ha eliminato.</summary>
+    public async Task<int> PurgeDeletedHistoryAsync(TimeSpan retention, Func<string, bool> fileExists, CancellationToken cancellationToken = default)
+    {
+        var limit = DateTimeOffset.UtcNow - retention;
+        await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        // Confronto delle date lato client: SQLite non confronta i DateTimeOffset.
+        var deleted = await db.BlobOwnerships.Where(o => o.DeletedAt != null).ToListAsync(cancellationToken);
+        var expired = deleted.Where(o => o.DeletedAt < limit && !fileExists(o.Location)).ToList();
+        if (expired.Count == 0)
+            return 0;
+        db.BlobOwnerships.RemoveRange(expired);
+        await db.SaveChangesAsync(cancellationToken);
+        return expired.Count;
+    }
+}
+
+/// <summary>Una riga dello storico di un utente (<see cref="BlobOwnershipRegistry.GetHistoryAsync"/>): serializzata in camelCase nell'export.</summary>
+/// <param name="Slug">Slug del blob.</param>
+/// <param name="Caricato">L'utente lo ha caricato.</param>
+/// <param name="CaricatoIl">Quando è stato caricato.</param>
+/// <param name="CancellatoIl">Quando è stato cancellato, o <c>null</c> se ancora presente.</param>
+/// <param name="Cancellato">L'utente lo ha cancellato.</param>
+public sealed record BlobHistoryEntry(string Slug, bool Caricato, DateTimeOffset CaricatoIl, DateTimeOffset? CancellatoIl, bool Cancellato);
+```
+
+**`backend/Store/AppPersonalDataStore.cs`**
+
+```csharp
+using System.Security.Claims;
+using Backend.Models;
+using Backend.Privacy;
+using Backend.Security;
+using Backend.Services;
+
+namespace Backend.Store;
+
+/// <summary>Sorgente dei dati personali del progetto, dietro <c>GET /me/data</c>, <c>DELETE /me/data</c> e <c>POST /me/data/erase</c>:
+/// l'account da <see cref="AccountService"/>, i file caricati da <see cref="AppBlobStore"/> e dal suo registro.</summary>
+public class AppPersonalDataStore : IPersonalDataStore<DataErasureRequest>
+{
+    /// <summary>Cosa succede ai file di chi cancella l'account: <c>false</c> restano come contenuto del sito e il registro li lega a un id
+    /// anonimo, <c>true</c> si cancellano con l'account. Lo stesso comportamento va scritto nella Privacy Policy (parte <c>privacy/login</c>).</summary>
+    private static readonly bool DeleteFilesOnAccountDeletion = false;
+
+    private readonly AccountService _accounts;
+    private readonly BlobOwnershipRegistry _blobOwnership;
+    private readonly AppBlobStore _blobs;
+
+    /// <inheritdoc cref="AppPersonalDataStore"/>
+    public AppPersonalDataStore(AccountService accounts, BlobOwnershipRegistry blobOwnership, AppBlobStore blobs)
+    {
+        _accounts = accounts;
+        _blobOwnership = blobOwnership;
+        _blobs = blobs;
+    }
+
+    /// <inheritdoc />
+    public async Task<object?> ExportAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default)
+    {
+        var session = user.GetSession<SessionInfo>();
+        if (session is null)
+            return null;
+        // L'account, i file ancora presenti con l'indirizzo per riscaricarli (art. 20) e lo storico del registro: le stesse righe che
+        // EraseAsync anonimizza.
+        var account = await _accounts.ExportAccountAsync(session, cancellationToken);
+        var uploads = (await _blobOwnership.GetOwnedSlugsAsync(session.UserId, cancellationToken))
+            .Select(slug => new { slug, url = $"blob/{Uri.EscapeDataString(slug)}" })
+            .ToList();
+        var history = await _blobOwnership.GetHistoryAsync(session.UserId, cancellationToken);
+        return new { account, uploads, history };
+    }
+
+    /// <inheritdoc />
+    public async Task EraseAsync(ClaimsPrincipal user, DataErasureRequest request, CancellationToken cancellationToken = default)
+    {
+        var session = user.GetSession<SessionInfo>();
+        if (session is null)
+            return;
+        // Prima i file, poi il registro reso anonimo, l'account per ultimo: se un passo fallisce l'utente esiste ancora e una nuova
+        // richiesta lo ripete. La sessione l'ha già revocata l'Engine: un caricamento con lo stesso token è respinto prima dello store.
+        if (DeleteFilesOnAccountDeletion)
+            foreach (var slug in await _blobOwnership.GetOwnedSlugsAsync(session.UserId, cancellationToken))
+                await _blobs.DeleteForErasureAsync(slug, session.UserId, cancellationToken);
+        await _blobOwnership.AnonymizeUserAsync(session.UserId, cancellationToken);
+        await _accounts.DeleteAccountAsync(session, cancellationToken);
+    }
+}
+```
+
+**`backend/Store/BlobHistoryRetentionService.cs`**
+
+```csharp
+namespace Backend.Store;
+
+/// <summary>Una volta al giorno, dall'avvio, toglie i file già segnati cancellati e le righe del registro dei file cancellati da più di
+/// <see cref="AppBlobStore.HistoryDays"/> giorni: lo storico dei caricamenti ha una durata anche su un server che non si riavvia mai.
+/// Un giro fallito resta nel log e si ripete il giorno dopo.</summary>
+public sealed class BlobHistoryRetentionService : BackgroundService
+{
+    private static readonly TimeSpan Interval = TimeSpan.FromDays(1);
+
+    private readonly AppBlobStore _blobs;
+    private readonly TimeProvider _clock;
+    private readonly ILogger<BlobHistoryRetentionService> _logger;
+
+    /// <inheritdoc cref="BlobHistoryRetentionService"/>
+    public BlobHistoryRetentionService(AppBlobStore blobs, TimeProvider clock, ILogger<BlobHistoryRetentionService> logger)
+    {
+        _blobs = blobs;
+        _clock = clock;
+        _logger = logger;
+    }
+
+    /// <inheritdoc />
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(Interval, _clock);
+        do
+        {
+            try
+            {
+                var removed = await _blobs.PurgeDeletedHistoryAsync(stoppingToken);
+                if (removed > 0)
+                    _logger.LogInformation("Storico dei blob: {Count} righe di file cancellati eliminate.", removed);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                _logger.LogError(e, "Pulizia dello storico dei blob fallita: si riprova fra un giorno.");
+            }
+        } while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+}
+```
+
+**`backend/Store/AppDbContext.cs`** (il tuo, ripristinato: deve avere `BlobOwnerships`)
+
+```csharp
+using Microsoft.EntityFrameworkCore;
+using Backend.Models;
+
+namespace Backend.Store;
+
+/// <summary>DbContext EF Core del progetto (SQLite).</summary>
+public class AppDbContext : DbContext
+{
+    /// <summary>Inietta le opzioni EF Core (connection string, provider).</summary>
+    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+
+    /// <summary>Chi ha caricato/cancellato ogni file — vedi <see cref="BlobOwnership"/>.</summary>
+    public DbSet<BlobOwnership> BlobOwnerships => Set<BlobOwnership>();
+
+    /// <inheritdoc/>
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<BlobOwnership>().HasKey(o => o.Slug);
+    }
+}
+```
+
+**`backend/Program.cs`, blocco «SERVIZI APPLICATIVI»**, al posto delle due righe della demo (registrazione del database e migrazione all'avvio: voce «Database»)
+
+```csharp
+builder.Services.AddSingleton<BlobOwnershipRegistry>();
+builder.Services.AddSingleton<AppBlobStore>();
+builder.Services.AddSingleton<IBlobStore<UploadDetails>>(sp => sp.GetRequiredService<AppBlobStore>());
+builder.Services.AddHostedService<BlobHistoryRetentionService>();
+```
+
+Facoltativo, dopo `db.Database.Migrate();`: `BlobHistoryRetentionService` fa già lo stesso giro appena il backend parte, queste righe lo anticipano prima delle prime richieste.
+
+```csharp
+// File segnati cancellati nel registro ma ancora su disco (un arresto fra il registro e il disco): via all'avvio.
+var removedOrphans = await app.Services.GetRequiredService<AppBlobStore>().CleanupOrphanedFilesAsync();
+if (removedOrphans > 0)
+    app.Logger.LogInformation("Blob orfani: {Count} file rimossi.", removedOrphans);
+```
+
+| Vecchio | Nuovo |
+| :--- | :--- |
+| `EngineBlobController` (Engine, `sealed`, rotta `blob`) | `BlobController : EngineBlobController<UploadDetails>` (Dominio, `[Route("blob")]`) |
+| `FileBlobStore` (Engine) e `AppBlobStore : FileBlobStore` | `IBlobStore<TDetails>` implementata dal progetto |
+| `AppBlobStore.MaxUploadSizeBytes`, `AllowedExtensions` | `protected override` sul controller |
+| `DynamicUploadSizeLimitFilter` | tolto: il limite lo applica il controller |
+| `BlobOwnership`, `BlobOwnershipRegistry`, tabella `BlobOwnerships` | tolti dal template (codice qui sopra) |
+| `uploadBlob(file)`, `uploadBlobs(files)` | `uploadBlob(file, details?)`, `uploadBlobs(files, details?)` (l'uso di prima resta valido) |
+| `this.auth.getBlob`, `getBlobUrl`, `uploadBlob`, `uploadBlobs`, `getHealth` | `this.api.…` (voce «Frontend») |
+| `new BoundedByteCache(string envVar, int defaultMb)`; variabile `BLOB_WEBOPT_CACHE_MAX_MB` | `new BoundedByteCache(int maxMb)`; `Media.WebOptCacheMaxMb` |
+| `ImageSignature.IsImageExtension` | `ImageFormats.ByExtension` |
+
+### Cancellazione dell'account ed export: un DTO del progetto (breaking)
+
+- **Perché.** Cosa resta quando un account si cancella (contenuti pubblicati resi anonimi, fatture da conservare) lo sa il progetto, e spesso lo sceglie chi cancella: serve un corpo della richiesta con una forma del progetto, non un interruttore dell'Engine.
+- `IPersonalDataStore<in TErasure>` diventa generica: `EraseAsync(user, request, ct)`; default `NullPersonalDataStore<>`. `EngineDataPrivacyController` usa `IPersonalDataStore<DataErasureRequest>`.
+- Nuovo `POST /me/data/erase` con le scelte in JSON (corpo vuoto = richiesta di serie, oltre 64 KB 413, JSON rotto 400). `DELETE /me/data` resta, senza corpo, e vale una richiesta vuota: un `DELETE` con corpo non ha semantica definita (RFC 9110) e proxy e client possono scartarlo. Un `IValidator<DataErasureRequest>` gira prima di revocare la sessione: un DTO sbagliato non fa uscire l'utente. Poi la revoca, **prima** di cancellare, `EraseAsync`, cookie tolto, 204.
+- **Dominio a contratto fisso, nuovo:** `backend/Models/DataErasureRequest.cs`, tipo `Backend.Models.DataErasureRequest` con un costruttore senza argomenti. Path, namespace e nome li nomina l'Engine; il contenuto è tuo (nel template è vuoto).
+- **La demo.** `AppPersonalDataStore` esporta sempre `{ account, uploads }` per chi è loggato, mai `null` (l'account è già un dato personale): `account` viene da `AccountService.ExportAccountAsync` (da riempire col record reale, mai con l'hash della password), `uploads` porta per ogni file `slug`, `url` per scaricarlo (art. 20), `description` e `uploadedAt`. Alla cancellazione toglie tutti i file dell'utente, poi l'account. L'export non scrive i campi null.
+- **Al merge:** prendi `backend/Models/DataErasureRequest.cs`; il tuo store implementa `IPersonalDataStore<DataErasureRequest>` con `EraseAsync(user, request, ct)` e si registra come `AddSingleton<IPersonalDataStore<DataErasureRequest>, AppPersonalDataStore>()`. Chi legge l'export in un sistema suo aggiorna le chiavi (prima `upload`/`storico`, e `null` senza file).
+
+### Database: il template non ne porta più (breaking per chi lo usa)
+
+- **Perché.** Il database serviva solo al registro dei proprietari dei file, uscito con i caricamenti. Un database vuoto con migrazioni da trascinare non è infrastruttura: è una scelta di dominio, e ogni figlio la fa a modo suo. Nessuna migrazione «di rimozione»: i database già sui server non si toccano.
+- **Tolti:** `backend/Store/AppDbContext.cs`, l'intera cartella `backend/Migrations/` e, da `backend/Program.cs`, `using Microsoft.EntityFrameworkCore;`, la creazione della cartella `db/`, `AddDbContextFactory<AppDbContext>` e la `Database.Migrate()` all'avvio.
+- **Restano, apposta:** i pacchetti `Microsoft.EntityFrameworkCore.Sqlite` e `.Design` in `backend.csproj` (file del template: aggiunti da un figlio andrebbero in conflitto a ogni merge), `/app/db` nel Dockerfile, il volume `db-data` e il suo backup in `backup.sh`. Chi aggiunge un database ha già tutto per SQLite con EF Core: ricetta «Un sito con molti dati» in AGENTS.md.
+- **Al merge (solo chi usa il database):** il merge cancella `AppDbContext.cs` e `Migrations/` se non li hai modificati (se li hai modificati è un conflitto modify/delete: `git checkout --ours -- <path>` e `git add`). Per tenerli, prima di chiudere il merge (fermo sui conflitti, o lanciato con `--no-commit`): `git checkout HEAD -- backend/Store/AppDbContext.cs backend/Migrations`; a merge già fatto: `git checkout ORIG_HEAD -- backend/Store/AppDbContext.cs backend/Migrations` e un commit (`ORIG_HEAD` è il tuo commit prima del merge; dopo altri comandi usa il primo genitore del merge, `<merge>^1`). Un `AppDbContext` ancora senza entità non serve: lascialo andare. Poi rimetti in `backend/Program.cs`:
+
+```csharp
+// in cima, con gli altri using
+using Microsoft.EntityFrameworkCore;
+
+// blocco "── SERVIZI APPLICATIVI ──": la factory, mai un DbContext iniettato in un singleton
+var dbDirectory = Path.Combine(builder.Environment.ContentRootPath, "db");
+Directory.CreateDirectory(dbDirectory); // SQLite apre il file ma non crea la cartella
+builder.Services.AddDbContextFactory<AppDbContext>(o => o.UseSqlite($"Data Source={Path.Combine(dbDirectory, "app.db")}"));
+
+// subito dopo app.Services.ValidateEngineOptions(): migrazioni all'avvio, prima della prima richiesta
+using (var db = app.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContext())
+    db.Database.Migrate();
+```
+
+La migrazione all'avvio è una riga del progetto fuori dal blocco «SERVIZI APPLICATIVI»: un merge che tocca quella zona di `Program.cs` può chiederti di rimetterla.
+
+### Backup e deploy: una fonte sola per le copie, età massima, niente configurazione nuova su un build fallito (breaking)
+
+- **Perché.** Quante copie restano e per quanto è un fatto che la Privacy scrive: se lo decidono anche una variabile d'ambiente o un valore di ripiego dello script, il testo e il server divergono. Ora lo dice solo `Backup` in `global-settings.json` (o nel `.local` di un server), con lo schema in `global-settings.schema.json`.
+- **`Backup.Retention` obbligatorio, `Backup.MaxDays` nuovo** (entrambi 1–3650). `MaxDays` è l'età massima di una copia: le più vecchie si cancellano anche sotto il numero di `Retention`, ed è il tempo entro cui un dato cancellato dal sito sparisce anche dalle copie; la Privacy lo scrive. Vale quando `backup.sh` gira, quindi vuole un cron: il deploy avvisa se nel crontab di chi lo lancia manca `backup.sh` o se c'è già una copia più vecchia.
+- **`backup.sh`.** Senza `Backup` non fa copie e si ferma (prima ne teneva 14); `RETENTION`/`MAX_DAYS` dell'ambiente non contano, con un avviso. Copia anche il volume `policy-tracking`, in un archivio suo. Accetta i volumi come argomenti (`./backup.sh db-data`); un argomento sconosciuto stampa l'uso ed esce con 2. Docker che non risponde è un errore, non «nessun volume». Un volume assente di cui esistono già copie nella cartella dei backup è un errore (progetto Docker rinominato, volume rimosso); uno mai esistito si salta. `sqlite` si installa nel container solo se il volume ha un file SQLite. Nuovo `--help`.
+- **Deploy.** Controlla tipi e intervalli di `Backup` prima del preflight (`"Retention": "14"` è un errore, non un backup saltato in silenzio), e `frontend.port`/`backend.publicPort` da 1 a 65535. Il backup prima della pubblicazione copia i volumi del lato che si pubblica (frontend: `policy-tracking`; backend: `uploads-data`, `db-data`). Ordine di `deploy.sh`: preflight, backup, build delle immagini di produzione, configurazione promossa, swap: un build fallito non lascia più sul disco la configurazione nuova. Un'opzione sconosciuta di `deploy.sh` o `deploy-release.sh` stampa l'uso ed esce con 2.
+- **File effettivo della configurazione** (`.br1-settings.*.json`) a `0640` invece di `0644`, con il gruppo che il compose aggiunge agli utenti dei container (`group_add`, `BR1_CONFIG_GID`): prima chiunque sull'host leggeva chiave API, `SecretKey` e password SMTP. Il deploy esporta solo un elenco fisso di variabili e si ferma su un valore con un a capo o un carattere di controllo; chiavi che differiscono solo per le maiuscole fra base e `.local` fermano il deploy.
+- **Script.** I messaggi stanno in `scripts/lib/log.sh` e la logica JSON di `br1-config.sh` in `scripts/lib/br1-config.mjs`, entrambi nel pacchetto di rilascio. `br1_load_config` prende un argomento solo; il preflight è `br1_preflight_healthy`, la promozione `br1_prepare_swap`.
+- **`/health` del frontend** dice anche `consentBanner` (se il sito mostra il banner): `a11y-check.sh` fallisce quando l'attesa e la pagina non coincidono.
+- `global-settings.local.json` nasce `0600` anche quando lo crea lo sviluppo (frontend o backend).
+- **Al merge:** un cron che lancia `backup.sh` senza `Backup` dichiarato lo dichiara in `global-settings.json`, o non fa più copie; `RETENTION=N ./backup.sh` diventa `Backup.Retention`. Chi chiama le funzioni di `br1-config.sh` da uno script suo aggiorna i nomi. Un `data-policy.json` o `data-policy.local.json` accanto alla configurazione (esistito solo in versioni di lavoro del template) ferma deploy, backup, backend e server SSR, anche se contiene il solo `$schema`: `Backup` va in `global-settings`, e il file si cancella, anche sui server.
+
+### Backend: `Program.cs`, errori, validazione, sessione
+
+- **`Program.cs`: il cablaggio dell'Engine esce dal blocco del progetto.** `builder.AddEngineConfiguration()` legge e controlla la configurazione, la sezione «SERVIZI DELL'ENGINE» registra mail, segnalazioni, sitemap, blob, notifiche, task, identità e privacy, `app.LogEngineStatus()` scrive lo stato all'avvio. **Al merge:** prendi il `Program.cs` del template e rimetti nel blocco «SERVIZI APPLICATIVI» solo le tue righe.
+- **Un solo scrittore di ProblemDetails** per eccezioni, 429 del rate limiter e 401 della chiave API: niente più `title: "Unauthorized"` in inglese, dettaglio nella lingua della richiesta. Il costruttore di `ApiExceptionHandler` riceve `IOptions<FeaturesOptions>`.
+- **Validazione: `validator.EnsureValidAsync(request, ct)`** lancia `ValidationFailedException`; il 400 è un ProblemDetails localizzato con gli errori per campo in `errors`. Il DTO `LoginRequest` passa in `Models/` (namespace `Backend.Models`).
+- **Claim e login.** Nomi dei claim in un posto solo, `SessionClaims`. `SignIn(session, roles)` scrive payload e ruoli in una chiamata; `SignIn(claims)` resta. Nuovo claim `loginId` per il logout del singolo dispositivo; i token senza continuano a valere.
+- **Revoca e rinnovo in corsa.** `POST /session/refresh` e `AuthService.RevokeOtherSessionsAsync` ricontrollano la revoca dopo aver preparato il token nuovo: una revoca arrivata nel frattempo (logout, cambio password, cancellazione dell'account) dà 401, senza cookie. Prima il token nuovo nasceva dopo la revoca e le sopravviveva.
+- **Tetto della sessione (WCAG 2.2.1).** `MaxSessionSeconds` = `ExpirationSeconds + 10 × (ExpirationSeconds − 120 s)`, al massimo 20 ore: almeno dieci «Resta connesso» completi. All'avviso il focus va su «Resta connesso» e alla chiusura torna dove era.
+- **`EngineJson.Web` omette i null e scrive gli enum come stringhe**, come le risposte MVC. La chiave di revoca di una sessione è il payload in forma canonica (`SessionRevocation.CanonicalPayload`), quindi un token emesso prima del deploy cade sotto le stesse revoche. Resta un caso: un enum in `SessionInfo` (numero prima, stringa ora). **Al merge:** chi ne ha uno fa ruotare `Security.Token.SecretKey` al deploy, o revoca per account (`CachedSessionRevocation`).
+- **Login fallito: nel log un'impronta, non il nome digitato.** `AuthController` (Dominio) registra un HMAC troncato del nome, perché chi sbaglia campo ci scrive la password.
+- **Notifiche.** `INotificationGroupResolver.ResolveAsync(context, user)` (metodo di default, chiama `Resolve`) riceve l'utente del token già validato: un resolver che raggruppa per utente sposta lì la logica e restituisce `null` da `Resolve`. Toast con chiave di traduzione: `DeliveryMessage.MessageKey`/`MessageParams`, `NotificationTypes.Toast`, `ToastIcon`; `Body` resta il testo dell'email.
+- **Configurazione.** Nuova soglia `Security.ApiConfig.RateLimiting.ClientErrors` (10 ogni 60 s) per `POST /diagnostics/ui-fault`, i cui testi arrivano al canale degli alert senza link né menzioni (`://`, `@`, `<`, `>` diventano sosia tipografici). **Al merge:** con `Features.Mail` acceso, un `Mail.FromAddress` non valido ferma l'avvio (prima: 400 a ogni invio e mail in coda perse).
+- **File di `data/`:** `DataFileReader` (iniettabile: `ReadAsync(name)`, `Forget(name)`) e `LocalizedJson.Resolve<T>` prendono il posto di `FileUtils`, tolto. I blocchi per lingua di `identity.json` con lingue non configurate non danno più 500.
+- **Rimossi** `SecurityOptions.HasSecretKey` (usa `SecretKeyProblem()`) e la chiave resx `pwd_length`, mai usata. `ErrorReport.Source` è l'enum `ErrorSource`.
+
+| Vecchio | Nuovo |
+| :--- | :--- |
+| `SessionRevocation.LoginTimeClaimType` / `LoginTimeMsClaimType` | `SessionClaims.LoginTime` / `LoginTimeMs` |
+| `SecurityDefaults.SessionClaimType`, `AuthService.SessionStartClaimType` | `SessionClaims.Session`, `SessionClaims.SessionStart` |
+| `AuthService.Refresh(user, response)` | `await AuthService.RefreshAsync(user, response, ct)` |
+| `MaxSessionSeconds` = `ExpirationSeconds × 9,5` | `ExpirationSeconds + 10 × (ExpirationSeconds − 120 s)`, al massimo 20 ore |
+| `FileUtils.ReadStaticFileAsync` | `DataFileReader.ReadAsync(name)` (iniettato) |
+| `FileUtils.LocalizedJsonDeserializer` | `LocalizedJson.Resolve<T>(json, language, defaultLanguage, supportedLanguages)` |
+
+Il login riuscito scrive nel log l'identificativo dell'account (`session.UserId`), non il nome digitato (`Controllers/AuthController.cs`, Dominio: `BaseController.cs` e i controller del figlio restano i suoi, chi vuole lo stesso lo riprende).
+
+`GET /me/data` risponde con `Cache-Control: no-store`: l'export dei dati personali non resta in nessuna cache.
+
+### Server frontend e Docker
+
+- **Errori come ProblemDetails.** Host rifiutato, `/cdn-cgi/*`, sitemap, llms.txt, revalidate e proxy `/api` rispondono `application/problem+json`, come il backend. `/cdn-cgi/asset` e `/cdn-cgi/preview` con il backend irraggiungibile rispondono 503 con `Retry-After` (prima 404, che browser e crawler ricordavano come «nessuna immagine»). `/cdn-cgi/asset` rifiuta blob che non sono immagini o oltre 40 MiB.
+- **`security-headers.json` mancante ferma l'avvio** con un messaggio chiaro, invece di partire con una copia nel codice che divergeva dal file. La Permissions-Policy tiene le direttive che l'override non tocca.
+- **Cache.** I font self-hosted hanno nell'URL un'impronta `?v=` del contenuto: un font cambiato non resta nella cache `immutable` del browser. `immutable` vale solo per l'output con hash di Angular, mai per `assets/`.
+- **Risposte.** `SEO_NOINDEX` copre ogni risposta; i redirect di Angular restano redirect; più `Set-Cookie` dall'SSR arrivano tutti; `FRONTEND_BASE_URL` con slash finale non dà più `//` in sitemap e llms.txt. `app-smoke-effect` non lancia più `ReferenceError: cancelAnimationFrame` a ogni richiesta.
+- **Proxy del dev server in un file solo**, `frontend/proxy.conf.cjs` (`BACKEND_ORIGIN`, di serie `http://localhost:5000`), con `proxy.settings.cjs`. **Al merge:** le modifiche fatte a `proxy.local.conf.cjs` o `proxy.docker.conf.cjs` vanno riportate in `proxy.conf.cjs`, e gli script `start`/`dev`/`start:docker` di `package.json` si prendono dal template.
+- **Immagine del frontend:** tolti `docker-entrypoint.sh`, `DIST_PATH` e `wget`; il container avvia `node /app/dist/app/server/server.mjs` e l'HEALTHCHECK usa il `fetch` di Node. **Al merge:** chi impostava `DIST_PATH` o sovrascriveva l'entrypoint nel proprio compose lo toglie.
+- **IPv6 e `X-Forwarded-For`** (nota in DOCKER_README, nessun cambio al bind): su un server con IPv6 Docker inoltra le connessioni IPv6 alla porta pubblicata dal gateway del bridge, che il Node SSR con `Security.BehindProxy: true` considera un proxy fidato. Chi raggiunge la porta direttamente può dichiarare un IP falso e scavalcare il limite per IP: la porta del frontend va chiusa da fuori col firewall, IPv6 compreso.
+- Variabili della cache del server (`IMAGE_CACHE_DIR`, `IMAGE_CACHE_MAX_MB`, `IMAGE_JOBS_MAX`, `SITEMAP_CACHE_TTL_MS`, `SITEMAP_MAX_URLS`) lette in un posto solo, stesso significato. API interne cambiate per chi le importava: `cspFor`/`hstsFor` al posto di `defaultCsp`, `shouldSendHsts`, `strictTransportSecurity`; percorsi in `asset-config.ts` (`CdnCgi`, `InternalPaths`, `HEALTH_PATH`).
+
+### Frontend: accessibilità, notifiche, routing, servizi e componenti
+
+**Accessibilità**
+
+- **Bottoni occupati.** Il bottone di un'azione in corso (azioni, toggle, paginazione, login) resta focalizzabile (`aria-disabled` invece di `disabled`): il focus non cade più sul `body`. Nel piè di `notify.modal` l'attributo `disabled` va solo a un pulsante fermo e senza focus; durante un'azione, o sul pulsante che ha il focus, lo stato è `aria-disabled` con la classe `.disabled`, e il click è ignorato.
+- **Toast.** Errori e avvisi restano 15 secondi di serie (`TOAST_ALERT_DURATION_MS`, WCAG 2.2.1), successo e info 3; una `durationMs` del chiamante vince. Restano fermi finché il focus è dentro. Nuovo `ToastOptions.focusAction`.
+- Stato vuoto e caricamento annunciano il testo. L'anello di focus non toglie più la forma a bottoni e campi. Escape in una modale o in un overlay CDK chiude quello, non anche il pannello sotto. Breadcrumb: la voce corrente non si tronca e la pillola va a capo. Login: all'invio non valido il focus va al primo campo da correggere. Id dei menu della navbar unici. `app-motion-toggle` non compare a chi chiede meno movimento.
+- **`a11y-check.sh`** prova anche 320×256 e 320×200, col banner aperto e chiuso, la spaziatura del testo di WCAG 1.4.12 e le `<details>` aperte (niente scorrimento orizzontale, focus mai coperto, bersagli non sovrapposti, nessun testo tagliato).
+
+**Notifiche e sessione**
+
+- Un toast persistente con un'azione (l'avviso «Resta connesso») ha il ruolo `alertdialog`, col testo come nome, e non è più una fermata di tastiera a sé: ci sono già i suoi bottoni.
+- Un toast che arriva mentre è aperto un dialogo o un toast persistente non lo chiude più: aspetta in coda (nuova `ToastOptions.signal` per toglierlo). Un toast persistente coperto da un dialogo (l'avviso di scadenza con «Resta connesso», WCAG 2.2.1) torna in coda e riappare alla chiusura del dialogo: vale anche per `NotificationService.error()`, e `closeLoading()` non lo chiude.
+- Login, rinnovo e logout in una scheda arrivano alle altre (`CookieConsentService.watch`); un rinnovo arrivato dopo un logout è scartato. Lo stream delle notifiche si riapre al cambio utente, svuota la lista del precedente, ordina per data e ritenta con attesa crescente; `on(type, handler, destroyRef?)`: un errore nel handler va a `ErrorHandler`.
+- `success` ed `error` restituiscono `Promise<void>`; `prompt(title, label, { confirmText, cancelText, defaultValue, validator })`, solo con le opzioni. Le modali vivono in `services/modal-host.ts`; `notify.modal()` non cambia.
+
+**Routing e build**
+
+- Senza pagina di login, l'apertura diretta di una pagina riservata va a `/error/401`. Una pagina figlia con un `requiresRole` diverso da quello del contenitore compare nei menu solo a chi ha un ruolo di entrambi (nuovo campo facoltativo `inheritedRoles`). Cambiare layout fra due pagine non ricostruisce più il componente: il router-outlet è uno solo. Un selettore di progetto che puntava a `#main-content.fit-viewport > router-outlet + *` ora scrive `#main-content.fit-viewport .main-colonna > router-outlet + *`.
+- **Al merge (build):** fermano il build un path della lingua di default che inizia con `error` o con il codice di un'altra lingua configurata; una pagina che inizia con `assets`, `icons`, `error`, `health`, `internal` o `cdn-cgi`; uno `slot.login` su una pagina che richiede il login; una chiave di `description` che non è un tag lingua; due nomi di `colori.palette` con la stessa classe (`oroChiaro` e `oro-chiaro`) o due font aggiuntivi con la stessa famiglia CSS.
+- `generate:statics` non interpreta più `$&` o `$1` scritti in descrizione e nome; le chiavi lingua di `description` si normalizzano come `SupportedLanguages` (`en-GB` → `en`). Le icone trasparenti non tagliano il logo. L'uiguro è fra le lingue da destra a sinistra. Il `site.ts` minimo di `setup.mjs` (eject) estende `ariaDesignSystem`: con `emptyDesignSystem`, senza `font.principale`, il build si fermava.
+- **`withApi` è dell'Engine**: `core/engine/pages/with-api`. La copia locale nei figli continua a funzionare.
+- **`RouteChrome` ha campi concreti.** **Al merge:** il codice di progetto che crea un `RouteChrome` a mano valorizza tutti i campi; per la chrome senza rotta c'è `chromeSenzaRotta(aspetto)`.
+- **`FooterField` ha valori stringa** uguali al nome (prima numerici). **Al merge:** chi salva o confronta i valori numerici usa il membro dell'enum.
+- `extendDesignSystem` fonde in profondità in modo generico: un valore non oggetto al posto di un gruppo arriva alla validazione invece di sparire in silenzio. Nuovi `paletteDi(aspetto)` e `superficiDi(palette, tono)`; `computePalette` ha un quarto parametro facoltativo `diagnostica`. Rimosso `closestFace`.
+
+**Servizi e componenti**
+
+- **`ApiClient` separato da `BaseApiService`.** I servizi dell'Engine (auth, identità, sessione, segnalazione errori) estendono `ApiClient`, la sola pipeline HTTP; `BaseApiService` (quindi `ApiService`) aggiunge blob e health. Nuova opzione `intercept: false`. **Al merge:** `AuthService` non espone più `getBlob`, `getBlobUrl`, `uploadBlob`, `uploadBlobs` e `getHealth`: chi li chiamava da `this.auth` usa `this.api`.
+- **Testi degli errori API in una tabella sola**, `apiErrorMessageKeys`. Un 404 senza ProblemDetails dice «Risorsa non trovata», non più «Le API non sono raggiungibili»; il login dice «servizio non disponibile» anche su 502 e 504.
+- **Immagini generate:** layout in `img-layout.ts` (funzioni pure, usate anche dall'og:image in Node), `canvasToBlob` in `img-draw.ts`. QR: `createSvg`/`createSvgWithColors` hanno gli stessi controlli di `create`; `toSVG*` tolti. QR Wi-Fi con SSID e password escapati.
+- `Validation` diventa un insieme di funzioni (`isEmail`, `isPhone`, `isE164Phone`, `phoneToDial`, `isIban`…); l'oggetto è tolto. L'email chiede un dominio di primo livello di almeno 2 lettere.
+- Login: nuovo `fieldId` per id unici (più form nella stessa pagina). **Al merge:** un form di login di progetto usa gli id `fieldId + '-…'`.
+- Link di contatto: input `variant` e `layout`. **Al merge:** l'host di un `app-*-contact` è `display: contents`: uno stile messo sull'host va sul contenitore, e `itemClass` di social e contatti del footer va sul link (`cssClass` di `BaseLinkComponent`), quindi i selettori CSS che puntavano al contenitore puntano al link.
+- Navbar: `app-nav-picker` per lingua e tono, `injectNavOverflow` e `injectBrand`. `app-pagination` esporta `pageCount`. Nuovi helper `observeSize`, `isInternalPath`, `isRtlLang`, `isHexColor`/`canonicalHex`, `isPlainObject`/`withoutUndefined`, `injectHydrated`, `leafRoute`. Stili: mixin `lib.sotto`/`lib.da`, token `--navSottolineatura`, `--navSottolineaturaOffset`, `--z-barra-fondo`.
+- Il riconoscimento delle reti social legge l'hostname (`about.me` non è più un social). WhatsApp toglie il `00` iniziale. JSON-LD `raw` riceve `@context`. `app-link-badge` mostra un toast se l'`action` fallisce. `SpeechService.isSpeaking` è in sola lettura; `siteOverrides` accetta un `Aspetto`.
+- **i18n.** Con una lingua sola, un testo passato a `translate` senza una chiave nei cataloghi è un avviso di `i18n-check.sh`, non un errore; con più lingue resta un errore. Lo script segnala le chiavi inutilizzate solo in `addon.<lang>.json`: quelle di `basic` sono la cassetta degli attrezzi dell'Engine.
+
+| Vecchio | Nuovo |
+| :--- | :--- |
+| `Validation.phone.*`, `Validation.email`, `Validation.iban` | `isPhone`, `phoneToDial`, `phoneHasValidShape`, `isSinglePhone`, `isE164Phone`, `isEmail`, `isIban` (`utils/validation.ts`) |
+| `translate.t(…)` | `translate.translate(…)` |
+| `PageMetaService.getLeaf(route)` | `leafRoute(route)` (`core/engine/routing.ts`) |
+| `SSR_API_PREFIX` | `API_PREFIX` (`core/engine/asset-config`) |
+| `ContestoSito.config.colorTema` | `ContestoSito.config.aspetto.colori.brand` (o `paletteDi()`) |
+| `ImgBuilderService.fitTextBlocks`, `buildPill`, `buildCaption`, `layoutPlain`, `mutedTextColor`, `wrapText`, `normalizeWhitespace`, `PILL_*` | le omonime di `services/img-layout.ts` |
+| `ImgBuilderService.getReadableTextColor` | `getReadableTextColor` (`utils/color`) |
+| `qr.toSVG(config)` / `toSVGWithColors(…)` | `qr.createSvg(config)` / `createSvgWithColors(…)` (rispondono `{ success, svg }` o l'errore tipizzato) |
+| `notify.prompt(title, label, confirmText, cancelText, defaultValue, validator)` | `notify.prompt(title, label, { confirmText, cancelText, defaultValue, validator })` |
+| bottoni del piè di `notify.modal` `disabled` durante un'azione | `aria-disabled="true"` e classe `.disabled` |
+| `itemClass` di social e contatti del footer sul contenitore | sul link (`cssClass`) |
+
+Una `notify.modal` senza `returnFocusTo` riporta il focus, alla chiusura, sull'elemento che lo aveva all'apertura (prima finiva su `<body>`).
+
+### CI: nuovi controlli
+
+- `webopt-sizes-check.sh`: le larghezze di `?webopt=true` uguali fra backend e frontend. Nuovo job `scripts`: `bash -n` e `node --check` su ogni script, così un errore di sintassi in `deploy.sh` o `backup.sh` si vede prima del server. La versione di .NET viene da `global.json`.
+- `run-all.sh` lancia anche `webopt-sizes-check.sh` e `consent-network-check.sh`.
+
+### Deploy e setup: preflight a parte, ripristino se lo swap fallisce, un secondo `setup.mjs` che non rinomina
+
+- Il progetto Docker del preflight si chiamava `<progetto>-pf`: lo stesso nome di un'altra installazione `<progetto>-pf` (o di `<progetto>` con `deploy-istanza: "pf"`), e il `down -v` del preflight ne cancellava i volumi. Ora è `<progetto>_pf`: il trattino basso non può stare né nello slug né in `deploy-istanza`. Al merge: le immagini dei preflight di prima (`<progetto>-pf-frontend`, `-backend`) non le tocca più nessuno, si tolgono una volta a mano con `docker image rm`, solo dopo aver controllato che non siano di un'installazione vera.
+- `deploy.sh` e `deploy-release.sh`: se dopo un preflight sano i container non partono sani in produzione, tornano la configurazione effettiva e le immagini di prima, invece di lasciare il sito fermo con la configurazione vecchia già sovrascritta. Non tornano indietro i dati già scritti dal backend nuovo (migrazioni): per quelli c'è il backup. In un deploy parziale, il lato non pubblicato che non riparte con la configurazione nuova ora è un errore (uscita 1), non più un avviso.
+- `setup.mjs` rilanciato su un figlio già battezzato (`project.name` diverso da `"App"`) serve a rinominarlo: nome, slug npm e service worker, `.sln` (anche da un nome precedente, non solo da `App`). Non rispegne più le `Features` (prima le spegneva tutte a ogni lancio). Se cambia il nome Docker lo dice e chiede conferma: su un server già in produzione il deploy successivo partirebbe con container e volumi nuovi. Invio vuoto al nome = nome invariato. Imposta sempre il driver di merge e crea `global-settings.local.json` se manca; a cerimonia fatta non la ripete. Il nome della `.sln` tiene solo lettere e cifre. Il `.local` creato da `setup.mjs` o dal deploy nasce `0600`. Un nome di progetto senza lettere latine né cifre dà lo slug `app` invece di uno vuoto, nel nome Docker e in `package.json`.
+- La CI di gitleaks e il `docker save` della release girano con `pipefail`: prima un segreto trovato passava per «nessun segreto», perché contava l'esito di `tee`.
+- `scripts/docs/build-docs-pdf.mjs` salta con un avviso i documenti che la cerimonia toglie (README vetrina, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`) invece di fermarsi. `backup.sh` cambia i permessi della cartella dei backup solo se la crea lui.
+
+### Smoke: il velo calcolato e le preferenze di accessibilità
+
+- `.velo-sfondo` copriva sempre il 75%, e il suo commento prometteva di tenere il contrasto: con uno smoke forte non lo teneva. Dove gli sbuffi si sovrappongono, un pixel va ben oltre la `presenza`: misurato sulle quattro atmosfere arriva fino a circa 3,5 volte (una bruma a 0.5 tocca 0.88). Adesso la copertura la calcola il build per ogni smoke del sito (colore e presenza, quello del sito e quelli dei ruoli), in ogni tono (`veloSmoke` in `color-system.ts`). È la più bassa che tiene testo, titoli, testo attenuato, link, testo sul primary e testi nei colori d'accento (`.text-primary`, la palette) al loro contrasto sul fondo nudo, fino a 4.5:1, su ogni fondo fra la pagina nuda e il picco dello smoke, provato a passi fissi dell'1% di opacità. Il picco è `piccoSmoke`, `1 − (1 − presenza)⁵`, sopra ogni picco misurato; il velo non scende mai sotto il 75%. Uno smoke in un semantico che il design system non sostituisce (`info`, `success`, `warning`, `danger` di Bootstrap) ora è un errore: il tema non lo rende visibile sul fondo e il velo non lo conosce. Per usarlo lo si dichiara in `colori.palette`. Lo smoke scrive la sua chiave in `data-smoke` su `<html>` (già in SSR) e il tema dà a ogni tono la sua `--tone-velo`. Cambiando pagina verso uno smoke più leggero, la chiave vecchia resta in `data-smoke-prima` finché le sue nuvole svaniscono (1,4 s) e il velo tiene la più alta delle due. Senza smoke, per esempio sopra un'immagine, resta il 75%. `--veloSfondo` scritto dal progetto vince ancora su tutto. Nel sito della demo il velo sullo smoke del brand passa dal 75% al 92% nel tono chiaro, e resta al 75% nello scuro.
+- Con colori forzati, `prefers-contrast: more` o `prefers-reduced-transparency: reduce` lo smoke non c'è: il CSS ne nasconde l'host, il componente non disegna, il pulsante di pausa e `app-motion-toggle` non compaiono e il velo torna al 75%. Un fondo colorato e semitrasparente dietro il testo è proprio quello che queste preferenze chiedono di togliere. La media query è `SMOKE_SPENTO_QUERY` in `smoke.ts`. Per seguire in JS una media query qualunque c'è `injectMediaQuery` in `utils/breakpoints.ts`, su cui ora poggia anche `injectPrefersReducedMotion`.
+- La batteria del motore colore (`color-check.sh`) controlla il velo su ogni palette con tre colori di smoke (il brand, un giallo pieno, un hex semitrasparente) e quattro presenze: che tenga ogni testo fino al picco, che non cali al crescere della presenza, e che `piccoSmoke` resti sopra i picchi misurati.
+- Al merge: un `colore('warning')` (o `info`, `success`, `danger`) senza quel nome in `colori.palette` ferma il build; si aggiunge in palette o si sceglie un altro colore. Chi aveva alzato `--veloSfondo` a mano per reggere lo smoke può togliere l'override.
+
+### Smoke: sbuffi che si fondono in un velo
+
+- Lo smoke era una decina di dischi sfocati sparsi: la nebbia metteva una particella ogni centomila pixel, tonde e a bordo netto, e un terzo dello schermo restava vuoto. Adesso ogni particella grande è uno sbuffo irregolare (lobi sfumati, in tre varianti, preparati una volta per colore), e le più grandi si allungano nel verso del moto, così la corrente le trascina come scie; le piccole restano tonde. Nebbia e foschia sono veli continui (tre o quattro sbuffi uno sull'altro in ogni punto: lo schermo vuoto scende dal 34% al 13% nella nebbia, dal 18% al 7% nella foschia), la bruma è un campo di sbuffi sparsi che si sfiorano, il pulviscolo è polvere vera (60 granelli per milione di px invece di 5).
+- Quante particelle servono a un velo non costava di più: sbuffi grandi e sfumati non hanno bisogno di tutti i pixel, quindi il canvas prende la risoluzione che serve alla particella più grande (40 pixel del canvas per il suo raggio, mai sotto un quinto per px CSS) e il browser lo ingrandisce. Una nebbia su 1280×800 si disegna su 256×160 pixel, sotto il millisecondo per fotogramma; il pulviscolo resta alla risoluzione dello schermo.
+- `presenza` è quanto si vede il velo intero: l'opacità di ogni particella si divide fra quelle che si sovrappongono, quindi più densità rende il velo più uniforme, non più opaco.
+- I nomi di `densita` diventano relativi all'atmosfera, come quelli di `velocita`: `'rada'`, `'media'`, `'fitta'` sono metà, uguale, doppio delle sue particelle (prima 4, 8 e 14 per milione di px, uguali per tutte, e una nebbia `'fitta'` ne aveva meno di quella di serie). Un numero resta il valore esatto, ora fino a 200.
+- Al merge: chi ha scritto `densita` con un numero ritocchi il valore guardando lo schermo, con un nome niente da fare. Il costo per fotogramma resta una matrice e un `drawImage` per particella, al massimo 300, su un canvas che per gli sbuffi grandi è una frazione dello schermo.
+
+### Una batteria per il motore colore
+
+- `scripts/test/color-check.sh` (nella CI e in `run-all.sh`) prova il motore colore sugli 8 preset dell'Engine spinti ai bordi: brand difficili (giallo, lime, ciano, grigio medio, rosso puro, quasi bianco, quasi nero…), le tre `tinta`, `colori.sfondo` chiari, scuri e accesi, tono chiaro, scuro e i due insieme, `link.sottolineatura: 'passaggio'`, accenti duri e `primary` per tono: oltre 4000 palette. In ogni tono mostrato controlla testo, titoli, link e primary come testo ≥ 4.5:1 sulle cinque superfici, bordo e fill del primary ≥ 3:1 su fondo e pannello, la navbar, le varianti da testo degli accenti; che una palette degenere capiti solo con `tinta` tenue o piena; che lo smoke esca visibile su ogni fondo con qualunque colore d'ispirazione, tenendo tinta e alfa; e che gli avvisi sui colori duri (palette, `colori.testo`) scattino nel tono dove il colore sparisce. Il motivo: queste garanzie erano scritte nei commenti e controllate solo sul design system del sito che si stava costruendo.
+- La batteria ha trovato subito un caso: un giallo scurito a saturazione costante esce dai colori che lo schermo mostra, e il taglio dei canali lo porta al marrone (tinta spostata fino a 35°). Per lo smoke la ricerca abbassa la saturazione solo quanto serve, e il giallo scurito resta un oliva.
+- Lo smoke prende profondità e respiro senza costo per fotogramma: ogni particella ha un piano (le vicine più grandi, veloci e presenti, disegnate sopra), la presenza oscilla piano attorno al suo valore, lo sprite sfuma a campana invece che a rampa. La presenza media resta quella dell'atmosfera. Al merge: niente da fare.
+
+### Smoke: un'atmosfera del design system, con un builder (breaking)
+
+- `smoke` nel design system non è più un gruppo `{ enable, color, opacity, intensita }` ma una funzione che riceve un builder già riempito e cambia ciò che serve, come il footer di `nav.ts`: `smoke: (s, ctx) => s.atmosfera('nebbia').colore(ctx.campioni.sabbia)`. Il motivo: lo smoke stava nel design system ma non ne prendeva niente (un hex fisso uguale nei due toni, una velocità che ignorava `movimento`) e tre gradi legavano insieme grandezza, velocità e densità.
+- Ogni parte ha due livelli, un nome della scala o il valore effettivo: `atmosfera` (`pulviscolo`, `bruma`, `nebbia`, la nuova `foschia`), `particelle`, `densita`, `velocita`, `presenza`, `colore`. Il colore di serie è il brand, e un nome di colore (`'secondary'`, una voce di palette) si risolve nel tono corrente: lo smoke segue chiaro e scuro. La velocità di serie viene da `movimento`, e `movimento: 'fermo'` dà un fotogramma immobile, senza pulsante di pausa né voce `smokePaused` in Cookie Policy.
+- Estendendo un design system il builder arriva riempito dalla base (le due funzioni girano in fila); `atmosfera(...)` è facoltativo.
+- Dove si vede lo decide il ruolo, non più il pannello: acceso su ogni pagina, spento di serie in `legal`, `error`, `naked` e con `fitViewport`. `ruoloPagina.<ruolo>.smoke` accetta anche una funzione, che accende e cambia l'atmosfera di quel ruolo partendo da quella del sito; il cambio fra due atmosfere è una dissolvenza.
+- Il componente è rifatto: un motore senza Angular (`smoke-engine.ts`) con velocità in px al secondo (uguale a 60 e 120 Hz), particelle che curvano in una corrente, uno sprite al posto di un gradiente per particella a ogni fotogramma, popolazione proporzionale all'area, devicePixelRatio, nessuna riallocazione del canvas mentre su un telefono la barra dell'indirizzo va e viene. L'alpha di un hex a 8 cifre ora conta (prima era scartato).
+- Il colore dello smoke è una tinta a cui ispirarsi, non un colore duro: lo smoke sta sul fondo della pagina, che dipende da `colori.sfondo` e `tinta`, e il motore colore in build ne sposta la luminosità (tinta e saturazione restano, finché lo schermo le mostra) quanto basta per 3:1 su quel fondo, in ogni tono (`coloreSmoke` in `color-system.ts`, nel CSS `--tone-smoke-<chiave>`). Un colore che regge già resta com'è: il brand dà lo stesso colore di prima. Per uno smoke discreto c'è `presenza`. I semantici che il design system non sostituisce (`info`, `success`, `warning`, `danger`) lo smoke non li accetta: si dichiarano in `colori.palette`.
+- `SmokeSettings` (esportato da `site.ts`) cambia forma: valori effettivi (`raggio`, `densita`, `velocita`, `presenza`, `colore`, `animato`…) al posto di `color`, `opacity`, `maximumVelocity`, `particleRadius`, `density`. Spariscono `SmokePreset`, `SmokeIntensity` e `SMOKE_INTENSITY`. `chromeShowsSmoke` perde il parametro `pannello`.
+
+Al merge
+- Un design system con il vecchio gruppo ferma il build con la riscrittura pronta nel messaggio: `{ enable: true, color: '#b5d9ff', opacity: 0.7, intensita: 'nebbia' }` diventa `smoke: (s) => s.atmosfera('nebbia').colore('#b5d9ff').presenza(0.7)`; `enable: false` diventa `smoke: false` o il campo tolto. Con un campionario l'hex dev'essere un campione, o meglio un colore del tema (`'brand'`, un nome di palette), che segue il tono.
+- Lo smoke ora compare anche dove non c'è il pannello (un design system con `elevazione.pannello: 'superficie'`): se non lo vuoi lì, `smoke: false` nel ruolo; per un titolo sopra lo smoke c'è `.velo-sfondo`.
+- Codice che leggeva `aspetto.smoke.color`/`opacity` o i numeri della simulazione legge i campi nuovi.
+
 ### Riepilogo degli errori: una soglia, e i form a passi
 
-- `app-error-summary` ha `maxItems` (default `5`): oltre quel numero di campi da correggere l'elenco non si mostra e il focus va al primo campo. Con tanti errori insieme (un «Avanti» premuto su un passo vuoto) su un telefono l'elenco copriva il form. I messaggi `general` si mostrano comunque, con una riga che conta i campi non elencati e porta al primo.
+- **Meta di pagina marcati anche a runtime.** `PageMetaService` marca con `data-statics="pagina"` (lo stesso marcatore di `generate-statics`) ogni meta che aggiunge: `og:image:*`, `twitter:image:alt`, `og:locale:alternate`, `article:*`. Il filtro del server per le pagine d'errore (`error-head.ts`) li toglie di nuovo, e `setErrorMeta` rimuove «tutto ciò che è marcato» invece di un elenco proprio: l'elenco è uno solo.
+- `app-error-summary` ha `maxItems` (default `5`): oltre quel numero di campi da correggere l'elenco non si mostra e il riquadro resta compatto, con il titolo e una riga che conta i campi e porta al primo. Con tanti errori insieme (un «Avanti» premuto su un passo vuoto) su un telefono l'elenco copriva il form; il riquadro compatto tiene l'annuncio `role="alert"` e il prefisso «Errore: » del titolo, e il focus va al riquadro come sotto soglia.
 - Documentato il form a passi: `showFormErrors` va chiamato con il gruppo e l'elemento del passo, non con il form intero, o al primo «Avanti» escono gli errori di tutti i passi. Ricetta in AGENTS.md, dettagli in frontend/README.md «Riepilogo degli errori».
 
 Al merge
-- Un form che all'invio ha più di 5 campi da correggere non mostra più l'elenco: il focus va al primo campo, e ogni campo ha il suo messaggio sotto. Chi vuole l'elenco sempre (un form lungo a pagina unica) mette `[maxItems]="null"` sul componente.
+- Un form che all'invio ha più di 5 campi da correggere non mostra più l'elenco ma un riquadro compatto («Campi da correggere: N. Vai al primo»), e ogni campo ha il suo messaggio sotto. Chi vuole l'elenco sempre (un form lungo a pagina unica) mette `[maxItems]="null"` sul componente.
 
 ### Design system: i due toni sempre nel CSS, un blocco di pagina sul tono opposto
 
