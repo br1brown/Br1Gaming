@@ -1,6 +1,8 @@
 import type { Request, RequestHandler, Response } from 'express';
 import { createProxyMiddleware } from 'http-proxy-middleware';
 import { serverEnv } from '../server-env';
+import { gatewayError } from '../proxy-shared.cjs';
+import { sendProblem } from '../problem';
 
 /** Alias sulla sezione server (timeout proxy), valutata al caricamento del modulo. */
 const { server: nodeCfg } = serverEnv;
@@ -82,18 +84,10 @@ function buildProxy(): RequestHandler {
                     // Header già partiti: niente 502 possibile, ma nemmeno una risposta appesa.
                     response.destroy();
                 } else {
-                    // ECONNRESET/ETIMEDOUT = timeout reale → 504. ECONNREFUSED/ENOTFOUND/EHOSTUNREACH
-                    // = backend non raggiungibile → 502 Bad Gateway (non un timeout).
-                    const code = (err as NodeJS.ErrnoException).code;
-                    const isTimeout = code === 'ECONNRESET' || code === 'ETIMEDOUT';
-                    const status = isTimeout ? 504 : 502;
-                    response.status(status).json({
-                        status,
-                        title: isTimeout ? 'Gateway Timeout' : 'Bad Gateway',
-                        detail: isTimeout
-                            ? 'Il backend non ha risposto in tempo.'
-                            : 'Il backend non è raggiungibile.',
-                    });
+                    // Stessa risposta del proxy del dev server (proxy.conf.cjs): 504 per un timeout, 502 per un backend
+                    // non raggiungibile, regola in proxy-shared.cjs.
+                    const { status, body } = gatewayError((err as NodeJS.ErrnoException).code);
+                    sendProblem(response, status, body.detail);
                 }
             },
         },

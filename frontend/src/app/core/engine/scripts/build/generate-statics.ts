@@ -7,79 +7,28 @@ import '@angular/compiler';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'fs';
 import { join } from 'path';
 import { ContestoSito } from '../../../../site';
-import { auditPaletteContrast, auditTextContrast, computePalette, siteOverrides, type PaletteTokens } from '../../color-system';
+import { auditPaletteContrast, auditTextContrast, coloreSmoke, computePalette, siteOverrides, veloSmoke, type PaletteTokens } from '../../color-system';
 import { buildThemeScss, paletteDegenerata } from './theme-scss';
-import { BRAND_DEFAULT, hexNormalizzato, tonoFisso } from '../../design-system-presets';
-import { normalizeLangTag, toOpenGraphLocale } from '../../utils/lang-tag';
+import { BRAND_DEFAULT, RUOLI_FONT, hexNormalizzato, tonoFisso } from '../../design-system-presets';
+import { isRtlLang, normalizeLangTag, toOpenGraphLocale } from '../../utils/lang-tag';
 import { escapeHtml } from '../../utils/html-escape';
 import { fingerprintIdentitySections } from '../config/config-fingerprint';
 import { readFeaturesStrict } from '../config/features';
 import { apiPrefixCollisions, readApiPrefixStrict } from '../config/api-prefix';
-import { resolvePagePath } from '../../siteBuilder';
-import { ensureLocalSettings } from '../config/local-settings';
+import { pickLocaleText, resolvePagePath, type SitePage } from '../../siteBuilder';
+import { chiaveSmoke, chiaveVelo, type SmokeSettings } from '../../smoke';
 import { checkLegalFolders, listLegalFiles } from './legal-check';
 import { buildWebFonts, ensureSystemFontSources } from './system-font-files';
-import { activeLegalPartials } from '../../legal/legal-pages';
-import { deepMergeSettings } from '../config/settings-merge';
-import { readSettingsFile } from '../config/settings-file';
+import { activeLegalPartials, legalPageWarnings } from '../../legal/legal-pages';
+import { readProjectSettings } from '../config/project-settings';
+import { composeSecurityExtensions } from '../config/security-extensions';
+import { CONSENT_MAP } from '../../../services/consent-registry';
+import { readLanguages } from '../config/languages';
 import { getLastModifiedDate } from '../config/last-modified';
-import type { GlobalSettings } from '../../global-settings.types';
 
 const ROOT = join(__dirname, '../../../../../../');
 
-// Config di progetto a build-time (global-settings.json). Nel build Docker il file non è nel
-// build context, quindi deploy.sh lo passa minificato come ARG BR1_PROJECT_JSON. Tipizzato con
-// GlobalSettings: un typo di chiave è errore a tsc. Nessun file, o un file (o BR1_PROJECT_JSON) non
-// valido, ferma il build: un sito compilato senza la sua configurazione uscirebbe "App".
-function readProjectSettings(): GlobalSettings {
-    // BR1_PROJECT_JSON: SOLO il file base, mai fuso con .local.json — confine di sicurezza voluto,
-    // i segreti di .local.json non devono finire in un build ARG.
-    const inline = process.env['BR1_PROJECT_JSON'];
-    if (inline) {
-        let parsed: unknown;
-        try { parsed = JSON.parse(inline); } catch (err) {
-            throw new Error(`[statics] BR1_PROJECT_JSON non è JSON valido (${err instanceof Error ? err.message : String(err)}).`);
-        }
-        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-            throw new Error('[statics] BR1_PROJECT_JSON: atteso un oggetto JSON.');
-        }
-        return parsed as GlobalSettings;
-    }
-
-    const base = readSettingsFile([
-        process.env['GLOBAL_SETTINGS_PATH'],
-        join(ROOT, '../global-settings.json'), // host/CI: root del repo
-        join(ROOT, 'global-settings.json'),
-    ]);
-    if (!base) {
-        throw new Error('[statics] global-settings.json non trovato (né GLOBAL_SETTINGS_PATH, né la root del repository, né frontend/).');
-    }
-
-    // Fusa con global-settings.local.json se presente, con la stessa deepMergeSettings di server-env.ts al boot.
-    // Le sezioni che finiscono in environment.ts lì sono vietate (sotto): il build Docker legge il solo file
-    // base (BR1_PROJECT_JSON), e una di quelle nel .local darebbe in locale un sito diverso da quello in produzione.
-    const localCandidates = [
-        join(ROOT, '../global-settings.local.json'),
-        join(ROOT, 'global-settings.local.json'),
-    ];
-    // Copia di sviluppo del repository (il file base sta nella root, non nel container) senza `.local`:
-    // lo si genera qui, con le chiavi, invece di chiedere di lanciare setup.mjs. Il login demo e il
-    // proxy del dev server vogliono quelle chiavi; il backend fa lo stesso al suo avvio.
-    if (existsSync(join(ROOT, '../global-settings.json')) && !localCandidates.some(existsSync)) {
-        ensureLocalSettings(localCandidates[0]);
-        console.log('[statics] global-settings.local.json creato accanto a global-settings.json, con API key e SecretKey generate (gitignored).');
-    }
-    const local = readSettingsFile(localCandidates);
-    if (!local) return base.data as GlobalSettings;
-    for (const section of ['project', 'Localization', 'site', 'Features', 'Api']) {
-        if (Object.keys(local.data).some(k => k.toLowerCase() === section.toLowerCase())) {
-            throw new Error(`[statics] ${section} sta in global-settings.local.json: va solo in global-settings.json.`);
-        }
-    }
-    return deepMergeSettings(base.data, local.data) as GlobalSettings;
-}
-
-const _settings = readProjectSettings();
+const _settings = readProjectSettings(ROOT);
 // Scritta in environment.ts più sotto; letta di nuovo al boot da server.ts per accorgersi se
 // qualcuno lancia `ng serve` senza rigenerare gli statici dopo una modifica a global-settings.json.
 const CONFIG_FINGERPRINT = fingerprintIdentitySections(_settings);
@@ -119,21 +68,51 @@ const FORCE_THEME_TONE: 'light' | 'dark' | undefined = tonoFisso(ContestoSito.co
  *  contano solo quelli; l'altro tono ha una riga riassuntiva, senza fermare il build. */
 const TONI_VISIBILI = ContestoSito.config.aspetto.tono.visibili;
 
+/** I colori delle atmosfere di smoke, per tono, come li legge il tema (`--tone-smoke-<chiave>`): quello del sito e quelli dei
+ *  ruoli che lo cambiano (dalla chrome delle pagine e da quella degli errori). Ognuno è la tinta scelta resa visibile sul fondo
+ *  della pagina di ogni tono (`coloreSmoke`), qualunque `colori.sfondo`: il browser non calcola niente. */
+function coloriSmoke(palette: PaletteTokens): { colori: Record<string, { lt: string; dk: string }>; velo: Record<string, { lt: number; dk: number }> } {
+    const smoke = ContestoSito.config.aspetto.smoke;
+    if (!smoke.enable) return { colori: {}, velo: {} };
+    const atmosfere: SmokeSettings[] = [smoke];
+    const errore = ContestoSito.config.errorChrome.smoke;
+    if (errore) atmosfere.push(errore);
+    const visita = (pages: readonly SitePage[]): void => {
+        for (const page of pages) {
+            if ('children' in page && page.children) visita(page.children);
+            if ('chrome' in page && page.chrome?.smoke) atmosfere.push(page.chrome.smoke);
+        }
+    };
+    visita(ContestoSito.pages);
+    const colori: Record<string, { lt: string; dk: string }> = {};
+    const velo: Record<string, { lt: number; dk: number }> = {};
+    for (const atmosfera of atmosfere) {
+        // Un nome che il tema non calcola (un semantico di Bootstrap non sostituito) l'ha già rifiutato il builder: qui non arriva.
+        const risolto = coloreSmoke(palette, atmosfera.colore);
+        if (!risolto) throw new Error(`smoke: il colore ${JSON.stringify(atmosfera.colore)} non ha un valore nel tema.`);
+        colori[chiaveSmoke(atmosfera.colore)] = risolto;
+        // La copertura del velo dove c'è questo smoke, alzata quanto serve al testo sul fondo peggiore che può dare.
+        // Due atmosfere con la stessa chiave (presenze che arrotondano allo stesso intero): vale la copertura più alta.
+        const chiave = chiaveVelo(atmosfera);
+        const calcolato = veloSmoke(palette, risolto, atmosfera.presenza);
+        const prima = velo[chiave];
+        velo[chiave] = prima ? { lt: Math.max(prima.lt, calcolato.lt), dk: Math.max(prima.dk, calcolato.dk) } : calcolato;
+    }
+    return { colori, velo };
+}
+
 /** Palette del build (manifest e tema Sass), calcolata una volta. I ripieghi di contrasto del motore colore
- *  (un `console.warn` per token) qui si contano e si stampano in una riga sola: venti avvisi uguali nascondono il
+ *  (uno per token) qui si contano e si stampano in una riga sola: venti avvisi uguali nascondono il
  *  caso in cui la palette è degenerata, che invece ferma il build (`paletteDegenerata`). */
 let _palette: PaletteTokens | undefined;
 function buildPalette(): PaletteTokens {
     if (_palette) return _palette;
     const warn = console.warn;
     const ripieghi = new Map<string, number>();
-    console.warn = (...args: unknown[]): void => {
-        const fn = /\[ColorSystem\] (\w+)/.exec(args.map(String).join(' '))?.[1];
-        // L'audit dei fill non è un ripiego (nessun colore cambia): lo si stampa sotto, una riga per avviso.
-        if (fn === 'auditPaletteContrast') return;
-        if (fn) ripieghi.set(fn, (ripieghi.get(fn) ?? 0) + 1); else warn(...args);
-    };
-    try { _palette = computePalette(COLOR_TEMA, COLOR_OVERRIDES, TONI_VISIBILI); } finally { console.warn = warn; }
+    // L'audit dei fill non è un ripiego (nessun colore cambia): lo si stampa sotto, una riga per avviso.
+    _palette = computePalette(COLOR_TEMA, COLOR_OVERRIDES, TONI_VISIBILI, {
+        onRipiego: funzione => { ripieghi.set(funzione, (ripieghi.get(funzione) ?? 0) + 1); },
+    });
     const degenerata = paletteDegenerata(_palette, COLOR_TEMA, ContestoSito.config.aspetto.colori.tinta, TONI_VISIBILI);
     if (degenerata) throw new Error(`[statics] ${degenerata}`);
     if (ripieghi.size > 0) {
@@ -183,53 +162,26 @@ const IS_WEBAPP = ContestoSito.config.isWebApp;
 
 // Un font aggiuntivo con il nome di un ruolo: in `font.stile` e `bottoni.font` quel nome indica il ruolo, mai l'aggiuntivo.
 for (const chiave of Object.keys(ContestoSito.config.aspetto.font.aggiuntivi)) {
-    if (['principale', 'titoli', 'mono'].includes(chiave)) {
+    if ((RUOLI_FONT as readonly string[]).includes(chiave)) {
         console.warn(`[statics] font.aggiuntivi.${chiave}: "${chiave}" è anche un ruolo. In font.stile e bottoni.font vale il ruolo ` +
             `(font.${chiave}), non questo font, e .font-${chiave} resta senza il suo stile. Se non è voluto, dagli un altro nome.`);
     }
 }
 
 // Lingue di build (Localization): servono a chi le legge al caricamento del modulo (routing, fallback).
-const _defaultRaw   = _fileLoc.DefaultLanguage;
-const _supportedRaw = _fileLoc.SupportedLanguages;
-
-// Un tag malformato o una lingua di default fuori da SupportedLanguages fermano il build: scartarli in silenzio
-// toglierebbe rotte e cataloghi senza dirlo.
-if (_defaultRaw != null && normalizeLangTag(_defaultRaw) === null) {
-    throw new Error(`[statics] Localization.DefaultLanguage "${_defaultRaw}" non è un tag lingua valido (es. "it", "en-GB") in global-settings.json.`);
-}
-const DEFAULT_LANG = normalizeLangTag(_defaultRaw) ?? 'it';
-const _malformedSupported = (_supportedRaw ?? []).filter(tag => normalizeLangTag(tag) === null);
-if (_malformedSupported.length > 0) {
-    throw new Error(`[statics] Localization.SupportedLanguages contiene tag lingua non validi (${_malformedSupported.map(t => `"${t}"`).join(', ')}) in global-settings.json.`);
-}
-// Due tag diversi con la stessa lingua (pt-BR e pt-PT, zh-Hans e zh-Hant) finirebbero sullo stesso prefisso e
-// sullo stesso catalogo: gli URL distinguono solo la lingua, quindi il build si ferma invece di tenerne uno a caso.
-const _byLanguage = new Map<string, string[]>();
-for (const tag of _supportedRaw ?? []) {
-    const lang = normalizeLangTag(tag)!;
-    const tags = _byLanguage.get(lang) ?? [];
-    if (!tags.some(t => t.trim().toLowerCase() === tag.trim().toLowerCase())) tags.push(tag);
-    _byLanguage.set(lang, tags);
-}
-const _collidingLangs = [..._byLanguage].filter(([, tags]) => tags.length > 1);
-if (_collidingLangs.length > 0) {
-    throw new Error(`[statics] Localization.SupportedLanguages: ${_collidingLangs.map(([lang, tags]) => `${tags.map(t => `"${t}"`).join(' e ')} sono entrambe "${lang}"`).join('; ')}. `
-        + 'Gli URL e i cataloghi distinguono solo la lingua, non la regione o la scrittura: tienine una per lingua in global-settings.json.');
-}
-// Un `SupportedLanguages` assente o vuoto vale la sola lingua di default: zero lingue = zero rotte.
-const AVAILABLE_LANGS = (_supportedRaw && _supportedRaw.length > 0 ? _supportedRaw : [DEFAULT_LANG])
-    .map(tag => normalizeLangTag(tag)!)
-    .filter((v, i, a) => a.indexOf(v) === i); // deduplication
-if (!AVAILABLE_LANGS.includes(DEFAULT_LANG)) {
-    throw new Error(`[statics] Localization.DefaultLanguage "${DEFAULT_LANG}" non è fra le SupportedLanguages (${AVAILABLE_LANGS.join(', ')}) in global-settings.json.`);
-}
+const { defaultLang: DEFAULT_LANG, availableLangs: AVAILABLE_LANGS } = readLanguages(_fileLoc);
 
 // Solo la lingua di default: le altre stanno sotto il loro prefisso, e lì una pagina "api" non tocca il proxy.
+// Il primo segmento del percorso intero di ogni pagina: un contenitore con `path: ''` lo lascia ai suoi figli.
+const _primiSegmenti = (pagine: readonly SitePage[], padre: string): string[] => pagine.flatMap(pagina => {
+    if (pagina.kind === 'external') return [];
+    const percorso = [padre, resolvePagePath(pagina.path, DEFAULT_LANG, DEFAULT_LANG)].filter(Boolean).join('/');
+    return pagina.kind === 'parent' ? _primiSegmenti(pagina.children, percorso) : [percorso.split('/').find(Boolean) ?? ''];
+});
 const _apiPrefixErrors = apiPrefixCollisions(
     API_PREFIX,
     AVAILABLE_LANGS,
-    ContestoSito.pages.map(page => resolvePagePath(page.path, DEFAULT_LANG, DEFAULT_LANG).split('/')[0]),
+    _primiSegmenti(ContestoSito.pages, ''),
 );
 if (_apiPrefixErrors.length > 0) {
     throw new Error(`[statics] Api.Prefix "${API_PREFIX}" ${_apiPrefixErrors.join('; ')}: scegline un altro in global-settings.json.`);
@@ -237,8 +189,12 @@ if (_apiPrefixErrors.length > 0) {
 
 // Pagine legali: cartelle assets/legal/<pagina>/<parte>/<lingua>.md (intro, outro, parti della ricetta),
 // verificate sulle stesse lingue che il sito serve (AVAILABLE_LANGS, scritte in environment.ts).
+// Header di sicurezza: l'override del progetto (senza host di terzi) e gli host di CONSENT_MAP, composti qui una volta per il server.
+const SECURITY_EXTENSIONS = composeSecurityExtensions(ROOT, CONSENT_MAP);
+
 const LEGAL_DIR = join(ROOT, 'src', 'assets', 'legal');
 const LEGAL_PAGES = ContestoSito.config.legalPages.filter(s => ContestoSito.getLegalPage(s.page) != null);
+for (const w of legalPageWarnings(LEGAL_PAGES)) console.warn('[statics] ' + w);
 const legalErrors = checkLegalFolders(
     LEGAL_DIR,
     LEGAL_PAGES,
@@ -261,9 +217,18 @@ const DESCRIPTION_MAP: Record<string, string> =
         : (_rawDesc && typeof _rawDesc === 'object'
             ? Object.fromEntries(
                 Object.entries(_rawDesc as Record<string, unknown>)
-                    .filter((e): e is [string, string] => typeof e[1] === 'string'))
+                    .filter((e): e is [string, string] => typeof e[1] === 'string')
+                    .map(([tag, testo]) => {
+                        // Chiavi come le lingue del sito ('en-GB' → 'en'). Una lingua non ancora configurata resta:
+                        // è la traduzione pronta per quando la si aggiunge. Solo una chiave che non è un tag ferma il build.
+                        const lang = normalizeLangTag(tag);
+                        if (!lang) {
+                            throw new Error(`[statics] description: la chiave "${tag}" non è un tag lingua (es. "it", "en").`);
+                        }
+                        return [lang, testo] as const;
+                    }))
             : {});
-const DESCRIPTION = DESCRIPTION_MAP[DEFAULT_LANG] ?? Object.values(DESCRIPTION_MAP)[0] ?? '';
+const DESCRIPTION = pickLocaleText(DESCRIPTION_MAP, DEFAULT_LANG, DEFAULT_LANG);
 
 // Solo identità/estetica finisce in environment.ts (description normalizzata a mappa).
 // L'identità legale/social del brand e il tipo entità sono dato runtime, serviti
@@ -287,12 +252,8 @@ function escapeRegex(value: string): string {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Stessa lista di translate.service.ts (RTL_LANGUAGES) — duplicata qui perché questo è uno
- *  script Node standalone, non un contesto Angular: importare il service trascinerebbe l'intero
- *  DI framework per una costante statica. */
-const RTL_LANGUAGES = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'sd', 'yi', 'dv', 'ckb']);
-// Unica fonte per <html dir> e manifest.webmanifest["dir"]: stessa lingua, stesso verso.
-const DIR = RTL_LANGUAGES.has(DEFAULT_LANG) ? 'rtl' : 'ltr';
+// Unica fonte per <html dir> e manifest.webmanifest["dir"]: stessa lingua, stesso verso (`isRtlLang`, la lista dell'Engine).
+const DIR = isRtlLang(DEFAULT_LANG) ? 'rtl' : 'ltr';
 
 /** Riscrive un meta di index.html. `pagina`: il meta descrive la pagina (anteprima, indirizzo, descrizione) e porta
  *  `data-statics="pagina"`, il marcatore con cui il server lo toglie dal guscio di una pagina d'errore. */
@@ -312,7 +273,8 @@ function replaceMeta(
         throw new Error(`[statics] Impossibile trovare meta[${attr}="${key}"] in index.html.`);
     }
 
-    return html.replace(pattern, replacement);
+    // Funzione, non stringa: un `$&` o `$1` nella descrizione o nel nome resta testo.
+    return html.replace(pattern, () => replacement);
 }
 
 function replaceTag(html: string, pattern: RegExp, replacement: string, label: string): string {
@@ -320,7 +282,7 @@ function replaceTag(html: string, pattern: RegExp, replacement: string, label: s
         throw new Error(`[statics] Impossibile trovare ${label} in index.html.`);
     }
 
-    return html.replace(pattern, replacement);
+    return html.replace(pattern, () => replacement);
 }
 
 // ── Aggiornamento index.html ──────────────────────────────────────────────
@@ -398,6 +360,9 @@ export interface AppEnvironment {
     configFingerprint: string;
     /** File presenti per pagina legale (cartella → nomi senza lingua): il resolver carica solo questi. */
     legalFiles: Record<string, string[]>;
+    /** Estensioni agli header di sicurezza del template, composte al build da security-headers.override.json e dagli host di CONSENT_MAP:
+     *  il server SSR le aggiunge alla CSP e alla Permissions-Policy di security-headers.json. */
+    securityExtensions: { csp: Record<string, string[]>; permissionsPolicy: Record<string, string[]> };
 }
 
 export const environment: AppEnvironment = {
@@ -409,7 +374,8 @@ export const environment: AppEnvironment = {
     features: ${JSON.stringify(FEATURES)},
     apiPrefix: ${JSON.stringify(API_PREFIX)},
     configFingerprint: ${JSON.stringify(CONFIG_FINGERPRINT)},
-    legalFiles: ${JSON.stringify(LEGAL_FILES)}
+    legalFiles: ${JSON.stringify(LEGAL_FILES)},
+    securityExtensions: ${JSON.stringify(SECURITY_EXTENSIONS)}
 };
 `;
     writeFileSync(generatedTsPath, generatedTsContent, 'utf8');
@@ -586,7 +552,7 @@ function updateThemeScss(): void {
     // calcola qui una volta e Bootstrap si compila coi colori veri, niente CSS iniettato a runtime.
     const palette = buildPalette();
     mkdirSync(join(THEME_SCSS, '..'), { recursive: true });
-    writeFileSync(THEME_SCSS, buildThemeScss(palette, ContestoSito.config), 'utf8');
+    writeFileSync(THEME_SCSS, buildThemeScss(palette, ContestoSito.config, coloriSmoke(palette)), 'utf8');
     console.log('[statics] palette Sass aggiornata');
 }
 

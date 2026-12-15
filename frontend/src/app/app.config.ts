@@ -16,10 +16,10 @@ import { AppearanceService } from './core/engine/services/appearance.service';
 import { SessionExpiryNoticeService } from './core/engine/services/session-expiry-notice.service';
 import { PagePrefetchService } from './core/engine/services/page-prefetch.service';
 import { TranslateService } from './core/engine/services/translate.service';
-import { SSR_API_PREFIX } from './core/engine/services/base-api.service';
 import { apiErrorInterceptor } from './core/engine/interceptors/api-error.interceptor';
 import { ssrTimeoutInterceptor } from './core/engine/interceptors/ssr-timeout.interceptor';
 import { isTechnicalOptionalConsentGiven } from './core/engine/services/cookie-consent.service';
+import { NGSW_WORKER } from './core/engine/services/cookie/cookie-type';
 import { ClientErrorReportingService } from './core/engine/services/client-error-reporting.service';
 import { ContestoSito } from './site';
 import { SITE_CONFIG } from './core/engine/siteBuilder';
@@ -27,7 +27,6 @@ import { SHELL_NAV_RESOLVER } from './core/engine/services/shell-nav.service';
 import { navResolver } from './nav';
 import { APP_CUSTOM, CUSTOM_STATE_KEY, type AppCustom } from './core/engine/app-custom';
 import { LEGAL_FACTS, LEGAL_FACTS_STATE_KEY, type LegalFacts } from './core/engine/legal/hosting-info';
-import { API_PREFIX } from './core/engine/asset-config';
 import { environment } from '../environments/environment';
 
 export const appConfig: ApplicationConfig = {
@@ -91,11 +90,12 @@ export const appConfig: ApplicationConfig = {
             await translateService.setInitialLanguage();
         }),
 
-        /** PWA: abilitato solo se isWebApp, fuori da devMode e con consenso tecnico già salvato.
-         *  Al primo accesso è disabilitato; CookieConsentService.applyConsent() lo registra
+        /** PWA: abilitato solo se isWebApp, fuori da devMode e con consenso tecnico già salvato e ancora valido (dato per le
+         *  voci di adesso: decaduto per un cambio delle voci, il SW non si registra, e CookieConsentService lo toglie).
+         *  Al primo accesso è disabilitato; CookieConsentService (persistConsent) lo registra
          *  nella stessa sessione dopo l'accettazione, e da qui in poi parte integrato. */
-        provideServiceWorker('ngsw-worker.js', {
-            enabled: !isDevMode() && ContestoSito.config.isWebApp && isTechnicalOptionalConsentGiven(),
+        provideServiceWorker(NGSW_WORKER, {
+            enabled: !isDevMode() && ContestoSito.config.isWebApp && isTechnicalOptionalConsentGiven(ContestoSito.config),
             registrationStrategy: 'registerWhenStable:30000'
         }),
         // Con `Features.ErrorReporting` acceso segnala al backend (diagnostics/ui-fault →
@@ -104,10 +104,6 @@ export const appConfig: ApplicationConfig = {
         ...(environment.features.errorReporting
             ? [{ provide: ErrorHandler, useClass: ClientErrorReportingService }]
             : []),
-        {
-            provide: SSR_API_PREFIX,
-            useValue: API_PREFIX,
-        },
         {
             provide: SITE_CONFIG,
             useValue: ContestoSito.config,

@@ -5,9 +5,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 
 import { ContestoSito } from './site';
-import { RouteChrome, CHROME_DATA_KEY, chromeShowsSmoke } from './core/engine/siteBuilder';
+import { RouteChrome, CHROME_DATA_KEY, chromeSenzaRotta } from './core/engine/siteBuilder';
 import { CONTENT_WIDTH_CLASSES, CONTENT_WIDTH_OFFSET_LG, CONTENT_WIDTH_SHELL_MAX } from './core/engine/design-system-presets';
-import { onNavigationEnd } from './core/engine/routing';
+import { leafRoute, onNavigationEnd } from './core/engine/routing';
 import { AppearanceService } from './core/engine/services/appearance.service';
 import { FooterComponent } from './core/engine/components/footer/footer.component';
 import { NavbarComponent } from './core/engine/components/navbar/navbar.component';
@@ -48,7 +48,8 @@ export class AppComponent {
     readonly theme = inject(AppearanceService);
     readonly pageMeta = inject(PageMetaService);
 
-    readonly smoke = aspetto.smoke;
+    /** L'atmosfera dello smoke della rotta: quella del suo ruolo, se la cambia, altrimenti quella del sito. */
+    readonly smoke = computed(() => this.routeChrome().smoke ?? aspetto.smoke);
 
     /** Classi Bootstrap della colonna del breadcrumb e del pannello: `larghezza` del ruolo della rotta, o
      *  quella del design system (default `'ampio'`). Senza pannello la pagina usa tutta la riga (`col-12`). */
@@ -56,32 +57,27 @@ export class AppComponent {
 
     /** Chrome risolta della rotta attiva. `initialValue` = chrome serializzata dall'SSR: il primo render client usa gli stessi flag dell'HTML SSR, niente sfarfallio prima del primo NavigationEnd. */
     private readonly routeChrome = onNavigationEnd(
-        router => (PageMetaService.getLeaf(router.routerState.snapshot).data[CHROME_DATA_KEY] ?? {}) as RouteChrome,
-        this.transferState.get(ROUTE_CHROME_STATE_KEY, {} as RouteChrome)
+        router => (leafRoute(router.routerState.snapshot).data[CHROME_DATA_KEY] as RouteChrome | undefined) ?? chromeSenzaRotta(aspetto),
+        this.transferState.get(ROUTE_CHROME_STATE_KEY, chromeSenzaRotta(aspetto))
     );
 
-    // Ogni parte della chrome: accesa solo se il design system risolto la tiene accesa, e il ruolo
-    // della pagina attiva può solo spegnerla (`false`); ruolo che non la nomina → segue il design system.
-    readonly showPanel = computed(() => aspetto.pannello && (this.routeChrome().showPanel ?? true));
+    // Ogni parte della chrome è già risolta dal builder contro il design system (`chromeRisolta` in siteBuilder.ts: un ruolo
+    // spegne e basta, `fitViewport` toglie footer, pannello e apertura): qui si legge e basta.
+    // Vista full-bleed: lo shell rende il <main> senza container/padding e senza pannello, e .fit-viewport (_layout.scss)
+    // fa riempire l'altezza al contenuto.
+    readonly fitViewport = computed(() => this.routeChrome().fitViewport);
+    readonly showPanel = computed(() => this.routeChrome().showPanel);
 
-    // Vista full-bleed del ruolo della pagina attiva (SpecRuoloPagina.fitViewport, deciso dal design
-    // system attivo): lo shell rende il <main> senza container/padding e senza pannello, e
-    // .fit-viewport (base.scss) fa riempire l'altezza al contenuto. Quando attivo prevale su
-    // showPanel.
-    readonly fitViewport = computed(() => this.routeChrome().fitViewport ?? false);
+    readonly showNavbar = computed(() => this.routeChrome().showNav);
 
-    readonly showNavbar = computed(() => aspetto.navbar.show && (this.routeChrome().showNav ?? true));
+    readonly showFooter = computed(() => this.routeChrome().showFooter);
 
-    readonly showFooter = computed(() => aspetto.footer.show && (this.routeChrome().showFooter ?? true));
+    // Passato a NavbarComponent; QUALE icona resta ShellNavService.brandIcon (dato, non chrome), risolto da NavbarComponent stessa.
+    readonly showBrandIcon = computed(() => this.routeChrome().showBrandIcon);
 
-    // Passato a NavbarComponent — `marchio.icona` è il default, il ruolo lo cambia in entrambe le direzioni; QUALE icona resta ShellNavService.brandIcon (dato, non chrome),
-    // risolto da NavbarComponent stessa.
-    readonly showBrandIcon = computed(() => this.routeChrome().showBrandIcon ?? aspetto.navbar.marchio.icona);
-
-    // Default del design system che il ruolo cambia liberamente (non interruttori): `??` sul valore del
-    // design system. Passati alla navbar come input.
-    readonly navbarFissa = computed(() => this.routeChrome().navbarFissa ?? aspetto.navbar.fissa);
-    readonly marchioNome = computed(() => this.routeChrome().marchioNome ?? aspetto.navbar.marchio.nome);
+    // Default del design system che il ruolo cambia nei due versi, passati alla navbar come input.
+    readonly navbarFissa = computed(() => this.routeChrome().navbarFissa);
+    readonly marchioNome = computed(() => this.routeChrome().marchioNome);
     private readonly router = inject(Router);
     /** Il componente dell'apertura (`shell.apertura`), caricato in differita; `null` finché non arriva o se il sito non la dichiara.
      *  Il caricamento è un'attività in sospeso: il server aspetta lui prima di rendere, e l'HTML la contiene già. */
@@ -89,10 +85,10 @@ export class AppComponent {
     /** Apertura su questa rotta: dichiarata dalla shell, accesa dal ruolo (mai con `fitViewport`, già escluso nel builder).
      *  Solo a navigazione conclusa: l'apertura legge pagina e contenuto dal router, e nel browser il primo disegno può
      *  arrivare prima; il blocco reso dal server aspetta lì e si idrata quando compare, come la pagina nel router-outlet. */
-    readonly showApertura = computed(() => (this.routeChrome().showApertura ?? false) && this.router.lastSuccessfulNavigation() != null);
+    readonly showApertura = computed(() => this.routeChrome().showApertura && this.router.lastSuccessfulNavigation() != null);
     /** Navbar sopra l'apertura: dal ruolo (`navbarSopra`, già spento senza apertura). Il velo si accende solo se
      *  nell'apertura c'è qualcosa sotto la barra (`.sotto-navbar`, regola CSS in `_layout.scss`). */
-    readonly navbarSopra = computed(() => this.routeChrome().navbarSopra ?? false);
+    readonly navbarSopra = computed(() => this.routeChrome().navbarSopra);
 
     // Geometria della shell per ruolo: variabili CSS sull'host `app-root`, che navbar, contenuto e footer
     // ereditano insieme (leggono tutti le stesse `--larghezzaShell`/`--larghezzaColonne`). `null` = il ruolo
@@ -108,11 +104,10 @@ export class AppComponent {
         return vars.length ? vars.join('; ') : null;
     });
 
-    readonly showBreadcrumb = computed(() => aspetto.breadcrumb.show && (this.routeChrome().showBreadcrumb ?? true));
+    readonly showBreadcrumb = computed(() => this.routeChrome().showBreadcrumb);
 
-    // Stesso gate su `smoke.enable`, poi la stessa regola del build (`chromeShowsSmoke`).
     // Nota: prefers-reduced-motion è delegata internamente allo SmokeEffectComponent per non rompere l'idratazione.
-    readonly showSmoke = computed(() => this.smoke.enable && chromeShowsSmoke(this.routeChrome(), aspetto.pannello));
+    readonly showSmoke = computed(() => this.routeChrome().showSmoke);
 
     constructor() {
         // SSR: serializza i flag risolti in TransferState così il client li ha già al primo render.
@@ -147,7 +142,7 @@ export class AppComponent {
 
             // Focus su #main-content al cambio pagina (A11y): solo se cambia il percorso, non per query o
             // frammento (filtri, schede, ancore), e mai al load iniziale. Senza scroll: lo gestisce il router.
-            const router = inject(Router);
+            const router = this.router;
             const pathOf = (url: string): string => url.split(/[?#]/, 1)[0];
             let lastPath: string | null = router.navigated ? pathOf(router.url) : null;
             router.events.pipe(

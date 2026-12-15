@@ -1,8 +1,12 @@
-import { afterNextRender, Directive, ElementRef, inject, Injector, output, signal } from '@angular/core';
+import { Directive, ElementRef, inject, output, signal } from '@angular/core';
 import { FormBuilder, Validators } from '@angular/forms';
 import { TranslateService } from '../../services/translate.service';
 import { EngineAuthService } from '../../services/auth.service';
 import type { LoginRequest } from '../../dto/auth.dto';
+import { nextPaint } from '../../utils/scroll';
+import { focusFirstInvalid } from '../error-summary/form-errors';
+import { injectUniqueId } from '../../services/unique-id.service';
+import { environment } from '../../../../../environments/environment';
 
 /** Base dei form di login: campi, validazione, autenticazione ed errore inline. Centralizza la
  *  logica (submit, loading, mappatura errore) così un progetto figlio con un markup diverso
@@ -13,15 +17,22 @@ export abstract class BaseLoginFormComponent {
     protected readonly translate = inject(TranslateService);
     private readonly fb = inject(FormBuilder);
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-    private readonly injector = inject(Injector);
 
     /** Emesso dopo un login riuscito; a questo punto il token è già memorizzato. */
     readonly loggedIn = output<void>();
 
+    /** Login in corso: disabilita il bottone e blocca un secondo invio. */
     protected readonly isLoading = signal(false);
     protected readonly errorMessage = signal<string | null>(null);
+    /** Prefisso degli id dei campi (`{{ fieldId }}-password`, `-password-error`…): due form di login nella stessa pagina (una pagina e una
+     *  modale) non si rubano `for` e `aria-describedby`. */
+    protected readonly fieldId = injectUniqueId('login');
 
-    protected readonly loginForm = this.fb.group({
+    /** Login riservato agli amministratori: la Privacy e la Cookie Policy pubbliche non ne parlano, quindi cookie di sessione e
+     *  registro degli accessi li dice il form (`loginRiservatoNota`). */
+    protected readonly reservedLogin = !environment.features.publicLogin;
+
+    protected readonly loginForm = this.fb.nonNullable.group({
         username: ['', [Validators.required]],
         password: ['', [Validators.required]],   // lunghezza e regole della password le decide il server: al login non si filtrano account esistenti
     });
@@ -35,7 +46,9 @@ export abstract class BaseLoginFormComponent {
         // focus sul primo, invece di un click che non fa niente (WCAG 3.3.1, prevenzione errori).
         if (this.loginForm.invalid) {
             this.loginForm.markAllAsTouched();
-            this.focusFirstInvalid();
+            // Dopo il disegno che applica `aria-invalid`: prima non c'è ancora un campo da trovare.
+            await nextPaint();
+            focusFirstInvalid(this.host.nativeElement);
             return;
         }
 
@@ -43,7 +56,7 @@ export abstract class BaseLoginFormComponent {
         this.errorMessage.set(null);
 
         const { username, password } = this.loginForm.getRawValue();
-        const request: LoginRequest = { username: username!, pwd: password! };
+        const request: LoginRequest = { username, pwd: password };
 
         try {
             // auth.login risolve con { valid, error }: l'errore è già tradotto e lo mostriamo inline.
@@ -59,13 +72,5 @@ export abstract class BaseLoginFormComponent {
         } finally {
             this.isLoading.set(false);
         }
-    }
-
-    /** Primo campo visibile marcato non valido (dopo il render che applica `.is-invalid`). */
-    private focusFirstInvalid(): void {
-        afterNextRender(() => {
-            const field = this.host.nativeElement.querySelector<HTMLElement>('[aria-invalid="true"]:not([type="hidden"]):not(.d-none)');
-            field?.focus();
-        }, { injector: this.injector });
     }
 }

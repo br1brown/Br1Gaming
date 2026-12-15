@@ -1,0 +1,52 @@
+/* Misure della sola pagina demo: altezze minime e massime di anteprime e codice, che non hanno un gradino fra i token
+   dell'Engine (sono contenuto della pagina, non spazi). Classi con un nome invece di `style=""` sparsi nel markup:
+   chi copia la demo le ritrova in un posto solo. */
+
+/* Il codice d'uso (ng-template `codice`): non si ridimensiona a mano, e accanto alla demo è alto quanto basta a leggerlo. */
+.demo-codice {
+    resize: none;
+    min-height: 12.5rem;
+}
+
+/* In coda a una card stretta (tema, lingue, API, upload): più basso. */
+.demo-codice-breve {
+    min-height: 10rem;
+}
+
+/* Anteprima del markdown, del builder immagini e del QR: spazio tenuto anche vuota, così la card non salta al primo disegno. */
+.demo-anteprima-testo {
+    min-height: 11.25rem;
+}
+
+.demo-anteprima {
+    min-height: 16.25rem;
+}
+
+.demo-qr {
+    max-width: 17.5rem;
+}
+
+/* Risposta JSON della chiamata API e anteprima dell'asset: un'altezza massima, il resto scorre. */
+.demo-risposta {
+    max-height: 8.75rem;
+}
+
+.demo-asset {
+    max-height: 5.625rem;
+}
+
+/* Miniatura di un file caricato: un quadrato grande quanto le pastiglie dei contatti. */
+.demo-miniatura {
+    width: var(--iconBadgeSize);
+    height: var(--iconBadgeSize);
+    object-fit: cover;
+}
+
+/* Segnaposto dei blocchi @defer: alto circa come la sezione che arriva, così la pagina non salta. */
+.demo-segnaposto {
+    min-height: 20rem;
+}
+
+.demo-segnaposto-breve {
+    min-height: 11.25rem;
+}

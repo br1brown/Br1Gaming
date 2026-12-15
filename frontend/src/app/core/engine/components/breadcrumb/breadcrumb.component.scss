@@ -17,14 +17,27 @@
         --bs-breadcrumb-item-padding-x: 0.5em;
         --bs-breadcrumb-item-active-color: var(--bs-body-color);
         display: inline-flex;
-        flex-wrap: nowrap;
-        align-items: center;
+        // A capo su uno schermo stretto o col testo ingrandito, mai fuori dalla pillola (WCAG 1.4.10, 1.4.4). Fra una riga e
+        // l'altra almeno il doppio dell'hit-slop dei link (`&__link`): l'area di un link non tocca quella di un link della riga dopo.
+        flex-wrap: wrap;
+        row-gap: calc(2 * var(--space-1));
+        max-width: 100%;
+        // Sulla linea di base: con la pagina corrente su due righe, la casa e i separatori stanno accanto alla sua prima riga.
+        align-items: baseline;
         border: 1px solid color-mix(in srgb, var(--bs-body-color) 10%, var(--bs-body-bg));
     }
 
     .breadcrumb-item {
         display: flex;
         align-items: center;
+    }
+
+    // La pagina corrente resta sulla riga delle altre voci finché ci sta con almeno 8rem, e lì va a capo dentro di sé, col
+    // separatore accanto alla sua prima riga; con meno spazio passa intera alla riga dopo.
+    .breadcrumb-item.active {
+        flex: 1 1 8rem;
+        min-width: 0;
+        align-items: baseline;
     }
 
     // --bs-secondary-color è calibrato sulla superficie muted (~4.8:1), non contro
@@ -39,6 +52,10 @@
         // compensato da un margin negativo pari, così il layout della pillola resta identico).
         padding: var(--space-1) var(--space-1);
         margin: calc(-1 * var(--space-1));
+        // L'area allargata sta sopra la voce accanto (il separatore, la pagina corrente), che viene dopo nel DOM e altrimenti
+        // la coprirebbe: un tocco sul bordo del link va al link. Nessun link confina con un altro: fra due c'è il separatore.
+        position: relative;
+        z-index: 1;
         // Mai sotto 24×24 (WCAG 2.5.8), anche la sola icona Home.
         min-width: 1.5rem;
         min-height: 1.5rem;
@@ -68,8 +85,15 @@
         display: inline-flex;
         align-items: center;
 
+        // La pagina corrente non si tronca mai: è la voce che dice dove si è (aria-current). Va a capo, anche dentro
+        // una parola lunga, invece di sparire dietro un'ellissi.
+        min-width: 0;
+
         .app-breadcrumb__text {
-            max-width: 12.5rem;
+            max-width: 100%;
+            white-space: normal;
+            overflow: visible;
+            overflow-wrap: anywhere;
         }
     }
 

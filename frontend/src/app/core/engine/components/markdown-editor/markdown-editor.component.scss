@@ -22,7 +22,7 @@
 
 .md-editor-field {
     display: grid;
-    transition: border-color var(--movimentoMicro, 0.15s) ease-in-out, box-shadow var(--movimentoMicro, 0.15s) ease-in-out;
+    transition: border-color var(--movimentoMicro) ease-in-out, box-shadow var(--movimentoMicro) ease-in-out;
 
     /* Il focus sta sulla textarea trasparente: l'indicatore va sul riquadro che la contiene,
        stesso anello dei .form-control. */
@@ -76,6 +76,8 @@
 
     &::placeholder {
         color: var(--bs-secondary-color);
+        /* Il segnaposto non ha lo strato sotto: si dipinge qui (il fill trasparente si eredita e vincerebbe su `color`). */
+        -webkit-text-fill-color: var(--bs-secondary-color);
     }
 
     &::selection {

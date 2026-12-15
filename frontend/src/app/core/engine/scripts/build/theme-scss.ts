@@ -1,8 +1,8 @@
-import { resolveNavColors, type PaletteTokens } from '../../color-system';
+import { resolveNavColors, superficiDi, type PaletteTokens, type Tono } from '../../color-system';
 import { prefersDarkText } from '../../utils/color';
 import {
     ANGOLI_TIERS, BREADCRUMB_SEPARATORE, CONTENT_WIDTH_OFFSET_LG, CONTENT_WIDTH_SHELL_MAX, DENSITA_TIERS, FOOTER_COLONNA_MIN_REM, FOOTER_SPAZIO_REM, MOVIMENTO_DURATA, OMBRA_TIERS, PULSAZIONE_TIERS,
-    toKebabCaseLabel, toPascalCaseLabel, type Tinta,
+    RUOLI_FONT, toKebabCaseLabel, toPascalCaseLabel, type Tinta,
 } from '../../design-system-presets';
 import type { SiteConfig } from '../../siteBuilder';
 import { EMOJI_WEB_FAMILIES } from '../../font-system';
@@ -10,19 +10,12 @@ import { EMOJI_WEB_FAMILIES } from '../../font-system';
 /** I campi del sito che finiscono nel tema compilato, oltre alla palette. */
 type ThemeScssConfig = Pick<SiteConfig, 'aspetto' | 'fonts'>;
 
-/** Le cinque superfici di contenuto di un tono (base, card, hover, muted, subtle). */
-function surfacesOf(p: PaletteTokens, tone: 'light' | 'dark'): string[] {
-    return tone === 'light'
-        ? [p.colorBaseLt, p.colorSurfaceLt, p.colorSurfaceHoverLt, p.colorMutedBgLt, p.colorSubtleBgLt]
-        : [p.colorBaseDk, p.colorSurfaceDk, p.colorSurfaceHoverDk, p.colorMutedBgDk, p.colorSubtleBgDk];
-}
-
 /** Motivo per cui la palette non è utilizzabile, o `null`: in uno dei toni che il sito mostra (`toni`) le cinque superfici
  *  sono collassate su un colore solo (nessun testo le distinguerebbe) — il build si ferma qui invece di compilare un sito
  *  monocromo con avvisi a raffica. Un tono che il sito non mostra mai non conta. */
-export function paletteDegenerata(p: PaletteTokens, colorTema: string, tinta: Tinta, toni: readonly ('light' | 'dark')[]): string | null {
+export function paletteDegenerata(p: PaletteTokens, colorTema: string, tinta: Tinta, toni: readonly Tono[]): string | null {
     for (const tone of toni) {
-        const set = new Set(surfacesOf(p, tone));
+        const set = new Set(superficiDi(p, tone));
         if (set.size > 1) continue;
         const rimedioTinta = tinta === 'neutra' ? '' : `, o \`colori.tinta: 'neutra'\` (ora è '${tinta}')`;
         return `Tono ${tone === 'light' ? 'chiaro' : 'scuro'}: le cinque superfici coincidono (${[...set][0]}). Con il brand (colori.brand) ${colorTema} ` +
@@ -42,7 +35,7 @@ function sassMap(entries: [string, string][], indent = '    '): string {
 }
 
 /** I colori di un tono, coi nomi che usano bootstrap.scss e _tokens.scss. */
-function toneEntries(p: PaletteTokens, tone: 'light' | 'dark', superficieNav: 'brand' | 'body'): [string, string][] {
+function toneEntries(p: PaletteTokens, tone: Tono, superficieNav: 'brand' | 'body'): [string, string][] {
     const lt = tone === 'light';
     const nav = resolveNavColors(p, superficieNav);
     return [
@@ -69,7 +62,13 @@ function toneEntries(p: PaletteTokens, tone: 'light' | 'dark', superficieNav: 'b
 
 /** `generated/_theme.scss`: solo DATI Sass (nessun output CSS), letti da bootstrap.scss e base.scss.
  *  Palette per tono, coloriNuovi (per nome della classe Bootstrap), leve statiche e font del design system. */
-export function buildThemeScss(p: PaletteTokens, cfg: ThemeScssConfig): string {
+/** `smoke.colori`: i colori delle atmosfere per tono, per chiave (`chiaveSmoke`), già resi visibili sul fondo (`coloreSmoke`);
+ *  `smoke.velo`: la copertura di `.velo-sfondo` per tono, per chiave (`chiaveVelo`), sopra quello smoke (`veloSmoke`). */
+export function buildThemeScss(
+    p: PaletteTokens,
+    cfg: ThemeScssConfig,
+    smoke: { colori: Readonly<Record<string, { lt: string; dk: string }>>; velo: Readonly<Record<string, { lt: number; dk: number }>> } = { colori: {}, velo: {} },
+): string {
     const { aspetto } = cfg;
     const movimento = MOVIMENTO_DURATA[aspetto.movimento];
     const elevazione = OMBRA_TIERS[aspetto.elevazione.ombra];
@@ -95,9 +94,9 @@ export function buildThemeScss(p: PaletteTokens, cfg: ThemeScssConfig): string {
     // loro `.font-<chiave>`). Proprietà e valori sono stringhe: la validazione del design system li ha già ripuliti.
     const stileMap = (dichiarazioni: Readonly<Record<string, string>>, indent: string): string =>
         sassMap(Object.entries(dichiarazioni).map(([prop, valore]): [string, string] => [prop, sassString(valore)]), indent);
-    const stiliAggiuntivi = Object.entries(aspetto.font.stile).filter(([chiave]) => !['principale', 'mono', 'titoli'].includes(chiave));
+    const stiliAggiuntivi = Object.entries(aspetto.font.stile).filter(([chiave]) => !(RUOLI_FONT as readonly string[]).includes(chiave));
     const themeFontStili = sassMap([
-        ...(['principale', 'mono', 'titoli'] as const).filter(r => aspetto.font.stile[r]).map((r): [string, string] => [r, stileMap(aspetto.font.stile[r], '        ')]),
+        ...RUOLI_FONT.filter(r => aspetto.font.stile[r]).map((r): [string, string] => [r, stileMap(aspetto.font.stile[r], '        ')]),
         ['aggiuntivi', stiliAggiuntivi.length
             ? sassMap(stiliAggiuntivi.map(([chiave, d]): [string, string] => [toKebabCaseLabel(chiave), stileMap(d, '            ')]), '        ')
             : '()'],
@@ -194,6 +193,14 @@ export function buildThemeScss(p: PaletteTokens, cfg: ThemeScssConfig): string {
         `$theme-dark: ${sassMap(toneEntries(p, 'dark', aspetto.navbar.superficie))};`,
         `$theme-custom: ${custom.length ? sassMap(custom) : '()'};`,
         `$theme-accents: ${sassMap(accents)};`,
+        // Lo smoke (`smoke` del design system e dei ruoli): per chiave, il colore di ogni tono, visibile sul suo fondo.
+        `$theme-smoke: ${Object.keys(smoke.colori).length
+            ? sassMap(Object.entries(smoke.colori).map(([chiave, c]): [string, string] => [chiave, `("light": ${c.lt}, "dark": ${c.dk})`]))
+            : '()'};`,
+        // Il velo (`.velo-sfondo`) dove c'è uno smoke: per chiave, quanto copre in ogni tono perché il testo regga sopra.
+        `$theme-velo: ${Object.keys(smoke.velo).length
+            ? sassMap(Object.entries(smoke.velo).map(([chiave, c]): [string, string] => [chiave, `("light": ${c.lt}%, "dark": ${c.dk}%)`]))
+            : '()'};`,
         // Polarità reale di ogni tono: con vividezza il "tono scuro" di un brand chiaro ha
         // un fondo chiaro (e viceversa). Bootstrap usa le derivazioni della polarità, non del nome.
         `$theme-polarity: ${sassMap([

@@ -10,15 +10,12 @@ export const demoDesignSystem: DesignSystemFactory = extendDesignSystem(cartaDes
     navbar: { fissa: true },
     font: { titoli: SystemFont.Montserrat },
     breadcrumb: { show: true },
-    smoke: {
-        enable: true,
-        color: '#b5d9ff',
-        opacity: 0.7,
-        intensita: 'nebbia',
-    },
-    // Ruolo CUSTOM 'vetrina' (usato dalla pagina «Che faccio» in pages/app.pages.ts): niente breadcrumb solo lì. Rinominarlo
-    // qui senza aggiornare la pagina fa fallire buildSite() al boot con un errore leggibile.
+    // Lo smoke: parte dall'atmosfera `nebbia` (colore del brand, risolto per tono chiaro e scuro) e la rende più presente.
+    smoke: (s) => s.atmosfera('nebbia').presenza('protagonista'),
+    // Ruolo CUSTOM 'vetrina' (usato dalla pagina «Che faccio» in pages/app.pages.ts): niente breadcrumb solo lì, e un'atmosfera
+    // sua, che parte da quella del sito (fra le due pagine le particelle sfumano). Rinominarlo qui senza aggiornare la pagina
+    // fa fallire buildSite() al boot con un errore leggibile.
     ruoloPagina: {
-        vetrina: { breadcrumb: { show: false } },
+        vetrina: { breadcrumb: { show: false }, smoke: (s) => s.atmosfera('foschia').colore('secondary') },
     },
 });

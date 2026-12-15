@@ -62,6 +62,19 @@ export function hexToRgb(hexColor: string): { r: number; g: number; b: number } 
     };
 }
 
+const HEX_RGB = /^#?(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+const HEX_RGBA = /^#?(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+
+/** `true` se `value` è un colore esadecimale (`#rgb` o `#rrggbb`, il `#` facoltativo); con `alpha` anche `#rgba` e `#rrggbba`. */
+export function isHexColor(value: unknown, opts?: { alpha?: boolean }): value is string {
+    return typeof value === 'string' && (opts?.alpha ? HEX_RGBA : HEX_RGB).test(value.trim());
+}
+
+/** La forma canonica di un hex valido: `#rrggbb` minuscolo (`#ABC` → `#aabbcc`). Su un valore non valido restituisce `null`. */
+export function canonicalHex(value: unknown): string | null {
+    return isHexColor(value) ? `#${normalizeHex(value).toLowerCase()}` : null;
+}
+
 // Rimuove il '#', espande la shorthand #RGB → #RRGGBB e garantisce esattamente 6 caratteri.
 export function normalizeHex(hexColor: string): string {
     const s = hexColor.replace('#', '').trim();

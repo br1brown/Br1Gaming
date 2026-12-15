@@ -1,0 +1,93 @@
+@use 'engine/base/lib' as lib;
+
+/* Selettori della navbar (lingua, tema). Le classi di host le mette la navbar: `nav-picker--lingua`, `nav-picker--tono`. */
+
+:host {
+    display: block;
+}
+
+/* Lingua — min-width: posto riservato, così la barra non si ridispone quando il nome della lingua cambia
+   lunghezza. Il bottone sta sul lato destro del posto: il suo bordo cade sulla linea del contenuto
+   (.shell-line) invece di lasciare un vuoto variabile prima del bordo. */
+:host(.nav-picker--lingua) {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    min-width: 8.5rem;
+}
+
+:host(.nav-picker--lingua) .nav-picker {
+    min-width: 5.5rem;
+}
+
+/* Il selettore del tema è solo un'icona: il menu si allarga quanto il nome più lungo. Su schermo stretto
+   l'icona sta a metà barra e un menu allineato al suo bordo uscirebbe a sinistra: lì si appoggia al
+   blocco dei selettori (`.navbar-pickers`, position: relative), col bordo destro accanto alla lingua. */
+:host(.nav-picker--tono) .nav-picker {
+    position: static;
+}
+
+:host(.nav-picker--tono) .nav-picker-menu {
+    width: max-content;
+    max-width: calc(100vw - 1rem);
+}
+
+@include lib.da(lib.$bp-md) {
+    :host(.nav-picker--tono) .nav-picker {
+        position: relative;
+    }
+}
+
+/* .nav-link porta un color proprio di Bootstrap: senza override il testo non erediterebbe quello della navbar. */
+.nav-picker-toggle {
+    color: inherit;
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    letter-spacing: var(--ls-wide);
+}
+
+/* Posizionato a destra a mano (niente Popper); z-index sopra l'overlay del pannello mobile, perché
+   il selettore resta cliccabile (fuori dal menu collassabile) anche col menu aperto. */
+.nav-picker-menu {
+    z-index: calc(var(--z-mobile-nav-overlay, 1045) + 1);
+    inset-inline-end: 0;
+    inset-inline-start: auto;
+    min-width: 5.5rem;
+}
+
+/* Sopra l'apertura il menu rimette i token pieni del tema, salvati dalla navbar sul suo host: resta pieno anche sopra il velo. */
+:host-context(.navbar-velo) .nav-picker-menu {
+    --tone-nav-bg: var(--navSopraBg);
+    --tone-nav-color: var(--navSopraText);
+    --tone-nav-border-color: var(--navSopraBorder);
+}
+
+.nav-picker-link {
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    letter-spacing: var(--ls-wide);
+}
+
+/* Da md in su la stessa misura per tutti e due, tema compreso. */
+@include lib.da(lib.$bp-md) {
+    .nav-picker-menu,
+    :host(.nav-picker--tono) .nav-picker-menu {
+        width: max-content;
+        max-width: min(14rem, calc(100vw - 1rem));
+    }
+}
+
+@include lib.sotto(lib.$bp-md) {
+    :host-context(.navbar) .nav-picker-toggle,
+    :host-context(.navbar) .nav-picker-toggle:hover,
+    :host-context(.navbar) .nav-picker-toggle:focus-visible {
+        background-color: transparent;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nav-picker-toggle {
+        transition: none;
+    }
+}

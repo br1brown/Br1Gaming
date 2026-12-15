@@ -1,14 +1,6 @@
-import { inject } from '@angular/core';
-import type { SitePageInput, ContentLoader, ContentLoaderContext, ContentLoaderResult } from '../core/engine/siteBuilder';
-import { ApiService } from '../core/services/api.service';
+import type { SitePageInput } from '../core/engine/siteBuilder';
+import { withApi } from '../core/engine/pages/with-api';
 import { ApiError } from '../core/engine/services/base-api.service';
-
-function withApi(loaderFn: (ctx: ContentLoaderContext, api: ApiService) => Promise<ContentLoaderResult>): ContentLoader {
-    return (ctx) => {
-        const api = inject(ApiService);
-        return loaderFn(ctx, api);
-    };
-}
 
 // Area "app": pagine applicative del progetto. Un file per area (demo: "app"; reali: "shop", "blog"…),
 // assemblato in site.ts con uno spread. ID prefissati per area, leggibili in query string/log.
@@ -77,7 +69,8 @@ export const appPagesDecl: SitePageInput[] = [
             // Il backend risponde 200 con un Record vuoto/senza quella chiave se il social non
             // esiste (non 404 HTTP): lo traduciamo qui in un vero ApiError(404), altrimenti la
             // pagina resterebbe silenziosamente vuota.
-            if (!one[slug]) throw new ApiError(404, null);
+            // Object.hasOwn: uno slug come «constructor» troverebbe il metodo ereditato e risponderebbe 200.
+            if (!Object.hasOwn(one, slug) || !one[slug]) throw new ApiError(404, null);
             return { content: one, info: { title: slug } };
         }),
     },

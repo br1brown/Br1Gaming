@@ -1,15 +1,15 @@
-import { afterNextRender, Component, type Type, computed, DestroyRef, effect, ElementRef, inject, Injector, input, isDevMode, signal, untracked, viewChild, viewChildren } from '@angular/core';
+import { afterNextRender, Component, type Type, computed, DestroyRef, DOCUMENT, effect, ElementRef, inject, Injector, input, isDevMode, signal, untracked, viewChild, viewChildren } from '@angular/core';
 import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { mergeRouteParams } from '../../routing';
-import { toKebabCaseLabel } from '../../design-system-presets';
-import { isDesktopViewport, viewportAtLeastQuery } from '../../utils/breakpoints';
+import { viewportAtLeastQuery } from '../../utils/breakpoints';
 import { TranslateService } from '../../services/translate.service';
 import { LocalizationService } from '../../services/localization.service';
 import { PageMetaService } from '../../services/page-meta.service';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { NavLinkComponent } from '../nav-link/nav-link.component';
 import { NavDropdownComponent } from '../nav-dropdown/nav-dropdown.component';
+import { NavPickerComponent, type NavPickerOption } from '../nav-picker/nav-picker.component';
 import { ContestoSito } from '../../../../site';
 import { applyPathParams } from '../../siteBuilder';
 import { sessionRoles } from '../../utils/session-roles';
@@ -23,6 +23,9 @@ import { observeHeight } from '../../utils/element-height';
 import { NavMenuState } from '../../nav-menu-state';
 import { injectIsBrowser } from '../../utils/platform';
 import { injectIsPathActive } from '../../utils/route-active';
+import { injectUniqueId } from '../../services/unique-id.service';
+import { injectBrand } from './brand';
+import { injectNavOverflow } from './nav-overflow';
 import { AppearanceService, type SceltaTono } from '../../services/appearance.service';
 
 /** Soglia del solo warning dev (console) sul numero di voci di primo livello. Non attiva né
@@ -43,9 +46,12 @@ const SOGLIA_VELO_PX = 8;
  *  testo ingrandito, voci a capo) torna nel flusso invece di coprire lettura e navigazione. */
 const MAX_STICKY_VIEWPORT_SHARE = 0.2;
 
+/** Il dropdown aperto della riga, uno alla volta: l'indice di un gruppo del menu, «Altro», la lingua o il tema. */
+type OpenDropdown = number | 'altro' | 'lang' | 'tono' | null;
+
 @Component({
     selector: 'app-navbar',
-    imports: [TranslatePipe, AssetDirective, NavLinkComponent, NavDropdownComponent, RouterLink, NotificationBellComponent, NgTemplateOutlet, NgComponentOutlet],
+    imports: [TranslatePipe, AssetDirective, NavLinkComponent, NavDropdownComponent, NavPickerComponent, RouterLink, NotificationBellComponent, NgTemplateOutlet, NgComponentOutlet],
     templateUrl: './navbar.component.html',
     styleUrl: './navbar.component.scss',
     providers: [NavMenuState],
@@ -64,7 +70,8 @@ export class NavbarComponent {
     private readonly localization = inject(LocalizationService);
     private readonly pageMeta = inject(PageMetaService);
     private readonly router = inject(Router);
-    private readonly elRef = inject(ElementRef);
+    private readonly elRef = inject<ElementRef<HTMLElement>>(ElementRef);
+    private readonly document = inject(DOCUMENT);
     private readonly destroyRef = inject(DestroyRef);
     private readonly injector = inject(Injector);
     private readonly sessionState = inject(SessionStateService);
@@ -74,14 +81,8 @@ export class NavbarComponent {
     /** Chiave `track` per il template — vedi doc su `navLinkKey` in shell-nav.ts. */
     protected readonly navLinkKey = navLinkKey;
 
-    readonly appName = ContestoSito.config.appName;
-    // Path della home da `slot.home`, nella lingua corrente; `null` se non valorizzato →
-    // il brand non è un link. Reattivo: il link resta coerente con la lingua dopo uno switch.
-    readonly homePath = computed<string | null>(() => ContestoSito.config.homePage != null
-        ? ContestoSito.getPath(ContestoSito.config.homePage, this.translate.currentLang())
-        : null);
     /** Menu senza filtro auth, per le decisioni strutturali che devono restare stabili a prescindere
-     *  dal login (overflow "Altro", warning, `altroDropdownIndex`) — il render usa `menuItems`. */
+     *  dal login (overflow "Altro", warning) — il render usa `menuItems`. */
     private readonly rawMenuItems = computed(() => this.shellNav.header());
     /** Menu reso: toglie le voci che la sessione non può aprire (login e ruoli, anche dichiarati sulla pagina). In SSR l'utente
      *  è sempre sloggato, quindi anche i bot vedono solo le voci pubbliche. */
@@ -101,35 +102,14 @@ export class NavbarComponent {
     readonly menuLabel = ContestoSito.config.aspetto.navbar.etichettaMenu;
     readonly menuBorder = ContestoSito.config.aspetto.navbar.bordoMenu;
     /** Se comparire — calcolato da `AppComponent` (`RouteChrome.showBrandIcon ?? aspetto.navbar.marchio.icona`):
-     *  il ruolo della rotta può accenderla o spegnerla. QUALE icona resta un'altra fonte (sotto). */
+     *  il ruolo della rotta può accenderla o spegnerla. QUALE icona resta un'altra fonte (`ShellNavResolver.brandIcon`, assente → `favIcon`). */
     readonly showBrandIcon = input<boolean>(true);
-    /** Valore per `[appAsset]`, o `null` se `showBrandIcon()` è spento: chiave mapping.json o GUID
-     *  blob (`ShellNavResolver.brandIcon`, assente → `favIcon`). */
-    readonly brandIconAsset = computed<string | null>(() => this.showBrandIcon() ? this.shellNav.brandIcon() : null);
-
-    /** Asset dell'icona di brand che non si è caricato (404): legato all'id, così un'icona nuova riprova. */
-    private readonly brandIconFailed = signal<string | null>(null);
+    /** Marchio (icona, nome, link alla home), con le stesse regole del footer. `nome: false` nasconde il nome solo finché l'icona
+     *  c'è davvero: assente o rotta, il nome torna visibile. Nascosto resta nel DOM (`visually-hidden`): il link di casa tiene il nome. */
+    protected readonly brand = injectBrand({ icona: this.showBrandIcon, nome: this.nome });
     /** Classe di altezza dell'icona (`navbar.marchio.dimensioneIcona`, solo del design system: nessun ruolo la cambia). */
     readonly brandIconClass = ContestoSito.config.aspetto.navbar.marchio.dimensioneIcona === 'grande'
         ? 'navbar-brand-icon navbar-brand-icon--grande' : 'navbar-brand-icon';
-    /** Font del nome del sito (`navbar.marchio.font`, una chiave di `font.aggiuntivi`): la sua classe `.font-<chiave>`. */
-    readonly brandNameClass = ContestoSito.config.aspetto.navbar.marchio.font
-        ? `font-${toKebabCaseLabel(ContestoSito.config.aspetto.navbar.marchio.font)}` : '';
-    /** Nome del sito visibile accanto all'icona. `nome: false` lo nasconde, ma solo finché l'icona c'è
-     *  davvero: assente o rotta, il nome torna visibile (fallback). Nascosto resta nel DOM, `visually-hidden`,
-     *  così il link di casa mantiene il nome accessibile. */
-    readonly brandNameVisible = computed(() => this.nome() || !this.brandIconShown());
-    /** Icona da disegnare: quella risolta, tolta dal DOM se non si è caricata (niente segnaposto rotto né spazio vuoto). */
-    readonly brandIconShown = computed<string | null>(() => {
-        const icon = this.brandIconAsset();
-        return icon && this.brandIconFailed() !== icon ? icon : null;
-    });
-    /** Il brand esiste solo con icona o nome accesi: spenti entrambi (design system o ruolo) sparisce l'oggetto intero. */
-    readonly brandVisible = computed(() => this.showBrandIcon() || this.nome());
-    onBrandIconError(): void {
-        const icon = this.brandIconAsset();
-        if (icon) this.brandIconFailed.set(icon);
-    }
     /** Mostra il campanellino delle notifiche realtime (shell.showNotifications, default false). */
     readonly showNotifications = ContestoSito.config.showNotifications;
     // Set di lingue dalla config (coerente coi cataloghi i18n presenti → setLanguage funziona
@@ -139,9 +119,12 @@ export class NavbarComponent {
     /** Selettore del tema (`tono.sito: 'scelta'` del design system). */
     readonly tonoScelta = this.appearance.sceltaTonoDisponibile;
     protected readonly sceltaTono = this.appearance.sceltaTono;
-    protected readonly tonoOpzioni = TONO_OPZIONI;
-    /** La voce della scelta corrente: la sua icona sul bottone, il suo nome nel nome accessibile. */
-    protected readonly tonoCorrente = computed(() => TONO_OPZIONI.find(o => o.value === this.sceltaTono()) ?? TONO_OPZIONI[2]);
+    /** Le voci del selettore del tema, coi nomi nella lingua corrente. */
+    protected readonly tonoOpzioni = computed<NavPickerOption[]>(() =>
+        TONO_OPZIONI.map(o => ({ value: o.value, icon: o.icon, label: this.translate.translate(o.key) })));
+    /** Le lingue, ognuna col suo nome nativo scritto nella sua lingua. */
+    protected readonly lingueOpzioni = computed<NavPickerOption[]>(() =>
+        this.languages().map(lang => ({ value: lang, label: this.langName(lang), lang })));
     /** C'è almeno un selettore (tema o lingua) sulla destra della riga. */
     get hasPickers(): boolean {
         return this.tonoScelta || this.languages().length > 1;
@@ -150,11 +133,11 @@ export class NavbarComponent {
      *  quando non ci sono altre voci di menu. Indipendente da `showLoginInHeader` (nasconde solo il link). */
     readonly hasAuthPage = ContestoSito.config.loginPage != null;
     readonly menuOpen = signal(false);
-    protected readonly openDropdownIndex = signal(-1);
-    protected readonly langOpen = signal(false);
-    protected readonly tonoOpen = signal(false);
-    private readonly tonoWrapEl = viewChild<ElementRef<HTMLElement>>('tonoWrapEl');
-    private readonly tonoToggleEl = viewChild<ElementRef<HTMLElement>>('tonoToggleEl');
+    /** Id del pannello del menu mobile, collegato al toggler con `aria-controls`. */
+    protected readonly menuId = injectUniqueId('navbar-menu');
+    protected readonly openDropdown = signal<OpenDropdown>(null);
+    private readonly tonoWrapEl = viewChild('tonoWrapEl', { read: ElementRef<HTMLElement> });
+    private readonly tonoPicker = viewChild('tonoWrapEl', { read: NavPickerComponent });
     private readonly isPathActive = injectIsPathActive();
     private readonly navEl = viewChild<ElementRef<HTMLElement>>('navEl');
     private readonly togglerEl = viewChild<ElementRef<HTMLElement>>('togglerEl');
@@ -173,24 +156,26 @@ export class NavbarComponent {
      *  flusso, quindi nessuna pagina (ruolo, fitViewport, zoom) deve compensarne l'altezza. */
     readonly stuck = computed(() => this.fissa() && this.hostHeight() <= this.viewportHeight() * MAX_STICKY_VIEWPORT_SHARE);
 
-    // ── Overflow "Altro" (desktop) ── Bootstrap forza flex-wrap:nowrap su .navbar-expand-md: le voci
-    // in eccesso uscirebbero dalla viewport senza scroll, da qui il calcolo in TS di quante entrano.
+    // ── Overflow «Altro» (desktop): quante voci entrano in riga lo misura `injectNavOverflow` (nav-overflow.ts).
     private readonly containerFluidEl = viewChild<ElementRef<HTMLElement>>('containerFluidEl');
     private readonly brandEl = viewChild<ElementRef<HTMLElement>>('brandEl');
-    /** ResizeObserver dell'overflow «Altro», creato dopo il primo render (solo browser); cosa osserva lo decide un effect. */
-    private readonly overflowObserver = signal<ResizeObserver | null>(null);
     private readonly navListEl = viewChild<ElementRef<HTMLElement>>('navListEl');
     private readonly navItemEls = viewChildren<ElementRef<HTMLElement>>('navItemEl');
     private readonly userNavWrapperEl = viewChild<ElementRef<HTMLElement>>('userNavWrapperEl');
     private readonly langWrapEl = viewChild<ElementRef<HTMLElement>>('langWrapEl');
-    /** Esiste solo quando overflowMenuItems() non è vuoto (vedi template): usato per misurare
-     *  la larghezza vera del toggle "Altro" una volta che esiste, invece della sola stima
-     *  fissa iniziale (vedi ALTRO_WIDTH_ESTIMATE_FALLBACK in recomputeOverflow). */
+    /** Esiste solo quando overflowMenuItems() non è vuoto (vedi template): la misura ne legge la larghezza vera. */
     private readonly altroToggleEl = viewChild<ElementRef<HTMLElement>>('altroToggleEl');
-    /** Quante voci di primo livello entrano in riga; le altre finiscono in "Altro".
-     *  Parte da "tutte visibili" (coerente col comportamento pre-misura, prima dell'idratazione)
-     *  e viene corretta da recomputeOverflow() appena il layout reale è misurabile. */
-    readonly visibleCount = signal(this.menuItems().length);
+    /** Quante voci di primo livello entrano in riga; le altre finiscono in «Altro». */
+    readonly visibleCount = injectNavOverflow(computed(() => this.menuItems().length), {
+        container: this.containerFluidEl,
+        list: this.navListEl,
+        items: this.navItemEls,
+        altro: this.altroToggleEl,
+        others: [this.brandEl, this.userNavWrapperEl, this.langWrapEl],
+    }, () => {
+        this.translate.currentLang();
+        this.sessionState.isLoggedIn();
+    });
     readonly overflowMenuItems = computed(() => this.menuItems().slice(this.visibleCount()));
     /** Gruppo sintetico passato a <app-nav-dropdown>: stessa struttura di un gruppo dichiarato
      *  in site.ts (addGroup), così il rendering (incluso l'annidamento di eventuali sotto-gruppi
@@ -201,10 +186,6 @@ export class NavbarComponent {
         isExternal: false,
         children: this.overflowMenuItems(),
     }));
-    /** Indice sentinella per isNavDropdownOpen/onNavDropdownToggle: basato su rawMenuItems.length,
-     *  così non collide mai con un indice reale del menu filtrato né con -1. */
-    readonly altroDropdownIndex = this.rawMenuItems().length;
-
     /** Il menu utente del progetto (`shell.menuUtente`), caricato nel browser dopo il primo disegno: la sessione sta lì,
      *  e il server non disegna niente al suo posto (nessuna differenza da idratare). */
     protected readonly userNav = signal<Type<unknown> | null>(null);
@@ -237,9 +218,9 @@ export class NavbarComponent {
         // dalla navbar chiude i dropdown (il menu mobile copre la pagina: fuori non c'è niente). I dropdown
         // hanno per regione la loro voce: il campanellino che si apre li chiude; il menu mobile ha tutta la navbar.
         injectDismiss({
-            open: computed(() => this.openDropdownIndex() !== -1 || this.langOpen() || this.tonoOpen()),
+            open: computed(() => this.openDropdown() !== null),
             close: () => this.closeAllDropdowns(),
-            returnFocus: () => this.elRef.nativeElement.querySelector('.dropdown.show > .nav-dropdown-toggle') as HTMLElement | null,
+            returnFocus: () => this.elRef.nativeElement.querySelector<HTMLElement>('.dropdown.show > .nav-dropdown-toggle'),
             region: () => this.openDropdownRegion(),
         });
         injectDismiss({
@@ -271,7 +252,7 @@ export class NavbarComponent {
         // (zoom, finestra bassa) non copre niente, e lo scroll-padding torna a zero.
         // Sempre attiva in browser: `fissa` cambia con il ruolo della rotta, e `stuck()` spegne l'offset da solo.
         if (this.isBrowser) {
-            const rootStyle = document.documentElement.style;
+            const rootStyle = this.document.documentElement.style;
             effect(() => this.stuck()
                 ? rootStyle.setProperty('--navOffset', `${this.hostHeight()}px`)
                 : rootStyle.removeProperty('--navOffset'));
@@ -310,115 +291,18 @@ export class NavbarComponent {
         // Sempre osservata (non solo se `fissa`): serve anche a dove parte il pannello mobile
         // aperto, indipendente dal fatto che la navbar sia agganciata o in flusso normale.
         afterNextRender(() => this.observeNavHeight());
-
-        // Overflow "Altro" SEMPRE attivo, indipendente dal numero di voci: il conteggio non
-        // garantisce nulla sulla larghezza reale (un'etichetta lunga può non entrare anche con
-        // poche voci). MAX_RECOMMENDED_TOP_LEVEL_ITEMS resta solo un avviso, non una condizione di layout.
-        afterNextRender(() => {
-            const observer = new ResizeObserver(() => this.recomputeOverflow());
-            this.overflowObserver.set(observer);
-            this.destroyRef.onDestroy(() => observer.disconnect());
-        });
-        // Un font custom può ancora scaricarsi alla prima misura (larghezze del font di fallback):
-        // document.fonts.ready corregge il calcolo dopo il download.
-        if (this.isBrowser && typeof document !== 'undefined' && document.fonts) {
-            void document.fonts.ready.then(() => this.recomputeOverflow());
-        }
-        // Le voci in overflow sono position:absolute: il loro cambio di larghezza non fa scattare da
-        // solo il ResizeObserver, da qui il ricalcolo esplicito (`menuItems()` tracciato perché un
-        // resolver async può leggere transitoriamente vuoto dopo l'idratazione).
-        effect(() => {
-            this.translate.currentLang();
-            this.sessionState.isLoggedIn();
-            this.menuItems();
-            afterNextRender(() => this.recomputeOverflow(), { injector: this.injector });
-        });
-        // Gli elementi della riga possono nascere, sparire o cambiare dopo il primo render: la lista delle
-        // voci arriva con un menu risolto in ritardo, il marchio cambia con il ruolo della rotta (`<span>` sulla
-        // home, `<a>` altrove), l'area login appare col login. L'osservatore segue gli elementi attuali, e a
-        // ogni cambio si rimisura subito.
-        effect(onCleanup => {
-            const observer = this.overflowObserver();
-            if (!observer) return;
-            const els = [this.containerFluidEl(), this.navListEl(), this.brandEl(), this.userNavWrapperEl(), this.langWrapEl()]
-                .map(ref => ref?.nativeElement)
-                .filter((el): el is HTMLElement => !!el);
-            for (const el of els) observer.observe(el);
-            afterNextRender(() => this.recomputeOverflow(), { injector: this.injector });
-            onCleanup(() => els.forEach(el => observer.unobserve(el)));
-        });
     }
 
     private observeNavHeight(): void {
         const el = this.navEl()?.nativeElement;
         if (!el) return;
-        const host = this.elRef.nativeElement as HTMLElement;
+        const host = this.elRef.nativeElement;
         // Anche a menu aperto: il pannello mobile è position:fixed, fuori dal flusso di <nav>, e non
         // ne gonfia l'altezza. La riga superiore invece può cambiarla (l'etichetta "Menu" sparisce,
         // una riga che andava a capo rientra) e il pannello deve partire dal suo bordo reale. L'host cambia
         // anche da solo: il margine della barra staccata compare e sparisce passando da md.
         this.destroyRef.onDestroy(observeHeight(el, h => this.navHeight.set(h)));
         this.destroyRef.onDestroy(observeHeight(host, h => this.hostHeight.set(h)));
-    }
-
-    /** Ricalcola quante voci di primo livello entrano in riga, dalla larghezza reale disponibile.
-     *  Sotto md il pannello collassabile impila già tutto verticalmente: nessun overflow da gestire,
-     *  si mostra sempre l'insieme completo. */
-    private recomputeOverflow(): void {
-        const currentItems = this.menuItems();
-        // isDesktopViewport() è solo-browser per contratto (breakpoints.ts) — guardia necessaria
-        // perché l'effect() che chiama questo metodo (sotto) gira anche in SSR.
-        if (!this.isBrowser || !isDesktopViewport()) {
-            this.visibleCount.set(currentItems.length);
-            return;
-        }
-
-        const container = this.containerFluidEl()?.nativeElement;
-        const items = this.navItemEls();
-        if (!container || items.length !== currentItems.length) return;
-
-        const brand = this.brandEl()?.nativeElement;
-        const userNav = this.userNavWrapperEl()?.nativeElement;
-        const langWrap = this.langWrapEl()?.nativeElement;
-        // Letto dal CSS (.navbar-collapse { gap: var(--space-3) }), non duplicato qui: se il token
-        // cambia, il calcolo resta allineato. 16px solo se non misurabile.
-        const collapse = this.navListEl()?.nativeElement.parentElement;
-        const GAP = (collapse && parseFloat(getComputedStyle(collapse).columnGap)) || 16;
-        // clientWidth comprende il padding: con la linea del contenuto (.shell-line) è il rientro
-        // dal bordo, fino a centinaia di px su uno schermo largo, e non è spazio per le voci.
-        const style = getComputedStyle(container);
-        const available = container.clientWidth
-            - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-            - (brand?.offsetWidth ?? 0)
-            - (userNav?.offsetWidth ?? 0)
-            - (langWrap?.offsetWidth ?? 0)
-            - GAP * 3; // brand↔collapse, ul↔user-nav, user-nav↔lingua
-
-        const widths = items.map(ref => ref.nativeElement.offsetWidth);
-        const fitCount = (budget: number): number => {
-            let used = 0;
-            let count = 0;
-            for (const w of widths) {
-                const next = used + (count > 0 ? GAP : 0) + w;
-                if (next > budget) break;
-                used = next;
-                count++;
-            }
-            return count;
-        };
-
-        let count = fitCount(available);
-        if (count < widths.length) {
-            // Non entrano tutte: si riserva anche lo spazio del toggle "Altro" e si ricalcola. Se
-            // "Altro" esiste già se ne misura la larghezza vera; altrimenti una stima generosa —
-            // nel peggiore dei casi una voce in più nel dropdown al primo giro, mai contenuto tagliato.
-            const ALTRO_WIDTH_ESTIMATE_FALLBACK = 96;
-            const altroWidth = this.altroToggleEl()?.nativeElement.offsetWidth || ALTRO_WIDTH_ESTIMATE_FALLBACK;
-            count = fitCount(available - GAP - altroWidth);
-        }
-        if (count !== this.visibleCount()) {
-            this.visibleCount.set(count);
-        }
     }
 
     toggleMenu(): void {
@@ -435,33 +319,16 @@ export class NavbarComponent {
     /** Type-guard riusato nel template per ramificare voce-gruppo (dropdown) / voce-link. */
     readonly isGroup = isNavGroup;
 
-    isNavDropdownOpen(i: number): boolean {
-        return this.openDropdownIndex() === i;
-    }
-
-    onNavDropdownToggle(i: number): void {
-        this.langOpen.set(false);
-        this.tonoOpen.set(false);
-        this.openDropdownIndex.update(cur => cur === i ? -1 : i);
-    }
-
-    toggleLang(): void {
-        this.openDropdownIndex.set(-1);
-        this.tonoOpen.set(false);
-        this.langOpen.update(v => !v);
-    }
-
-    toggleTono(): void {
-        this.openDropdownIndex.set(-1);
-        this.langOpen.set(false);
-        this.tonoOpen.update(v => !v);
+    /** Apre il dropdown `id`, chiudendo quello aperto; lo stesso lo chiude. */
+    toggleDropdown(id: Exclude<OpenDropdown, null>): void {
+        this.openDropdown.update(cur => cur === id ? null : id);
     }
 
     /** Il tono scelto vale subito (nessuna navigazione): il menu si chiude e il focus torna al suo bottone. */
-    setTono(scelta: SceltaTono): void {
-        this.appearance.setSceltaTono(scelta);
-        this.tonoOpen.set(false);
-        this.tonoToggleEl()?.nativeElement.focus();
+    setTono(scelta: string): void {
+        this.appearance.setSceltaTono(scelta as SceltaTono);
+        this.openDropdown.set(null);
+        this.tonoPicker()?.focusToggle();
     }
 
     onNavigationLinkClick(): void {
@@ -477,7 +344,9 @@ export class NavbarComponent {
             ?? '/';
         const params = mergeRouteParams(this.router.routerState.snapshot);
         const target = applyPathParams(template, params, 'NavbarComponent.setLanguage');
-        void this.router.navigate([target]);
+        // La query e il frammento restano (un filtro, un'ancora): cambia la lingua, non quello che si stava guardando.
+        const snapshot = this.router.routerState.snapshot.root;
+        void this.router.navigate([target], { queryParams: snapshot.queryParams, fragment: snapshot.fragment ?? undefined });
         this.closeNavigation();
     }
 
@@ -488,11 +357,11 @@ export class NavbarComponent {
 
     /** La voce del dropdown aperto (tema, lingua, «Altro» o un gruppo del menu): il campanellino che si apre fuori da lì lo chiude. */
     private openDropdownRegion(): HTMLElement | undefined {
-        if (this.tonoOpen()) return this.tonoWrapEl()?.nativeElement;
-        if (this.langOpen()) return this.langWrapEl()?.nativeElement;
-        const i = this.openDropdownIndex();
-        if (i === this.altroDropdownIndex) return this.altroToggleEl()?.nativeElement;
-        return i >= 0 ? this.navItemEls()[i]?.nativeElement : undefined;
+        const open = this.openDropdown();
+        if (open === 'tono') return this.tonoWrapEl()?.nativeElement;
+        if (open === 'lang') return this.langWrapEl()?.nativeElement;
+        if (open === 'altro') return this.altroToggleEl()?.nativeElement;
+        return open === null ? undefined : this.navItemEls()[open]?.nativeElement;
     }
 
     private closeNavigation(): void {
@@ -501,9 +370,7 @@ export class NavbarComponent {
     }
 
     private closeAllDropdowns(): void {
-        this.openDropdownIndex.set(-1);
-        this.langOpen.set(false);
-        this.tonoOpen.set(false);
+        this.openDropdown.set(null);
         this.menuState.requestCollapse();
     }
 
@@ -514,7 +381,7 @@ export class NavbarComponent {
             this.inertSiblings = [];
             return;
         }
-        const host = this.elRef.nativeElement as HTMLElement;
+        const host = this.elRef.nativeElement;
         const root = host.closest('app-root') ?? host.ownerDocument.body;
         this.inertSiblings = Array.from(root.children)
             .filter((el): el is HTMLElement => el instanceof HTMLElement && !el.contains(host) && !el.hasAttribute('inert'));

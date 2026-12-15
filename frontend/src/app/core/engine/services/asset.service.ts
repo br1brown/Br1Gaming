@@ -1,13 +1,10 @@
 import { inject, Injectable, OnDestroy } from '@angular/core';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
-import { type AssetWidth } from '../asset-config';
+import { CdnCgi, type AssetWidth } from '../asset-config';
 import { injectIsBrowser } from '../utils/platform';
 
-/** Endpoint CDN CGI esposti dal server. Aggiungere qui nuovi path, poi il metodo statico sotto. */
-export const CdnCgi = {
-    asset: '/cdn-cgi/asset',
-    preview: '/cdn-cgi/preview',
-} as const;
+/** Endpoint CDN CGI esposti dal server: vivono in `asset-config.ts`, insieme al lato server. Riesportati per chi li importa da qui. */
+export { CdnCgi } from '../asset-config';
 
 /**
  * ASSET SERVICE
@@ -19,17 +16,14 @@ export class AssetService implements OnDestroy {
     private readonly sanitizer = inject(DomSanitizer);
     private readonly isBrowser = injectIsBrowser();
 
-    public static _UrlvirtualPathAsset = (id: string): string => {
-        return `${CdnCgi.asset}?id=${id}`;
-    };
-
     // Blob URL creati e non ancora revocati: occupano memoria finché chi li ha creati non li rilascia con `revoke`.
     private readonly blobUrls = new Set<string>();
 
     /** Costruisce l'URL per una risorsa remota gestita dal server, con eventuale ridimensionamento on-the-fly. */
     getUrl(id: string, width?: AssetWidth): string {
 
-        let url = AssetService._UrlvirtualPathAsset(id);
+        // id codificato come lo slug di `getBlobUrl`: un id con `&` o `#` non deve spezzare la query.
+        let url = `${CdnCgi.asset}?id=${encodeURIComponent(id)}`;
 
         // Aggiunge la larghezza per il ridimensionamento dinamico lato server (Image Resizing)
         if (width) url += `&w=${width}`;

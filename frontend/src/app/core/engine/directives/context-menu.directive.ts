@@ -1,9 +1,11 @@
-import { DestroyRef, Directive, ElementRef, inject, input, signal } from '@angular/core';
+import { DestroyRef, Directive, DOCUMENT, ElementRef, inject, input, signal } from '@angular/core';
 import { Overlay, OverlayRef } from '@angular/cdk/overlay';
 import { ComponentPortal } from '@angular/cdk/portal';
 import { ContextMenuOption } from '../components/context-menu/context-menu.models';
 import { ContextMenuOverlayComponent } from '../components/context-menu/context-menu-overlay.component';
 import { injectIsBrowser } from '../utils/platform';
+import { injectMediaQuery } from '../utils/breakpoints';
+import { captureFocusReturn } from '../utils/dismiss';
 
 /** Menu contestuale su qualsiasi elemento (`[appContextMenu]`). L'overlay (creazione,
  *  posizionamento viewport-aware, dismiss su click-fuori/Escape) è gestito da CDK Overlay; resta
@@ -31,9 +33,14 @@ export class ContextMenuDirective {
     private readonly isBrowser = injectIsBrowser();
     private readonly overlay = inject(Overlay);
     private readonly hostEl = inject(ElementRef).nativeElement as HTMLElement;
+    private readonly document = inject(DOCUMENT);
+    /** Touch primario (mobile reale, DevTools device mode): il tasto destro arriva da un long-press. */
+    private readonly coarse = injectMediaQuery('(pointer: coarse)');
 
     private overlayRef: OverlayRef | null = null;
-    private triggerEl: Element | null = null;
+    /** L'elemento che aveva il focus all'apertura (o l'host), e la funzione che glielo ridà alla chiusura (`captureFocusReturn`). */
+    private triggerEl: HTMLElement | null = null;
+    private returnFocus: (() => void) | null = null;
     /** L'elemento a cui è ancorato il menu aperto con `openFromElement()`: un clic su di lui lo chiude, non lo riapre. */
     private anchorEl: HTMLElement | null = null;
     private suppressReopen = false;
@@ -60,14 +67,14 @@ export class ContextMenuDirective {
             event.stopPropagation();
             return;
         }
+        // Nessuna voce: resta il menu del browser, non un pannello vuoto (come per il long-press e la tastiera).
+        if (this.options().length === 0) return;
 
         event.preventDefault();
         event.stopPropagation();
 
-        // Touch primario (mobile reale, DevTools device mode): il contextmenu arriva da long-press
-        // → bottom sheet a tutta larghezza, più adatto al pollice e ai testi lunghi.
-        const isCoarse = window.matchMedia('(pointer: coarse)').matches;
-        this.openMenu(event.clientX, event.clientY, isCoarse ? 'sheet' : 'popover');
+        // Su touch → bottom sheet a tutta larghezza, più adatto al pollice e ai testi lunghi.
+        this.openMenu(event.clientX, event.clientY, this.coarse() ? 'sheet' : 'popover');
     }
 
     /**
@@ -127,9 +134,11 @@ export class ContextMenuDirective {
     private openMenu(clientX: number, clientY: number, presentation: 'popover' | 'sheet', anchor?: HTMLElement): void {
         this.close();
 
-        // Elemento a cui restituire il focus alla chiusura (fallback all'host se activeElement è il body).
-        const active = this.isBrowser ? document.activeElement : null;
-        this.triggerEl = (active && active !== document.body) ? active : this.hostEl;
+        // Elemento a cui restituire il focus alla chiusura (fallback all'host se activeElement è il body). Se alla chiusura è
+        // sparito (una voce di un menu che si è chiuso), captureFocusReturn ripiega sul bottone che apre quel menu.
+        const active = this.document.activeElement;
+        this.triggerEl = active instanceof HTMLElement && active !== this.document.body ? active : this.hostEl;
+        this.returnFocus = captureFocusReturn(this.triggerEl);
 
         // Popover → ancorato al punto del cursore (o al bottone che lo apre) con push nel viewport; sheet → centrato in basso.
         const positionStrategy = presentation === 'sheet'
@@ -184,22 +193,24 @@ export class ContextMenuDirective {
             if (this.suppressNextClick && e.type === 'click') {
                 this.clearSuppressNextClick();
                 // Il click sintetico del rilascio, se cade sul «⋮» stesso, arriverebbe dopo a `openFromElement` e sostituirebbe il foglio appena aperto col popover.
-                this.suppressReopen = true;
-                setTimeout(() => { this.suppressReopen = false; });
+                this.suppressReopenOnce();
                 return;
             }
             // Il tasto destro che ha aperto il menu fa seguire un `auxclick` sull'host: CDK lo conta come «clic fuori» e lo richiuderebbe subito.
             if (e.type === 'auxclick' && this.hostEl.contains(e.target as Node)) return;
             // Il clic sul bottone che ha aperto il menu lo chiude, e il suo `(click)` non deve riaprirlo nello stesso gesto.
-            if (this.anchorEl?.contains(e.target as Node)) {
-                this.suppressReopen = true;
-                setTimeout(() => { this.suppressReopen = false; });
-            }
+            if (this.anchorEl?.contains(e.target as Node)) this.suppressReopenOnce();
             this.close();
         });
         this.overlayRef.keydownEvents().subscribe((e) => {
             if (e.key === 'Escape') this.close();
         });
+    }
+
+    /** Ignora le aperture da `openFromElement` fino alla fine del gesto in corso (il `(click)` che segue nello stesso task). */
+    private suppressReopenOnce(): void {
+        this.suppressReopen = true;
+        setTimeout(() => { this.suppressReopen = false; });
     }
 
     private clearLongPressTimer(): void {
@@ -239,22 +250,24 @@ export class ContextMenuDirective {
             this.suppressNextContextMenu = false;
             this.clearSuppressNextClick();
             // Il focus torna al trigger solo se era nel menu o da nessuna parte: un clic fuori su un campo glielo lascia.
-            const active = document.activeElement;
-            const restoreFocus = !active || active === document.body || this.overlayRef.overlayElement.contains(active);
+            const active = this.document.activeElement;
+            const restoreFocus = !active || active === this.document.body || this.overlayRef.overlayElement.contains(active);
             this.overlayRef.dispose(); // completa anche outsidePointerEvents/keydownEvents
             this.overlayRef = null;
             this.anchorEl = null;
             this.isOpen.set(false);
 
-            // Ripristina il focus al trigger (tabindex="-1" temporaneo se non nativamente focusabile).
-            if (this.triggerEl && restoreFocus) {
-                const el = this.triggerEl as HTMLElement;
+            // Ripristina il focus al trigger. L'host di ripiego (un'immagine col tasto destro) può non essere focusabile:
+            // tabindex="-1" solo per il tempo del focus, così il focus torna dov'era chi legge senza aggiungere un tab stop.
+            if (this.triggerEl && this.returnFocus && restoreFocus) {
+                const el = this.triggerEl;
                 const addedTabIndex = !el.hasAttribute('tabindex');
                 if (addedTabIndex) el.setAttribute('tabindex', '-1');
-                el.focus({ preventScroll: true });
+                this.returnFocus();
                 if (addedTabIndex) el.removeAttribute('tabindex');
             }
             this.triggerEl = null;
+            this.returnFocus = null;
         }
     }
 }

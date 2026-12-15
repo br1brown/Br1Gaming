@@ -1,14 +1,14 @@
-import { Component, ChangeDetectionStrategy, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { IconComponent, readableForegroundColor } from '../icon/icon.component';
 import { TranslateService } from '../../services/translate.service';
 import { NuovaSchedaDirective } from '../../directives/new-tab.directive';
+import { NotificationService } from '../../services/notification.service';
 
 /** Presentazionale: unico template del link "a badge" (icona-pastiglia + testo opzionale); nuova
  *  scheda solo per i link web (non mailto/tel). Le famiglie contatti/social passano solo i dati. */
 @Component({
     selector: 'app-link-badge',
     imports: [IconComponent, NuovaSchedaDirective],
-    changeDetection: ChangeDetectionStrategy.OnPush,
     templateUrl: './link-badge.component.html',
     styleUrl: './link-badge.component.scss',
     host: {
@@ -23,6 +23,7 @@ import { NuovaSchedaDirective } from '../../directives/new-tab.directive';
 })
 export class LinkBadgeComponent {
     private readonly translate = inject(TranslateService);
+    private readonly notify = inject(NotificationService);
     readonly href = input.required<string>();
     readonly glyph = input.required<string>();
     readonly color = input<string | null>(null);
@@ -65,11 +66,16 @@ export class LinkBadgeComponent {
      *  nero o bianco, il più leggibile. */
     protected readonly buttonTextColor = computed(() => readableForegroundColor(this.color(), this.glyphColor()));
 
-    protected handleClick(event: MouseEvent): void {
+    /** Con `action` il click esegue quella al posto del link. Un errore, sincrono o della promessa, mostra lo stesso toast delle
+     *  azioni (`BaseActionComponent.run`): un'azione che fallisce in silenzio sembra un click che non fa niente. */
+    protected async handleClick(event: MouseEvent): Promise<void> {
         const fn = this.action();
         if (!fn) return; // nessun override: naviga normalmente via href
         event.preventDefault();
-        const result = fn();
-        if (result instanceof Promise) result.catch(() => { /* gestione a carico del chiamante */ });
+        try {
+            await fn();
+        } catch {
+            this.notify.toast(this.translate.translate('erroreImprevisto'), 'error');
+        }
     }
 }

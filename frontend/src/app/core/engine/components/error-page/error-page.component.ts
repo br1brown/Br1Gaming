@@ -7,6 +7,7 @@ import { PageDirective } from '../../directives/page.directive';
 import { ContestoSito } from '../../../../site';
 import { injectIsBrowser } from '../../utils/platform';
 import { PageMetaService } from '../../services/page-meta.service';
+import { isInternalPath } from '../../utils/url-safety';
 
 /**
  * Pagina d'errore di serie per qualsiasi codice HTTP (404, 403, 500, offline…): titolo e testo per codice, «Riprova» dove
@@ -27,11 +28,11 @@ export class ErrorPageComponent {
     private readonly router = inject(Router);
     private readonly isBrowser = injectIsBrowser();
     /** URL interno da ritentare, dal query param messo dal resolver (`availabilityErrorPath`): solo un
-     *  path del sito (inizia con `/`, non `//`), mai un URL esterno — un link costruito a mano non
-     *  deve poter far navigare altrove. Assente se la pagina è stata aperta senza. */
+     *  path del sito (`isInternalPath`, la stessa regola del ritorno dopo il login), mai un URL esterno — un link costruito a mano
+     *  non deve poter far navigare altrove. Assente se la pagina è stata aperta senza. */
     readonly retryUrl: string | null = (() => {
         const raw = inject(ActivatedRoute).snapshot.queryParamMap.get(RETRY_QUERY_PARAM);
-        return raw && raw.startsWith('/') && !raw.startsWith('//') ? raw : null;
+        return isInternalPath(raw) ? raw : null;
     })();
 
     constructor() {
@@ -107,9 +108,12 @@ export class ErrorPageComponent {
         return { titleKey, descKey };
     }
 
+    /** Le chiavi del titolo e del testo per il codice corrente, calcolate una volta per i due testi. */
+    private readonly keys = computed(() => this.getTranslationKeys(this.errorCode()));
+
     readonly errorInfo = computed(() => {
         const code = this.errorCode();
-        const { titleKey } = this.getTranslationKeys(code);
+        const { titleKey } = this.keys();
         const info = this.translate.translate(titleKey);
         if (info === titleKey) {
             return this.translate.translate('erroreGenerico') + ' ' + code;
@@ -119,8 +123,7 @@ export class ErrorPageComponent {
     });
 
     readonly errorMessage = computed(() => {
-        const code = this.errorCode();
-        const { descKey } = this.getTranslationKeys(code);
+        const { descKey } = this.keys();
         const desc = this.translate.translate(descKey);
         if (desc === descKey) {
             return this.translate.translate('erroreImprevisto');

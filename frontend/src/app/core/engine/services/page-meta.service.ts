@@ -1,9 +1,9 @@
 import { CSP_NONCE, inject, Injectable, InjectionToken, DOCUMENT, signal, Signal } from '@angular/core';
 
-import { Meta, Title } from '@angular/platform-browser';
-import { ActivatedRouteSnapshot, RouterStateSnapshot, Router } from '@angular/router';
+import { Meta, Title, type MetaDefinition } from '@angular/platform-browser';
+import { Router } from '@angular/router';
 import { ContestoSito, PageType } from '../../../site';
-import { onNavigationEnd, mergeRouteParams } from '../routing';
+import { onNavigationEnd, mergeRouteParams, leafRoute } from '../routing';
 import { applyPathParams, pickLocaleText, CHROME_DATA_KEY, type OgImageRef, type RouteChrome } from '../siteBuilder';
 import { encodePath } from './sitemap-xml';
 import { CdnCgi } from './asset.service';
@@ -11,10 +11,8 @@ import { tryParseUrl } from '../utils/url-parse';
 import { normalizeLangTag, toOpenGraphLocale } from '../utils/lang-tag';
 import { TranslateService } from './translate.service';
 import { IdentityService } from './identity.service';
-import { type Identity, type Address, type DayName } from '../dto/identity.dto';
-import { type StructuredDataInput, buildStructuredDataGraph } from './structured-data';
+import { type StructuredDataInput, buildSiteGraph } from './structured-data';
 import { BreadcrumbService, toJsonLdTrail } from './breadcrumb';
-import { hasText, isValidOpeningInterval } from '../identity-format';
 import { CODICE_TIPO, componiTestiOg } from '../og-derivato';
 
 /** Input di {@link PageMetaService.setPageMeta}. Tutti i campi tranne `title` sono opzionali. */
@@ -85,6 +83,13 @@ export class PageMetaService {
      *  navigazione non si porta dietro quella della pagina precedente. */
     private buildUpdatedTime: string | null | undefined;
 
+    /** Un meta che descrive la pagina (anteprima, indirizzo, descrizione, lingue alternative, `article:*`): porta lo stesso
+     *  `data-statics="pagina"` che `generate-statics` mette in `index.html`, il marcatore con cui il server (`error-head.ts`)
+     *  e {@link setErrorMeta} tolgono tutto ciò che una pagina d'errore non può dichiarare. */
+    private pagina(tag: MetaDefinition): MetaDefinition {
+        return { ...tag, 'data-statics': 'pagina' };
+    }
+
     /** Legge una volta il valore di build di `og:updated_time`: dal `data-build` se il server ha già scritto lì sopra la
      *  data di una pagina (SSR + idratazione), altrimenti dal contenuto (index.html di build, render client). */
     private leggiDataBuild(): void {
@@ -98,13 +103,6 @@ export class PageMetaService {
 
     /** Titolo risolto dell'ultima pagina senza il suffisso dell'app. */
     readonly resolvedTitle = signal('');
-
-    /** Trova l'ultima rotta figlia attiva nell'albero delle rotte. */
-    static getLeaf(route: ActivatedRouteSnapshot | RouterStateSnapshot): ActivatedRouteSnapshot {
-        let leaf = route instanceof RouterStateSnapshot ? route.root : route;
-        while (leaf.firstChild) leaf = leaf.firstChild;
-        return leaf;
-    }
 
     /** Applica metadati, Open Graph, Twitter card e structured data alla pagina corrente. */
     setPageMeta(input: PageMetaInput): void {
@@ -143,15 +141,15 @@ export class PageMetaService {
         const metaDescription = description
             ?? pickLocaleText(ContestoSito.config.description, this.translate.currentLang());
         if (metaDescription) {
-            this.meta.updateTag({ name: 'description', content: metaDescription });
-            this.meta.updateTag({ property: 'og:description', content: metaDescription });
-            this.meta.updateTag({ name: 'twitter:description', content: metaDescription });
+            this.meta.updateTag(this.pagina({ name: 'description', content: metaDescription }));
+            this.meta.updateTag(this.pagina({ property: 'og:description', content: metaDescription }));
+            this.meta.updateTag(this.pagina({ name: 'twitter:description', content: metaDescription }));
         }
 
         const canonicalUrl = this.getCanonicalUrl();
         const origin = this.getCanonicalOrigin(canonicalUrl);
 
-        this.meta.updateTag({ property: 'og:url', content: canonicalUrl });
+        this.meta.updateTag(this.pagina({ property: 'og:url', content: canonicalUrl }));
 
         // Gestione del tag rel="canonical"
         this.updateCanonical(canonicalUrl);
@@ -220,16 +218,16 @@ export class PageMetaService {
             if (ContestoSito.config.version) payload['version'] = ContestoSito.config.version;
             const blob = this.encryptFn(payload);
             imageUrl = `${origin}${CdnCgi.preview}?p=${blob}`;
-            this.meta.updateTag({ property: 'og:image', content: imageUrl });
-            this.meta.updateTag({ name: 'twitter:image', content: imageUrl });
+            this.meta.updateTag(this.pagina({ property: 'og:image', content: imageUrl }));
+            this.meta.updateTag(this.pagina({ name: 'twitter:image', content: imageUrl }));
 
-            this.meta.updateTag({ property: 'og:image:width', content: '1200' });
-            this.meta.updateTag({ property: 'og:image:height', content: '630' });
-            this.meta.updateTag({ property: 'og:image:type', content: hasImage ? 'image/jpeg' : 'image/png' });
-            this.meta.updateTag({ property: 'og:image:alt', content: ogAlt });
-            this.meta.updateTag({ name: 'twitter:image:alt', content: ogAlt });
+            this.meta.updateTag(this.pagina({ property: 'og:image:width', content: '1200' }));
+            this.meta.updateTag(this.pagina({ property: 'og:image:height', content: '630' }));
+            this.meta.updateTag(this.pagina({ property: 'og:image:type', content: hasImage ? 'image/jpeg' : 'image/png' }));
+            this.meta.updateTag(this.pagina({ property: 'og:image:alt', content: ogAlt }));
+            this.meta.updateTag(this.pagina({ name: 'twitter:image:alt', content: ogAlt }));
             if (imageUrl.startsWith('https:')) {
-                this.meta.updateTag({ property: 'og:image:secure_url', content: imageUrl });
+                this.meta.updateTag(this.pagina({ property: 'og:image:secure_url', content: imageUrl }));
             }
             this.meta.updateTag({ name: 'twitter:card', content: 'summary_large_image' });
         }
@@ -256,13 +254,10 @@ export class PageMetaService {
         // La data di build si legge prima di togliere il tag: una pagina d'errore aperta per prima non la perde per le
         // pagine visitate dopo.
         this.leggiDataBuild();
-        for (const sel of ['property="og:image"', 'name="twitter:image"', 'property="og:url"', 'name="description"',
-            'property="og:description"', 'name="twitter:description"', 'property="og:updated_time"']) {
-            this.meta.removeTag(sel);
-        }
-        this.removeImageDimensionTags();
-        this.document.querySelector('link[rel="canonical"]')?.remove();
-        this.document.querySelectorAll('link[rel="alternate"][hreflang], meta[property="og:locale:alternate"], meta[property^="article:"], script[type="application/ld+json"][data-br1-jsonld]')
+        // `og:updated_time` è del build, non marcato: la data si è già letta sopra.
+        this.meta.removeTag('property="og:updated_time"');
+        // Tutto ciò che descrive la pagina è marcato (vedi `pagina`): un elenco solo, lo stesso del filtro del server.
+        this.document.querySelectorAll('meta[data-statics="pagina"], link[rel="canonical"], link[rel="alternate"][hreflang], script[type="application/ld+json"][data-br1-jsonld]')
             .forEach(el => el.remove());
     }
 
@@ -270,7 +265,7 @@ export class PageMetaService {
     private updateArticleMeta(ogMeta: { property: string; content: string }[]): void {
         this.document.querySelectorAll('meta[property^="article:"]').forEach(tag => tag.remove());
         for (const { property, content } of ogMeta) {
-            this.meta.addTag({ property, content });
+            this.meta.addTag(this.pagina({ property, content }));
         }
     }
 
@@ -288,56 +283,6 @@ export class PageMetaService {
             if (handle && /^[A-Za-z0-9_]{1,15}$/.test(handle)) return `@${handle}`;
         }
         return null;
-    }
-
-    /** `PostalAddress` da un indirizzo dell'identità (sede legale o operativa). Null se nessun campo utile. */
-    private buildPostalAddress(a: Address | null | undefined): Record<string, unknown> | null {
-        if (!a) return null;
-        const street = [a.via, a.civico].filter(hasText).join(' ').trim();
-        const addr: Record<string, unknown> = { '@type': 'PostalAddress' };
-        if (hasText(street)) addr['streetAddress'] = street;
-        if (hasText(a.cap)) addr['postalCode'] = a.cap.trim();
-        if (hasText(a.citta)) addr['addressLocality'] = a.citta.trim();
-        if (hasText(a.provincia)) addr['addressRegion'] = a.provincia.trim();
-        // Codice ISO 3166-1 alpha-2
-        if (hasText(a.nazione)) addr['addressCountry'] = a.nazione.trim();
-        return Object.keys(addr).length > 1 ? addr : null;
-    }
-
-    /** Costruisce il nodo schema.org `ContactPoint` con contatti, orari e lingue. */
-    private buildContactPoint(identity: Identity | null, includeHours = true): Record<string, unknown> | null {
-        const telefono = identity?.contatti?.telefono;
-        const email = identity?.contatti?.email;
-        const hours = includeHours ? this.buildOpeningHours(identity) : [];
-        const cp: Record<string, unknown> = { '@type': 'ContactPoint', contactType: 'customer service' };
-        const { jsonld } = ContestoSito.config.configSEO;
-        if (jsonld.telefono && hasText(telefono)) cp['telephone'] = telefono.trim();
-        if (jsonld.email && hasText(email)) cp['email'] = email.trim();
-        if (hours.length) cp['hoursAvailable'] = hours;
-        if (!cp['telephone'] && !cp['email'] && !hours.length) return null;
-        const langs = this.translate.availableLangs();
-        if (Array.isArray(langs) && langs.length) cp['availableLanguage'] = langs;
-        return cp;
-    }
-
-    /** Converte gli orari di apertura in `OpeningHoursSpecification[]`. */
-    private buildOpeningHours(identity: Identity | null): Record<string, unknown>[] {
-        const list = identity?.openingHours;
-        if (!Array.isArray(list)) return [];
-
-        const byRange = new Map<string, { opens: string; closes: string; days: DayName[] }>();
-        for (const it of list) {
-            if (!isValidOpeningInterval(it)) continue;
-            const group = byRange.get(`${it.opens}-${it.closes}`);
-            if (group) { if (!group.days.includes(it.day)) group.days.push(it.day); }
-            else byRange.set(`${it.opens}-${it.closes}`, { opens: it.opens, closes: it.closes, days: [it.day] });
-        }
-
-        const out: Record<string, unknown>[] = [];
-        for (const { opens, closes, days } of byRange.values()) {
-            out.push({ '@type': 'OpeningHoursSpecification', dayOfWeek: days.map(d => `https://schema.org/${d}`), opens, closes });
-        }
-        return out;
     }
 
     /** Rimuove i tag accessori dell'immagine di anteprima. */
@@ -364,7 +309,7 @@ export class PageMetaService {
         allLangs
             .filter(l => l !== currentLang)
             .forEach(lang => {
-                this.meta.addTag({ property: 'og:locale:alternate', content: toOpenGraphLocale(lang) });
+                this.meta.addTag(this.pagina({ property: 'og:locale:alternate', content: toOpenGraphLocale(lang) }));
             });
     }
 
@@ -410,83 +355,15 @@ export class PageMetaService {
     ): void {
         const { appName } = ContestoSito.config;
         const siteUrl = this.getSiteUrl(canonicalUrl);
-        const currentLang = this.translate.currentLang();
-        const identity = this.identity.identity();
-        const businessType = typeof identity?.businessType === 'string' && identity.businessType.trim()
-            ? identity.businessType.trim() : null;
-        const isPerson = (identity?.personal ?? false) && !businessType;
-        const publisherId = `${siteUrl}#${isPerson ? 'person' : 'organization'}`;
-        const websiteId = `${siteUrl}#website`;
-        const pageId = `${canonicalUrl}#webpage`;
-
-        const social = Array.isArray(identity?.social)
-            ? identity.social.map(s => s?.url).filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
-            : [];
-        const brandImage = `${siteUrl}icons/icon-512x512.png`;
-        // L'indirizzo esce solo con `configSEO.jsonld.indirizzo`, anche per un `businessType` (Google lo chiede per il
-        // rich result LocalBusiness, ma pubblicarlo resta una scelta del titolare: il deploy avvisa se manca).
-        const address = ContestoSito.config.configSEO.jsonld.indirizzo
-            ? this.buildPostalAddress(
-                (businessType && identity?.sedeOperativa) ? identity.sedeOperativa : identity?.sedeLegale)
-            : null;
-        const openingHours = businessType ? this.buildOpeningHours(identity) : [];
-        const contactPoint = this.buildContactPoint(identity, !businessType);
-        const publisher = {
-            '@type': businessType ?? (isPerson ? 'Person' : 'Organization'),
-            name: identity?.ragioneSociale || appName,
-            url: siteUrl,
-            ...(isPerson ? { image: brandImage } : { logo: brandImage }),
-            ...(!isPerson && identity?.ragioneSociale && { legalName: identity.ragioneSociale }),
-            ...(!isPerson && ContestoSito.config.configSEO.jsonld.partitaIva && identity?.partitaIva && { vatID: identity.partitaIva }),
-            ...(!isPerson && ContestoSito.config.configSEO.jsonld.codiceFiscale && identity?.codiceFiscale && { taxID: identity.codiceFiscale }),
-            ...(social.length > 0 && { sameAs: social }),
-            ...(address && { address }),
-            ...(openingHours.length > 0 && { openingHoursSpecification: openingHours }),
-            ...(contactPoint && { contactPoint }),
-            ...(identity?.extra && typeof identity.extra === 'object' ? identity.extra : {}),
-            '@context': 'https://schema.org',
-            '@id': publisherId,
-        };
-
-        const siteDescription = pickLocaleText(ContestoSito.config.description, currentLang);
-        const website = {
-            '@context': 'https://schema.org',
-            '@type': 'WebSite',
-            '@id': websiteId,
-            url: siteUrl,
-            name: appName,
-            ...(siteDescription && { description: siteDescription }),
-            inLanguage: currentLang,
-            publisher: { '@id': publisherId },
-        };
-
-        const sd = buildStructuredDataGraph(structuredData, {
-            pageName: title, imageUrl, dateModified: dateModified ?? undefined, publisherId, pageUrl: canonicalUrl, pageId,
+        const lang = this.translate.currentLang();
+        const langs = this.translate.availableLangs();
+        const { graph, ogMeta } = buildSiteGraph({
+            identity: this.identity.identity(), appName, lang, langs: Array.isArray(langs) ? langs : [],
+            siteDescription: pickLocaleText(ContestoSito.config.description, lang),
+            siteUrl, canonicalUrl, title, description, imageUrl, dateModified, structuredData,
+            exposure: ContestoSito.config.configSEO.jsonld,
         });
-
-        this.updateArticleMeta(sd.ogMeta);
-
-        const webPage = {
-            '@context': 'https://schema.org',
-            '@type': sd.pageType ?? 'WebPage',
-            '@id': pageId,
-            name: title,
-            ...(description && { description }),
-            url: canonicalUrl,
-            inLanguage: currentLang,
-            ...(dateModified && { dateModified }),
-            isPartOf: { '@id': websiteId },
-            publisher: { '@id': publisherId },
-            ...(imageUrl && {
-                image: {
-                    '@type': 'ImageObject',
-                    url: imageUrl
-                }
-            }),
-            ...sd.pageProps,
-        };
-
-        const graph: object[] = [publisher, website, webPage, ...sd.nodes];
+        this.updateArticleMeta(ogMeta);
         // Solo dove il breadcrumb si vede: dati strutturati senza il loro riscontro nella pagina non vanno dichiarati.
         const breadcrumb = this.isBreadcrumbShown() ? this.buildBreadcrumbData(title, siteUrl) : null;
         if (breadcrumb) graph.push(breadcrumb);
@@ -509,27 +386,23 @@ export class PageMetaService {
 
     /** Costruisce il canonical URL rimuovendo query e hash (con origin forzato in SSR). */
     public getCanonicalUrl(): string {
-        try {
-            const parsed = new URL(this.document.URL);
-            parsed.search = '';
-            parsed.hash = '';
-
-            const configuredOrigin = this.frontendOrigin?.replace(/\/$/, '');
-            if (configuredOrigin) {
-                const configured = new URL(configuredOrigin);
-                parsed.protocol = configured.protocol;
-                parsed.host = configured.host;
-            }
-
-            return parsed.toString();
-        } catch {
-            return this.frontendOrigin?.replace(/\/$/, '') || '/';
+        const configuredOrigin = this.frontendOrigin?.replace(/\/$/, '');
+        const parsed = tryParseUrl(this.document.URL);
+        if (!parsed) return configuredOrigin || '/';
+        parsed.search = '';
+        parsed.hash = '';
+        if (configuredOrigin) {
+            const configured = tryParseUrl(configuredOrigin);
+            if (!configured) return configuredOrigin;   // come prima: un origin configurato non valido ricade su sé stesso
+            parsed.protocol = configured.protocol;
+            parsed.host = configured.host;
         }
+        return parsed.toString();
     }
 
     public readonly currentPageType: Signal<PageType | undefined> = onNavigationEnd(
-        router => PageMetaService.getLeaf(router.routerState.snapshot).data['pageType'] as PageType | undefined,
-        PageMetaService.getLeaf(inject(Router).routerState.snapshot).data['pageType'] as PageType | undefined
+        router => leafRoute(router.routerState.snapshot).data['pageType'] as PageType | undefined,
+        leafRoute(inject(Router).routerState.snapshot).data['pageType'] as PageType | undefined
     );
 
     private getCanonicalOrigin(canonicalUrl: string): string {
@@ -543,14 +416,14 @@ export class PageMetaService {
 
     /** Il ruolo di design della pagina corrente, fra quelli che il sito conosce; altrimenti `'default'`. */
     private ruoloCorrente(): string {
-        const chrome = (PageMetaService.getLeaf(this.router.routerState.snapshot).data[CHROME_DATA_KEY] ?? {}) as RouteChrome;
+        const chrome = (leafRoute(this.router.routerState.snapshot).data[CHROME_DATA_KEY] ?? {}) as RouteChrome;
         const ruolo = chrome.ruolo;
         return ruolo && Object.hasOwn(ContestoSito.config.ogRuoli, ruolo) ? ruolo : 'default';
     }
 
     /** Il breadcrumb è visibile sulla pagina corrente: stesso interruttore della shell (design system, poi il ruolo della pagina che può solo spegnerlo). */
     private isBreadcrumbShown(): boolean {
-        const chrome = (PageMetaService.getLeaf(this.router.routerState.snapshot).data[CHROME_DATA_KEY] ?? {}) as RouteChrome;
+        const chrome = (leafRoute(this.router.routerState.snapshot).data[CHROME_DATA_KEY] ?? {}) as RouteChrome;
         return ContestoSito.config.aspetto.breadcrumb.show && (chrome.showBreadcrumb ?? true);
     }
 

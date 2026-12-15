@@ -23,6 +23,7 @@ function developmentLocalSettings(): string {
  *  per primo lo crea, l'altro lo trova. */
 export function ensureLocalSettings(path: string): boolean {
     if (existsSync(path)) return false;
-    writeFileSync(path, developmentLocalSettings(), { encoding: 'utf-8', flag: 'wx' });
+    // Segreti: il file nasce leggibile dal solo proprietario (0600).
+    writeFileSync(path, developmentLocalSettings(), { encoding: 'utf-8', flag: 'wx', mode: 0o600 });
     return true;
 }

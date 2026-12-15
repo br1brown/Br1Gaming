@@ -76,7 +76,7 @@
 
 /* Mobile: il menu è statico dentro il collapse (regola #navbar-menu .dropdown-menu in
    _dropdown.scss), quindi niente ancoraggio e larghezza piena. */
-@media (max-width: #{lib.$bp-md - 0.02px}) {
+@include lib.sotto(lib.$bp-md) {
     .notification-bell-menu {
         inset-inline-end: auto;
         min-width: 0;

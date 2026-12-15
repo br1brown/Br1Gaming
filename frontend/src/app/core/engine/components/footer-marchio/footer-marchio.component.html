@@ -1,13 +1,13 @@
 <!-- Icona decorativa (alt vuoto): il nome del link è il nome del sito, nascosto alla vista se il marchio mostra la sola icona. -->
 <ng-template #marchio>
-    @if (icon(); as i) {
-        <img aria-hidden="true" alt="" class="footer-marchio-icona" [appAsset]="i" [appAssetWidth]="125" (error)="onIconError()" />
+    @if (brand.icon(); as i) {
+        <img aria-hidden="true" alt="" class="footer-marchio-icona" [appAsset]="i" [appAssetWidth]="125" (error)="brand.onIconError()" />
     }
-    <span class="fw-bold" [class]="nameClass" [class.visually-hidden]="!nameVisible()">{{ appName }}</span>
+    <span class="fw-bold" [class]="brand.nameClass" [class.visually-hidden]="!brand.nameVisible()">{{ brand.appName }}</span>
 </ng-template>
 
-@if (brandVisible) {
-    @let home = homePath();
+@if (brand.visible()) {
+    @let home = brand.homePath();
     @if (home === null) {
         <p class="d-flex align-items-center gap-2 mb-2"><ng-container *ngTemplateOutlet="marchio" /></p>
     } @else if (isActive(home)) {

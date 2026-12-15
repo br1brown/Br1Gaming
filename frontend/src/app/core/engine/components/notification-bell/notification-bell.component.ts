@@ -1,10 +1,11 @@
-import { Component, ElementRef, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { EmptyStateComponent } from '../empty-state/empty-state.component';
 import { injectDismiss } from '../../utils/dismiss';
 import { TranslateService } from '../../services/translate.service';
 import { NotificationStreamService, type StreamNotification } from '../../services/notification-stream.service';
 import { ContestoSito } from '../../../../site';
+import { injectUniqueId } from '../../services/unique-id.service';
 
 /** Campanellino delle notifiche realtime nella navbar. Iniettarlo attiva
  *  {@link NotificationStreamService} (stream SSE + storico); lo stato vive nel servizio, qui si
@@ -22,18 +23,18 @@ import { ContestoSito } from '../../../../site';
 export class NotificationBellComponent {
     private readonly stream = inject(NotificationStreamService);
     private readonly translate = inject(TranslateService);
-    private readonly elRef = inject<ElementRef<HTMLElement>>(ElementRef);
+    private readonly toggleEl = viewChild.required<ElementRef<HTMLElement>>('toggleEl');
 
     /** Stato di apertura del pannello. */
     readonly open = signal(false);
     /** Id del pannello, per `aria-controls` sul campanellino. */
-    protected readonly panelId = 'notification-bell-panel';
+    protected readonly panelId = injectUniqueId('notification-bell-panel');
 
     constructor() {
         injectDismiss({
             open: this.open,
             close: () => this.open.set(false),
-            returnFocus: () => this.elRef.nativeElement.querySelector<HTMLElement>('.notification-bell-toggle'),
+            returnFocus: () => this.toggleEl().nativeElement,
         });
     }
     /** Contatore non lette (badge). */

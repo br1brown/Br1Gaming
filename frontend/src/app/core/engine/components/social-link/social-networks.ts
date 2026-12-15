@@ -35,48 +35,61 @@ export function hostnameLabel(url: string): string {
     return tryParseUrl(url.trim())?.hostname.replace(/^www\./, '') ?? url.trim();
 }
 
-/** Deduce la chiave social dal dominio dell'URL, pattern ancorati per evitare falsi positivi (es.
- *  `x.com` solo dopo `//` o `.`). Vuota se nessun social combacia → icona generica + hostname.
- *  Esportata: chi deve riconoscere una piattaforma da un URL (icone custom di progetto, filtro dei
- *  profili nel footer) usa questa, non una copia dei pattern. */
+/** Deduce la chiave social dal dominio dell'URL: si confronta solo l'host (un URL senza schema vale come `https://`),
+ *  ancorato a fine nome, così `about.me` non è Telegram né `ottawa.media` WhatsApp. Vuota se nessun social combacia →
+ *  icona generica + hostname. Esportata: chi deve riconoscere una piattaforma da un URL (icone custom di progetto, filtro
+ *  dei profili nel footer) usa questa, non una copia dei pattern. */
 export function detectSocialKey(url: string): string {
     const u = (url ?? '').trim();
     if (!u) return '';
+    const host = (tryParseUrl(u) ?? tryParseUrl(`https://${u.replace(/^\/+/, '')}`))?.hostname.toLowerCase();
+    if (!host) return '';
     for (const { key, re } of SOCIAL_URL_PATTERNS) {
-        if (re.test(u)) return key;
+        if (re.test(host)) return key;
     }
     return '';
 }
 
+/** Un dominio (o uno dei suoi sottodomini), e nient'altro: `(^|.)dominio$` sull'host. */
+function dominio(...nomi: string[]): RegExp {
+    return new RegExp(`(?:^|\\.)(?:${nomi.map(n => n.replace(/\./g, '\\.')).join('|')})$`, 'i');
+}
+
+/** Un marchio con più domini nazionali (`pinterest.it`, `airbnb.co.uk`): il nome come etichetta, seguito solo dal suffisso. */
+function marchio(nome: string): RegExp {
+    return new RegExp(`(?:^|\\.)${nome}\\.[a-z]{2,}(?:\\.[a-z]{2,})?$`, 'i');
+}
+
 const SOCIAL_URL_PATTERNS: { key: string; re: RegExp }[] = [
-    { key: 'facebook',   re: /(?:facebook|fb)\.com|fb\.me/i },
-    { key: 'instagram',  re: /instagram\.com|instagr\.am/i },
-    { key: 'twitter',    re: /twitter\.com|(?:^|\/|\.)x\.com/i },
-    { key: 'linkedin',   re: /linkedin\.com|lnkd\.in/i },
-    { key: 'youtube',    re: /youtube\.com|youtu\.be/i },
-    { key: 'tiktok',     re: /tiktok\.com/i },
-    { key: 'whatsapp',   re: /wa\.me|whatsapp\.com/i },
-    { key: 'telegram',   re: /t\.me|telegram\.(?:org|me)/i },
-    { key: 'applemusic', re: /music\.apple\.com/i },
-    { key: 'tipeee',     re: /tipeee\.com/i },
-    { key: 'spreaker',   re: /spreaker\.com/i },
-    { key: 'github',     re: /github\.com/i },
-    { key: 'threads',    re: /threads\.net/i },
-    { key: 'mastodon',   re: /mastodon\./i },
-    { key: 'discord',    re: /discord\.(?:gg|com)/i },
-    { key: 'reddit',     re: /reddit\.com/i },
-    { key: 'pinterest',  re: /pinterest\./i },
-    { key: 'snapchat',   re: /snapchat\.com/i },
-    { key: 'twitch',     re: /twitch\.tv/i },
-    { key: 'spotify',    re: /spotify\.com/i },
-    { key: 'soundcloud', re: /soundcloud\.com/i },
-    { key: 'vimeo',      re: /vimeo\.com/i },
-    { key: 'dribbble',   re: /dribbble\.com/i },
-    { key: 'tumblr',     re: /tumblr\.com/i },
-    { key: 'deezer',     re: /deezer\.com/i },
-    { key: 'yahoo',      re: /yahoo\.com/i },
-    { key: 'airbnb',     re: /airbnb\./i },
-    { key: 'audible',    re: /audible\./i },
+    { key: 'facebook',   re: dominio('facebook.com', 'fb.com', 'fb.me') },
+    { key: 'instagram',  re: dominio('instagram.com', 'instagr.am') },
+    { key: 'twitter',    re: dominio('twitter.com', 'x.com') },
+    { key: 'linkedin',   re: dominio('linkedin.com', 'lnkd.in') },
+    { key: 'youtube',    re: dominio('youtube.com', 'youtu.be') },
+    { key: 'tiktok',     re: dominio('tiktok.com') },
+    { key: 'whatsapp',   re: dominio('wa.me', 'whatsapp.com') },
+    { key: 'telegram',   re: dominio('t.me', 'telegram.org', 'telegram.me') },
+    { key: 'applemusic', re: dominio('music.apple.com') },
+    { key: 'tipeee',     re: dominio('tipeee.com') },
+    { key: 'spreaker',   re: dominio('spreaker.com') },
+    { key: 'github',     re: dominio('github.com') },
+    { key: 'threads',    re: dominio('threads.net', 'threads.com') },
+    // Mastodon è federato: le istanze più comuni portano il nome (`mastodon.social`, `mastodon.uno`).
+    { key: 'mastodon',   re: /(?:^|\.)mastodon\.[a-z0-9.-]+$/i },
+    { key: 'discord',    re: dominio('discord.gg', 'discord.com') },
+    { key: 'reddit',     re: dominio('reddit.com') },
+    { key: 'pinterest',  re: marchio('pinterest') },
+    { key: 'snapchat',   re: dominio('snapchat.com') },
+    { key: 'twitch',     re: dominio('twitch.tv') },
+    { key: 'spotify',    re: dominio('spotify.com') },
+    { key: 'soundcloud', re: dominio('soundcloud.com') },
+    { key: 'vimeo',      re: dominio('vimeo.com') },
+    { key: 'dribbble',   re: dominio('dribbble.com') },
+    { key: 'tumblr',     re: dominio('tumblr.com') },
+    { key: 'deezer',     re: dominio('deezer.com') },
+    { key: 'yahoo',      re: dominio('yahoo.com') },
+    { key: 'airbnb',     re: marchio('airbnb') },
+    { key: 'audible',    re: marchio('audible') },
 ];
 
 export type SocialConfig = {

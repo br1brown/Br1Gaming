@@ -9,16 +9,16 @@
 
 // Richiesto per importare site.ts fuori da un bundle Angular (vedi site-builder-invariants.ts).
 import '@angular/compiler';
+import { ENGINE_PRESETS } from '../../../../components/shared/design-systems/engine/presets';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp, { type Sharp } from 'sharp';
-import { computePaletteCached, siteOverrides } from '../../color-system';
+import { MIN_TEXT_CONTRAST, MIN_UI_CONTRAST, computePaletteCached, siteOverrides } from '../../color-system';
 import { extendDesignSystem, risolviAspetto, type Aspetto, type DesignSystemFactory, type OgTipo } from '../../design-system-presets';
-import { componiTestiOg, derivaOg, isRtl, type OgStile, type OgTono } from '../../og-derivato';
+import { componiTestiOg, derivaOg, type OgStile, type OgTono } from '../../og-derivato';
 import { PreviewBuilder, type Riquadro } from '../../server/preview-builder';
 import { coloreChip, pixelIcona, quotaLeggibile } from '../../server/og-design';
 import { componiFoto, fotoPerTipo, livello, pianoCopertina, type OgRichiesta } from '../../server/routes/og-preview';
-import type { SiteConfig } from '../../siteBuilder';
 import { SystemFont, type ResolvedFontChoice } from '../../font-system';
 import { registerCanvasFonts } from '../../server/canvas-fonts';
 import { customFontFacePath } from '../../server/font-paths';
@@ -26,14 +26,7 @@ import { systemFontSource } from '../../server/system-font-paths';
 import { ensureSystemFontSources } from '../build/system-font-files';
 import type { DrawOp } from '../../services/img-draw';
 import { calcContrastRatio, rgbToHex } from '../../utils/color';
-import { ariaDesignSystem } from '../../../../components/shared/design-systems/engine/aria.design-system';
-import { cartaDesignSystem } from '../../../../components/shared/design-systems/engine/carta.design-system';
-import { giornoDesignSystem } from '../../../../components/shared/design-systems/engine/giorno.design-system';
-import { notteDesignSystem } from '../../../../components/shared/design-systems/engine/notte.design-system';
-import { lanternaDesignSystem } from '../../../../components/shared/design-systems/engine/lanterna.design-system';
-import { ombraDesignSystem } from '../../../../components/shared/design-systems/engine/ombra.design-system';
-import { lavagnaDesignSystem } from '../../../../components/shared/design-systems/engine/lavagna.design-system';
-import { muroDesignSystem } from '../../../../components/shared/design-systems/engine/muro.design-system';
+import { isRtlLang } from '../../utils/lang-tag';
 
 const W = PreviewBuilder.CANVAS_WIDTH, H = PreviewBuilder.CANVAS_HEIGHT;
 const OUT = process.env['OG_CHECK_OUT'];
@@ -45,10 +38,7 @@ function fail(caso: string, message: string): void {
     failures++;
 }
 
-const PRESET: Record<string, DesignSystemFactory> = {
-    aria: ariaDesignSystem, carta: cartaDesignSystem, giorno: giornoDesignSystem, notte: notteDesignSystem,
-    lanterna: lanternaDesignSystem, ombra: ombraDesignSystem, lavagna: lavagnaDesignSystem, muro: muroDesignSystem,
-};
+const PRESET: Readonly<Record<string, DesignSystemFactory>> = ENGINE_PRESETS;
 const BRAND = { giallo: '#f5d000', grigio: '#808080', lime: '#a3e635' };
 
 interface Variante { nome: string; aspetto: Aspetto; stile: OgStile }
@@ -63,7 +53,7 @@ const APP_NAME = 'Sito di prova';
 function variante(nome: string, aspetto: Aspetto): Variante | null {
     let palette;
     try {
-        palette = computePaletteCached(aspetto.colori.brand, siteOverrides({ aspetto } as SiteConfig), aspetto.tono.visibili);
+        palette = computePaletteCached(aspetto.colori.brand, siteOverrides(aspetto), aspetto.tono.visibili);
     } catch (err) {
         // Una palette degenere ferma già il build del tema: qui non è un'og:image da controllare.
         console.log(`[og-check] ${nome}: palette degenere, saltato (${(err as Error).message.split('\n')[0]})`);
@@ -120,7 +110,7 @@ function richiesta(v: Variante, nome: string, tipo: OgTipo): OgRichiesta {
         aspetto, appName: APP_NAME, pageTitle: t.title, description: t.description,
         descrizioneSito: 'Il sito di prova del template, con tutto quello che serve.', lang: t.lang, home: t.home, titleFromLoader: false,
     });
-    return { tipo, title: testi.title, subtitle: testi.subtitle, descrizioneSito: testi.descrizioneSito, rtl: isRtl(t.lang), lang: t.lang, fontTitolo: v.stile.fontTitoli };
+    return { tipo, title: testi.title, subtitle: testi.subtitle, descrizioneSito: testi.descrizioneSito, rtl: isRtlLang(t.lang), lang: t.lang, fontTitolo: v.stile.fontTitoli };
 }
 
 /** I testi dentro la loro zona: nessuna riga oltre i bordi (con un margine), nessuna sotto il fondo. */
@@ -140,12 +130,12 @@ function controllaTesti(caso: string, ops: readonly DrawOp[], zona: Riquadro, st
 /** Contrasto dei colori piatti: testo e titolo sulla loro superficie, accento a 3:1. */
 function controllaColori(caso: string, s: OgStile): void {
     const superficie = s.riquadro?.colore ?? s.fondo;
-    if (calcContrastRatio(s.titolo, superficie) < 4.5) fail(caso, `titolo ${s.titolo} su ${superficie}: ${calcContrastRatio(s.titolo, superficie).toFixed(2)}:1`);
-    if (calcContrastRatio(s.testo, superficie) < 4.5) fail(caso, `testo ${s.testo} su ${superficie}: ${calcContrastRatio(s.testo, superficie).toFixed(2)}:1`);
-    if (calcContrastRatio(s.titolo, s.superficie) < 4.5) fail(caso, `titolo ${s.titolo} sulla superficie ${s.superficie} (badge)`);
-    if (calcContrastRatio(s.testo, s.superficie) < 4.5) fail(caso, `testo ${s.testo} sulla superficie ${s.superficie} (badge)`);
-    if (s.accento && calcContrastRatio(s.accento, s.superficie) < 3) fail(caso, `accento ${s.accento} su ${s.superficie} sotto 3:1`);
-    if (s.fascia && calcContrastRatio(s.fascia.testo, s.fascia.fondo) < 4.5) fail(caso, `nome ${s.fascia.testo} sulla fascia ${s.fascia.fondo}`);
+    if (calcContrastRatio(s.titolo, superficie) < MIN_TEXT_CONTRAST) fail(caso, `titolo ${s.titolo} su ${superficie}: ${calcContrastRatio(s.titolo, superficie).toFixed(2)}:1`);
+    if (calcContrastRatio(s.testo, superficie) < MIN_TEXT_CONTRAST) fail(caso, `testo ${s.testo} su ${superficie}: ${calcContrastRatio(s.testo, superficie).toFixed(2)}:1`);
+    if (calcContrastRatio(s.titolo, s.superficie) < MIN_TEXT_CONTRAST) fail(caso, `titolo ${s.titolo} sulla superficie ${s.superficie} (badge)`);
+    if (calcContrastRatio(s.testo, s.superficie) < MIN_TEXT_CONTRAST) fail(caso, `testo ${s.testo} sulla superficie ${s.superficie} (badge)`);
+    if (s.accento && calcContrastRatio(s.accento, s.superficie) < MIN_UI_CONTRAST) fail(caso, `accento ${s.accento} su ${s.superficie} sotto 3:1`);
+    if (s.fascia && calcContrastRatio(s.fascia.testo, s.fascia.fondo) < MIN_TEXT_CONTRAST) fail(caso, `nome ${s.fascia.testo} sulla fascia ${s.fascia.fondo}`);
 }
 
 /** Il marchio si legge su ciò che ha sotto, o sulla sua chip: almeno metà dei pixel a 3:1 (un'icona metà bianca e metà nera

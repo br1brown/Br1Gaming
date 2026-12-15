@@ -1,7 +1,8 @@
 import { isDevMode } from '@angular/core';
 import { ContestoSito } from '../../site';
 import type { SiteConfig } from './siteBuilder';
-import { calcContrastRatio, getReadableTextColor, hexToRgb, mixHexColors, prefersDarkText, rgbToHex, toLinearChannel } from './utils/color';
+import type { Aspetto } from './design-system-presets';
+import { calcContrastRatio, calcLuminance, getReadableTextColor, hexToRgb, mixHexColors, prefersDarkText, rgbToHex, toLinearChannel } from './utils/color';
 
 /** Il motore colore del design system: dal brand e dagli override, la palette per tono (OKLCH, contrasto WCAG 2.1) che
  *  il build compila nel tema Bootstrap. Gira in build e in SSR (manifest, theme-color, og:image), mai nel browser: lì i
@@ -144,23 +145,38 @@ export interface PaletteOverrides {
 }
 
 /** Gli override di un design system risolto (default: quello attivo in site.ts), unica fonte per
- *  client, SSR e script di build. */
-export function siteOverrides(cfg: SiteConfig = ContestoSito.config): PaletteOverrides {
+ *  client, SSR e script di build. Legge solo l'aspetto; una `SiteConfig` intera (la firma di prima) vale ancora. */
+export function siteOverrides(aspettoOConfig: Aspetto | Pick<SiteConfig, 'aspetto'> = ContestoSito.config.aspetto): PaletteOverrides {
+    const aspetto = 'aspetto' in aspettoOConfig ? aspettoOConfig.aspetto : aspettoOConfig;
     // primary/secondary/info/success/warning/danger rimpiazzano quelli di serie, ogni altro nome è un colore in più.
-    const { primary, secondary, info, success, warning, danger, ...coloriNuovi } = cfg.aspetto.colori.palette;
+    const { primary, secondary, info, success, warning, danger, ...coloriNuovi } = aspetto.colori.palette;
     const semantici = Object.fromEntries(Object.entries({ success, warning, danger }).filter(([, hex]) => hex !== undefined));
     return {
         primary,
         secondary,
-        background: cfg.aspetto.colori.sfondo,
+        background: aspetto.colori.sfondo,
         info,
         semantici,
-        testo: cfg.aspetto.colori.testo,
+        testo: aspetto.colori.testo,
         // Validati da `validateDesignSystemPreset`: fuori da `primary` la palette è fatta solo di hex.
         coloriNuovi: coloriNuovi as Record<string, string>,
-        vividezza: cfg.aspetto.colori.vividezza,
-        linkSenzaSottolineatura: cfg.aspetto.link.sottolineatura === 'passaggio',
+        vividezza: aspetto.colori.vividezza,
+        linkSenzaSottolineatura: aspetto.link.sottolineatura === 'passaggio',
     };
+}
+
+/** La palette di un design system risolto (di serie quello attivo), dal suo brand, i suoi override e i toni che mostra:
+ *  la stessa per SSR (theme-color, manifest), og:image e script, con la cache di `computePaletteCached`. */
+export function paletteDi(aspetto: Aspetto = ContestoSito.config.aspetto): PaletteTokens {
+    return computePaletteCached(aspetto.colori.brand, siteOverrides(aspetto), aspetto.tono.visibili);
+}
+
+/** Le cinque superfici di un tono (fondo, pannello, hover, attenuato, terziario): dove stanno testo, titoli e bordi, quindi
+ *  dove si misura il loro contrasto. Un elenco solo per motore, tema e controlli. */
+export function superficiDi(p: PaletteTokens, tono: Tono): [fondo: string, pannello: string, hover: string, attenuato: string, terziario: string] {
+    return tono === 'light'
+        ? [p.colorBaseLt, p.colorSurfaceLt, p.colorSurfaceHoverLt, p.colorMutedBgLt, p.colorSubtleBgLt]
+        : [p.colorBaseDk, p.colorSurfaceDk, p.colorSurfaceHoverDk, p.colorMutedBgDk, p.colorSubtleBgDk];
 }
 /** La coppia di token per lo slot navbar/footer (alias, non nuova matematica): 'brand' = token immersivi dedicati, 'body' = stessi token dello sfondo pagina (nessuna cesura col contenuto). */
 export function resolveNavColors(p: PaletteTokens, superficie: 'brand' | 'body'): {
@@ -207,12 +223,37 @@ const TARGET_MUTED_TEXT_CONTRAST = 7.0;
 /** Target contrasto NON-testo del boundary fill primary contro lo sfondo: 3.2:1 (sopra il minimo WCAG 1.4.11 3:1). Usato in dark da `computeColorPrimaryFillDk` (brand quasi-neri sarebbero altrimenti ~1:1, invisibili). */
 const TARGET_FILL_BOUNDARY = 3.2;
 
+/** Dove vanno gli avvisi del motore mentre calcola una palette. Di serie (senza `diagnostica`) una riga `[ColorSystem] …`
+ *  in console, solo in sviluppo; chi li vuole contare o tacere (`generate:statics`, `color-check`) passa i suoi. */
+export interface DiagnosticaPalette {
+    /** Un ripiego su nero o bianco: `funzione` è chi l'ha fatto (`findContrastOnSurfaces`, `computeColorPrimary`…), `messaggio` il testo intero. */
+    onRipiego?(funzione: string, messaggio: string): void;
+    /** Un fill "duro" che non si stacca dal fondo (`auditPaletteContrast`): segnalato, mai corretto. Non è un ripiego. */
+    onAudit?(messaggio: string): void;
+}
+
+const DIAGNOSTICA_DI_SERIE: DiagnosticaPalette = {
+    onRipiego: (_funzione, messaggio) => { if (isDevMode()) console.warn(`[ColorSystem] ${messaggio}`); },
+    onAudit: messaggio => { if (isDevMode()) console.warn(`[ColorSystem] auditPaletteContrast: ${messaggio}`); },
+};
+
+/** Il contesto di UN calcolo di palette: a chi vanno gli avvisi e i fondi di un tono che il sito non mostra (un ripiego
+ *  calcolato solo contro questi non si vede mai, e non si segnala). Vale per la durata della chiamata sincrona a
+ *  `computePalette`, che lo rimette com'era alla fine; fuori (le `computeColorPrimary*` chiamate da sole) vale quello di serie. */
+interface ContestoCalcolo {
+    readonly diagnostica: DiagnosticaPalette;
+    fondiMuti: ReadonlySet<string>;
+}
+let contesto: ContestoCalcolo = { diagnostica: DIAGNOSTICA_DI_SERIE, fondiMuti: new Set() };
+
 /** L'intera `PaletteTokens` dal brand e dagli override, in OKLCH: fisse solo le L strutturali delle superfici. */
-export function computePalette(colorTema: string, overrides?: PaletteOverrides, toni: readonly Tono[] = ENTRAMBI): PaletteTokens {
+export function computePalette(colorTema: string, overrides?: PaletteOverrides, toni: readonly Tono[] = ENTRAMBI, diagnostica: DiagnosticaPalette = DIAGNOSTICA_DI_SERIE): PaletteTokens {
+    const prima = contesto;
+    contesto = { diagnostica, fondiMuti: new Set() };
     try {
         return calcolaPalette(colorTema, overrides, toni);
     } finally {
-        fondiMuti = new Set();
+        contesto = prima;
     }
 }
 
@@ -294,7 +335,7 @@ function calcolaPalette(colorTema: string, overrides: PaletteOverrides | undefin
     const [baseDkHex, colorSurfaceDkHex, colorSurfaceHoverDk, colorMutedBgDk, colorSubtleBgDk] = readableSurfaces('dark');
     // Il tono che il sito non mostra si calcola lo stesso (il tema Sass vuole i due), ma i suoi ripieghi non si segnalano.
     const nascosto = (['light', 'dark'] as const).find(t => !toni.includes(t));
-    if (nascosto) fondiMuti = new Set(nascosto === 'light'
+    if (nascosto) contesto.fondiMuti = new Set(nascosto === 'light'
         ? [baseLtHex, colorSurfaceLt, colorSurfaceHoverLt, colorMutedBgLt, colorSubtleBgLt]
         : [baseDkHex, colorSurfaceDkHex, colorSurfaceHoverDk, colorMutedBgDk, colorSubtleBgDk]);
 
@@ -360,7 +401,7 @@ function calcolaPalette(colorTema: string, overrides: PaletteOverrides | undefin
     // (mai a `background`), quindi il target del lift è sempre colorTema, non C_bg/H_bg.
     const colorNavBgDk = oklchToHex(liftNav(0.150), Math.min(C_t * 0.25, 0.030), H_t);
     // Prima dei testi della navbar: il ripiego di un testo si zittisce solo se il suo fondo è già fra i muti.
-    if (nascosto) fondiMuti = new Set([...fondiMuti, nascosto === 'light' ? colorNavBgLt : colorNavBgDk]);
+    if (nascosto) contesto.fondiMuti = new Set([...contesto.fondiMuti, nascosto === 'light' ? colorNavBgLt : colorNavBgDk]);
     const colorNavTextLt = navBrandPieno
         ? findContrastOnSurfaces(0, 0, [colorNavBgLt], TARGET_TEXT, 1, -0.01)
         : findContrastOnSurfaces(Math.min(C_t * 0.40, 0.040), H_t, [colorNavBgLt], TARGET_TEXT, 0.200, -0.01);
@@ -497,13 +538,11 @@ function calcolaPalette(colorTema: string, overrides: PaletteOverrides | undefin
         accentText,
     };
 
-    // Un fill "duro" può confondersi col fondo: in dev lo si segnala, mai lo si corregge. Il nome della
-    // funzione dopo il prefisso, come i ripieghi: `generate:statics` conta questi ultimi per funzione e
-    // stampa a parte gli avvisi dell'audit, che ripieghi non sono.
-    if (isDevMode()) {
-        for (const message of auditPaletteContrast(tokens, toni)) {
-            console.warn(`[ColorSystem] auditPaletteContrast: ${message}`);
-        }
+    // Un fill "duro" può confondersi col fondo: lo si segnala, mai lo si corregge. Canale a parte dai ripieghi:
+    // `generate:statics` conta questi ultimi per funzione e stampa da sé gli avvisi dell'audit, che ripieghi non sono.
+    const { onAudit } = contesto.diagnostica;
+    if (onAudit) {
+        for (const message of auditPaletteContrast(tokens, toni)) onAudit(message);
     }
 
     return tokens;
@@ -545,14 +584,154 @@ export function auditPaletteContrast(tokens: PaletteTokens, toni: readonly Tono[
     return messages;
 }
 
+/** Il colore di un'atmosfera di smoke per tono, come il CSS lo usa: il colore scelto (`'brand'`, un nome del tema, un hex)
+ *  è la tinta a cui ispirarsi, e qui se ne sposta la luminosità (hue e chroma OKLCH restano) quanto basta per 3:1 sul fondo
+ *  della pagina di quel tono, quello che risulta da `colori.sfondo` e `tinta`: lo smoke ci sta sopra, e così si vede
+ *  sempre. Un colore che regge già resta com'è (il fill del primary, per `'brand'`, regge di suo). La discrezione la dà la
+ *  `presenza`, non un colore che sparisce. Un hex con alfa tiene la sua alfa. `null` per un semantico che il design system
+ *  non sostituisce (lo smoke non lo accetta: `SmokeBuilder.colore` lo rifiuta prima) e per un nome sconosciuto. */
+export function coloreSmoke(tokens: PaletteTokens, colore: string): { lt: string; dk: string } | null {
+    let fill: { lt: string; dk: string } | null;
+    let alfa = '';
+    if (colore.startsWith('#')) {
+        const cifre = colore.slice(1);
+        const piene = cifre.length <= 4 ? [...cifre].map(c => c + c).join('') : cifre;
+        alfa = piene.slice(6, 8);
+        fill = { lt: `#${piene.slice(0, 6)}`, dk: `#${piene.slice(0, 6)}` };
+    } else if (colore === 'brand' || colore === 'primary') {
+        fill = { lt: tokens.colorPrimary, dk: tokens.colorPrimaryFillDk };
+    } else if (colore === 'secondary') {
+        fill = { lt: tokens.colorSecondaryLt, dk: tokens.colorSecondaryDk };
+    } else if (colore === 'info' || colore === 'success' || colore === 'warning' || colore === 'danger') {
+        // Solo se la palette lo sostituisce: quello di Bootstrap lo smoke non lo accetta (`SmokeBuilder.colore`).
+        const hex = colore === 'info' ? tokens.colorInfo : tokens.coloriSemantici[colore];
+        fill = hex ? { lt: hex, dk: hex } : null;
+    } else {
+        const hex = tokens.coloriNuovi[colore];
+        fill = hex ? { lt: hex, dk: hex } : null;
+    }
+    if (!fill) return null;
+    return { lt: visibileSu(fill.lt, tokens.colorBaseLt) + alfa, dk: visibileSu(fill.dk, tokens.colorBaseDk) + alfa };
+}
+
+/** Il picco di opacità di un pixel dello smoke a `presenza`: dove gli sbuffi si sovrappongono, con profondità e respiro in
+ *  fase, un pixel va oltre la presenza. Misurato sulle quattro atmosfere (90 s, due schermi, tre densità) il picco sta sotto
+ *  `1 − (1 − presenza)^k` con k fino a 3,5 (la bruma: 0.05 → 0.17, 0.5 → 0.88). L'esponente 5 (0.5 → 0.97) lascia margine a
+ *  ciò che una misura su un tempo e uno schermo finiti non vede: un velo un poco più coprente costa meno di un testo che
+ *  sparisce. */
+export function piccoSmoke(presenza: number): number {
+    return 1 - (1 - Math.min(1, Math.max(0, presenza))) ** 5;
+}
+
+/** I testi che il velo tiene leggibili, per tono: corpo, titoli, testo attenuato, link, il primary come testo (`.text-primary`,
+ *  un titolo nel colore del brand: sopra lo smoke del brand è il caso peggiore) e la variante da testo di ogni accento
+ *  (`.text-secondary`, `.text-info`, i colori di palette). */
+function testiDelVelo(tokens: PaletteTokens, lt: boolean): string[] {
+    const accenti = Object.values(tokens.accentText).map(a => (lt ? a.lt : a.dk));
+    return lt
+        ? [tokens.colorSurfaceTextLt, tokens.colorHeadingLt, tokens.colorMutedTextLt, tokens.colorLinkLt, tokens.colorPrimaryFgLt, ...accenti]
+        : [tokens.colorSurfaceTextDk, tokens.colorHeadingDk, tokens.colorMutedTextDk, tokens.colorLinkDk, tokens.colorPrimaryFgDk, ...accenti];
+}
+
+/** Quanto copre `.velo-sfondo` (in %) sopra lo smoke di colore `smoke` (quello di `coloreSmoke` nel tono, con l'eventuale
+ *  alfa) e `presenza`, per tono: la copertura più bassa, mai sotto il 75% di serie, che tiene ogni testo di `testiDelVelo` a
+ *  4.5:1 su ogni fondo fra la pagina nuda e il picco dello smoke (`piccoSmoke`), non solo al picco: una nuvola a metà può
+ *  avvicinarsi al testo più di una piena. Un colore che già sul fondo nudo non arriva a 4.5:1 (un colore duro) chiede al
+ *  velo solo quello che ha sul fondo: il resto lo segnalano gli avvisi del build. Le mescolanze sono nei canali sRGB, come
+ *  `color-mix(in srgb)` del velo e la composizione del canvas. */
+export function veloSmoke(tokens: PaletteTokens, smoke: { lt: string; dk: string }, presenza: number): { lt: number; dk: number } {
+    const copertura = (fondoHex: string, coloreHex: string, testi: readonly string[]): number => {
+        const cifre = coloreHex.replace('#', '');
+        const alfaColore = cifre.length === 8 ? parseInt(cifre.slice(6, 8), 16) / 255 : 1;
+        const picco = piccoSmoke(presenza * alfaColore);
+        const fondo = canali(fondoHex), colore = canali(coloreHex);
+        // I fondi che lo smoke dà, dalla pagina nuda al picco, a passi fissi d'opacità (non una frazione del picco: a una presenza
+        // più alta i campioni cadrebbero altrove, e una nuvola a metà strada sfuggirebbe). Il velo `c` li riporta verso il fondo.
+        const passi = Math.max(1, Math.ceil(picco / PASSO_FONDO));
+        const scarti = Array.from({ length: passi + 1 }, (_, k) => {
+            const a = (picco * k) / passi;
+            return [0, 1, 2].map(i => a * (colore[i] - fondo[i]));
+        });
+        const richiesti = testi.map(testo => {
+            const lt = calcLuminance(testo);
+            return [lt, Math.min(MIN_TEXT_CONTRAST, rapporto(lt, luminanzaCanali(fondo)))] as const;
+        });
+        const regge = (c: number): boolean => {
+            const resta = 1 - c / 100;
+            return scarti.every(scarto => {
+                const l = luminanzaCanali([0, 1, 2].map(i => fondo[i] + resta * scarto[i]));
+                return richiesti.every(([lt, richiesto]) => rapporto(lt, l) >= richiesto - 0.005);
+            });
+        };
+        for (let c = VELO_MINIMO; c < 100; c++) if (regge(c)) return c;
+        return 100;
+    };
+    return {
+        lt: copertura(tokens.colorBaseLt, smoke.lt, testiDelVelo(tokens, true)),
+        dk: copertura(tokens.colorBaseDk, smoke.dk, testiDelVelo(tokens, false)),
+    };
+}
+
+/** Il passo d'opacità fra un fondo e l'altro che `veloSmoke` prova: un centesimo. */
+const PASSO_FONDO = 0.01;
+
+/** I canali sRGB 0–255 di un hex (l'alfa, se c'è, si ignora). */
+function canali(hex: string): number[] {
+    const { r, g, b } = hexToRgb(hex);
+    return [r, g, b];
+}
+
+/** La luminanza relativa WCAG di tre canali sRGB 0–255, anche non interi (una mescolanza non arrotondata, come `color-mix`). */
+function luminanzaCanali([r, g, b]: readonly number[]): number {
+    return 0.2126 * toLinearChannel(r / 255) + 0.7152 * toLinearChannel(g / 255) + 0.0722 * toLinearChannel(b / 255);
+}
+
+/** Il rapporto di contrasto WCAG fra due luminanze. */
+function rapporto(a: number, b: number): number {
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+/** La copertura di serie di `.velo-sfondo` (`_utilities.scss`), anche sopra un'immagine: il calcolo sullo smoke la alza, mai la abbassa. */
+const VELO_MINIMO = 75;
+
+/** `hex` se regge 3:1 su `fondo`, altrimenti la luminosità OKLCH più vicina che ci arriva, con la stessa tinta: a ogni
+ *  luminosità la saturazione scende solo quanto serve a restare un colore che lo schermo mostra (un giallo scurito diventa
+ *  un oliva, non il marrone che darebbe il taglio dei canali). Nessuna luminosità basta: il nero o il bianco, il migliore. */
+function visibileSu(hex: string, fondo: string): string {
+    if (calcContrastRatio(hex, fondo) >= MIN_UI_CONTRAST) return hex;
+    const [L0, C0, H] = hexToOklch(hex);
+    // Dalla luminosità del colore verso i due estremi, un passo alla volta: la prima che regge è la più vicina.
+    for (let passo = 1; passo <= 100; passo++) {
+        for (const L of [L0 - passo / 100, L0 + passo / 100]) {
+            if (L < 0 || L > 1) continue;
+            const candidato = oklchToHex(L, chromaMostrabile(L, C0, H), H);
+            if (calcContrastRatio(candidato, fondo) >= MIN_UI_CONTRAST) return candidato;
+        }
+    }
+    return calcContrastRatio('#000000', fondo) >= calcContrastRatio('#ffffff', fondo) ? '#000000' : '#ffffff';
+}
+
+/** La saturazione più alta, fino a `C`, che a luminosità `L` e tinta `H` lo schermo (sRGB) mostra senza tagliare i canali:
+ *  il colore ottenuto, riletto, ha ancora quella saturazione. Ricerca binaria, una dozzina di passi. */
+function chromaMostrabile(L: number, C: number, H: number): number {
+    const mostrabile = (c: number): boolean => Math.abs(hexToOklch(oklchToHex(L, c, H))[1] - c) < 0.006;
+    if (mostrabile(C)) return C;
+    let basso = 0, alto = C;
+    for (let i = 0; i < 12; i++) {
+        const medio = (basso + alto) / 2;
+        if (mostrabile(medio)) basso = medio; else alto = medio;
+    }
+    return basso;
+}
+
 /** WCAG 1.4.3 (≥4.5:1): testo e titoli sulle cinque superfici di ogni tono in `toni` (quelli mostrati dal
  *  sito). Serve a `colori.testo`, che li sostituisce senza ricerca di contrasto: i calcolati reggono per
  *  costruzione. Solo segnalazione, come `auditPaletteContrast`; la stampa `generate:statics`. */
 export function auditTextContrast(tokens: PaletteTokens, toni: readonly Tono[]): string[] {
     const messages: string[] = [];
-    const tones: ['light' | 'dark', string[], string, string][] = [
-        ['light', [tokens.colorBaseLt, tokens.colorSurfaceLt, tokens.colorSurfaceHoverLt, tokens.colorMutedBgLt, tokens.colorSubtleBgLt], tokens.colorSurfaceTextLt, tokens.colorHeadingLt],
-        ['dark', [tokens.colorBaseDk, tokens.colorSurfaceDk, tokens.colorSurfaceHoverDk, tokens.colorMutedBgDk, tokens.colorSubtleBgDk], tokens.colorSurfaceTextDk, tokens.colorHeadingDk],
+    const tones: [Tono, string[], string, string][] = [
+        ['light', superficiDi(tokens, 'light'), tokens.colorSurfaceTextLt, tokens.colorHeadingLt],
+        ['dark', superficiDi(tokens, 'dark'), tokens.colorSurfaceTextDk, tokens.colorHeadingDk],
     ];
     for (const [tone, surfaces, text, heading] of tones) {
         if (!toni.includes(tone)) continue;
@@ -568,10 +747,10 @@ export function auditTextContrast(tokens: PaletteTokens, toni: readonly Tono[]):
 }
 
 /** Minimo WCAG 1.4.3 (AA) per il testo di corpo. */
-const MIN_TEXT_CONTRAST = 4.5;
+export const MIN_TEXT_CONTRAST = 4.5;
 
 /** Minimo WCAG 1.4.11 per i confini di componenti UI (bordi, fill contro lo sfondo). */
-const MIN_UI_CONTRAST = 3.0;
+export const MIN_UI_CONTRAST = 3.0;
 
 /** `hex` se ha già contrasto ≥ `target` su tutte le `surfaces`, altrimenti la stessa tinta spostata in L quanto basta (`findContrastOnSurfaces`). */
 function keepOnSurfaces(hex: string, surfaces: string[], target: number, step: number): string {
@@ -641,13 +820,11 @@ function searchOpposite(C: number, H: number, fromL: number, step: number, ok: (
     return null;
 }
 
-/** I fondi di un tono che il sito non mostra (`computePalette` con `toni`): un ripiego calcolato solo contro questi non si
- *  vede mai, e non si segnala. */
-let fondiMuti: ReadonlySet<string> = new Set();
-
-/** Segnala in dev un ripiego su nero o bianco, salvo che i fondi su cui è stato cercato siano tutti di un tono nascosto. */
+/** Segnala un ripiego su nero o bianco, salvo che i fondi su cui è stato cercato siano tutti di un tono nascosto. Il messaggio
+ *  comincia col nome della funzione che ha ripiegato: è quello che riceve `onRipiego`. */
 function ripiego(fondi: readonly string[], messaggio: string): void {
-    if (isDevMode() && !fondi.every(f => fondiMuti.has(f))) console.warn(`[ColorSystem] ${messaggio}`);
+    if (fondi.every(f => contesto.fondiMuti.has(f))) return;
+    contesto.diagnostica.onRipiego?.(/^\w+/.exec(messaggio)?.[0] ?? '', messaggio);
 }
 
 /** Primo piano OKLCH(L, C, H) con contrasto ≥ `target` su TUTTE le `surfaces` (testo, titoli, bordo: stanno sopra ognuna). Parte da `startL` (tenuto se già basta) e cerca prima nella direzione di `step` (più scuro in light, più chiaro in dark), poi in quella opposta: con `vividezza` alta le superfici convergono sulla lucentezza del brand e il primo piano deve poterle scavalcare. Nessuna L conforme: nero o bianco, il migliore sul caso peggiore. */

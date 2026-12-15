@@ -39,13 +39,34 @@ export default defineConfig(
       "@angular-eslint/use-lifecycle-interface": "warn",
       "@angular-eslint/no-empty-lifecycle-method": "warn",
 
-      // Compliance: nessun accesso DIRETTO al Web Storage. Tutto deve passare dall'API gated dal
-      // consenso (CookieConsentService.set/get/remove), così la persistenza è sempre categorizzata,
-      // censita in policy e pulita alla revoca. Eccezioni gestite sotto (service + auth infra).
+      // Compliance: nessun accesso DIRETTO a ciò che scrive sul dispositivo (Web Storage, cookie,
+      // IndexedDB, Cache Storage, Service Worker). Tutto deve passare dall'API gated dal consenso
+      // (CookieConsentService.set/get/remove), così la persistenza è sempre categorizzata, censita in
+      // policy e pulita alla revoca. Eccezioni gestite sotto (il servizio del consenso e i suoi moduli).
       "no-restricted-globals": [
         "error",
         { name: "localStorage", message: "Usa CookieConsentService.set/get/remove (gated dal consenso + censito in policy)." },
         { name: "sessionStorage", message: "Usa CookieConsentService.set/get/remove (gated dal consenso + censito in policy)." },
+        { name: "indexedDB", message: "IndexedDB scrive sul dispositivo: censisci la voce in CONSENT_MAP e aprilo solo a consenso dato (CookieConsentService.isCategoryAccepted)." },
+        { name: "caches", message: "La Cache Storage scrive sul dispositivo: la gestisce il servizio del consenso col Service Worker." },
+      ],
+      "no-restricted-properties": [
+        "error",
+        { object: "window", property: "localStorage", message: "Usa CookieConsentService.set/get/remove (gated dal consenso + censito in policy)." },
+        { object: "window", property: "sessionStorage", message: "Usa CookieConsentService.set/get/remove (gated dal consenso + censito in policy)." },
+        { object: "window", property: "indexedDB", message: "IndexedDB scrive sul dispositivo: censisci la voce in CONSENT_MAP e aprilo solo a consenso dato." },
+        { object: "window", property: "caches", message: "La Cache Storage scrive sul dispositivo: la gestisce il servizio del consenso col Service Worker." },
+        { object: "navigator", property: "serviceWorker", message: "Il Service Worker lo registra e lo toglie il servizio del consenso (TechnicalOptional)." },
+      ],
+      // `document.cookie`, anche dal DOCUMENT iniettato (`this.document.cookie`): un selettore, perché
+      // `no-restricted-properties` guarda solo il nome dell'oggetto e su `cookie` da solo prenderebbe
+      // anche proprietà che non c'entrano.
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "MemberExpression[property.name='cookie']:matches([object.name='document'], [object.property.name='document'])",
+          message: "Usa CookieConsentService.set/get/remove: document.cookie salta il gate del consenso.",
+        },
       ],
     },
   },
@@ -77,13 +98,15 @@ export default defineConfig(
     },
   },
 
-  // ── Eccezioni alla guardia Web Storage ────────────────────────────────────
-  // Solo il dispatcher del consenso tocca lo storage grezzo; tutto il resto, sessione compresa,
-  // passa dall'API gated.
+  // ── Eccezioni alla guardia dello storage ──────────────────────────────────
+  // Solo il servizio del consenso e i suoi due moduli toccano lo storage grezzo e il Service Worker;
+  // tutto il resto, sessione compresa, passa dall'API gated.
   {
     files: [
       "**/core/engine/services/cookie-consent.service.ts",
+      "**/core/engine/services/cookie/consent-storage.ts",
+      "**/core/engine/services/cookie/service-worker-lifecycle.ts",
     ],
-    rules: { "no-restricted-globals": "off" },
+    rules: { "no-restricted-globals": "off", "no-restricted-properties": "off", "no-restricted-syntax": "off" },
   }
 );

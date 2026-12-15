@@ -1,9 +1,14 @@
 @use 'lib';
 
-/* Anello di focus solo da tastiera; al click/tap niente indicatore (specificità 0, i componenti lo sovrascrivono). */
+/* Anello di focus solo da tastiera; al click/tap niente indicatore. L'anello ha la specificità di una classe (vince sugli
+   stili per elemento, come `[type="search"] { outline-offset }` di Bootstrap); lo smusso dei bordi invece ha specificità 0:
+   come `:focus-visible` (0,1,0) vinceva per ordine su `.btn`, `.form-control`, `.rounded-pill` e toglieva la forma ai controlli. */
 :focus-visible {
     outline: var(--bs-focus-ring-width) solid var(--tone-focus-color);
     outline-offset: var(--focusRingOffset);
+}
+
+:where(:focus-visible) {
     border-radius: 2px;
 }
 

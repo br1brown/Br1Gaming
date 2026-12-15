@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { Component, input, output } from '@angular/core';
 import { BusyIconComponent } from '../busy-icon/busy-icon.component';
+import { FullWidthHostDirective } from '../base/full-width-host.directive';
 
 /** Il colore dell'icona accesa (variante `icon`): il «text-emphasis» di Bootstrap, che resta leggibile su ogni superficie e in entrambi i toni. */
 export type ToggleIconTone = 'warning' | 'danger' | 'primary' | 'success' | 'info' | 'secondary';
@@ -19,41 +20,40 @@ export type ToggleIconTone = 'warning' | 'danger' | 'primary' | 'success' | 'inf
 @Component({
     selector: 'app-toggle-icon',
     imports: [BusyIconComponent],
-    changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         @if (variant() === 'button') {
             <button type="button" class="btn btn-outline-secondary btn-touch" [class.w-100]="fullWidth()" [class.active]="active()"
-                    [attr.aria-pressed]="pressed()" [disabled]="loading() || disabled()" [attr.aria-busy]="loading() || null"
+                    [attr.aria-pressed]="pressed()" [disabled]="disabled()" [class.disabled]="loading()" [attr.aria-disabled]="loading() || null" [attr.aria-busy]="loading() || null"
                     [attr.title]="showLabel() ? null : name()" [attr.aria-label]="showLabel() ? null : name()"
-                    [attr.tabindex]="tabbable() ? null : -1" (click)="toggle.emit(!active())">
+                    [attr.tabindex]="tabbable() ? null : -1" (click)="onClick()">
                 <app-busy-icon [glyph]="icon()" [busy]="loading()" />
                 @if (showLabel()) { <span>{{ name() }}</span> }
             </button>
         } @else {
             <button type="button" class="btn btn-touch btn-link p-0 toggle-icon" [class.toggle-icon--on]="active()"
                     [style.--toggle-icon-color]="'var(--bs-' + tone() + '-text-emphasis)'"
-                    [attr.aria-pressed]="pressed()" [disabled]="loading() || disabled()" [attr.aria-busy]="loading() || null"
-                    [attr.aria-label]="name()" [attr.title]="name()" [attr.tabindex]="tabbable() ? null : -1" (click)="toggle.emit(!active())">
+                    [attr.aria-pressed]="pressed()" [disabled]="disabled()" [class.disabled]="loading()" [attr.aria-disabled]="loading() || null" [attr.aria-busy]="loading() || null"
+                    [attr.aria-label]="name()" [attr.title]="name()" [attr.tabindex]="tabbable() ? null : -1" (click)="onClick()">
                 <app-busy-icon [glyph]="icon()" [busy]="loading()" />
             </button>
         }
     `,
     styles: [`
         /* Spento: solo il contorno del glifo (la Font Awesome «regular» non è caricata). Acceso: pieno, nel colore dell'interruttore. */
-        .toggle-icon { --toggle-icon-color: var(--bs-secondary-color); min-width: var(--touchTarget); text-decoration: none; color: var(--bs-secondary-color); }
-        .toggle-icon ::ng-deep i { font-size: 1.25rem; color: transparent; -webkit-text-stroke: 1.5px var(--bs-secondary-color); }
+        .toggle-icon { --toggle-icon-color: var(--bs-secondary-color); --toggle-icon-stroke: 1.5px; min-width: var(--touchTarget); text-decoration: none; color: var(--bs-secondary-color); }
+        .toggle-icon ::ng-deep i { font-size: var(--iconSize-md); color: transparent; -webkit-text-stroke: var(--toggle-icon-stroke) var(--bs-secondary-color); }
         .toggle-icon--on, .toggle-icon--on:hover { color: var(--toggle-icon-color); }
         .toggle-icon--on ::ng-deep i { color: var(--toggle-icon-color); -webkit-text-stroke: 0; }
         /* Contrasto elevato: il sistema forzerebbe il colore del glifo e spento e acceso sarebbero uguali; contorno e pieno restano, nei colori di sistema. */
         @media (forced-colors: active) {
-            .toggle-icon ::ng-deep i { forced-color-adjust: none; color: transparent; -webkit-text-stroke: 1.5px ButtonText; }
+            .toggle-icon ::ng-deep i { forced-color-adjust: none; color: transparent; -webkit-text-stroke: var(--toggle-icon-stroke) ButtonText; }
             .toggle-icon--on ::ng-deep i { color: Highlight; -webkit-text-stroke: 0; }
             .toggle-icon:disabled ::ng-deep i { -webkit-text-stroke-color: GrayText; }
             .toggle-icon--on:disabled ::ng-deep i { color: GrayText; }
         }
     `],
     // A tutta larghezza l'host diventa block, così il `w-100` del bottone riempie davvero il padre.
-    host: { '[class.d-inline-block]': '!fullWidth()', '[class.d-block]': 'fullWidth()' },
+    hostDirectives: [{ directive: FullWidthHostDirective, inputs: ['fullWidth'] }],
 })
 export class ToggleIconComponent {
     /** Classi Font Awesome del glifo, piene (es. `fa-solid fa-star`). */
@@ -76,6 +76,12 @@ export class ToggleIconComponent {
 
     /** Lo stato che si chiede: l'opposto di `active`. Non cambia niente da solo. */
     readonly toggle = output<boolean>();
+
+    /** Durante il lavoro il bottone resta abilitato (`aria-disabled`: `disabled` toglierebbe il focus a chi l'ha premuto
+     *  da tastiera), quindi il click si ferma qui. */
+    protected onClick(): void {
+        if (!this.loading()) this.toggle.emit(!this.active());
+    }
 
     protected name(): string { return this.active() && this.activeLabel() ? this.activeLabel() : this.label(); }
 

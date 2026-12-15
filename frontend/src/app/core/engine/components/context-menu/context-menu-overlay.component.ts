@@ -45,7 +45,7 @@ export class ContextMenuOverlayComponent {
         .withWrap()
         .withHomeAndEnd();
 
-    /** Sposta il focus al primo menuitem abilitato, dopo che le voci sono state disegnate. */
+    /** Sposta il focus al primo menuitem (anche se disabilitato: le voci disabilitate restano nel giro, vedi `itemEls`), dopo che le voci sono state disegnate. */
     focusFirst(): void {
         afterNextRender(() => this.keyManager.setFirstItemActive(), { injector: this.injector });
     }

@@ -2,6 +2,7 @@ import { ANGOLI_TIERS, OMBRA_TIERS, tonoFisso, type Aspetto, type OgTipo } from 
 import type { PaletteTokens } from './color-system';
 import { choiceKey, type ResolvedFontChoice } from './font-system';
 import { calcContrastRatio, getReadableTextColor, mixHexColors } from './utils/color';
+import { isRtlLang } from './utils/lang-tag';
 
 /** Il tono di un'og:image: un'immagine non ha `prefers-color-scheme`, quindi ne sceglie uno. */
 export type OgTono = 'light' | 'dark';
@@ -134,11 +135,10 @@ export function tipoDaCodice(codice: string | undefined): OgTipo {
     return (Object.entries(CODICE_TIPO).find(([, c]) => c === codice)?.[0] as OgTipo | undefined) ?? 'scheda';
 }
 
-/** Lingue che si scrivono da destra a sinistra: l'og:image specchia le impaginazioni ancorate a un lato. */
-const LINGUE_RTL = new Set(['ar', 'he', 'fa', 'ur', 'yi', 'ps', 'dv', 'sd', 'ug', 'ckb']);
-
+/** Lingua che si scrive da destra a sinistra (la lista dell'Engine, `isRtlLang`): l'og:image specchia le impaginazioni
+ *  ancorate a un lato. Accetta anche il trattino basso (`ar_EG`), come i locale di Open Graph. */
 export function isRtl(lang: string): boolean {
-    return LINGUE_RTL.has(lang.toLowerCase().split(/[-_]/)[0]);
+    return isRtlLang(lang.replace(/_/g, '-'));
 }
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });

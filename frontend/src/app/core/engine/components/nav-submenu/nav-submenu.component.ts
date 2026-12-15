@@ -8,12 +8,8 @@ import { NavMenuState } from '../../nav-menu-state';
 import { injectIsBrowser } from '../../utils/platform';
 import { injectUniqueId } from '../../services/unique-id.service';
 import { injectDismiss } from '../../utils/dismiss';
-
-/** Margine dal bordo inferiore del viewport quando si calcola il tetto d'altezza del flyout. */
-const SUBMENU_VIEWPORT_MARGIN = 16;
-/** Sotto questa soglia non ha senso comprimere oltre: meglio uno scroll leggibile (poche righe
- *  visibili + indicazione che continua) che un pannello schiacciato a un dito di altezza. */
-const SUBMENU_MIN_HEIGHT = 160;
+import { isNavTreeActive } from '../nav-link/nav-active';
+import { setPanelMaxHeight } from '../nav-dropdown/panel-height';
 
 /** Gruppo di navigazione dal secondo livello in giù, a disclosure: il toggle apre e chiude, Escape
  *  chiude il più interno e lascia il focus sul suo toggle. Desktop: flyout (destra, o ribaltato se
@@ -57,15 +53,7 @@ export class NavSubmenuComponent {
     /** Chiave `track` per il template — vedi doc su `navLinkKey` in shell-nav.ts. */
     readonly navLinkKey = navLinkKey;
 
-    readonly isActive = computed(() => this.hasActiveDescendant(this.item().children));
-
-    /** True se una qualsiasi foglia interna del sottoalbero è la rotta corrente. */
-    private hasActiveDescendant(children: NavLink[]): boolean {
-        return children.some(child =>
-            isNavGroup(child)
-                ? this.hasActiveDescendant(child.children)
-                : !child.isExternal && this.isPathActive(child.path));
-    }
+    readonly isActive = computed(() => isNavTreeActive(this.item().children, this.isPathActive));
 
     private readonly toggleEl = viewChild<ElementRef<HTMLElement>>('toggleEl');
 
@@ -126,8 +114,6 @@ export class NavSubmenuComponent {
         const rect = root.getBoundingClientRect();
         const spaceRight = window.innerWidth - rect.right;
         this.flipLeft.set(spaceRight < (panel.offsetWidth || 220));
-
-        const available = window.innerHeight - rect.top - SUBMENU_VIEWPORT_MARGIN;
-        panel.style.setProperty('--submenu-max-height', `${Math.max(available, SUBMENU_MIN_HEIGHT)}px`);
+        setPanelMaxHeight(panel, rect.top, '--submenu-max-height');
     }
 }

@@ -17,8 +17,11 @@ export interface LooseNumberOptions {
 
 const isEmpty = (v: unknown): boolean => v === null || v === undefined || (typeof v === 'string' && v.trim() === '');
 
-/** Solo testo e numeri si leggono: un oggetto o un array «40» non è un campo di testo. */
-const asText = (v: unknown): string | null => typeof v === 'string' ? v.trim() : typeof v === 'number' && Number.isFinite(v) ? String(v) : null;
+/** Solo testo si legge: un oggetto o un array «40» non è un campo di testo (un numero lo gestisce chi chiama, senza rileggerlo). */
+const asText = (v: unknown): string | null => typeof v === 'string' ? v.trim() : null;
+
+/** Un numero è già un numero: non si trasforma in testo per rileggerlo (`String(1.234)` letto all'italiana darebbe 1234, `String(1e-7)` NaN). */
+const finiteOrNaN = (v: number): number => Number.isFinite(v) ? v : Number.NaN;
 
 /** Il separatore di migliaia e quello dei decimali nella lingua (solo `.` o `,`: gli spazi si tolgono prima di leggere). */
 function separators(locale: string): { group: '.' | ','; decimal: '.' | ',' } {
@@ -42,14 +45,18 @@ const groupedInteger = (group: string): RegExp => new RegExp(`^[1-9]\\d{0,2}(?:$
  */
 export function parseLooseInteger(text: unknown, options: Pick<LooseNumberOptions, 'locale'> = {}): number | null {
     if (isEmpty(text)) return null;
+    if (typeof text === 'number') return Number.isInteger(text) ? text : Number.NaN;
     const raw = asText(text);
     if (raw === null) return Number.NaN;
-    if (groupedInteger(separators(options.locale ?? 'it').group).test(raw)) return Number(raw.replace(/[.,]/g, ''));
+    const grouped = groupedInteger(separators(options.locale ?? 'it').group);
+    if (grouped.test(raw)) return Number(raw.replace(/[.,]/g, ''));
+    // Fra parole, la cifra può essere anche raggruppata («circa 1.000», «1.000 posti»), col separatore di migliaia della lingua.
     const parts = raw.split(/\s+/);
-    const numbers = parts.filter(p => /^[~≈]?\d{1,9}\+?$/.test(p));
+    const isNumber = (p: string): boolean => /^[~≈]?\d{1,9}\+?$/.test(p) || grouped.test(p.replace(/^[~≈]|\+$/g, ''));
+    const numbers = parts.filter(isNumber);
     const others = parts.filter(p => !numbers.includes(p));
     if (numbers.length !== 1 || !others.every(p => /^[\p{L}.,:;'’()-]+$/u.test(p))) return Number.NaN;
-    return Number(numbers[0].replace(/[~≈+]/g, ''));
+    return Number(numbers[0].replace(/[~≈+.,]/g, ''));
 }
 
 /**
@@ -58,6 +65,7 @@ export function parseLooseInteger(text: unknown, options: Pick<LooseNumberOption
  */
 export function parseLooseDecimal(text: unknown, options: LooseNumberOptions | boolean = {}): number | null {
     if (isEmpty(text)) return null;
+    if (typeof text === 'number') return finiteOrNaN(text);
     const raw = asText(text);
     if (raw === null) return Number.NaN;
     const opts: LooseNumberOptions = typeof options === 'boolean' ? { thousands: options } : options;   // la vecchia forma: il secondo argomento era `thousands`
@@ -101,11 +109,14 @@ export function parseLooseDecimal(text: unknown, options: LooseNumberOptions | b
  */
 export function parseLooseCoordinate(text: unknown): number | null {
     if (isEmpty(text)) return null;
+    if (typeof text === 'number') return finiteOrNaN(text);
     const raw = asText(text);
     if (raw === null) return Number.NaN;
     const direction = /\s*([nNeEsSwW])$/.exec(raw)?.[1]?.toLowerCase();
-    const n = parseLooseDecimal(direction ? raw.replace(/\s*[nNeEsSwW]$/, '') : raw, { thousands: false });
+    const rest = direction ? raw.replace(/\s*[nNeEsSwW]$/, '') : raw;
+    if (direction && rest.trim() === '') return Number.NaN;   // una direzione senza numero («N») non è un campo vuoto
+    const n = parseLooseDecimal(rest, { thousands: false });
     if (n === null || Number.isNaN(n)) return n;
-    if (direction === 's' || direction === 'w') return n > 0 ? -n : Number.NaN;   // «-44.5 S» è contraddittorio
+    if (direction === 's' || direction === 'w') return n > 0 ? -n : n === 0 ? 0 : Number.NaN;   // «0 S» è lo zero; «-44.5 S» è contraddittorio
     return n;
 }

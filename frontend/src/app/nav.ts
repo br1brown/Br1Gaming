@@ -1,8 +1,10 @@
 import type { ShellNavResolver } from './core/engine/shell-nav';
 import { FooterField } from './core/engine/footer-content';
+import { detectSocialKey } from './core/engine/components/social-link/social-networks';
 import { PageType } from './site';
 
 // Navigazione di header/footer: dato, non struttura del sito (per questo vive qui e non in
+// site.ts, che descrive le pagine e le rotte).
 // Provider di default, sincrono (nessuna API), con lo stesso builder addPage/addLink/addGroup che userebbe un resolver `async`:
 // un menu dipendente da un'API la richiami con api = inject(ApiService);
 export const navResolver: ShellNavResolver = {
@@ -37,7 +39,7 @@ export const navResolver: ShellNavResolver = {
             // I social non sono un FooterField: sono una scelta del progetto, non un dato che
             // l'engine può "indovinare" di voler mostrare per intero — qui filtriamo ctx.identity
             // (già risolta dall'engine, nessun fetch in più) sul solo profilo LinkedIn.
-            const linkedin = ctx.identity?.social?.find(s => s.url.includes('linkedin.com'));
+            const linkedin = ctx.identity?.social?.find(s => detectSocialKey(s.url) === 'linkedin');
             if (linkedin) g.addSocialLink(linkedin.url, linkedin.name);
         });
     },

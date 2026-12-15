@@ -4,6 +4,7 @@ import { injectIsPathActive } from '../../utils/route-active';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { NavLink } from '../../shell-nav';
 import { NuovaSchedaDirective } from '../../directives/new-tab.directive';
+import { isNavLeafActive } from './nav-active';
 
 /** Atomo presentazionale per il singolo link di navigazione, con i tre rami: esterno (`<a href
  *  appNuovaScheda>`), rotta corrente (`<span aria-current="page">`, non
@@ -25,7 +26,7 @@ export class NavLinkComponent {
     /** Notifica il click su un elemento navigabile (esterno/interno). Lo span attivo non emette. */
     readonly linkClick = output<void>();
 
-    readonly isActive = computed(() => !this.link().isExternal && this.isPathActive(this.link().path));
+    readonly isActive = computed(() => isNavLeafActive(this.link(), this.isPathActive));
 
     readonly resolvedClass = computed(() => {
         const base = this.cssClass();

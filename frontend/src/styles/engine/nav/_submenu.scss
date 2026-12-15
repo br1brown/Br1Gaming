@@ -21,12 +21,12 @@
 .navbar .dropdown-submenu.active > .submenu-toggle {
     font-weight: 700;
     text-decoration: underline;
-    text-decoration-thickness: 0.14rem;
-    text-underline-offset: 0.2rem;
+    text-decoration-thickness: var(--navSottolineatura);
+    text-underline-offset: var(--navSottolineaturaOffset);
     color: inherit;
 }
 
-@media (min-width: #{lib.$bp-md}) {
+@include lib.da(lib.$bp-md) {
     /* Desktop: flyout laterale ancorato alla riga, apre a destra di default. */
     .dropdown-submenu {
         position: relative;
@@ -73,7 +73,7 @@
        il solo focus non lo apre, il toggle sì (disclosure). */
     .dropdown-submenu.expanded > .submenu-panel {
         display: block;
-        animation: navDropdownEnter var(--movimentoPannello, 0.15s) ease both;
+        animation: navDropdownEnter var(--movimentoPannello) ease both;
     }
 
     /* Caret rivolto a destra (o a sinistra se il pannello è ribaltato). */
@@ -86,7 +86,7 @@
     }
 }
 
-@media (max-width: #{lib.$bp-md - 0.02px}) {
+@include lib.sotto(lib.$bp-md) {
     /* Mobile: accordion indentato. Il pannello è statico (regola .navbar
        .dropdown-menu sopra) e l'indentazione cresce a ogni annidamento. */
     .dropdown-submenu.expanded > .submenu-panel {

@@ -50,10 +50,10 @@ export class PreviewCrypto {
     }
 
     /**
-     * Decifra il blob e ritorna il payload originale (sincrono).
-     * Throw se il blob è stato manomesso (auth tag AES-GCM invalido) o malformato.
+     * Decifra il blob e ritorna il JSON originale (sincrono), non ancora controllato: chi lo legge ne verifica la forma
+     * (`parsePayload` in og-preview.ts). Throw se il blob è stato manomesso (auth tag AES-GCM invalido) o malformato.
      */
-    static decrypt(blob: string): Record<string, string> {
+    static decrypt(blob: string): unknown {
         const key = PreviewCrypto.getKey();
         const combined = Buffer.from(blob, 'base64url');
 
@@ -70,6 +70,6 @@ export class PreviewCrypto {
         decipher.setAuthTag(tag);
         const plain = Buffer.concat([decipher.update(ct), decipher.final()]);
 
-        return JSON.parse(plain.toString('utf-8'));
+        return JSON.parse(plain.toString('utf-8')) as unknown;
     }
 }

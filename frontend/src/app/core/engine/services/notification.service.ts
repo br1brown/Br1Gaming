@@ -1,88 +1,16 @@
 import { DOCUMENT } from '@angular/common';
-import { ApplicationRef, DestroyRef, EffectRef, EnvironmentInjector, Injectable, TemplateRef, Type, createComponent, effect, inject } from '@angular/core';
-import { NavigationEnd, Router } from '@angular/router';
+import { Injectable, TemplateRef, Type, inject } from '@angular/core';
 import { AppearanceService } from './appearance.service';
 import { TranslateService } from './translate.service';
-import type { ProblemDetails } from './base-api.service';
+import { apiErrorMessageKeys, type ProblemDetails } from './base-api.service';
+import { ModalHostService, type ModalOptions, type ModalRef } from './modal-host';
 import { injectIsBrowser } from '../utils/platform';
 
+// Le modali di contenuto vivono in modal-host.ts: i tipi restano importabili da qui come prima.
+export type { ModalAction, ModalCloseReason, ModalOptions, ModalRef } from './modal-host';
+
 type SwalType = typeof import('sweetalert2').default;
-type ModalType = typeof import('bootstrap/js/src/modal.js').default;
 
-/** Un pulsante del piè di una modale (`ModalOptions.actions`): stessa forma di una voce di menu contestuale (testo, icona, funzione), più cosa fa alla modale. */
-export interface ModalAction {
-    /** Chiave i18n o testo del pulsante. */
-    label: string;
-    /** Classi di un glifo Font Awesome (`fa-solid fa-check`), facoltativo. */
-    icon?: string;
-    /** Eseguita al clic. Può essere asincrona: finché non finisce i pulsanti del piè sono disabilitati (`aria-busy`). Se risolve `false` o lancia, la modale resta aperta anche con `closes`. */
-    action?: () => void | boolean | Promise<void | boolean>;
-    /** Il pulsante chiude la modale, dopo l'azione e rispettando `canClose`. Default `false`. Senza `action` è un semplice «Annulla»/«Chiudi». */
-    closes?: boolean;
-    /** Aspetto: `primary` (azione principale), `secondary` (default), `danger`, `link`. */
-    variant?: 'primary' | 'secondary' | 'danger' | 'link';
-    /** Pulsante disabilitato quando la funzione dà `true`. Si legge in un `effect`: se legge dei signal, il pulsante li segue da solo finché la modale è aperta. */
-    disabled?: () => boolean;
-}
-
-const MODAL_ACTION_CLASS: Record<NonNullable<ModalAction['variant']>, string> = {
-    primary: 'btn-primary', secondary: 'btn-outline-secondary', danger: 'btn-danger', link: 'btn-link',
-};
-
-/** Opzioni di {@link NotificationService.modal}. */
-export interface ModalOptions {
-    /** Elemento a cui ridare il focus alla chiusura (di norma il bottone che ha aperto la modale). */
-    returnFocusTo?: HTMLElement | null;
-    /** Input iniziali di un componente (`setInput`). */
-    inputs?: Record<string, unknown>;
-    /** Prima di chiudere (Escape, click fuori, `close()`): `false` tiene la modale aperta. */
-    canClose?: () => boolean | Promise<boolean>;
-    /** `false`: Escape non chiude (il focus resta comunque intrappolato). Default `true`. */
-    escape?: boolean;
-    /** Etichetta del dialog per gli screen reader. */
-    ariaLabel?: string;
-    /** Classi Bootstrap sul `.modal-dialog`: `modal-lg`, `modal-dialog-centered`, `modal-dialog-fit`... */
-    dialogClass?: string;
-    /** `true`: niente pannello `.modal-content` (il contenuto porta la sua `.card`, o è un'immagine). */
-    bare?: boolean;
-    /** Titolo della modale (già tradotto): il servizio disegna da sé l'intestazione standard, con la X di chiusura (`.btn-close`, 44 px, «Chiudi»), e dà
-     *  al dialogo il titolo come nome (`aria-labelledby`). Il contenuto allora non scrive un suo `.modal-header`. Senza `title` né `closeButton` la modale resta com'era:
-     *  l'intestazione, se c'è, è del contenuto. Ignorato con `bare`. */
-    title?: string;
-    /** Glifo Font Awesome davanti al titolo (`fa-solid fa-pen`), decorativo. Solo con `title`. */
-    titleIcon?: string;
-    /** Pulsanti del piè, descritti come le voci di un menu contestuale (testo, icona, funzione) più `closes`: il servizio disegna il `.modal-footer` e le funzioni girano quando si preme.
-     *  Il contenuto resta il corpo della modale (`.modal-body`), senza piè scritto a mano. Ignorato con `bare`. */
-    actions?: readonly ModalAction[];
-    /** Con `title` la X c'è sempre (`false` la toglie: una modale che si chiude solo con un'azione sua). Da sola, senza `title`, `true` disegna un'intestazione con la sola X. */
-    closeButton?: boolean;
-    /** Con intestazione o piè disegnati dal servizio (`title`, `closeButton`, `actions`) il corpo scorre e intestazione e piè restano fermi (`modal-dialog-scrollable`). `false` lascia scorrere l'intera modale. Default `true`. */
-    scrollable?: boolean;
-    /** Una sola modale per chiave: se ce n'è già una aperta con la stessa `key`, `modal()` restituisce la sua maniglia invece di aprirne un'altra (un doppio clic sul bottone che apre non ne apre due).
-     *  Contenuto e opzioni della seconda chiamata si ignorano. */
-    key?: string;
-    /** Il componente (o servizio) che apre la modale: quando viene distrutto la modale si chiude da sé, senza `canClose` (`afterClosed` dice `'owner'`). Di solito `inject(DestroyRef)`. */
-    owner?: DestroyRef;
-    /** `'none'`: il focus iniziale lo mette il contenuto, o se ci prova a modale ancora nascosta il suo `[autofocus]`
-     *  (default: `[autofocus]`, `.btn-close`, primo focusabile). */
-    initialFocus?: 'auto' | 'none';
-}
-
-/** Come si è chiusa una modale (`ModalRef.afterClosed`): `action` = un pulsante di `actions` con `closes`; `closed` = `ref.close()` chiamato dal codice (di solito a lavoro finito);
- *  `dismiss` = la X, Escape o un clic fuori (l'utente ha rinunciato); `navigation` = cambio pagina; `owner` = il componente che l'aveva aperta è stato distrutto (`owner`). */
-export type ModalCloseReason = 'action' | 'closed' | 'dismiss' | 'navigation' | 'owner';
-
-/** Maniglia di una modale aperta con {@link NotificationService.modal}. */
-export interface ModalRef<T = unknown> {
-    /** Istanza del componente montato; `null` per un template. */
-    readonly instance: T | null;
-    /** Chiude rispettando `canClose`; `true` se chiusa davvero. */
-    close(): Promise<boolean>;
-    /** Risolve alla chiusura, da qualunque via (anche un cambio pagina), dicendo come (`ModalCloseReason`). */
-    readonly afterClosed: Promise<ModalCloseReason>;
-}
-
-const MODAL_FOCUS_TARGETS = '[autofocus], .btn-close, button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export interface ValidationResult {
     isValid: boolean;
@@ -108,11 +36,46 @@ const TOAST_POSITIONS: Record<ToastPosition, 'top' | 'top-start' | 'top-end' | '
 export interface ToastOptions {
     /** Dove compare il toast. Default `'top-right'`. */
     position?: ToastPosition;
-    /** Durata ms prima dell'auto-dismiss. `null` = persistente (niente timer, mostra il pulsante di chiusura). Default 3000. */
+    /** Durata ms prima dell'auto-dismiss. `null` = persistente (niente timer, mostra il pulsante di chiusura).
+     *  Default 3000 per `success`/`info`, {@link TOAST_ALERT_DURATION_MS} per `error`/`warning`. */
     durationMs?: number | null;
     /** Bottone d'azione nel toast (es. "Ripristina"): se premuto esegue `run()`. Con `keepOpen`, `false` lascia il toast aperto; una stringa aggiorna il messaggio e lo lascia aperto. */
     action?: { text: string; run: () => void | boolean | string | Promise<void | boolean | string>; keepOpen?: boolean };
+    /** Chiude il toast (o lo toglie dalla coda, se aspetta ancora) quando il segnale viene interrotto: per un toast persistente che non ha più senso (es. l'avviso di scadenza dopo un logout). */
+    signal?: AbortSignal;
+    /** All'apertura il focus va sul bottone d'azione, e alla chiusura torna dov'era: per un avviso che chiede di agire subito
+     *  (es. «Resta connesso», WCAG 2.2.1), che da tastiera sarebbe altrimenti in fondo alla pagina. Senza `action` non fa niente. */
+    focusAction?: boolean;
 }
+
+/** Il tipo (e l'icona) di un toast: una sola definizione per `toast`, `toastOnce`, le notifiche realtime e `ShareService`. */
+export type ToastIcon = 'success' | 'error' | 'info' | 'warning';
+
+/** Durata di serie di un toast d'errore o d'avviso: chi legge deve avere il tempo di leggerlo e capire cosa fare (WCAG 2.2.1),
+ *  3 secondi bastano per un «Salvato», non per un problema. Una `durationMs` passata dal chiamante vince comunque. */
+export const TOAST_ALERT_DURATION_MS = 15_000;
+const TOAST_DEFAULT_DURATION_MS = 3000;
+
+/** Classi Bootstrap dei bottoni SweetAlert: `customClass` del mixin si sostituisce per intero, non campo per campo, quindi chi ne cambia uno parte da qui. */
+const SWAL_BUTTON_CLASSES = {
+    confirmButton: 'btn btn-success',
+    cancelButton:  'btn btn-outline-secondary ms-2',
+    denyButton:    'btn btn-danger ms-2',
+} as const;
+
+/** Opzioni di {@link NotificationService.prompt}: stessa forma di `confirm`/`choose`. */
+export interface PromptOptions {
+    confirmText?: string;
+    cancelText?: string;
+    defaultValue?: string;
+    /** Senza, il valore vuoto è rifiutato con «Campo obbligatorio». */
+    validator?: (value: string) => ValidationResult;
+}
+
+/** Attributo che marca il toast persistente aperto: come un dialogo, nessun altro toast lo sostituisce. */
+const PERSISTENT_TOAST_ATTR = 'data-toast-persistente';
+/** Toast in attesa al massimo: oltre si scartano i nuovi (un flusso di notifiche durante un dialogo lungo non accumula senza fine). */
+const MAX_PENDING_TOASTS = 10;
 
 /** Configurazione di {@link NotificationService.promise}: messaggi del ciclo di vita async. */
 export interface PromiseToastConfig<T> {
@@ -133,15 +96,12 @@ export class NotificationService {
     private theme = inject(AppearanceService);
     private readonly isBrowser = injectIsBrowser();
     private readonly document = inject(DOCUMENT);
-    private readonly appRef = inject(ApplicationRef);
-    private readonly envInjector = inject(EnvironmentInjector);
-    private readonly router = inject(Router);
+    private readonly modals = inject(ModalHostService);
     private swalPromise?: Promise<SwalType>;
-    private modalPromise?: Promise<ModalType>;
     private shownOnceKeys = new Set<string>();   // chiavi già mostrate da toastOnce() in questa sessione
-    private readonly openModalHosts: HTMLElement[] = [];   // modali Bootstrap aperte, l'ultima in cima
-    private readonly modalsByKey = new Map<string, ModalRef<unknown>>();
-    private modalSeq = 0;   // id univoci per i titoli delle modali
+    /** Toast arrivati mentre era aperto un dialogo o un toast persistente: SweetAlert mostra un popup alla volta, e un toast li avrebbe distrutti
+     *  (risolvendo la loro promessa come annullata). Si mostrano, uno alla volta, appena il popup si chiude. */
+    private readonly pendingToasts: (() => void)[] = [];
 
     private loadSwal(): Promise<SwalType> | null {
         if (!this.isBrowser) return null;
@@ -163,288 +123,57 @@ export class NotificationService {
             target: this.swalTarget(),
             // Dopo un clic il focus da ridare può mancare (resta su <body>): dentro una modale torna a lei, o Escape non la chiude.
             didClose: () => {
-                const host = this.openModalHosts.at(-1);
+                const host = this.modals.topModalHost();
                 if (host?.isConnected && !host.contains(this.document.activeElement)) host.focus({ preventScroll: true });
+                if (this.pendingToasts.length) setTimeout(() => this.showPendingToast(), 0);
             },
             buttonsStyling: false,
-            // Nome della X in italiano (o nella lingua del sito): di serie SweetAlert dice «Close this dialog» in inglese.
-            // Stringhe di serie di SweetAlert («OK», «Cancel», «No», «Close this dialog»): inglese a prescindere dalla lingua del sito. Qui nella lingua corrente
+            // Stringhe di serie di SweetAlert («Cancel», «No», «Close this dialog»): inglese a prescindere dalla lingua del sito. Qui nella lingua corrente
             // (il mixin si ricrea a ogni chiamata, quindi segue un cambio lingua); chi passa i propri testi (`confirmText`…) li ha comunque vinti.
-            confirmButtonText: this.translate.translate('confermaAzione'),
+            // Il testo del bottone di conferma no: ogni `fire` dà il suo.
             denyButtonText: this.translate.translate('noAzione'),
             cancelButtonText: this.translate.translate('annullaAzione'),
             closeButtonAriaLabel: this.translate.translate('chiudiAzione'),
-            customClass: {
-                confirmButton: 'btn btn-success',
-                cancelButton:  'btn btn-outline-secondary ms-2',
-                denyButton:    'btn btn-danger ms-2',
-            },
+            customClass: { ...SWAL_BUTTON_CLASSES },
         }));
     }
 
     /** SweetAlert monta dentro la modale Bootstrap in cima, se ce n'è una: su `<body>` il focus trap
      *  della modale (in ascolto su tutto il documento) strapperebbe il focus al popup. */
     private swalTarget(): HTMLElement {
-        return this.openModalHosts.at(-1) ?? this.document.body;
+        return this.modals.topModalHost() ?? this.document.body;
     }
 
     // --- MODALI (Bootstrap) ---
 
-    private loadModal(): Promise<ModalType> | null {
-        if (!this.isBrowser) return null;
-        // Solo il componente Modal dai sorgenti ESM: il bundle intero porterebbe anche Popper.
-        return this.modalPromise ??= import('bootstrap/js/src/modal.js').then(module => module.default);
-    }
-
     /** Modale che ospita un componente o un `<ng-template>`: focus intrappolato, Escape, click fuori,
      *  scroll bloccato e focus di ritorno li dà Bootstrap. Il contenuto può chiamare `confirm`/`toast`:
-     *  il popup SweetAlert si apre dentro la modale (`swalTarget`). */
+     *  il popup SweetAlert si apre dentro la modale (`swalTarget`). Costruzione e ciclo di vita stanno in `ModalHostService`. */
     modal<T>(content: Type<T> | TemplateRef<unknown>, options: ModalOptions = {}): ModalRef<T> {
-        const open = options.key != null ? this.modalsByKey.get(options.key) : undefined;
-        if (open) return open as ModalRef<T>;
-        const host = this.document.createElement('div');
-        host.className = 'modal fade';
-        host.tabIndex = -1;
-        host.setAttribute('role', 'dialog');
-        host.setAttribute('aria-modal', 'true');
-        if (options.ariaLabel) host.setAttribute('aria-label', options.ariaLabel);
-        const dialog = this.document.createElement('div');
-        // Un titolo vuoto o di soli spazi vale come nessun titolo: un `h2` vuoto lascerebbe il dialogo senza nome.
-        const title = options.title?.trim() || undefined;
-        const drawsChrome = !options.bare && (title != null || options.closeButton != null || (options.actions?.length ?? 0) > 0);
-        dialog.className = `modal-dialog ${drawsChrome && (options.scrollable ?? true) ? 'modal-dialog-scrollable' : ''} ${options.dialogClass ?? ''}`.replace(/\s+/g, ' ').trim();
-        const slot = this.document.createElement('div');
-        slot.className = options.bare ? 'modal-content modal-content-bare' : 'modal-content';
-        dialog.appendChild(slot);
-        host.appendChild(dialog);
-
-        // Intestazione standard (`title` / `closeButton`): titolo e X sono del servizio, così tutte le modali si chiudono allo stesso modo.
-        // `close` è definita più sotto: il clic arriva a modale già costruita.
-        const wantsX = options.closeButton ?? title != null;
-        if (!options.bare && (title != null || wantsX)) {
-            const header = this.document.createElement('div');
-            header.className = 'modal-header';
-            if (title != null) {
-                const titleEl = this.document.createElement('h2');
-                titleEl.className = 'modal-title h5 mb-0';
-                titleEl.id = `modal-title-${++this.modalSeq}`;
-                if (options.titleIcon) {
-                    const icon = this.document.createElement('i');
-                    icon.className = `${options.titleIcon} me-2`;
-                    icon.setAttribute('aria-hidden', 'true');
-                    titleEl.appendChild(icon);
-                }
-                titleEl.appendChild(this.document.createTextNode(title));
-                header.appendChild(titleEl);
-                if (!options.ariaLabel) host.setAttribute('aria-labelledby', titleEl.id);
-            }
-            if (wantsX) {
-                const x = this.document.createElement('button');
-                x.type = 'button';
-                x.className = 'btn-close';
-                x.setAttribute('aria-label', this.translate.translate('chiudiAzione'));
-                x.addEventListener('click', () => void closeWith('dismiss'));
-                header.appendChild(x);
-            }
-            slot.appendChild(header);
-        }
-
-        let instance: T | null = null;
-        let view: { destroy(): void };
-        if (content instanceof TemplateRef) {
-            const embedded = content.createEmbeddedView(undefined);
-            this.appRef.attachView(embedded);
-            for (const node of embedded.rootNodes as Node[]) slot.appendChild(node);
-            view = embedded;
-        } else {
-            const ref = createComponent(content, { environmentInjector: this.envInjector });
-            for (const [name, value] of Object.entries(options.inputs ?? {})) ref.setInput(name, value);
-            this.appRef.attachView(ref.hostView);
-            // Con intestazione/piè del servizio il suo `.modal-body` deve essere figlio diretto del pannello per scorrere: l'elemento host non fa da scatola.
-            if (drawsChrome) (ref.location.nativeElement as HTMLElement).style.display = 'contents';
-            slot.appendChild(ref.location.nativeElement);
-            instance = ref.instance;
-            view = ref;
-        }
-        const effectRefs: EffectRef[] = [];
-        // Intestazione o piè del servizio e contenuto senza un suo `.modal-body`: il servizio lo avvolge, così il corpo scorre e non viene tagliato.
-        if (drawsChrome && !slot.querySelector('.modal-body')) {
-            const body = this.document.createElement('div');
-            body.className = 'modal-body';
-            for (const node of Array.from(slot.childNodes)) if (!(node instanceof HTMLElement && node.classList.contains('modal-header'))) body.appendChild(node);
-            slot.appendChild(body);
-        }
-        // Piè standard (`actions`): pulsanti, uno alla volta in azione; `closes` chiude dopo la funzione.
-        if (!options.bare && options.actions?.length) {
-            const footer = this.document.createElement('div');
-            footer.className = 'modal-footer';
-            const buttons: { el: HTMLButtonElement; action: ModalAction; off: boolean }[] = [];
-            let busy = false;
-            const sync = (b: { el: HTMLButtonElement; action: ModalAction; off: boolean }): void => { b.el.disabled = busy || b.off; };
-            const setBusy = (value: boolean): void => {
-                busy = value;
-                for (const b of buttons) { sync(b); if (value) b.el.setAttribute('aria-busy', 'true'); else b.el.removeAttribute('aria-busy'); }
-            };
-            for (const action of options.actions) {
-                const button = this.document.createElement('button');
-                button.type = 'button';
-                button.className = `btn btn-touch ${MODAL_ACTION_CLASS[action.variant ?? 'secondary']}`;
-                if (action.icon) {
-                    const icon = this.document.createElement('i');
-                    icon.className = `${action.icon} me-2`;
-                    icon.setAttribute('aria-hidden', 'true');
-                    button.appendChild(icon);
-                }
-                button.appendChild(this.document.createTextNode(this.translate.translate(action.label)));
-                button.addEventListener('click', () => {
-                    if (busy) return;
-                    void (async () => {
-                        setBusy(true);
-                        let keepOpen = false;
-                        try {
-                            keepOpen = (await action.action?.()) === false;
-                        } finally {
-                            setBusy(false);
-                        }
-                        if (action.closes && !keepOpen) void closeWith('action');
-                    })();
-                });
-                const entry = { el: button, action, off: false };
-                buttons.push(entry);
-                if (action.disabled) {
-                    const fn = action.disabled;
-                    const ref = effect(() => { entry.off = fn(); sync(entry); }, { injector: this.envInjector });
-                    effectRefs.push(ref);
-                }
-                footer.appendChild(button);
-            }
-            slot.appendChild(footer);
-        }
-
-        this.document.body.appendChild(host);
-        this.openModalHosts.push(host);
-
-        let resolveClosed!: (reason: ModalCloseReason) => void;
-        const afterClosed = new Promise<ModalCloseReason>(resolve => { resolveClosed = resolve; });
-        let reason: ModalCloseReason = 'closed';
-        let unregisterOwner: (() => void) | undefined;
-        let allowed = false;
-        let checking = false;
-        let bsModal: InstanceType<ModalType> | null = null;
-        let shown = false;
-
-        const teardown = (): void => {
-            const index = this.openModalHosts.indexOf(host);
-            if (index >= 0) this.openModalHosts.splice(index, 1);
-            // Un popup SweetAlert ancora aperto qui dentro (es. cambio pagina) sopravvive alla modale.
-            const swalContainer = host.querySelector('.swal2-container');
-            if (swalContainer) this.document.body.appendChild(swalContainer);
-            for (const ref of effectRefs) ref.destroy();
-            view.destroy();
-            bsModal?.dispose();
-            host.remove();
-            options.returnFocusTo?.focus({ preventScroll: true });
-            unregisterOwner?.();
-            releaseKey();
-            resolveClosed(reason);
-        };
-        // La key si libera appena la chiusura è decisa, non a fine animazione: chi chiude e riapre subito la stessa modale ne ottiene una nuova, non la maniglia che sta sparendo.
-        const releaseKey = (): void => { if (options.key != null && this.modalsByKey.get(options.key) === ref) this.modalsByKey.delete(options.key); };
-        const closeWith = async (why: ModalCloseReason): Promise<boolean> => {
-            if (allowed || checking || !host.isConnected) return false;
-            checking = true;
-            try {
-                if (options.canClose && !(await options.canClose())) return false;
-            } finally {
-                checking = false;
-            }
-            reason = why;
-            allowed = true;
-            releaseKey();
-            hide();
-            return true;
-        };
-        const close = (): Promise<boolean> => closeWith('closed');
-        // Chiusura imposta (cambio pagina, componente distrutto): senza `canClose`, nessuna domanda.
-        const force = (why: ModalCloseReason): void => {
-            if (!allowed) reason = why;
-            allowed = true;
-            releaseKey();
-            hide();
-        };
-        // Durante l'apertura Bootstrap ignora hide(): la modale resterebbe aperta, quindi si chiude appena aperta.
-        const hide = (): void => {
-            if (!bsModal) teardown();
-            else if (shown) bsModal.hide();
-            else host.addEventListener('shown.bs.modal', () => bsModal?.hide(), { once: true });
-        };
-
-        const ref: ModalRef<T> = { instance, close, afterClosed };
-        if (options.key != null) this.modalsByKey.set(options.key, ref as ModalRef<unknown>);
-        if (options.owner) {
-            try { unregisterOwner = options.owner.onDestroy(() => force('owner')); }
-            catch { queueMicrotask(() => force('owner')); }   // l'owner era già distrutto
-        }
-
-        const loaded = this.loadModal();
-        if (!loaded) {
-            teardown();
-            return ref;
-        }
-        void loaded.then(Modal => {
-            if (allowed) return;
-            bsModal = new Modal(host, { backdrop: true, keyboard: options.escape ?? true, focus: true });
-            // Escape, click fuori e hide(): tutto passa da qui, dove decide canClose.
-            host.addEventListener('hide.bs.modal', e => { if (!allowed) { e.preventDefault(); void closeWith('dismiss'); } });
-            host.addEventListener('hidden.bs.modal', teardown);
-            // A fine apertura Bootstrap mette il focus sulla modale: con 'none' torna dove l'ha messo il contenuto.
-            let contentFocus: HTMLElement | null = null;
-            const trackFocus = (e: FocusEvent): void => { if (e.target instanceof HTMLElement && e.target !== host) contentFocus = e.target; };
-            host.addEventListener('focusin', trackFocus);
-            host.addEventListener('shown.bs.modal', () => {
-                shown = true;
-                host.removeEventListener('focusin', trackFocus);
-                if (options.initialFocus !== 'none') host.querySelector<HTMLElement>(MODAL_FOCUS_TARGETS)?.focus();
-                else (contentFocus?.isConnected ? contentFocus : host.querySelector<HTMLElement>('[autofocus]'))?.focus();
-            });
-            bsModal.show();
-        });
-        // Cambio pagina avvenuto: via la modale senza domande. Non a NavigationStart: il guard delle modifiche
-        // non salvate può ancora annullarlo, e chiede dentro la modale ancora aperta.
-        const nav = this.router.events.subscribe(e => {
-            if (!(e instanceof NavigationEnd)) return;
-            force('navigation');
-        });
-        void afterClosed.then(() => nav.unsubscribe());
-
-        return ref;
+        return this.modals.open(content, options);
     }
+
 
     // --- FEEDBACK STANDARD ---
 
-    success(message: string, onClose?: () => void): void {
+    /** Dialogo di esito positivo: risolve alla chiusura, come `alert()` (`await notify.success(…)` e poi l'azione). `onClose` resta per chi lo usa già. In SSR non fa niente. */
+    async success(message: string, onClose?: () => void): Promise<void> {
         const swal = this.loadThemedSwal();
-        if (swal) {
-            void swal.then(Swal =>
-                // titleText/text, mai title/html: SweetAlert2 non sanifica, e il messaggio può venire dal backend o da una notifica.
-                Swal.fire({ titleText: this.translate.translate('ottimoStato') + '!', text: message, icon: 'success', confirmButtonText: this.translate.translate('chiudiAzione') }).then(() => onClose?.())
-            );
-        } else if (this.isBrowser) {
-            window.alert(message);
-            onClose?.();
-        }
+        if (!swal) return;   // solo in SSR: nel browser SweetAlert si carica sempre
+        const Swal = await swal;
+        // titleText/text, mai title/html: SweetAlert2 non sanifica, e il messaggio può venire dal backend o da una notifica.
+        await Swal.fire({ titleText: this.translate.translate('ottimoStato') + '!', text: message, icon: 'success', confirmButtonText: this.translate.translate('chiudiAzione') });
+        onClose?.();
     }
 
-    error(title: string, message: string): void {
+    /** Dialogo d'errore: chiude il popup aperto (un caricamento) e risolve alla chiusura. Un toast persistente non lo chiude: lo
+     *  sostituisce il dialogo, e il toast torna in coda. In SSR non fa niente. */
+    async error(title: string, message: string): Promise<void> {
         const swal = this.loadThemedSwal();
-        if (swal) {
-            void swal.then(Swal => {
-                Swal.close();
-                void Swal.fire({ titleText: title, text: message, icon: 'error', confirmButtonText: this.translate.translate('chiudiAzione') });
-            });
-        } else if (this.isBrowser) {
-            window.alert(`${title}\n${message}`);
-        }
+        if (!swal) return;
+        const Swal = await swal;
+        if (!Swal.getPopup()?.hasAttribute(PERSISTENT_TOAST_ATTR)) Swal.close();
+        await Swal.fire({ titleText: title, text: message, icon: 'error', confirmButtonText: this.translate.translate('chiudiAzione') });
     }
 
     /** Dialogo a un solo bottone: risolve alla chiusura (bottone/ESC/clic fuori), comodo per un `await` seguito da un'azione. Per esiti specifici usa `success()`/`error()`. */
@@ -454,10 +183,7 @@ export class NotificationService {
         allowOutsideClick?: boolean;
     }): Promise<void> {
         const swal = this.loadThemedSwal();
-        if (!swal) {
-            if (this.isBrowser) window.alert(text ? `${title}\n${text}` : title);
-            return;
-        }
+        if (!swal) return;
         const Swal = await swal;
         await Swal.fire({
             titleText: title,
@@ -481,8 +207,9 @@ export class NotificationService {
         );
     }
 
+    /** Chiude il caricamento. Se al suo posto c'è già un toast persistente, resta. */
     closeLoading(): void {
-        void this.loadThemedSwal()?.then(Swal => Swal.close());
+        void this.loadThemedSwal()?.then(Swal => { if (!Swal.getPopup()?.hasAttribute(PERSISTENT_TOAST_ATTR)) Swal.close(); });
     }
 
     /** Esegue un lavoro asincrono mostrandone il ciclo di vita: spinner bloccante → toast di esito.
@@ -527,7 +254,7 @@ export class NotificationService {
             showCancelButton: true,
             ...(options?.danger ? {
                 focusCancel: true,
-                customClass: { confirmButton: 'btn btn-danger', cancelButton: 'btn btn-outline-secondary ms-2', denyButton: 'btn btn-danger ms-2' },
+                customClass: { ...SWAL_BUTTON_CLASSES, confirmButton: 'btn btn-danger' },
             } : {}),
             confirmButtonText: options?.confirmText ?? this.translate.translate('siAzione'),
             cancelButtonText: options?.cancelText ?? this.translate.translate('annullaAzione'),
@@ -566,19 +293,11 @@ export class NotificationService {
         return 'cancel';
     }
 
-    async prompt(title: string, inputLabel: string,
-        confirmText?: string,
-        cancelText?: string,
-        defaultValue?: string,
-        validator?: (value: string) => ValidationResult
-    ): Promise<string | null> {
+    /** Chiede un testo: il valore confermato, o `null` se annullato (e in SSR). */
+    async prompt(title: string, inputLabel: string, options?: PromptOptions): Promise<string | null> {
+        const { confirmText, cancelText, defaultValue, validator } = options ?? {};
         const swal = this.loadThemedSwal();
-        if (!swal) {
-            if (this.isBrowser) {
-                return window.prompt(`${title}\n${inputLabel}`, defaultValue ?? '') ?? null;
-            }
-            return null;
-        }
+        if (!swal) return null;
 
         const Swal = await swal;
         const result = await Swal.fire({
@@ -604,22 +323,32 @@ export class NotificationService {
         return result.isConfirmed ? (result.value as string) : null;
     }
 
-    private formatErrors(errors?: string[], html = false): string {
+    private formatErrors(errors?: string[]): string {
         if (!errors?.length) return this.translate.translate('fallbackErrore');
-        return html ? errors.join('<br>') : errors.join('\n');
+        return errors.join('\n');
     }
 
     // --- TOAST ---
 
-    toast(message: string, icon: 'success' | 'error' | 'info' | 'warning' = 'success', opts?: ToastOptions): void {
+    toast(message: string, icon: ToastIcon = 'success', opts?: ToastOptions): void {
         void this.loadThemedSwal()?.then(Swal => {
+            if (opts?.signal?.aborted) return;
+            // Un dialogo (confirm/choose/prompt/alert, caricamento) o un toast persistente aperto: il toast aspetta che si chiuda.
+            if (this.toastBlocked(Swal)) {
+                if (this.pendingToasts.length < MAX_PENDING_TOASTS) this.pendingToasts.push(() => this.toast(message, icon, opts));
+                return;
+            }
             // error/warning → annuncio assertivo (interrompe lo screen reader);
             // success/info → polite (non interrompe).
             const assertive = icon === 'error' || icon === 'warning';
-            const timer = opts?.durationMs === undefined ? 3000 : opts.durationMs;   // undefined → 3s; null → persistente
+            // undefined → la durata di serie per tipo (un errore resta più a lungo); null → persistente
+            const timer = opts?.durationMs !== undefined ? opts.durationMs
+                : icon === 'error' || icon === 'warning' ? TOAST_ALERT_DURATION_MS : TOAST_DEFAULT_DURATION_MS;
             const persistent = timer == null;
             const action = opts?.action;
             let focusBeforeToast: HTMLElement | null = null;   // da dove è arrivato il focus da tastiera
+            let chiusoDaSe = false;   // willClose: chiuso da chi legge, da un'azione o dal segnale, non sostituito da un altro popup
+            let focusWasOnAction = false;   // l'azione in corso è partita col focus nel toast: SweetAlert disabilita i bottoni e il focus cade su <body>
             const Toast = Swal.mixin({
                 toast: true,
                 position: TOAST_POSITIONS[opts?.position ?? 'top-right'],
@@ -631,17 +360,36 @@ export class NotificationService {
                 didOpen: (toast) => {
                     // a11y (WCAG 2.2.1 + 4.1.3): il toast deve essere annunciato dagli
                     // screen reader e il suo timer pausabile sia col mouse sia da tastiera.
-                    toast.setAttribute('role', assertive ? 'alert' : 'status');
-                    toast.setAttribute('aria-live', assertive ? 'assertive' : 'polite');
-                    // tabindex=0 rende il toast raggiungibile e focusabile: senza questo gli
-                    // handler focus/blur sotto non scattavano mai → utente keyboard-only non
-                    // poteva mettere in pausa l'auto-dismiss.
-                    toast.setAttribute('tabindex', '0');
+                    // Un toast persistente con un'azione chiede una risposta: è un `alertdialog`, col testo come nome.
+                    const chiedeRisposta = persistent && !!action;
+                    toast.setAttribute('role', chiedeRisposta ? 'alertdialog' : assertive ? 'alert' : 'status');
+                    if (chiedeRisposta) {
+                        toast.removeAttribute('aria-live');
+                        const titolo = Swal.getTitle();
+                        if (titolo?.id) toast.setAttribute('aria-labelledby', titolo.id);
+                    } else {
+                        toast.setAttribute('aria-live', assertive ? 'assertive' : 'polite');
+                    }
+                    // Col timer, tabindex=0 rende il toast raggiungibile da tastiera, così il focus mette in pausa la chiusura.
+                    // Un toast persistente non ha timer e ha già i suoi bottoni: una fermata in più non serve.
+                    if (!persistent) toast.setAttribute('tabindex', '0');
+                    if (persistent) toast.setAttribute(PERSISTENT_TOAST_ATTR, '');
+                    opts?.signal?.addEventListener('abort', () => {
+                        if (Swal.getPopup() !== toast) return;   // già chiuso o sostituito
+                        toast.removeAttribute(PERSISTENT_TOAST_ATTR);
+                        Swal.close();
+                    }, { once: true });
                     if (!persistent) {                              // solo se c'è un timer da mettere in pausa
+                        // focusin/focusout risalgono dal bottone d'azione: il passaggio dal toast al suo bottone (o ritorno) non
+                        // fa ripartire il timer, che riparte solo quando il focus esce dal toast.
+                        const focusInside = (): boolean => toast.contains(this.document.activeElement);
                         toast.addEventListener('mouseenter', Swal.stopTimer);
-                        toast.addEventListener('mouseleave', Swal.resumeTimer);
-                        toast.addEventListener('focus', Swal.stopTimer);
-                        toast.addEventListener('blur', Swal.resumeTimer);
+                        toast.addEventListener('mouseleave', () => { if (!focusInside()) Swal.resumeTimer(); });
+                        toast.addEventListener('focusin', Swal.stopTimer);
+                        toast.addEventListener('focusout', (e) => {
+                            const to = e.relatedTarget;
+                            if (!(to instanceof Node && toast.contains(to)) && !toast.matches(':hover')) Swal.resumeTimer();
+                        });
                     }
                     // Escape chiude il toast quando ha il focus, e solo lui (non la modale che lo contiene).
                     toast.addEventListener('keydown', (e) => {
@@ -653,19 +401,39 @@ export class NotificationService {
                         const from = e.relatedTarget;
                         if (from instanceof HTMLElement && !toast.contains(from)) focusBeforeToast = from;
                     });
+                    if (action && opts?.focusAction) {
+                        const active = this.document.activeElement;
+                        if (active instanceof HTMLElement && active !== this.document.body) focusBeforeToast = active;
+                        Swal.getConfirmButton()?.focus({ preventScroll: true });
+                    }
                 },
-                // Chiuso col focus dentro: il focus torna da dove veniva, non su <body> (fuori da un'eventuale modale).
+                // Chiuso col focus dentro (o dopo un'azione partita da dentro): il focus torna da dove veniva, non su <body> (fuori da
+                // un'eventuale modale).
                 willClose: (toast) => {
-                    if (toast.contains(this.document.activeElement)) focusBeforeToast?.focus({ preventScroll: true });
+                    chiusoDaSe = true;
+                    if (toast.contains(this.document.activeElement) || focusWasOnAction) focusBeforeToast?.focus({ preventScroll: true });
+                },
+                // Un dialogo aperto (confirm, alert, caricamento) prende il posto del popup visibile: SweetAlert ne mostra uno alla volta.
+                // Un toast persistente sostituito così non si perde: torna in testa alla coda e riappare alla chiusura del dialogo. Per
+                // l'avviso di scadenza della sessione è un requisito (WCAG 2.2.1: chi legge deve poter prolungare); il segnale, se
+                // interrotto nel frattempo (logout, scadenza), lo toglie dalla coda.
+                didDestroy: () => {
+                    if (persistent && !chiusoDaSe && !opts?.signal?.aborted) this.pendingToasts.unshift(() => this.toast(message, icon, opts));
                 },
             });
             // `keepOpen`: l'azione gira in `preConfirm`, prima che SweetAlert chiuda il toast; `false` lo lascia aperto.
             const preConfirm = action?.keepOpen ? async (): Promise<boolean> => {
                 Swal.stopTimer();
+                focusWasOnAction = !!Swal.getPopup()?.contains(this.document.activeElement);
                 let outcome: unknown = false;
                 try { outcome = await action.run(); } catch { /* resta aperto, si può riprovare */ }
                 if (outcome !== false && typeof outcome !== 'string') return true;
                 if (typeof outcome === 'string') queueMicrotask(() => Swal.update({ titleText: outcome as string }));
+                // Resta aperto: i bottoni si riabilitano dopo il ritorno, e il focus partito da qui torna sul bottone.
+                if (focusWasOnAction) setTimeout(() => {
+                    focusWasOnAction = false;
+                    if (!Swal.getPopup()?.contains(this.document.activeElement)) Swal.getConfirmButton()?.focus({ preventScroll: true });
+                }, 0);
                 Swal.resumeTimer();
                 return false;
             } : undefined;
@@ -675,8 +443,21 @@ export class NotificationService {
         });
     }
 
+    /** Un toast non può prendere il posto del popup aperto: un dialogo (la sua promessa si risolverebbe come annullata) o un toast persistente (es. «Resta connesso»). */
+    private toastBlocked(Swal: SwalType): boolean {
+        const popup = Swal.isVisible() ? Swal.getPopup() : null;
+        return popup != null && (!popup.classList.contains('swal2-toast') || popup.hasAttribute(PERSISTENT_TOAST_ATTR));
+    }
+
+    /** Chiuso un popup: il primo toast in attesa, se nel frattempo non se n'è aperto un altro che lo blocca (`toast()` ricontrolla e lo rimette in coda). */
+    private showPendingToast(): void {
+        const swal = this.loadSwal();
+        if (!swal || !this.pendingToasts.length) return;
+        void swal.then(Swal => { if (!this.toastBlocked(Swal)) this.pendingToasts.shift()?.(); });
+    }
+
     /** Come `toast()`, ma mostrato al massimo una volta per sessione per `key` (dedup interna): avvisi di sistema che non devono ripetersi, senza un flag tenuto dal chiamante. */
-    toastOnce(key: string, message: string, icon: 'success' | 'error' | 'info' | 'warning' = 'info', opts?: ToastOptions): void {
+    toastOnce(key: string, message: string, icon: ToastIcon = 'info', opts?: ToastOptions): void {
         if (this.shownOnceKeys.has(key)) return;
         this.shownOnceKeys.add(key);
         this.toast(message, icon, opts);
@@ -689,90 +470,57 @@ export class NotificationService {
             ? errors
             : Object.values(errors).flat();
 
-        const swal = this.loadThemedSwal();
-        if (swal) {
-            void swal.then(Swal => {
-                const ul = document.createElement('ul');
-                ul.className = 'text-start small mb-0 mt-2';
-                items.forEach(msg => {
-                    const li = document.createElement('li');
-                    li.textContent = msg;
-                    ul.appendChild(li);
-                });
-                return Swal.fire({
-                    titleText: title,
-                    html: ul,
-                    icon: 'warning',
-                    confirmButtonText: this.translate.translate('chiudiAzione'),
-                });
+        void this.loadThemedSwal()?.then(Swal => {
+            const ul = this.document.createElement('ul');
+            ul.className = 'text-start small mb-0 mt-2';
+            items.forEach(msg => {
+                const li = this.document.createElement('li');
+                li.textContent = msg;
+                ul.appendChild(li);
             });
-        } else if (this.isBrowser) {
-            window.alert(`${title}\n${items.join('\n')}`);
-        }
+            return Swal.fire({
+                titleText: title,
+                html: ul,
+                icon: 'warning',
+                confirmButtonText: this.translate.translate('chiudiAzione'),
+            });
+        });
     }
 
     // --- ERRORI API ---
 
+    /** Mostra un errore API. I testi per stato li sceglie `apiErrorMessageKeys` (base-api.service.ts), la stessa tabella
+     *  dell'interceptor; senza `overrideKeys` vale quella di una chiamata diretta dopo un'azione (un 401 è «Sessione scaduta»).
+     *  Qui si compone soltanto: il `detail` del backend vince sulla descrizione, il suo `title` vale solo se manca una traduzione. */
     handleApiError(
-        httpStatus: number, 
-        problem: ProblemDetails | null, 
+        httpStatus: number,
+        problem: ProblemDetails | null,
         overrideKeys?: { titleKey?: string, descKey?: string }
     ): void {
-        // Gestione standard 400 Bad Request con errori di validazione
         if (httpStatus === 400 && problem?.errors) {
-            this.validationErrors(
-                this.translate.translate('errore400Titolo'),
-                problem.errors
-            );
+            this.validationErrors(this.translate.translate('errore400Titolo'), problem.errors);
             return;
         }
 
-        // 401 su un'azione (un salvataggio, un invio): «Non autorizzato… per accedere a questa pagina» non c'entra, la sessione è finita. Chi vuole un
-        // testo suo passa `overrideKeys`; la pagina negata dal guard ha i suoi (errore401*).
-        const keyInfo = overrideKeys?.titleKey ?? (httpStatus === 401 ? 'sessioneScadutaTitolo' : `errore${httpStatus}Titolo`);
-        const keyDesc = overrideKeys?.descKey ?? (httpStatus === 401 ? 'sessioneScadutaDescrizione' : `errore${httpStatus}Descrizione`);
+        const defaults = apiErrorMessageKeys(httpStatus, problem !== null, true);
+        const keyInfo = overrideKeys?.titleKey ?? defaults.titleKey;
+        const keyDesc = overrideKeys?.descKey ?? defaults.descKey;
 
         let errorInfo = this.translate.translate(keyInfo);
         let errorMessage = this.translate.translate(keyDesc);
-
-        // Se `translate` restituisce esattamente la chiave in ingresso (es. "errore418Titolo"),
-        // significa che non esiste una traduzione definita nei file JSON per quello status code.
+        // `translate` restituisce la chiave stessa quando non c'è traduzione (es. "errore418Titolo").
         const hasSpecificTitle = errorInfo !== keyInfo;
-        const hasSpecificDesc = errorMessage !== keyDesc;
+        if (errorMessage === keyDesc) errorMessage = this.translate.translate('erroreImprevisto');
 
-        // Se non abbiamo una descrizione tradotta per questo status, usiamo quella di fallback
-        if (!hasSpecificDesc) errorMessage = this.translate.translate('erroreImprevisto');
-        
-        // Se non abbiamo un titolo tradotto, usiamo "Errore 418"
-        // Altrimenti, componiamo il titolo "404: Pagina non trovata"
-        if (!hasSpecificTitle) {
-            errorInfo = this.translate.translate('erroreGenerico') + ' ' + httpStatus;
-        } else if (httpStatus !== 0) {
-            errorInfo = httpStatus + ': ' + errorInfo;
-        }
         // Status 0 = nessuna risposta: non è un codice HTTP, "0:" davanti al titolo non direbbe niente.
-
-        // Se il backend ha inviato un ProblemDetails valido, lo uniamo ai nostri fallback
-        if (problem) {
-            // Il dettaglio del backend vince se presente (solitamente è più specifico)
-            if (problem.detail) {
-                errorMessage = problem.detail;
-            }
-            
-            // Il titolo del backend viene usato solo se non abbiamo una traduzione specifica
-            if (problem.title) {
-                if (!hasSpecificTitle) {
-                    errorInfo = httpStatus + ': ' + problem.title;
-                } else {
-                    console.info(`[API Info] Ignorato titolo dal backend "${problem.title}" per HTTP ${httpStatus}. Usata traduzione locale.`);
-                }
-            }
-        } else if (httpStatus === 404 || httpStatus === 500) {
-            // Se non c'è body valido, i 404/500 hanno spesso bisogno di dire "API irraggiungibile"
-            errorMessage = this.translate.translate('apiNonRaggiungibileErrore');
+        if (!hasSpecificTitle) {
+            errorInfo = problem?.title ? `${httpStatus}: ${problem.title}` : `${this.translate.translate('erroreGenerico')} ${httpStatus}`;
+        } else if (httpStatus !== 0) {
+            errorInfo = `${httpStatus}: ${errorInfo}`;
         }
+        if (problem?.detail) errorMessage = problem.detail;
 
-        this.error(errorInfo, errorMessage);
+        void this.error(errorInfo, errorMessage);
     }
 }
 

@@ -47,6 +47,8 @@ export function collectFieldErrors(root: ParentNode): FieldErrorItem[] {
     const radioGroups = new Set<string>();
     for (const el of Array.from(root.querySelectorAll<HTMLElement>(INVALID))) {
         if ((el as HTMLInputElement).disabled || el.hidden || el.closest('[hidden], [aria-hidden="true"]')) continue;
+        // Nascosto dal CSS (`.d-none`, un passo chiuso): non prende il focus, e un link del riepilogo non porterebbe da nessuna parte.
+        if (el.getClientRects().length === 0) continue;
         if (el instanceof HTMLInputElement && el.type === 'radio' && el.name) {
             if (radioGroups.has(el.name)) continue;
             radioGroups.add(el.name);

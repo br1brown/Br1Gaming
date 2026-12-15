@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, forwardRef, inject, input, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, forwardRef, inject, input, signal, viewChild } from '@angular/core';
 import { NG_VALUE_ACCESSOR, type ControlValueAccessor } from '@angular/forms';
 import { MarkdownPipe } from '../../pipes/markdown.pipe';
 import { TranslatePipe } from '../../pipes/translate.pipe';
@@ -76,7 +76,6 @@ function typingKind(event: InputEvent): TypingKind | null {
     imports: [MarkdownPipe, TranslatePipe],
     templateUrl: './markdown-editor.component.html',
     styleUrl: './markdown-editor.component.scss',
-    changeDetection: ChangeDetectionStrategy.OnPush,
     providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => MarkdownEditorComponent), multi: true }],
 })
 export class MarkdownEditorComponent implements ControlValueAccessor {

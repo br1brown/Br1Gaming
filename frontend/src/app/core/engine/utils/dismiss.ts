@@ -24,6 +24,8 @@ interface Layer {
 }
 
 const stacks = new WeakMap<Document, Layer[]>();
+/** Contenitori che gestiscono Escape per conto loro. */
+const ESCAPE_OWNERS = '.cdk-overlay-container, .modal.show, .swal2-container';
 
 /** Escape chiude solo il pannello più recente della pila (nested: prima il dropdown, poi il menu che
  *  lo contiene) e ridà il focus al trigger; clic fuori chiude; aprirne uno chiude quelli che non lo contengono. Non riguarda CDK Overlay, che ha un
@@ -77,9 +79,13 @@ function stackFor(doc: Document): Layer[] {
         stacks.set(doc, layers);
         // Un solo listener per documento: decide la pila, non l'ordine di registrazione dei componenti.
         doc.addEventListener('keydown', (event: KeyboardEvent) => {
-            if (event.key !== 'Escape') return;
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
             const top = layers.at(-1);
             if (!top) return;
+            // Un Escape nato dentro un livello che si chiude da sé (overlay CDK, modale Bootstrap, SweetAlert) è suo: chiude quello,
+            // non anche il pannello sotto. Salvo che il pannello stia lì dentro (un dropdown in una modale): allora è lui il più interno.
+            const owner = event.target instanceof Element ? event.target.closest(ESCAPE_OWNERS) : null;
+            if (owner && !owner.contains(top.region())) return;
             const target = top.returnFocus?.();
             top.close();
             if (target) returnFocusTo(target);

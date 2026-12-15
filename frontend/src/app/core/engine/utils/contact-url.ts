@@ -1,14 +1,21 @@
-import { Validation } from './validation';
+import { isE164Phone, phoneToDial } from './validation';
 
 /**
  * Funzioni pure che costruiscono gli URL dei canali di contatto/navigazione: unica fonte per i bottoni,
  * i QR (`QrCodeService`) e `security.txt`, così lo stesso contatto ha lo stesso link ovunque. Normalizzano il numero via
- * `Validation.phone`, stessa regola del backend.
+ * `utils/validation.ts` (`phoneToDial`, `isE164Phone`), stessa regola del backend.
  */
 
-/** Tiene solo cifre (per `wa.me`, che vuole prefisso+numero senza `+` né separatori). */
+/** Tiene solo cifre (per `wa.me`, che vuole prefisso+numero senza `+` né separatori). Il prefisso internazionale scritto
+ *  `00` (`0039 333…`) vale come `+`: `wa.me/0039…` WhatsApp lo rifiuta. Un numero nazionale senza prefisso del paese resta
+ *  com'è: il paese non si indovina (`whatsappNumeroValido` lo dice). */
 function digitsOnly(phone: string): string {
-    return Validation.phone.toDial(phone).replace(/\+/g, '');
+    return phoneToDial(phone).replace(/\+/g, '').replace(/^00/, '');
+}
+
+/** `true` se il numero dà un link `wa.me` che WhatsApp apre: internazionale (col `+` o col `00`), senza `0` nazionale. */
+export function whatsappNumeroValido(phone: string): boolean {
+    return isE164Phone(digitsOnly(phone));
 }
 
 export const ContactUrl = {
@@ -22,7 +29,7 @@ export const ContactUrl = {
     },
 
     /** tel: nella forma dialabile condivisa (cifre + eventuale `+`), separatori rimossi. */
-    phone: (number: string): string => `tel:${Validation.phone.toDial(number)}`,
+    phone: (number: string): string => `tel:${phoneToDial(number)}`,
 
     /** https://wa.me/<cifre> con testo precompilato opzionale. */
     whatsapp: (phone: string, text = ''): string =>

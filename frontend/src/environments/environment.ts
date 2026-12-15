@@ -29,6 +29,9 @@ export interface AppEnvironment {
     configFingerprint: string;
     /** File presenti per pagina legale (cartella → nomi senza lingua): il resolver carica solo questi. */
     legalFiles: Record<string, string[]>;
+    /** Estensioni agli header di sicurezza del template, composte al build da security-headers.override.json e dagli host di CONSENT_MAP:
+     *  il server SSR le aggiunge alla CSP e alla Permissions-Policy di security-headers.json. */
+    securityExtensions: { csp: Record<string, string[]>; permissionsPolicy: Record<string, string[]> };
 }
 
 export const environment: AppEnvironment = {
@@ -45,5 +48,6 @@ export const environment: AppEnvironment = {
     features: {"login":true,"publicLogin":true,"mail":false,"errorReporting":false,"forms":false},
     apiPrefix: "/api",
     configFingerprint: "ac25fd0a969f",
-    legalFiles: {"privacy":["analytics","cookiePolicy","cookiePolicy/off","errorReporting","form","form/off","intro","login","mail","outro","profiling"],"cookie":["intro","tracking"],"TOS":["form","intro","login","outro"],"legal":["intro","outro"],"accessibility":["intro","outro"]}
+    legalFiles: {"privacy":["form","intro","login"],"TOS":["form","intro","login"],"legal":["intro","outro"]},
+    securityExtensions: {"csp":{},"permissionsPolicy":{}}
 };

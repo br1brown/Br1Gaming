@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 
-/** Impronta di un contenuto: i primi 12 caratteri esadecimali dello SHA-1 dei byte. Entra nella
- *  chiave delle copie su disco e nell'ETag: dipende solo dal contenuto, non da mtime o macchina. */
-export function contentFingerprint(data: Buffer): string {
-    return createHash('sha1').update(data).digest('hex').slice(0, 12);
+/** Impronta di un contenuto: i primi `length` caratteri esadecimali (al più 40) dello SHA-1 dei byte. Entra nella chiave
+ *  delle copie su disco, nell'ETag e negli URL delle og:image: dipende solo dal contenuto, non da mtime o macchina. Una
+ *  regola sola per tutto il server, cambia solo la lunghezza: 12 per le copie e gli ETag, di più dove le chiavi sono tante
+ *  (le anteprime), di meno dove finisce in un URL (`d` delle og:image). */
+export function contentFingerprint(data: string | Buffer, length = 12): string {
+    return createHash('sha1').update(data).digest('hex').slice(0, length);
 }
 
 /** Impronte già calcolate per file, valide finché mtime e dimensione restano quelli: il file si

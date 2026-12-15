@@ -57,7 +57,7 @@ export abstract class LightboxActivatable {
             altMancanteSegnalato = true;
             console.warn('Immagine ingrandibile senza alt: uso il nome di serie, che non è una descrizione.', this.hostEl);
         }
-        return alt || this.translate.t('lightboxIngrandisci');
+        return alt || this.translate.translate('lightboxIngrandisci');
     }
 
     private altText(): string {

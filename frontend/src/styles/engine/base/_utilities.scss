@@ -1,7 +1,7 @@
 @use 'lib';
 
 /* Sotto md. overflow-x: clip, non hidden: hidden renderebbe scrollabile l'asse y e taglierebbe i dropdown. */
-@media only screen and (max-width: #{lib.$bp-md - 0.02px}) {
+@include lib.sotto(lib.$bp-md) {
     .container-fluid,
     .shell-line {
         overflow-x: clip;
@@ -11,7 +11,7 @@
 /* Sollevamento di una card/tile cliccabile: focus-visible sempre, hover solo con un puntatore,
    fermo con "meno movimento". Ombra e durata dal design system (elevazione, movimento). */
 .lift-on-hover {
-    transition: transform var(--movimentoMicro, 0.15s), box-shadow var(--movimentoMicro, 0.15s);
+    transition: transform var(--movimentoMicro), box-shadow var(--movimentoMicro);
 }
 .lift-on-hover:focus-visible {
     transform: translateY(-3px);
@@ -45,7 +45,7 @@
 .modal.fade,
 .modal-backdrop.fade,
 .modal.fade .modal-dialog {
-    transition-duration: var(--movimentoPannello, 0.15s);
+    transition-duration: var(--movimentoPannello);
 }
 
 /* Superficie elevata per overlay (cookie banner, menu contestuale...): neutra, il colore brand resta alle CTA. */
@@ -65,7 +65,7 @@
     cursor: pointer;
     box-shadow: var(--bs-box-shadow),
                 0 0 0 1px color-mix(in srgb, currentColor 38%, transparent);
-    transition: transform var(--movimentoMicro, 0.15s), box-shadow var(--movimentoMicro, 0.15s);
+    transition: transform var(--movimentoMicro), box-shadow var(--movimentoMicro);
 }
 
 @media (hover: hover) {
@@ -82,7 +82,7 @@
     transform: translateY(-2px);
 }
 
-@media (max-width: #{lib.$bp-md - 0.02px}) {
+@include lib.sotto(lib.$bp-md) {
     :root {
         --fabSize: 3.25rem;
     }
@@ -204,11 +204,11 @@ img.asset-broken--decorative {
 }
 
 /* Barra fissa in fondo del progetto (direttiva `appBarraFondo`, che ne dichiara l'altezza a BottomBarsService): a tutta
-   larghezza, col fondo della pagina e la zona sicura del telefono. Sotto la fascia offline e i FAB nella scala z (1030, il
-   `fixed` di Bootstrap). Nascosta da un breakpoint (`d-md-none`) conta 0: niente spazio riservato dove non c'è. */
+   larghezza, col fondo della pagina e la zona sicura del telefono. Sotto la fascia offline e i FAB nella scala z
+   (`--z-barra-fondo`). Nascosta da un breakpoint (`d-md-none`) conta 0: niente spazio riservato dove non c'è. */
 .barra-fondo {
     @include lib.barra-in-fondo;
-    z-index: 1030;
+    z-index: var(--z-barra-fondo);
     background-color: var(--bs-body-bg);
     border-top: var(--bs-border-width) solid var(--bs-border-color);
 }
@@ -220,13 +220,25 @@ img.asset-broken--decorative {
 /* Testo che sta sopra l'effetto di sfondo (smoke) senza pannello dietro, come un titolo di sezione in una home a filo sfondo:
    un velo del colore di fondo dietro al solo testo. Dove lo sfondo è uniforme non si vede (fondo su fondo); dove una nuvola
    chiara o scura passa dietro, la riporta verso il fondo quanto basta a tenere il contrasto calcolato sul fondo. Ombre e
-   sfocature non bastano: il contrasto WCAG non le conta. `--veloSfondo` cambia quanto copre (default 75%). */
+   sfocature non bastano: il contrasto WCAG non le conta. Quanto copre: sopra lo smoke lo calcola il build (`--tone-velo`,
+   `veloSmoke` in `color-system.ts`: testo, titoli, testo attenuato e link a 4.5:1 sul fondo peggiore di quello smoke, nel
+   tono corrente, la più alta fra due atmosfere mentre una svanisce); altrove, sopra un'immagine, il 75% di serie. `--veloSfondo` lo fissa a mano e vince su entrambi. */
 .velo-sfondo {
     display: inline-block;
     padding: 0.05em 0.5em;
     margin-inline-start: -0.5em; /* il padding non sposta l'allineamento del testo */
-    border-radius: var(--bs-border-radius-xl, 0.5rem);
-    background-color: color-mix(in srgb, var(--bs-body-bg) var(--veloSfondo, 75%), transparent);
+    border-radius: var(--bs-border-radius-xl);
+    background-color: color-mix(in srgb, var(--bs-body-bg) var(--veloSfondo, var(--tone-velo, 75%)), transparent);
+}
+
+/* Durante un cambio d'atmosfera il velo copre quanto il più alto fra quello nuovo e quello di prima. `max()` dentro la
+   percentuale di `color-mix()` passa dentro un `var()`, quindi un browser che non la sa leggere non scarterebbe la riga a
+   parse ma la renderebbe trasparente: la si scrive solo dove è capita, e altrove resta la riga sopra. La condizione è
+   interpolata perché Sass non calcoli il `max()` da sé. */
+@supports (background-color: color-mix(in srgb, red #{'max(10%, 20%)'}, transparent)) {
+    .velo-sfondo {
+        background-color: color-mix(in srgb, var(--bs-body-bg) var(--veloSfondo, max(var(--tone-velo, 75%), var(--tone-velo-prima, 0%))), transparent);
+    }
 }
 
 @media (forced-colors: active) {
@@ -250,7 +262,7 @@ img.asset-broken--decorative {
 }
 .freccia-apri {
     flex-shrink: 0;
-    transition: transform var(--movimentoMicro, 0.15s);
+    transition: transform var(--movimentoMicro);
 }
 .apribile[open] > summary .freccia-apri {
     transform: rotate(180deg);

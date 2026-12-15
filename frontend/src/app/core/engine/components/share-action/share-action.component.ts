@@ -35,7 +35,7 @@ export class ShareActionComponent extends BaseActionComponent {
 
             let result: ShareResult;
             if (typeof data === 'string') {
-                result = await this.share.shareText(this.title(), data);
+                result = await this.share.shareText(title ?? '', data);
             } else if (data instanceof HTMLCanvasElement) {
                 result = await this.share.shareCanvas(data, this.filename(), title);
             } else {

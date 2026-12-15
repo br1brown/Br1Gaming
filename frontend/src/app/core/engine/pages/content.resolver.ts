@@ -1,16 +1,33 @@
-import { EnvironmentInjector, inject, Injectable, InjectionToken, makeStateKey, runInInjectionContext, TransferState, PLATFORM_ID } from '@angular/core';
+import { EnvironmentInjector, inject, Injectable, InjectionToken, makeStateKey, runInInjectionContext, TransferState } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { RedirectCommand, ResolveFn, Router } from '@angular/router';
 import { firstValueFrom, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ContestoSito, PageType } from '../../../site';
 import { TranslateService } from '../services/translate.service';
-import { isPlatformServer } from '@angular/common';
 import { ApiError, isAvailabilityError, SsrBackendUnconfiguredError } from '../services/base-api.service';
 import { mergeLoaderInfo, PageInfo } from '../siteBuilder';
 import type { StructuredDataInput } from '../services/structured-data';
-import { activeLegalPartials, type LegalContent, type LegalPageSpec } from '../legal/legal-pages';
+import { siteLegalPartials, type LegalContent, type LegalPageSpec } from '../legal/legal-pages';
 import { environment } from '../../../../environments/environment';
+import { injectIsBrowser } from '../utils/platform';
+import { IdentityService } from '../services/identity.service';
+import { IDENTITY_CONTACT_MISSING_TYPE } from '../dto/identity.dto';
+
+/** Riusata dalla pagina d'errore («Riprova» solo per un errore di disponibilità). */
+export { isAvailabilityError };
+
+/** Rotta della pagina "sei offline / server non raggiungibile" (`error/:errorCode` con codice `offline`, ErrorPageComponent). */
+export const OFFLINE_ERROR_PATH = '/error/offline';
+/** Query param, su una pagina di {@link availabilityErrorPath}, con l'URL interno da ritentare. */
+export const RETRY_QUERY_PARAM = 'retry';
+
+/** Un errore di caricamento che diventa una pagina d'errore vera (redirect in `contentLoaderResolver`): un 404, o un problema di
+ *  disponibilità del backend. Non un backend non configurato in SSR: lì la pagina esce senza contenuto. */
+function isRedirectableLoadError(error: unknown): error is ApiError {
+    return error instanceof ApiError && !(error instanceof SsrBackendUnconfiguredError)
+        && (error.status === 404 || isAvailabilityError(error.status));
+}
 
 const infoScartateGiaSegnalate = new Set<string>();
 
@@ -52,8 +69,10 @@ export interface ResolvedPage<T = unknown> {
 export class ContentResolver {
     private readonly http = inject(HttpClient);
     private readonly translate = inject(TranslateService);
-    private readonly legalfileReader = inject(LEGAL_FILE_READER);
+    private readonly legalFileReader = inject(LEGAL_FILE_READER);
     private readonly transferState = inject(TransferState);
+    private readonly identity = inject(IdentityService);
+    private readonly isBrowser = injectIsBrowser();
     // Garantisce un injection context valido dentro il `contentLoader` della pagina, chiamato dopo un
     // await (contentLoaderResolver), che di suo non ne ha uno attivo per un eventuale inject() nell'hook.
     private readonly injector = inject(EnvironmentInjector);
@@ -92,8 +111,7 @@ export class ContentResolver {
             // un redirect verso una pagina d'errore vera. Gli altri errori HTTP li ha già notificati
             // l'apiErrorInterceptor; un errore del codice (contentLoader, testo legale) non passa da lì e
             // va nel log. In ogni caso content è null e il router completa comunque.
-            if (error instanceof ApiError && !(error instanceof SsrBackendUnconfiguredError)
-                && (error.status === 404 || isAvailabilityError(error.status))) throw error;
+            if (isRedirectableLoadError(error)) throw error;
             if (!(error instanceof ApiError)) console.error(`[ContentLoader] "${pageType}": caricamento fallito, la pagina esce senza contenuto.`, error);
             content = null;
         }
@@ -101,26 +119,50 @@ export class ContentResolver {
         return { content, info, structuredData, titleFromLoader };
     }
 
-    /** Pagina con `markdown`: il suo file e basta. Pagina composta: `intro`, le parti contestuali attive (o
-     *  la loro variante `off/`, se c'è) e l'eventuale `outro` dalla cartella. Senza testo principale, null. */
+    /** Pagina con `markdown`: il suo file e basta. Pagina composta coi testi del progetto: `intro`, le parti delle funzioni accese e
+     *  l'eventuale `outro` dalla cartella; senza intro, null. Pagina scritta tutta dall'Engine (Cookie Policy, accessibilità): nessun
+     *  testo da caricare, la compone `composeLegalPage`. */
     private async loadLegal(page: LegalPageSpec, lang: string): Promise<LegalContent | null> {
+        if (page.recipe.identity) await this.requireIdentity(page);
         if (page.markdown != null) {
             const text = await this.tryLoadPolicy(`${page.markdown}.${lang}.md`);
-            return text === null ? null : { intro: text, sections: [], outro: null };
+            return text === null ? null : { intro: text, parts: {}, outro: null };
         }
+        if (page.folder == null) return { intro: '', parts: {}, outro: null };
         // Solo le parti che il build ha trovato nella cartella (`environment.legalFiles`): una facoltativa
         // assente non genera richieste. Una parte aggiunta dopo l'ultimo `generate:statics` non si vede.
-        const folder = page.folder!;
+        const folder = page.folder;
         const available = new Set(environment.legalFiles[folder] ?? []);
         const read = (name: string) => available.has(name)
             ? this.tryLoadPolicy(`${folder}/${name}/${lang}.md`)
             : Promise.resolve(null);
-        const active = activeLegalPartials(environment.features, ContestoSito.config.cookiePolicy != null);
-        const names = (page.recipe.partials ?? []).map(name => active[name] ? name : `${name}/off`);
+        const active = siteLegalPartials(ContestoSito.config.cookiePolicy != null);
+        const names = (page.recipe.partials ?? []).filter(name => active[name]);
         const [intro, outro, ...texts] = await Promise.all([read('intro'), read('outro'), ...names.map(read)]);
         if (intro === null) return null;
-        const found = names.map((name, i) => ({ name, text: texts[i] })).filter((p): p is { name: string; text: string } => p.text !== null);
-        return { intro, outro, sections: found.map(p => p.text), sectionNames: found.map(p => p.name) };
+        const parts = Object.fromEntries(names.flatMap((name, i) => texts[i] != null ? [[name, texts[i]]] : []));
+        return { intro, outro, parts };
+    }
+
+    /** Una pagina con la sezione identità esce solo con l'identità, che ha sempre una mail del titolare: i suoi testi rimandano «ai
+     *  recapiti in fondo alla pagina». Se il backend non la dà (identità senza mail, backend giù, identità malformata) la pagina risponde
+     *  503 con la pagina d'errore (`contentLoaderResolver`), e nel log del server c'è il motivo; il resto del sito resta su. Un backend
+     *  non configurato in SSR (estrazione delle rotte al build) resta com'è: pagina senza contenuto, mai una pagina d'errore. */
+    private async requireIdentity(page: LegalPageSpec): Promise<void> {
+        try {
+            await this.identity.fetchOnce();
+        } catch (error) {
+            if (error instanceof SsrBackendUnconfiguredError) throw error;
+            const status = error instanceof ApiError ? error.status : 0;
+            if (!this.isBrowser) {
+                const motivo = error instanceof ApiError && error.problem?.type === IDENTITY_CONTACT_MISSING_TYPE
+                    ? 'l\'identità del sito non ha una mail del titolare (contatti.email o contatti.pec): compila backend/data/identity.json, '
+                        + 'o l\'identità composta in ComposeIdentityAsync / nello IIdentityStore del progetto'
+                    : `GET /identity non ha dato l'identità (HTTP ${status})`;
+                console.error(`[br1-engine] Pagina legale "${page.page}" servita con 503: ${motivo}.`);
+            }
+            throw isAvailabilityError(status) ? error : new ApiError(503, error instanceof ApiError ? error.problem : null);
+        }
     }
 
     private async tryLoadPolicy(file: string): Promise<string | null> {
@@ -132,10 +174,10 @@ export class ContentResolver {
             this.transferState.remove(key);
             return cached;
         }
-        // SSR del build servito: solo disco. Un testo facoltativo assente (outro, variante `off/`) non
+        // SSR del build servito: solo disco. Un testo facoltativo assente (outro) non
         // diventa una richiesta HTTP del server verso il proprio dominio.
-        if (this.legalfileReader) {
-            const text = await this.legalfileReader(file);
+        if (this.legalFileReader) {
+            const text = await this.legalFileReader(file);
             this.transferState.set(key, text);
             return text;
         }
@@ -153,31 +195,23 @@ export const contentLoaderResolver = (pageType: PageType, lang: string): Resolve
     (route, state) => {
         const contentResolver = inject(ContentResolver);
         const router = inject(Router);
-        const onServer = isPlatformServer(inject(PLATFORM_ID));
+        const onServer = !injectIsBrowser();
         const params = Object.fromEntries(route.paramMap.keys.map(key => [key, route.paramMap.get(key)!]));
         const query = Object.fromEntries(route.queryParamMap.keys.map(key => [key, route.queryParamMap.get(key)!]));
         return contentResolver.loadResolved(pageType, lang, params, query)
             .catch(error => {
-                if (error instanceof ApiError && error.status === 404) return new RedirectCommand(router.parseUrl('/error/404'));
+                if (!isRedirectableLoadError(error)) throw error;
+                if (error.status === 404) return new RedirectCommand(router.parseUrl('/error/404'));
                 // URL da ritentare in query string, non nello state di navigazione: in SSR il redirect
                 // è un 302 e lo state non esiste, e un reload della pagina d'errore lo perderebbe comunque.
-                if (error instanceof ApiError && !(error instanceof SsrBackendUnconfiguredError) && isAvailabilityError(error.status)) {
-                    const tree = router.createUrlTree([availabilityErrorPath(error.status, onServer)], { queryParams: { [RETRY_QUERY_PARAM]: state.url } });
-                    return new RedirectCommand(tree);
-                }
-                throw error;
+                const tree = router.createUrlTree([availabilityErrorPath(error.status, onServer)], { queryParams: { [RETRY_QUERY_PARAM]: state.url } });
+                return new RedirectCommand(tree);
             });
     };
 
-export { isAvailabilityError };
 /** Rotta d'errore per uno status di {@link isAvailabilityError}: lo 0 è `error/offline` nel browser,
  *  ma sul server (che non ha un "sei offline") diventa `/error/502`. Gli altri: `error/<status>`. */
 export function availabilityErrorPath(status: number, onServer: boolean): string {
     if (status === 0) return onServer ? '/error/502' : OFFLINE_ERROR_PATH;
     return `/error/${status}`;
 }
-
-/** Rotta della pagina "sei offline / server non raggiungibile" (`error/:errorCode` con codice `offline`, ErrorPageComponent). */
-export const OFFLINE_ERROR_PATH = '/error/offline';
-/** Query param, su una pagina di {@link availabilityErrorPath}, con l'URL interno da ritentare. */
-export const RETRY_QUERY_PARAM = 'retry';

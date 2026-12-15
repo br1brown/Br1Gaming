@@ -31,10 +31,17 @@ function mockRes() {
     const state: { statusCode: number; headers: Record<string, string>; sentFile: string | null } = {
         statusCode: 200, headers: {}, sentFile: null,
     };
+    // Il handler non guarda il disco per richiesta: un file che manca lo dice `sendFile` col suo callback, come Express.
     const res = {
+        headersSent: false,
         status(code: number) { state.statusCode = code; return res; },
         setHeader(k: string, v: string) { state.headers[k] = v; },
-        sendFile(p: string) { state.sentFile = p; },
+        removeHeader(k: string) { delete state.headers[k]; },
+        sendFile(p: string, cb?: (err?: Error) => void) {
+            if (!knownFiles.has(p)) { cb?.(Object.assign(new Error('ENOENT'), { code: 'ENOENT' })); return; }
+            state.sentFile = p;
+            cb?.();
+        },
         end() { /* no-op */ },
     };
     return { res, state };

@@ -1,5 +1,7 @@
-import { Injectable } from '@angular/core';
+import { DOCUMENT, Injectable, inject } from '@angular/core';
 import { injectIsBrowser } from '../utils/platform';
+import { canvasToBlob } from './img-draw';
+import type { ToastIcon } from './notification.service';
 
 /** Esito di un'operazione di condivisione: il servizio si limita a fare, il componente decide se avvisare l'utente (vedi `shareResultNotice`). 'shared'/'cancelled' hanno già un feedback dell'OS. */
 export type ShareResult = 'shared' | 'copied' | 'downloaded' | 'cancelled' | 'error';
@@ -7,7 +9,7 @@ export type ShareResult = 'shared' | 'copied' | 'downloaded' | 'cancelled' | 'er
 /** Descrittore di un toast: chiave i18n + tipo. */
 export interface ShareNotice {
     key: string;
-    type: 'success' | 'error';
+    type: Extract<ToastIcon, 'success' | 'error'>;
 }
 
 /** Mappa un {@link ShareResult} al toast appropriato, null quando non serve avvisare. Funzione pura: non mostra nulla, è il componente a chiamare `notify.toast(...)`. */
@@ -23,17 +25,7 @@ export function shareResultNotice(result: ShareResult): ShareNotice | null {
 @Injectable({ providedIn: 'root' })
 export class ShareService {
     private readonly isBrowser = injectIsBrowser();
-
-    // ───────────────────────────────────────────────────────────────
-    // Utility interna
-    // ───────────────────────────────────────────────────────────────
-
-    /**
-     * Converte un canvas in Blob PNG.
-     */
-    private canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
-        return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-    }
+    private readonly document = inject(DOCUMENT);
 
     // ─── CLIPBOARD ─────────────────────────────────────────────────
 
@@ -88,7 +80,7 @@ export class ShareService {
      * Condivide un canvas convertendolo prima in Blob.
      */
     async shareCanvas(canvas: HTMLCanvasElement, filename = 'immagine.png', title?: string): Promise<ShareResult> {
-        const blob = await this.canvasToBlob(canvas);
+        const blob = await canvasToBlob(canvas);
         if (!blob) return 'error';
         return this.shareBlob(blob, filename, title);
     }
@@ -126,7 +118,7 @@ export class ShareService {
      * Converte un canvas in Blob e lo scarica localmente.
      */
     async downloadCanvas(canvas: HTMLCanvasElement, filename = 'immagine.png'): Promise<void> {
-        const blob = await this.canvasToBlob(canvas);
+        const blob = await canvasToBlob(canvas);
         if (blob) this.downloadBlob(blob, filename);
     }
 
@@ -139,7 +131,7 @@ export class ShareService {
         if (!this.isBrowser) return;
 
         const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
+        const link = this.document.createElement('a');
         link.href = url;
         link.download = filename;
         link.click();

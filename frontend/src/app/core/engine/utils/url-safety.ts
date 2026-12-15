@@ -47,3 +47,15 @@ export function isSafeImageUrl(url: string): boolean {
     if (typeof url === 'string' && /^data:image\//i.test(asBrowserReads(url))) return true;
     return isSafe(url, ['http', 'https']);
 }
+
+/** Lunghezza massima di un indirizzo interno ricevuto da fuori: codificato in base64url sono circa 5,4 kB, sotto gli 8 kB della riga
+ *  di richiesta di nginx. */
+const MAX_INTERNAL_PATH = 4000;
+
+/** Un percorso di questo sito ricevuto da fuori (un query param, un ritorno dopo il login) su cui si può navigare: una sola `/`
+ *  iniziale, niente spazi né `\` (`/\altro-host` il browser lo legge come `//altro-host`), al più 4000 caratteri. Tutto il resto, un
+ *  URL esterno compreso, no. */
+export function isInternalPath(raw: string | null | undefined): raw is string {
+    return typeof raw === 'string' && raw.length > 0 && raw.length <= MAX_INTERNAL_PATH
+        && raw.startsWith('/') && !raw.startsWith('//') && !/[\s\\]/.test(raw);
+}

@@ -4,13 +4,13 @@ import { TranslatePipe } from '../../pipes/translate.pipe';
 @Component({
     selector: 'app-loading',
     imports: [TranslatePipe],
+    // La regione `role="status"` resta nel DOM anche a caricamento finito: un lettore di schermo annuncia un testo che
+    // cambia dentro una regione che c'era già, non una regione che nasce col testo dentro.
     template: `
+        <span class="visually-hidden" role="status">{{ loading() ? ('caricamentoStato' | translate) : '' }}</span>
         @if (loading()) {
-            <div class="d-flex justify-content-center align-items-center py-4"
-                 role="status"
-                 aria-live="polite">
+            <div class="d-flex justify-content-center align-items-center py-4">
                 <div class="spinner-border" aria-hidden="true"></div>
-                <span class="visually-hidden">{{ 'caricamentoStato' | translate }}</span>
             </div>
         } @else {
             <ng-content />

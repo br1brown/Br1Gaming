@@ -28,7 +28,7 @@
                 <li [class.my-1]="colonneInterne() === 1" [class.mb-1]="colonneInterne() > 1">
                     <ul class="list-unstyled d-flex flex-wrap gap-2 mb-0">
                         @for (s of riga.voci; track s.url) {
-                            <li><app-social-link [value]="s.url" [label]="nomeSocial(s)" [showLabel]="false" [class]="s.itemClass" /></li>
+                            <li><app-social-link [value]="s.url" [label]="nomeSocial(s)" [showLabel]="false" [cssClass]="s.itemClass ?? ''" /></li>
                         }
                     </ul>
                 </li>
@@ -71,11 +71,13 @@
                             <app-opening-hours class="small" [hours]="child.hours" [label]="child.label | translate" [accordion]="true" [class]="child.itemClass" />
                         }
                         @case ('social') {
-                            <app-social-link class="small" [value]="child.url" [label]="child.label ?? ''" [showLabel]="true" [class]="child.itemClass" />
+                            <app-social-link [value]="child.url" [label]="child.label ?? ''" [showLabel]="true" [cssClass]="'small ' + (child.itemClass ?? '')" />
                         }
                         @case ('custom') {
-                            <span class="small" [class]="child.itemClass">
-                                <ng-container *ngComponentOutlet="child.component; inputs: child.inputs ?? {}" />
+                            <!-- Un link di contatto (telefono, email, PEC) non ha un box suo: `itemClass` va sul link, non sul contenitore. -->
+                            @let custom = customLeaf(child);
+                            <span class="small" [class]="custom.wrapperClass">
+                                <ng-container *ngComponentOutlet="child.component; inputs: custom.inputs" />
                             </span>
                         }
                     }

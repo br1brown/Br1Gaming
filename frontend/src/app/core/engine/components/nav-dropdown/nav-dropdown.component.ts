@@ -5,12 +5,9 @@ import { TranslatePipe } from '../../pipes/translate.pipe';
 import { NavLinkComponent } from '../nav-link/nav-link.component';
 import { NavSubmenuComponent } from '../nav-submenu/nav-submenu.component';
 import { NavLink, isNavGroup, navLinkKey } from '../../shell-nav';
+import { isNavTreeActive } from '../nav-link/nav-active';
+import { setPanelMaxHeight } from './panel-height';
 
-/** Margine dal bordo inferiore del viewport quando si calcola il tetto d'altezza del dropdown. */
-const DROPDOWN_VIEWPORT_MARGIN = 16;
-/** Sotto questa soglia non ha senso comprimere oltre: meglio uno scroll leggibile (poche righe
- *  visibili + indicazione che continua) che un pannello schiacciato a un dito di altezza. */
-const DROPDOWN_MIN_HEIGHT = 160;
 
 @Component({
     selector: 'app-nav-dropdown',
@@ -34,21 +31,13 @@ export class NavDropdownComponent {
     /** Chiave `track` per il template — vedi doc su `navLinkKey` in shell-nav.ts. */
     readonly navLinkKey = navLinkKey;
 
-    readonly isActive = computed(() => this.hasActiveDescendant(this.item().children));
+    readonly isActive = computed(() => isNavTreeActive(this.item().children, this.isPathActive));
 
     constructor() {
         // Misura dopo il disegno del pannello aperto (solo nel browser: afterRenderEffect non gira in SSR).
         afterRenderEffect(() => {
             if (this.open()) this.updateMaxHeight();
         });
-    }
-
-    /** True se una qualsiasi foglia interna del sottoalbero (anche annidata) è la rotta corrente. */
-    private hasActiveDescendant(children: NavLink[]): boolean {
-        return children.some(child =>
-            isNavGroup(child)
-                ? this.hasActiveDescendant(child.children)
-                : !child.isExternal && this.isPathActive(child.path));
     }
 
     /** All'apertura del dropdown di 1° livello calcola il tetto d'altezza (scrolla al proprio
@@ -58,8 +47,6 @@ export class NavDropdownComponent {
         const root = this.host.nativeElement.querySelector<HTMLElement>(':scope > .dropdown');
         const panel = root?.querySelector<HTMLElement>(':scope > .dropdown-menu');
         if (!root || !panel) return;
-        const rect = root.getBoundingClientRect();
-        const available = window.innerHeight - rect.bottom - DROPDOWN_VIEWPORT_MARGIN;
-        panel.style.setProperty('--dropdown-max-height', `${Math.max(available, DROPDOWN_MIN_HEIGHT)}px`);
+        setPanelMaxHeight(panel, root.getBoundingClientRect().bottom, '--dropdown-max-height');
     }
 }

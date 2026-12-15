@@ -1,12 +1,9 @@
 /** Prefisso delle API (`Api.Prefix` di global-settings.json): lettura unica per build e server SSR. */
 
+import { API_PREFIX_PATTERN } from '../../server/proxy-shared.cjs';
+import { RESERVED_SEGMENTS } from '../../reserved-segments';
+
 const API_PREFIX_DEFAULT = '/api';
-
-/** Stessa regola dello schema e di `ApiPrefix.Pattern` nel backend: un segmento, minuscolo, lettere, cifre e trattini. */
-const API_PREFIX_PATTERN = /^\/[a-z0-9]+(-[a-z0-9]+)*$/;
-
-/** Segmenti che il server Node serve da sé (`server.ts`) o che l'Engine usa come rotta: il proxy li coprirebbe. */
-const RESERVED_SEGMENTS = ['assets', 'health', 'internal', 'icons', 'cdn-cgi', 'error'] as const;
 
 /** Build: `Api.Prefix` esattamente come da schema, altrimenti errore. Il backend legge le chiavi senza badare alle
  *  maiuscole: una grafia diversa qui passerebbe inosservata e i due lati userebbero prefissi diversi. */
@@ -55,7 +52,7 @@ export function apiPrefixCollisions(prefix: string, languages: readonly string[]
     const segment = prefix.slice(1);
     const errors: string[] = [];
     if (languages.includes(segment)) errors.push(`coincide con la lingua "${segment}"`);
-    if ((RESERVED_SEGMENTS as readonly string[]).includes(segment)) errors.push(`"/${segment}" è un percorso del server (${RESERVED_SEGMENTS.join(', ')})`);
+    if (RESERVED_SEGMENTS.includes(segment)) errors.push(`"/${segment}" è un percorso del server (${RESERVED_SEGMENTS.join(', ')})`);
     if (defaultLangSegments.includes(segment)) errors.push(`coincide con il primo segmento di una pagina ("/${segment}")`);
     return errors;
 }

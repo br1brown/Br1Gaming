@@ -1,7 +1,7 @@
 import { inject, Injectable, isDevMode, REQUEST, signal, DOCUMENT } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { normalizeLangTag } from '../utils/lang-tag';
+import { isRtlLang, normalizeLangTag } from '../utils/lang-tag';
 import { InjectionToken } from '@angular/core';
 import { environment } from '../../../../environments/environment';
 
@@ -16,12 +16,6 @@ export interface LocaleConfig {
 export const LOCALE_CONFIG = new InjectionToken<LocaleConfig>('LOCALE_CONFIG', {
     factory: () => ({ defaultLang: environment.defaultLang, availableLanguages: environment.availableLanguages })
 });
-
-// Lingue RTL (right-to-left) note: arabo, ebraico, persiano, urdu, pashto, sindhi, yiddish,
-// divehi, curdo sorani. Confrontata sul sottotag base già normalizzato (es. "ar", non "ar-SA").
-// Lista statica invece di `Intl.Locale.prototype.getTextInfo()`: quell'API non è ancora baseline
-// (Firefox non la supporta, verificato 2026) — girerebbe rotto proprio nel browser dove serve di più.
-const RTL_LANGUAGES = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'sd', 'yi', 'dv', 'ckb']);
 
 type TranslationDictionary = Record<string, string>;
 
@@ -129,10 +123,6 @@ export class TranslateService {
         return template.replace(/\{(\d+)\}/g, (match, i: string) => +i < args.length ? String(args[+i] ?? '') : match);
     }
 
-    t(key: string, ...args: unknown[]): string {
-        return this.translate(key, ...args);
-    }
-
     // ─── Privato ──────────────────────────────────────────────────────────
 
     private async fetchCatalogs(lang: string): Promise<TranslationDictionary[] | undefined> {
@@ -181,6 +171,6 @@ export class TranslateService {
         root.setAttribute('lang', lang); // annuncio agli screen reader/motori di ricerca della lingua della pagina.
         // dir: senza, una lingua RTL avrebbe il TESTO letto giusto ma il LAYOUT (allineamento, ordine
         // flex/grid, scroll) ancora da sinistra a destra — pagina rotta, non solo "meno elegante".
-        root.setAttribute('dir', RTL_LANGUAGES.has(lang) ? 'rtl' : 'ltr');
+        root.setAttribute('dir', isRtlLang(lang) ? 'rtl' : 'ltr');
     }
 }

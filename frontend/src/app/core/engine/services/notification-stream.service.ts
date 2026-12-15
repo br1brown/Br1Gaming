@@ -1,9 +1,10 @@
 import { HttpClient } from '@angular/common/http';
-import { DestroyRef, Injectable, inject, signal } from '@angular/core';
-import { NotificationService } from './notification.service';
+import { DestroyRef, ErrorHandler, Injectable, effect, inject, signal, untracked } from '@angular/core';
+import { NotificationService, type ToastIcon } from './notification.service';
 import { TranslateService } from './translate.service';
-import { SSR_API_PREFIX } from './base-api.service';
+import { API_PREFIX } from '../asset-config';
 import { NotificationConnection } from './notification-connection';
+import { SessionStateService } from './session-state.service';
 import { injectIsBrowser } from '../utils/platform';
 
 /** Notifica realtime via SSE. Volutamente generica: `type` guida il dispatch, `payload` è libero (link, immagini, dati, avanzamento...). Il toast di default copre il caso semplice, per il resto un handler per tipo via {@link NotificationStreamService.on}. */
@@ -27,7 +28,7 @@ export interface ToastPayload {
     /** Parametri posizionali per l'interpolazione `{0}`, `{1}`… della chiave. */
     messageParams?: unknown[];
     /** Icona del toast / del campanellino. */
-    icon?: 'success' | 'error' | 'info' | 'warning';
+    icon?: ToastIcon;
 }
 
 /** Reazione registrata per un tipo di notifica. */
@@ -38,15 +39,20 @@ export type NotificationHandler<T = unknown> = (notification: StreamNotification
 export class NotificationStreamService {
     /** Tetto della lista lato client: in una scheda longeva le notifiche non crescono all'infinito. */
     private static readonly MAX_ITEMS = 50;
+    /** Riconnessione dopo un errore terminale: 3 s, poi il doppio a ogni fallimento di fila, fino a un minuto. */
+    private static readonly RETRY_BASE_MS = 3000;
+    private static readonly RETRY_MAX_MS = 60_000;
 
     private readonly isBrowser = injectIsBrowser();
-    private readonly apiPrefix = inject(SSR_API_PREFIX);
+    private readonly apiPrefix = API_PREFIX;
     private readonly notify = inject(NotificationService);
     private readonly translate = inject(TranslateService);
     private readonly http = inject(HttpClient);
     // Holder inerte e condiviso: lo popoliamo qui, lo legge il BaseApiService (header X-Connection-Id)
     // senza dover iniettare questo servizio e quindi senza aprire una SSE non richiesta.
     private readonly connection = inject(NotificationConnection);
+    private readonly errorHandler = inject(ErrorHandler);
+    private readonly sessionState = inject(SessionStateService);
 
     private readonly _connected = signal(false);
     private readonly _notifications = signal<readonly StreamNotification[]>([]);
@@ -69,10 +75,25 @@ export class NotificationStreamService {
     /** Riconnessione programmata dopo un errore terminale: `disconnect()` la annulla. */
     private retry?: ReturnType<typeof setTimeout>;
     private readonly handlers = new Map<string, NotificationHandler>();
+    /** Errori terminali di fila: allungano l'attesa prima di riconnettersi, si azzerano a stream aperto. */
+    private failures = 0;
+    /** Cresce a ogni cambio di utente: uno storico chiesto per l'utente di prima non entra nella lista di quello nuovo. */
+    private generation = 0;
 
     constructor() {
         // Connessione lazy: parte solo se iniettato lato browser. In SSR resta inerte.
-        if (this.isBrowser) this.connect();
+        if (this.isBrowser) {
+            this.connect();
+            // Il server sceglie il gruppo delle notifiche all'apertura dello stream, da chi è loggato: a login e logout
+            // si riapre, e la lista dell'utente di prima (anche le sue notifiche di gruppo) non resta a quello nuovo.
+            let loggedIn = untracked(() => this.sessionState.isLoggedIn());
+            effect(() => {
+                const now = this.sessionState.isLoggedIn();
+                if (now === loggedIn) return;
+                loggedIn = now;
+                untracked(() => this.restartForNewUser());
+            });
+        }
         inject(DestroyRef).onDestroy(() => this.disconnect());
     }
 
@@ -93,14 +114,17 @@ export class NotificationStreamService {
 
         // Notifica applicativa.
         source.addEventListener('notification', event => {
-            try { this.ingest(JSON.parse((event as MessageEvent).data) as StreamNotification); }
-            catch { /* frame malformato: ignora */ }
+            let notification: StreamNotification;
+            try { notification = JSON.parse((event as MessageEvent).data) as StreamNotification; }
+            catch { return; /* frame malformato: ignora */ }
+            this.ingest(notification);
         });
 
         // Su errore transitorio EventSource ritenta da sé (con Last-Event-ID). 
         // Su errore terminale (CLOSED) forziamo un nostro retry periodico.
         source.onopen = () => {
             this._connected.set(true);
+            this.failures = 0;
             // Ri-idrata lo storico a ogni (ri)apertura: al primo collegamento popola il campanellino;
             // dopo una riconnessione recupera l'eventuale buco anche quando manca Last-Event-ID
             // (es. caduta subito dopo l'handshake, che è senza id). La dedup per id evita i doppioni.
@@ -112,7 +136,8 @@ export class NotificationStreamService {
             if (source.readyState === EventSource.CLOSED) {
                 source.close();
                 this.source = undefined;
-                this.retry = setTimeout(() => { this.retry = undefined; this.connect(); }, 3000);
+                const delay = Math.min(NotificationStreamService.RETRY_BASE_MS * 2 ** this.failures++, NotificationStreamService.RETRY_MAX_MS);
+                this.retry = setTimeout(() => { this.retry = undefined; this.connect(); }, delay);
             }
         };
     }
@@ -124,12 +149,16 @@ export class NotificationStreamService {
      */
     loadHistory(): void {
         if (!this.isBrowser) return;
+        const generation = this.generation;
         this.http.get<StreamNotification[]>(`${this.apiPrefix}/notifications/history`).subscribe({
             next: history => {
-                if (!history?.length) return;
+                if (!history?.length || generation !== this.generation) return;
                 this._notifications.update(current => {
                     const seen = new Set(current.map(n => n.id));
-                    const merged = [...history.filter(n => !seen.has(n.id)), ...current];
+                    // In ordine di emissione (le più recenti in coda, come nella lista): il tetto taglia le più vecchie, non quelle appena recuperate.
+                    // Lo storico arriva dal server già dal più vecchio; `sort` è stabile, quindi a parità di istante l'ordine resta quello di arrivo.
+                    const merged = [...current, ...history.filter(n => !seen.has(n.id))]
+                        .sort((a, b) => emittedAt(a) - emittedAt(b));
                     return this.capped(merged);
                 });
             },
@@ -152,9 +181,14 @@ export class NotificationStreamService {
         this.connection.set(null);
     }
 
-    /** Registra la reazione per un tipo di notifica, sovrascrivendo il default (toast): un modale ricco, un'immagine, un link/azione, o un componente che legge {@link notifications}. */
-    on<T = unknown>(type: string, handler: NotificationHandler<T>): void {
+    /** Registra la reazione per un tipo di notifica, sovrascrivendo il default (toast): un modale ricco, un'immagine, un link/azione, o un componente che legge {@link notifications}.
+     *  Con `destroyRef` (di solito `inject(DestroyRef)` del componente che la registra) la reazione si toglie da sola quando il componente viene distrutto. */
+    on<T = unknown>(type: string, handler: NotificationHandler<T>, destroyRef?: DestroyRef): void {
         this.handlers.set(type, handler as NotificationHandler);
+        destroyRef?.onDestroy(() => {
+            // Solo se è ancora la sua: un'altra registrazione per lo stesso tipo nel frattempo resta.
+            if (this.handlers.get(type) === (handler as NotificationHandler)) this.handlers.delete(type);
+        });
     }
 
     /** Rimuove la reazione registrata per un tipo (torna al default). */
@@ -194,7 +228,9 @@ export class NotificationStreamService {
         // Dispatch per tipo: handler custom se registrato, altrimenti toast di default.
         const handler = this.handlers.get(notification.type);
         if (handler) {
-            handler(notification);
+            // Un errore nella reazione del progetto non è un frame malformato: si segnala, e lo stream continua.
+            try { handler(notification); }
+            catch (err) { this.errorHandler.handleError(err); }
             return;
         }
         if (text) {
@@ -212,10 +248,27 @@ export class NotificationStreamService {
             : payload.message;
     }
 
+    /** Cambio di utente (login o logout): lista, non letti e stream di prima non valgono più. */
+    private restartForNewUser(): void {
+        this.generation++;
+        this.disconnect();
+        this.failures = 0;
+        this._notifications.set([]);
+        this._unread.set(0);
+        this._lastLive.set('');
+        this.connect();
+    }
+
     /** Tiene solo le ultime {@link MAX_ITEMS} notifiche (le più recenti sono in coda). */
     private capped(list: readonly StreamNotification[]): readonly StreamNotification[] {
         return list.length > NotificationStreamService.MAX_ITEMS
             ? list.slice(-NotificationStreamService.MAX_ITEMS)
             : list;
     }
+}
+
+/** Istante di emissione in ms, per ordinare la lista; un timestamp illeggibile conta come il più vecchio. */
+function emittedAt(notification: StreamNotification): number {
+    const ms = Date.parse(notification.timestamp);
+    return Number.isNaN(ms) ? 0 : ms;
 }

@@ -8,8 +8,13 @@ import { detectSocialKey, socialDisplayName } from '../social-link/social-networ
 import { FooterGroupChild, footerLeafKey } from '../../shell-nav';
 import { injectUniqueId } from '../../services/unique-id.service';
 import { ContestoSito } from '../../../../site';
+import { BaseLinkComponent } from '../base/base-link.component';
 
 type FooterSocialLeaf = Extract<FooterGroupChild, { kind: 'social' }>;
+type FooterCustomLeaf = Extract<FooterGroupChild, { kind: 'custom' }>;
+
+/** Come si rende una voce `custom`: gli input del componente e la classe del contenitore. */
+interface CustomRender { inputs: Record<string, unknown>; wrapperClass: string | undefined }
 
 /** Una riga della lista: una voce, o i profili social consecutivi messi in fila (`footer.social: 'fila'`). */
 type Riga = { fila: false; voce: FooterGroupChild } | { fila: true; voci: FooterSocialLeaf[] };
@@ -58,6 +63,27 @@ export class FooterNavGroupComponent {
         }
         return righe;
     });
+
+    /** Le voci `custom` del gruppo, già pronte per il template. Un componente link (i contatti di telefono, email e PEC, che
+     *  estendono `BaseLinkComponent`) non ha un box suo: `itemClass` gli arriva come `cssClass`, sul link, invece che sul
+     *  contenitore, dove una classe con proprietà di box (margini, bordo) resterebbe senza effetto su un elemento in linea. */
+    private readonly customRender = computed(() => {
+        const map = new Map<FooterCustomLeaf, CustomRender>();
+        for (const voce of this.group().children) {
+            if (voce.kind !== 'custom') continue;
+            const inputs = voce.inputs ?? {};
+            const link = !!voce.itemClass && voce.component.prototype instanceof BaseLinkComponent;
+            map.set(voce, link
+                ? { inputs: { ...inputs, cssClass: voce.itemClass }, wrapperClass: undefined }
+                : { inputs, wrapperClass: voce.itemClass });
+        }
+        return map;
+    });
+
+    /** Come rendere una voce `custom` (vedi `customRender`). */
+    customLeaf(voce: FooterCustomLeaf): CustomRender {
+        return this.customRender().get(voce) ?? { inputs: voce.inputs ?? {}, wrapperClass: voce.itemClass };
+    }
 
     /** Chiave `track` di una riga. */
     chiaveRiga(riga: Riga): string {

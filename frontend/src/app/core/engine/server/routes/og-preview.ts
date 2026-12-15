@@ -2,23 +2,26 @@ import type { Request, Response } from 'express';
 import { join } from 'node:path';
 import { readFile, unlink } from 'node:fs/promises';
 import { normalizeLangTag } from '../../utils/lang-tag';
-import { createHash } from 'node:crypto';
+import { isPlainObject } from '../../utils/object';
 import sharp, { type OverlayOptions, type Sharp, type SharpOptions } from 'sharp';
 import { ContestoSito } from '../../../../site';
+import type { OgImageRef } from '../../siteBuilder';
 import { PreviewCrypto } from '../preview-crypto.server';
 import { PreviewBuilder, type PreviewImage, type Riquadro } from '../preview-builder';
 import type { DrawOp } from '../../services/img-draw';
 import { choiceKey, type ResolvedFontChoice } from '../../font-system';
 import { validateOgFontOverride } from '../font-paths';
-import { cacheDir } from '../server-paths';
+import { ensureCacheDir } from '../server-paths';
 import { resolveAssetPath } from '../asset-mapping';
 import { AssetHandler } from '../asset-handler';
-import { fileExists } from '../fs-utils';
 import { slugify } from '../../utils/text-fold';
 import { calcContrastRatio, calcLuminance, mixHexColors, rgbToHex, toLinearChannel } from '../../utils/color';
-import { backendBlobStillPresent, blobIdValido, defaultBlobUrl, defaultBlobUrlRaw, fetchBackendImage } from '../backend-blob';
+import { BlobNotFound, fetchBlob, loadBlob, resolveBlobSource, type BlobSource } from '../backend-blob';
 import { ensureCachedImage } from '../image-cache';
 import { contentFingerprint, fileFingerprint } from '../asset-fingerprint';
+import { createWarnOnce } from '../bounded-memo';
+import { CacheControl } from '../http-cache';
+import { sendBackendUnreachable, sendProblem } from '../problem';
 import { tipoDaCodice, troncaGrafemi, type OgStile } from '../../og-derivato';
 import type { OgTipo } from '../../design-system-presets';
 import { IMAGE_PREVIEW_VERSION, coloreChip, pixelIcona, stabile, stileOg } from '../og-design';
@@ -41,66 +44,75 @@ function previewFileName(title: string, ext: string): string {
     return `${slugify(title, 60, 'anteprima')}.${ext}`;
 }
 
-/** Font non validi già segnalati, per chiave: un avviso per valore distinto e per processo, non uno per richiesta og. */
-const warnedOgFonts = new Set<string>();
-
-/** Sorgenti immagine (`id` o `blobGuid`) già segnalate come non trovate: una riga di log per sorgente, non una per richiesta di un crawler. */
-const warnedMissingSources = new Set<string>();
+/** Avvisi una volta per valore distinto e per processo, non uno per richiesta di un crawler: font non validi del payload
+ *  e immagini non trovate. */
+const warnFontOnce = createWarnOnce();
+const warnSourceOnce = createWarnOnce();
 
 /** Segnala (una volta per sorgente) un'immagine di anteprima che non si trova: l'og:image della pagina risponde 404. */
 function warnMissingSource(ref: PreviewImageRef): void {
     const label = ref.blobGuid ? `blobGuid ${JSON.stringify(ref.blobGuid.slice(0, 64))}` : `id ${JSON.stringify(ref.id.slice(0, 64))}`;
-    if (warnedMissingSources.has(label) || warnedMissingSources.size >= 100) return;
-    warnedMissingSources.add(label);
-    console.warn(`[og-preview] immagine non trovata (${label}): l'og:image della pagina risponde 404.`);
+    warnSourceOnce(label, `[og-preview] immagine non trovata (${label}): l'og:image della pagina risponde 404.`);
+}
+
+/** Risponde 404 per un'immagine di anteprima che non si trova, e lo scrive nel log una volta. */
+function sourceNotFound(res: Response, ref: PreviewImageRef): void {
+    warnMissingSource(ref);
+    sendProblem(res, 404, 'Immagine dell\'anteprima non trovata.');
 }
 
 /** Il font del titolo: la chiave scelta da `og.testo`, riportata a un font del design system (solo quelli sono installati);
  *  una chiave sconosciuta vale il font dei titoli. Il valore viene dal payload: si accetta solo una chiave di font ben formata,
  *  e gli avvisi sono al più cento per processo, così un payload forgiato non riempie la memoria né il log. */
-function fontTitolo(chiave: unknown, stile: OgStile): ResolvedFontChoice {
-    if (typeof chiave !== 'string' || !chiave) return stile.fontTitoli;
+function fontTitolo(chiave: string, stile: OgStile): ResolvedFontChoice {
     if (!/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(chiave)) return stile.fontTitoli;
-    const custom = ContestoSito.config.fonts.customFonts.find(f => f.key === chiave);
-    const validato = custom ?? validateOgFontOverride(chiave as Parameters<typeof validateOgFontOverride>[0]);
+    const validato = validateOgFontOverride(chiave);
     if (validato) return validato;
-    if (warnedOgFonts.size < 100 && !warnedOgFonts.has(chiave)) {
-        warnedOgFonts.add(chiave);
-        console.warn(`[og-preview] og.testo: font "${chiave}" non valido: non è fra i font del gruppo font del design system (solo quelli sono installati). Uso il font dei titoli.`);
-    }
+    warnFontOnce(chiave, `[og-preview] og.testo: font "${chiave}" non valido: non è fra i font del gruppo font del design system (solo quelli sono installati). Uso il font dei titoli.`);
     return stile.fontTitoli;
+}
+
+/** I campi del payload, come li scrive l'SSR (`app.config.server.ts`): sempre stringhe. Un JSON d'altra forma non viene da
+ *  lì, e un campo che non è una stringa vale vuoto. */
+interface OgPayload {
+    ru: string; t: string; title: string; subtitle: string; ds: string; r: string; l: string; f: string;
+    id: string; blobGuid: string; plain: string;
+}
+
+/** Decifra e legge il payload; `null` se manomesso, malformato o non un oggetto. */
+function parsePayload(blob: string): OgPayload | null {
+    let raw: unknown;
+    try { raw = PreviewCrypto.decrypt(blob); } catch { return null; }
+    if (!isPlainObject(raw)) return null;
+    const campo = (key: string): string => typeof raw[key] === 'string' ? raw[key] : '';
+    return {
+        ru: campo('ru'), t: campo('t'), title: campo('title'), subtitle: campo('subtitle'), ds: campo('ds'), r: campo('r'),
+        l: campo('l'), f: campo('f'), id: campo('id').trim(), blobGuid: campo('blobGuid').trim(), plain: campo('plain'),
+    };
 }
 
 /** Endpoint Social Preview: genera al volo l'immagine Open Graph / Twitter Card. */
 export async function ogPreviewHandler(req: Request, res: Response): Promise<void> {
     try {
         const blob = String(req.query['p'] ?? '').trim();
-        if (!blob) { res.status(400).send('Missing p'); return; }
+        if (!blob) { sendProblem(res, 400, 'Parametro p mancante.'); return; }
 
-        let payload: Record<string, string>;
-        try {
-            payload = PreviewCrypto.decrypt(blob);
-            // Il payload lo scrive l'SSR, sempre un oggetto: un JSON d'altra forma non viene da lì.
-            if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('payload non oggetto');
-        } catch {
-            res.status(403).send('Invalid payload');
-            return;
-        }
+        const payload = parsePayload(blob);
+        if (!payload) { sendProblem(res, 403, 'Payload non valido.'); return; }
 
         // Il ruolo della pagina sceglie l'aspetto (`ogRuoli`): pannello, navbar e `og` del ruolo.
-        const stile = stileOg(typeof payload['ru'] === 'string' ? payload['ru'] : undefined);
+        const stile = stileOg(payload.ru || undefined);
         const testi: OgRichiesta = {
-            tipo: tipoDaCodice(payload['t']),
-            title: troncaGrafemi(String(payload['title'] ?? ''), 200) || ContestoSito.config.appName,
-            subtitle: troncaGrafemi(String(payload['subtitle'] ?? ''), 300),
-            descrizioneSito: troncaGrafemi(String(payload['ds'] ?? ''), 300),
-            rtl: payload['r'] === '1',
-            lang: normalizeLangTag(payload['l']) ?? '',
-            fontTitolo: fontTitolo(payload['f'], stile),
+            tipo: tipoDaCodice(payload.t),
+            title: troncaGrafemi(payload.title, 200) || ContestoSito.config.appName,
+            subtitle: troncaGrafemi(payload.subtitle, 300),
+            descrizioneSito: troncaGrafemi(payload.ds, 300),
+            rtl: payload.r === '1',
+            lang: normalizeLangTag(payload.l) ?? '',
+            fontTitolo: payload.f ? fontTitolo(payload.f, stile) : stile.fontTitoli,
         };
-        const id = String(payload['id'] ?? '').trim();
-        const blobGuid = String(payload['blobGuid'] ?? '').trim();
-        const plain = payload['plain'] === 'true';
+        const { id, blobGuid } = payload;
+        const plain = payload.plain === 'true';
 
         // Campi distinti: quale dei due sistemi è in uso emerge da quale è valorizzato (blobGuid
         // vince su entrambi) — stessa forma di OgImageRef in siteBuilder.ts.
@@ -114,9 +126,9 @@ export async function ogPreviewHandler(req: Request, res: Response): Promise<voi
                 const faviconPath = await resolveAssetPath('favIcon');
                 // no-store: un errore transitorio non deve far cachare ai crawler social la favicon
                 // come og:image di questa pagina.
-                if (faviconPath) { res.setHeader('Cache-Control', 'no-store'); res.sendFile(faviconPath); return; }
+                if (faviconPath) { res.setHeader('Cache-Control', CacheControl.none); res.sendFile(faviconPath); return; }
             } catch { /* best-effort: si cade sul 500 */ }
-            res.status(500).send('Error generating preview');
+            sendProblem(res, 500, 'Generazione dell\'anteprima non riuscita.', { noStore: true });
         }
     }
 }
@@ -130,7 +142,7 @@ async function resolveFavicon(): Promise<{ path: string | null; fingerprint: str
 
 /** Chiave della cache: i valori risolti (testi, tipo, aspetto ricavato, font, impronte, versioni), mai i campi grezzi del payload. */
 function chiaveCache(dati: Record<string, unknown>): string {
-    return createHash('sha1').update(stabile({ version: ContestoSito.config.version, ...dati })).digest('hex').slice(0, 16);
+    return contentFingerprint(stabile({ version: ContestoSito.config.version, ...dati }), 16);
 }
 
 /** Card testuale. PNG di serie; JPEG quando sostituisce un'anteprima con foto, perché la pagina ha dichiarato `og:image:type`
@@ -141,7 +153,7 @@ async function renderPreviewText(res: Response, testi: OgRichiesta, stile: OgSti
         layout: PreviewBuilder.LAYOUT_VERSION, stile, ...testi, fontTitolo: choiceKey(testi.fontTitolo), favicon: favicon.fingerprint,
     });
     const cacheKey = `preview_${hash}.${format}`;
-    const cacheFile = join(cacheDir, cacheKey);
+    const cacheFile = join(ensureCacheDir(), cacheKey);
 
     await ensureCachedImage(cacheFile, cacheKey, async (tmpFile) => {
         const pixel = favicon.path ? await pixelIcona(favicon.path, favicon.fingerprint) : null;
@@ -156,45 +168,23 @@ async function renderPreviewText(res: Response, testi: OgRichiesta, stile: OgSti
     AssetHandler.serveImage(res, cacheFile, cacheKey, previewFileName(testi.title, format));
 }
 
-/** Sorgente immagine risolta: un file locale (path su disco) oppure l'indirizzo di un blob del
- *  backend, scaricato solo quando l'anteprima non è già in cache. */
-type ImageSource = { kind: 'path'; path: string } | { kind: 'blob'; url: string; rawUrl: string | null };
+/** Sorgente immagine risolta: un file locale (path su disco) oppure un blob del backend (`backend-blob.ts`), scaricato
+ *  solo quando l'anteprima non è già in cache. */
+type ImageSource = { kind: 'path'; path: string } | ({ kind: 'blob' } & BlobSource);
 
-/** Stessa forma/precedenza di {@link OgImageRef} (siteBuilder.ts), duplicata qui per non
- *  accoppiare il layer server al bundle Angular. */
-type PreviewImageRef = { id: string; blobGuid: string };
+/** Il riferimento d'immagine del payload: i campi di {@link OgImageRef} che scelgono l'immagine, già letti (vuoti se assenti). */
+type PreviewImageRef = Required<Pick<OgImageRef, 'id' | 'blobGuid'>>;
 
 /** Risolve il riferimento in una sorgente: `blobGuid` è un blob del backend (un contenuto dinamico
- *  porta così la propria immagine senza registrarla a build time), con fallback all'originale solo
- *  sulla convenzione di default. `id` resta l'asset statico. */
+ *  porta così la propria immagine senza registrarla a build time) e vince su `id`, l'asset statico. */
 async function resolveImageSource(ref: PreviewImageRef): Promise<ImageSource | null> {
     if (ref.blobGuid) {
-        const override = ContestoSito.config.blobUrl;
-        if (!blobIdValido(ref.blobGuid, !!override)) return null;
-        return { kind: 'blob', url: override?.(ref.blobGuid) ?? defaultBlobUrl(ref.blobGuid), rawUrl: override ? null : defaultBlobUrlRaw(ref.blobGuid) };
+        const blob = resolveBlobSource(ref.blobGuid);
+        return blob ? { kind: 'blob', ...blob } : null;
     }
     const path = await resolveAssetPath(ref.id);
     return path ? { kind: 'path', path } : null;
 }
-
-/** Scarica i byte di un blob (`clientIp` va al backend in `x-forwarded-for`). Senza byte, `missing` distingue «non c'è»
- *  da «il backend non ha risposto». */
-async function fetchBlob(source: { url: string; rawUrl: string | null }, clientIp: string | undefined): Promise<{ buffer: Buffer | null; missing: boolean }> {
-    const primo = await fetchBackendImage(source.url, clientIp);
-    if (primo.buffer || !source.rawUrl) return primo;
-    return fetchBackendImage(source.rawUrl, clientIp);
-}
-
-/** Il backend non ha risposto: un 503 senza cache, che i crawler riprovano, e non un 404 che ricorderebbero come «niente
- *  immagine». */
-function backendNonRaggiunto(res: Response): void {
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Retry-After', '60');
-    res.status(503).send('Backend unavailable');
-}
-
-/** Blob sparito fra il controllo dell'anteprima in cache e la sua generazione. */
-class BlobNotFound extends Error { }
 
 /** Una foto si ritaglia (`copertina`, `editoriale`) solo se è opaca, almeno 1000×600 a vista, fra 1.2:1 e 2.6:1, e se il
  *  riquadro che la riceve (`rapporto`, larghezza su altezza) ne tiene almeno il 40% di lato: un logo largo, un panorama, una
@@ -312,10 +302,10 @@ async function veloMisurato(foto: FotoGrezza, velo: string, zone: { box: Riquadr
  *  misurato, testo centrato) o `editoriale` (testo sulla superficie da un lato, foto dall'altro). */
 async function renderPreviewWithImage(res: Response, ref: PreviewImageRef, testi: OgRichiesta, stile: OgStile, plain: boolean, clientIp: string | undefined): Promise<void> {
     const source = await resolveImageSource(ref);
-    if (!source) { warnMissingSource(ref); res.status(404).send('Asset not found'); return; }
+    if (!source) { sourceNotFound(res, ref); return; }
     // Impronta: del contenuto per un file locale (un'immagine cambiata sotto lo stesso id rigenera
     // l'anteprima), dell'indirizzo per un blob (lo slug non cambia mai contenuto).
-    const sourceFingerprint = source.kind === 'path' ? await fileFingerprint(source.path) : contentFingerprint(Buffer.from(source.url));
+    const sourceFingerprint = source.kind === 'path' ? await fileFingerprint(source.path) : contentFingerprint(source.url);
 
     // Un asset locale che sharp non rasterizza diventa la card testuale in JPEG: la pagina ha dichiarato
     // un JPEG 1200×630, e il file originale non lo sarebbe. Un'immagine recuperata dal backend è sempre
@@ -334,27 +324,30 @@ async function renderPreviewWithImage(res: Response, ref: PreviewImageRef, testi
     });
     // JPEG per massima compatibilità con le piattaforme social
     const cacheKey = `preview_img_${hash}.jpg`;
-    const cacheFile = join(cacheDir, cacheKey);
+    const cacheFile = join(ensureCacheDir(), cacheKey);
 
-    // Blob senza anteprima in cache: si scarica qui, fuori dagli slot dei job sharp, e un blob assente è un 404.
-    // Con l'anteprima in cache il backend conferma che il blob c'è ancora: uno cancellato non resta in anteprima.
+    // Un blob cancellato non resta in anteprima. La chiave è un hash di tutto il payload: le altre anteprime dello stesso
+    // blob non si riconoscono dal nome, si toglie questa e le altre escono con lo sweep (nessuna è più servita: il blob
+    // risulta assente per tutte).
     let blobBuffer: Buffer | null = null;
-    if (source.kind === 'blob' && await fileExists(cacheFile)) {
-        if (!(await backendBlobStillPresent(source.url, clientIp))) {
-            await unlink(cacheFile).catch(() => { /* già tolto */ });
-            warnMissingSource(ref); res.status(404).send('Asset not found'); return;
+    if (source.kind === 'blob') {
+        const loaded = await loadBlob(source, cacheFile, clientIp);
+        if (loaded === 'unreachable') { sendBackendUnreachable(res); return; }
+        if (loaded === 'missing') {
+            await unlink(cacheFile).catch(() => { /* non c'era, o già tolto */ });
+            sourceNotFound(res, ref);
+            return;
         }
-    } else if (source.kind === 'blob') {
-        const scaricato = await fetchBlob(source, clientIp);
-        blobBuffer = scaricato.buffer;
-        if (!blobBuffer && !scaricato.missing) { backendNonRaggiunto(res); return; }
-        if (!blobBuffer) { warnMissingSource(ref); res.status(404).send('Asset not found'); return; }
+        blobBuffer = loaded.buffer;
     }
 
     try {
         await ensureCachedImage(cacheFile, cacheKey, async (tmpFile) => {
             // L'anteprima può essere sparita dopo il controllo sopra (sweep): il blob si scarica ora.
-            if (source.kind === 'blob') blobBuffer ??= (await fetchBlob(source, clientIp)).buffer;
+            if (source.kind === 'blob' && !blobBuffer) {
+                const loaded = await fetchBlob(source, clientIp);
+                if (typeof loaded === 'object') blobBuffer = loaded.buffer;
+            }
             const sharpSource: string | Buffer | null = source.kind === 'path' ? source.path : blobBuffer;
             if (!sharpSource) throw new BlobNotFound();
             const icona = favicon.path ? { data: await readFile(favicon.path), impronta: favicon.fingerprint } : null;
@@ -362,7 +355,7 @@ async function renderPreviewWithImage(res: Response, ref: PreviewImageRef, testi
             await out.jpeg({ quality: 85, mozjpeg: true }).toFile(tmpFile);
         });
     } catch (err) {
-        if (err instanceof BlobNotFound) { warnMissingSource(ref); res.status(404).send('Asset not found'); return; }
+        if (err instanceof BlobNotFound) { sourceNotFound(res, ref); return; }
         // SVG che sharp non rasterizza, formato che non decodifica (es. BMP non passato per webopt), file corrotto:
         // la card testuale, in JPEG come dichiarato dalla pagina, comunica più di un'icona muta o di un 500.
         console.warn(`[Preview] ${isSvg ? 'SVG' : 'Immagine'} non rasterizzabile, fallback a preview testuale:`, err);

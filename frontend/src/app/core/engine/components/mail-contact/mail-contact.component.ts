@@ -17,7 +17,7 @@ export interface MailContactConfig {
 export class MailContactComponent extends BaseContactComponent {
     readonly config = input.required<MailContactConfig>();
 
-    protected readonly defaultLabelKey = 'inviaMailAzione';
+    protected readonly defaultLabelKey: string = 'inviaMailAzione';
 
     readonly glyph: Signal<string> = computed(() => 'fa-solid fa-envelope');
     readonly color: Signal<string | null> = computed(() => null);

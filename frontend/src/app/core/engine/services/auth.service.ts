@@ -1,7 +1,8 @@
-import { afterNextRender, computed, inject, Injectable, signal, type Signal } from '@angular/core';
+import { computed, inject, Injectable, type Signal } from '@angular/core';
 import type { LoginRequest, SessionState } from '../dto/auth.dto';
 import { hasAnyRole } from '../utils/session-roles';
-import { ApiError, BaseApiService } from './base-api.service';
+import { ApiClient, ApiError, isAvailabilityError } from './base-api.service';
+import { injectHydrated } from '../utils/platform';
 import { SessionLogoutService } from './session-logout.service';
 import { SessionRefreshService } from './session-refresh.service';
 
@@ -20,7 +21,7 @@ export interface AuthOutcome {
  * così il Dominio legge `auth.session()?.displayName` tipizzato. L'Engine usa questa classe e legge solo `roles`.
  */
 @Injectable({ providedIn: 'root' })
-export class EngineAuthService<S = unknown> extends BaseApiService {
+export class EngineAuthService<S = unknown> extends ApiClient {
     private readonly sessionLogout = inject(SessionLogoutService);
     private readonly sessionRefresh = inject(SessionRefreshService);
 
@@ -63,6 +64,8 @@ export class EngineAuthService<S = unknown> extends BaseApiService {
     /** Traduce un ApiError nel messaggio inline del form di login: un 400 col motivo nel `detail` lo mostra, il resto per stato. */
     private mapError(err: unknown): string {
         if (err instanceof ApiError) {
+            // Backend giù o irraggiungibile (anche 502/504 dal proxy SSR), o l'endpoint di login che manca: il servizio non c'è.
+            if (isAvailabilityError(err.status) || err.status === 404) return this.translate.translate('loginServizioNonDisponibile');
             switch (err.status) {
                 case 400:
                     return err.problem?.detail || this.translate.translate('loginErroreGenerico');
@@ -71,10 +74,6 @@ export class EngineAuthService<S = unknown> extends BaseApiService {
                     return this.translate.translate('loginErroreGenerico');
                 case 429:
                     return this.translate.translate('errore429Descrizione');
-                case 503:
-                case 404:
-                case 0:
-                    return this.translate.translate('loginServizioNonDisponibile');
             }
         }
         return this.translate.translate('erroreImprevisto');
@@ -91,7 +90,6 @@ export class EngineAuthService<S = unknown> extends BaseApiService {
  */
 export function injectHasRole(roles: string | readonly string[]): Signal<boolean> {
     const auth = inject(EngineAuthService);
-    const hydrated = signal(false);
-    afterNextRender(() => hydrated.set(true));
+    const hydrated = injectHydrated();
     return computed(() => hydrated() && auth.hasRole(roles));
 }

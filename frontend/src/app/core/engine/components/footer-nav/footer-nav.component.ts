@@ -3,6 +3,7 @@ import { FooterNavGroupComponent } from '../footer-nav-group/footer-nav-group.co
 import { FooterMarchioComponent } from '../footer-marchio/footer-marchio.component';
 import { ContestoSito } from '../../../../site';
 import { FooterEntry } from '../../shell-nav';
+import { BRAND_DECLARED } from '../navbar/brand';
 
 /** La griglia del footer: il marchio (`footer.marchio`) e i mattoncini risolti da `ShellNavService.footer()`, ognuno
  *  una cella (`FooterNavGroupComponent`) che occupa le colonne della sua `larghezza`. */
@@ -19,7 +20,7 @@ export class FooterNavComponent {
     readonly marchio = input(ContestoSito.config.aspetto.footer.marchio);
     /** Il marchio ha qualcosa da mostrare: icona o nome (come nella navbar) o la descrizione. Senza, nessuna cella vuota. */
     readonly marchioVisibile = computed(() => this.marchio() !== null
-        && (ContestoSito.config.aspetto.navbar.marchio.icona || ContestoSito.config.aspetto.navbar.marchio.nome || !!this.description()));
+        && (BRAND_DECLARED || !!this.description()));
 
     private readonly colonne = ContestoSito.config.aspetto.footer.colonne;
 

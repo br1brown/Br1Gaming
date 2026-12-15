@@ -13,8 +13,8 @@ import { injectNewTabHint } from './new-tab.directive';
     selector: '[appPage]',
     hostDirectives: [RouterLink],
     host: {
-        '[attr.href]': '_external() ?? routerLink.href',
-        '[attr.rel]': '_external() ? "noopener noreferrer" : null',
+        '[attr.href]': 'externalUrl() ?? routerLink.href',
+        '[attr.rel]': 'externalUrl() ? "noopener noreferrer" : null',
     },
 })
 export class PageDirective {
@@ -30,7 +30,7 @@ export class PageDirective {
     /** `target` del link, passato a RouterLink: con `_blank` il click apre una nuova scheda invece di navigare nell'app. */
     readonly target = input<string>();
 
-    private readonly _page = computed(() => {
+    private readonly page = computed(() => {
         const type = this.appPage();
         const info = ContestoSito.getPageInfo(type, this.translate.currentLang());
         if (info == null && isDevMode()) {
@@ -40,14 +40,14 @@ export class PageDirective {
     });
 
     /** URL della pagina esterna, o `null` per una pagina interna. */
-    protected readonly _external = computed(() => {
-        const page = this._page();
+    protected readonly externalUrl = computed(() => {
+        const page = this.page();
         return page.isExternal ? page.path : null;
     });
 
     constructor() {
         effect(() => {
-            const page = this._page();
+            const page = this.page();
             if (page.isExternal) {
                 // Senza routerLink il click non passa dal router: il browser segue l'href esterno.
                 this.routerLink.routerLink = null;
@@ -60,6 +60,6 @@ export class PageDirective {
             this.routerLink.target = this.target();
         });
 
-        injectNewTabHint(() => this._external() !== null && (this.target() ?? '_blank') === '_blank');
+        injectNewTabHint(() => this.externalUrl() !== null && (this.target() ?? '_blank') === '_blank');
     }
 }

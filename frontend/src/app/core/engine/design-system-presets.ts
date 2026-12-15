@@ -1,5 +1,10 @@
 import type { Properties as CssProperties } from 'csstype';
-import { type FontChoice, type CustomFontDef, type CustomFontFace, type ResolvedFontChoice, CUSTOM_FONT_KEY_PATTERN, isSystemFont, resolveFontChoice } from './font-system';
+import { type FontChoice, type CustomFontDef, type CustomFontFace, type ResolvedFontChoice, CUSTOM_FONT_KEY_PATTERN, SYSTEM_FONTS, isSystemFont, resolveFontChoice } from './font-system';
+import { isPlainObject, withoutUndefined } from './utils/object';
+import { canonicalHex, isHexColor } from './utils/color';
+import { type SmokeResolver, type SmokeSettings, SmokeError, componiSmoke, contestoSmoke, riscritturaSmokeVecchio, risolviSmoke, risolviSmokeRuolo } from './smoke';
+
+export type { SmokeSettings, SmokeResolver } from './smoke';
 
 /** Design system: bundle di campi (tono, tinta e pannello, chrome per ruolo, palette, font), sempre una funzione (`DesignSystemFactory`), mai un letterale statico. Grammatica: `extendDesignSystem` sotto. */
 
@@ -48,8 +53,11 @@ export interface SpecRuoloPagina {
     };
     /** Pannello contenuti; con `elevazione.pannello: 'superficie'` resta spento comunque. */
     pannello?: boolean;
-    /** Effetto smoke; senza `smoke.enable: true` resta spento comunque. Assente: acceso dove c'è il pannello e la vista non è full-bleed. */
-    smoke?: boolean;
+    /** Effetto smoke; senza `smoke` nel design system resta spento comunque. `false` lo spegne, `true` lo accende anche
+     *  senza pannello o con `fitViewport`, una funzione lo accende e cambia l'atmosfera di questo ruolo partendo da quella
+     *  del sito (`(s) => s.densita('fitta')`). Assente: acceso, tranne con `fitViewport`. Di serie spento in `'legal'`,
+     *  `'error'` e `'naked'`. Il pannello non conta: senza, il testo sta sopra lo smoke (`.velo-sfondo` per un titolo). */
+    smoke?: boolean | SmokeResolver;
     /** Fade-in d'ingresso pagina; con `movimento: 'fermo'` resta spento comunque. */
     fade?: boolean;
     /** L'apertura del sito (`shell.apertura` in `site.ts`). Si accende solo se la shell la dichiara, il ruolo la spegne;
@@ -89,7 +97,8 @@ export function appiattisciRuolo(spec: SpecRuoloPagina | undefined): ChromePiatt
         showFooter: spec?.footer?.show,
         showPanel: spec?.pannello,
         fitViewport: spec?.fitViewport,
-        showSmoke: spec?.smoke,
+        // Una funzione accende come `true`: cambia l'atmosfera, e la chrome tiene solo l'interruttore.
+        showSmoke: spec?.smoke === undefined ? undefined : spec.smoke !== false,
         showBreadcrumb: spec?.breadcrumb?.show,
         pageFade: spec?.fade,
         showBrandIcon: spec?.navbar?.marchio?.icona,
@@ -99,15 +108,15 @@ export function appiattisciRuolo(spec: SpecRuoloPagina | undefined): ChromePiatt
         showApertura: spec?.apertura,
         navbarSopra: spec?.navbar?.sopra,
     };
-    return Object.fromEntries(Object.entries(piatta).filter(([, v]) => v !== undefined)) as ChromePiatta;
+    return withoutUndefined(piatta) as ChromePiatta;
 }
 
 /** Chrome del ruolo `'naked'`: pagina nuda, senza navbar, footer, pannello, breadcrumb, smoke né apertura (il
  *  fade d'ingresso segue `movimento`). Valore fisso: `ruoloPagina.naked` è un errore di validazione. */
 export const NAKED_CHROME: SpecRuoloPagina = { navbar: { show: false }, footer: { show: false }, pannello: false, breadcrumb: { show: false }, smoke: false, apertura: false };
 
-/** Default di Engine per `'error'` — niente pannello né apertura, scostabile mappando `ruoloPagina.error`. */
-export const ERROR_CHROME_DEFAULT: SpecRuoloPagina = { pannello: false, apertura: false };
+/** Default di Engine per `'error'` — niente pannello, smoke né apertura, scostabile mappando `ruoloPagina.error`. */
+export const ERROR_CHROME_DEFAULT: SpecRuoloPagina = { pannello: false, smoke: false, apertura: false };
 
 /** Default di Engine per `'legal'` — niente smoke decorativo né apertura, og:image `editoriale`, scostabile mappando `ruoloPagina.legal`. */
 export const LEGAL_CHROME_DEFAULT: SpecRuoloPagina = { smoke: false, apertura: false, og: { tipo: 'editoriale' } };
@@ -118,35 +127,7 @@ export function chromeDiSerie(role: string): SpecRuoloPagina {
     return role === 'error' ? ERROR_CHROME_DEFAULT : role === 'legal' ? LEGAL_CHROME_DEFAULT : {};
 }
 
-/** Configurazione RISOLTA dell'effetto smoke, quella che `SmokeEffectComponent` consuma. Un design system non la scrive direttamente: scrive `SmokePreset` (`intensita`), `risolviAspetto` la risolve via `SMOKE_INTENSITY`. */
-export interface SmokeSettings {
-    enable: boolean;
-    color: string;
-    opacity: number;
-    maximumVelocity: number;
-    particleRadius: number;
-    density: number;
-}
-
-/** 3 gradi crescenti dell'effetto smoke, nomi skeuomorfici come `tinta`, non i numeri grezzi della simulazione. Vedi `SMOKE_INTENSITY`. */
-export type SmokeIntensity = 'pulviscolo' | 'bruma' | 'nebbia';
-
-/** Valori grezzi dietro ogni `SmokeIntensity`, uso interno di `risolviAspetto` — mai scritti a mano da un design system. */
-export const SMOKE_INTENSITY: Record<SmokeIntensity, Pick<SmokeSettings, 'maximumVelocity' | 'particleRadius' | 'density'>> = {
-    pulviscolo: { maximumVelocity: 8, particleRadius: 6, density: 10 },
-    bruma: { maximumVelocity: 40, particleRadius: 80, density: 16 },
-    nebbia: { maximumVelocity: 100, particleRadius: 220, density: 20 },
-};
-
-/** Configurazione smoke COME LA SCRIVE un design system: `color`/`opacity` restano override diretti, ma niente parametri grezzi della simulazione — al loro posto `intensita` (default 'pulviscolo' se `enable: true`). */
-export interface SmokePreset {
-    enable: boolean;
-    color: string;
-    opacity?: number;
-    intensita?: SmokeIntensity;
-}
-
-/** 3 velocità nominate per ogni gesto d'apertura/transizione (fade pagina, dropdown, lightbox): un solo asse invece di durate scelte indipendentemente per ognuno. Stesso principio di `tinta`/`smoke.intensita`. */
+/** 3 velocità nominate per ogni gesto d'apertura/transizione (fade pagina, dropdown, lightbox): un solo asse invece di durate scelte indipendentemente per ognuno. Stesso principio di `tinta`; dà anche la velocità di serie dello smoke. */
 export type Movimento = 'fermo' | 'scatto' | 'svelto' | 'morbido';
 
 /** Durate dietro ogni `Movimento`, dalla più lunga alla più corta: `pagina` (fade di pagina),
@@ -533,7 +514,7 @@ export interface DesignSystemPreset {
         show?: boolean;
         /** Separatore fra le voci. Default `'traccia'`. */
         stile?: BreadcrumbStile;
-        /** Voci oltre le quali il percorso diventa "Home … penultimo ultimo"; `'none'` mai. Intero >= 3. Default `4`. */
+        /** Voci oltre le quali il percorso diventa "Home … penultimo ultimo"; `'none'` mai. Intero >= 3 (3 vale come 4: il troncamento ha già quattro voci). Default `4`. */
         maxVoci?: number | 'none';
     };
     fab?: {
@@ -542,8 +523,10 @@ export interface DesignSystemPreset {
         /** Bottone di riapertura del cookie banner. Default `'discreto'`. */
         cookie?: CookieReopenStile;
     };
-    /** Effetto smoke; senza `enable` non compare su nessuna pagina, qualunque ruolo. */
-    smoke?: Partial<SmokePreset>;
+    /** Lo smoke, un'atmosfera di particelle dietro il contenuto: una funzione che riceve il builder già riempito (l'atmosfera
+     *  di serie, o quella del design system esteso) e cambia ciò che serve, `(s, ctx) => s.atmosfera('nebbia').colore(c.sabbia)`.
+     *  Assente o `false`: spento su ogni pagina, qualunque ruolo. Vedi `smoke.ts`. */
+    smoke?: SmokeResolver | false;
     /** I font, come i colori: tre ruoli che sostituiscono quelli di Bootstrap, più font aggiuntivi per chiave. Solo i
      *  font scritti qui sono serviti al browser. */
     font?: {
@@ -598,16 +581,11 @@ export interface DesignSystemPreset {
     ruoloPagina?: Partial<Record<PageRole, SpecRuoloPagina>>;
 }
 
-const HEX_COLOR_PATTERN = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
-
-/** Come `HEX_COLOR_PATTERN`, ma ammette anche 8 cifre (alpha) — solo `smoke.color` ne ha bisogno. */
-const SMOKE_HEX_COLOR_PATTERN = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
-
-/** Rifiuta un colore che non è un hex (`campo` come lo scrive il design system, `nota` dopo il formato atteso). */
-function checkHex(name: string, campo: string, value: unknown, nota = '', pattern = HEX_COLOR_PATTERN): void {
-    if (typeof value === 'string' && pattern.test(value)) return;
-    const atteso = pattern === SMOKE_HEX_COLOR_PATTERN ? '#RGB, #RRGGBB o #RRGGBBAA' : '#RGB o #RRGGBB';
-    throw new Error(`[DesignSystem] "${name}".${campo}=${JSON.stringify(value)} non è un colore hex valido (atteso ${atteso}${nota}).`);
+/** Rifiuta un colore che non è un hex (`campo` come lo scrive il design system, `nota` dopo il formato atteso): `#RGB` o
+ *  `#RRGGBB`, col `#` e senza spazi, come lo vuole il tipo `Hex`. */
+function checkHex(name: string, campo: string, value: unknown, nota = ''): void {
+    if (isHexColor(value) && value.startsWith('#') && value.trim() === value) return;
+    throw new Error(`[DesignSystem] "${name}".${campo}=${JSON.stringify(value)} non è un colore hex valido (atteso #RGB o #RRGGBB${nota}).`);
 }
 
 /** Nome di un colore di `colori.palette`: camelCase ASCII (minuscola iniziale, poi lettere e cifre), così `.btn-<kebab>` e
@@ -616,7 +594,7 @@ function checkHex(name: string, campo: string, value: unknown, nota = '', patter
 const NOME_COLORE_PATTERN = /^[a-z][a-zA-Z0-9]*$/;
 
 /** Colori di tema di Bootstrap: quelli di `COLORI_SOSTITUIBILI` la palette li rimpiazza, `light` e `dark` sono i toni. */
-const COLORI_TEMA_BOOTSTRAP = new Set(['primary', 'secondary', 'success', 'info', 'warning', 'danger', 'light', 'dark']);
+const COLORI_TEMA_BOOTSTRAP = new Set<string>([...COLORI_SOSTITUIBILI, 'light', 'dark']);
 
 /** `'oroChiaro'` → `'oro-chiaro'` — nome della classe Bootstrap di un colore di `colori.palette`. */
 export function toKebabCaseLabel(label: string): string {
@@ -655,8 +633,16 @@ function checkPalette(name: string, palette: unknown): void {
     if (typeof palette !== 'object' || Array.isArray(palette)) {
         throw new Error(`[DesignSystem] "${name}".colori.palette deve essere un oggetto { nome: "#RRGGBB" }.`);
     }
+    // Due nomi che diventano la stessa classe (`grigioUI` e `grigioUi` → `.btn-grigio-ui`): nel tema uno coprirebbe l'altro.
+    const classi = new Map<string, string>();
     for (const [label, value] of Object.entries(palette)) {
         if (value === undefined) continue;
+        const kebab = toKebabCaseLabel(label);
+        const altro = classi.get(kebab);
+        if (altro !== undefined) {
+            throw new Error(`[DesignSystem] "${name}".colori.palette: "${altro}" e "${label}" diventano entrambi .btn-${kebab}; rinominane uno.`);
+        }
+        classi.set(kebab, label);
         // `primary` per tono: due hex, `chiaro` e `scuro`, nient'altro.
         if (label === 'primary' && value !== null && typeof value === 'object' && !Array.isArray(value)) {
             checkCampiNoti(name, 'colori.palette.primary.', value as Record<string, unknown>, ['chiaro', 'scuro']);
@@ -686,7 +672,7 @@ function checkPalette(name: string, palette: unknown): void {
  *  collisione con Bootstrap: un campione non genera classi. */
 function checkCampioni(name: string, campioni: unknown): void {
     if (campioni === undefined) return;
-    if (!isOggetto(campioni)) {
+    if (!isPlainObject(campioni)) {
         throw new Error(`[DesignSystem] "${name}".colori.campioni deve essere un oggetto { nome: '#hex' } (vedi campionario()).`);
     }
     for (const [label, value] of Object.entries(campioni)) {
@@ -703,16 +689,15 @@ function checkCampioni(name: string, campioni: unknown): void {
 /** Brand di un design system che non lo dichiara (`colori.brand`): il primary di serie di Bootstrap (`$blue`). */
 export const BRAND_DEFAULT = '#0d6efd';
 
-/** `#RGB`/`#RRGGBB` (e `#RRGGBBAA` per lo smoke, senza alpha) nella forma lunga minuscola: due hex sono lo
+/** `#RGB`/`#RRGGBB` (e `#RRGGBBAA`, senza alpha) nella forma lunga minuscola: due hex sono lo
  *  stesso colore se coincidono qui. */
 export function hexNormalizzato(hex: string): string {
-    const h = hex.toLowerCase();
-    if (h.length === 4) return '#' + [...h.slice(1)].map(ch => ch + ch).join('');
-    return h.slice(0, 7);
+    const h = hex.length === 9 ? hex.slice(0, 7) : hex;
+    return canonicalHex(h) ?? h.toLowerCase();
 }
 
-/** Con un campionario, ogni colore del design system (`brand`, `sfondo`, `testo`, `palette`, `smoke.color` senza
- *  alpha) deve esserne parte. Il controllo è sul valore: `c.sabbia` è un hex come un altro, e un colore
+/** Con un campionario, ogni colore del design system (`brand`, `sfondo`, `testo`, `palette`; lo smoke lo controlla il suo
+ *  builder) deve esserne parte. Il controllo è sul valore: `c.sabbia` è un hex come un altro, e un colore
  *  scritto a mano passa solo se è già un campione. */
 function checkColoriDalCampionario(name: string, preset: DesignSystemPreset): void {
     const campioni = preset.colori?.campioni ?? {};
@@ -726,7 +711,6 @@ function checkColoriDalCampionario(name: string, preset: DesignSystemPreset): vo
             typeof colore === 'object' && colore !== null
                 ? [[`colori.palette.${label}.chiaro`, colore.chiaro], [`colori.palette.${label}.scuro`, colore.scuro]]
                 : [[`colori.palette.${label}`, colore]]),
-        ['smoke.color', preset.smoke?.color],
     ];
     for (const [campo, hex] of usati) {
         if (hex === undefined || valori.has(hexNormalizzato(hex))) continue;
@@ -747,7 +731,7 @@ function valoriDi<T extends string>(valori: Record<T, unknown>): readonly string
 type RegolaCampo = readonly string[] | 'boolean' | 'function' | 'a parte' | { readonly [campo: string]: RegolaCampo };
 
 /** I gruppi del design system: si fondono campo per campo, non si sostituiscono interi. */
-const GRUPPI = ['tono', 'colori', 'elevazione', 'impaginazione', 'bottoni', 'link', 'navbar', 'footer', 'social', 'breadcrumb', 'fab', 'font', 'og', 'smoke'] as const;
+const GRUPPI = ['tono', 'colori', 'elevazione', 'impaginazione', 'bottoni', 'link', 'navbar', 'footer', 'social', 'breadcrumb', 'fab', 'font', 'og'] as const;
 type Gruppo = typeof GRUPPI[number];
 
 /** Campi di ogni gruppo e loro regola: i tipi obbligano a elencarli tutti, e solo quelli. */
@@ -787,13 +771,13 @@ const REGOLE_GRUPPI: { [G in Gruppo]: Record<keyof NonNullable<DesignSystemPrese
         descrizione: 'boolean',
         testo: 'function',
     },
-    smoke: { enable: 'boolean', color: 'a parte', opacity: 'a parte', intensita: valoriDi(SMOKE_INTENSITY) },
 };
 
 /** Campi fuori dai gruppi e loro regola. */
 const REGOLE_RADICE: Record<Exclude<keyof DesignSystemPreset, Gruppo>, RegolaCampo> = {
     movimento: valoriDi(MOVIMENTO_DURATA),
     ruoloPagina: 'a parte',
+    smoke: 'a parte',
 };
 
 /** Campi di `SpecRuoloPagina` e loro regola: i tipi obbligano a elencarli tutti, e solo quelli. */
@@ -802,19 +786,15 @@ const REGOLE_RUOLO: Record<keyof SpecRuoloPagina, RegolaCampo> = {
     footer: { show: 'boolean' },
     breadcrumb: { show: 'boolean' },
     impaginazione: { larghezza: valoriDi(CONTENT_WIDTH_CLASSES) },
-    pannello: 'boolean', smoke: 'boolean', fade: 'boolean', apertura: 'boolean', fitViewport: 'boolean',
+    pannello: 'boolean', smoke: 'a parte', fade: 'boolean', apertura: 'boolean', fitViewport: 'boolean',
     og: { tipo: REGOLE_GRUPPI.og.tipo, fondo: REGOLE_GRUPPI.og.fondo, marchio: REGOLE_GRUPPI.og.marchio, soloFoto: 'boolean', descrizione: 'boolean' },
 };
-
-function isOggetto(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /** Controlla un campo contro la sua regola; `undefined` vale "non specificato" e passa sempre. */
 function checkCampo(name: string, path: string, value: unknown, regola: RegolaCampo): void {
     if (value === undefined || regola === 'a parte') return;
     if (typeof regola === 'object' && !Array.isArray(regola)) {
-        if (!isOggetto(value)) throw new Error(`[DesignSystem] "${name}".${path} deve essere un oggetto.`);
+        if (!isPlainObject(value)) throw new Error(`[DesignSystem] "${name}".${path} deve essere un oggetto.`);
         const sottoregole = regola as { readonly [campo: string]: RegolaCampo };
         checkCampiNoti(name, `${path}.`, value, Object.keys(sottoregole));
         for (const [field, sotto] of Object.entries(sottoregole)) checkCampo(name, `${path}.${field}`, value[field], sotto);
@@ -855,7 +835,7 @@ function checkCampiNoti(name: string, path: string, obj: Record<string, unknown>
 /** Valida `ruoloPagina`: oggetto di ruoli, ogni ruolo con soli campi noti di `SpecRuoloPagina` e valori ammessi, niente `'naked'`. */
 function checkRuoloPagina(name: string, ruoli: unknown): void {
     if (ruoli === undefined) return;
-    if (!isOggetto(ruoli)) {
+    if (!isPlainObject(ruoli)) {
         throw new Error(`[DesignSystem] "${name}".ruoloPagina deve essere un oggetto { ruolo: { ... } }.`);
     }
     for (const [role, spec] of Object.entries(ruoli)) {
@@ -867,7 +847,7 @@ function checkRuoloPagina(name: string, ruoli: unknown): void {
             );
         }
         if (spec === undefined) continue;
-        if (!isOggetto(spec)) {
+        if (!isPlainObject(spec)) {
             throw new Error(`[DesignSystem] "${name}".ruoloPagina.${role} deve essere un oggetto (es. { navbar: { show: false } }).`);
         }
         checkCampo(name, `ruoloPagina.${role}`, spec, REGOLE_RUOLO);
@@ -885,17 +865,47 @@ function checkRuoloPagina(name: string, ruoli: unknown): void {
     }
 }
 
+/** Valida lo smoke: la forma vecchia (un gruppo) con la riscrittura pronta, poi la funzione del sito e quelle dei ruoli,
+ *  eseguite sul builder: un nome fuori scala, un numero fuori limite o un colore fuori campionario si fermano qui. */
+function checkSmoke(name: string, preset: DesignSystemPreset): void {
+    const smoke: unknown = preset.smoke;
+    if (isPlainObject(smoke)) {
+        throw new Error(
+            `[DesignSystem] "${name}".smoke: il gruppo { enable, color, opacity, intensita } non esiste più, lo smoke è una funzione ` +
+            `che riceve il builder dell'atmosfera. Riscritto: ${riscritturaSmokeVecchio(smoke)}. ` +
+            `Con un campionario, il colore è un campione (colore(c.nome)) o un colore del tema ('brand', un nome di palette).`);
+    }
+    if (smoke !== undefined && smoke !== false && typeof smoke !== 'function') {
+        throw new Error(`[DesignSystem] "${name}".smoke=${JSON.stringify(smoke)}: atteso una funzione (s) => s.atmosfera('nebbia'), o false.`);
+    }
+    const ctx = contestoSmoke(preset.movimento, preset.colori?.campioni, preset.colori?.palette);
+    try {
+        const sito = risolviSmoke(preset.smoke, ctx);
+        for (const [ruolo, spec] of Object.entries(preset.ruoloPagina ?? {})) {
+            const delRuolo: unknown = spec?.smoke;
+            if (delRuolo === undefined || typeof delRuolo === 'boolean') continue;
+            if (typeof delRuolo !== 'function') {
+                throw new Error(`[DesignSystem] "${name}".ruoloPagina.${ruolo}.smoke=${JSON.stringify(delRuolo)}: atteso true, false o una funzione (s) => s.densita('fitta').`);
+            }
+            risolviSmokeRuolo(sito, delRuolo as SmokeResolver, ctx, ruolo);
+        }
+    } catch (err) {
+        if (err instanceof SmokeError) throw new Error(`[DesignSystem] "${name}".${err.message}`);
+        throw err;
+    }
+}
+
 /** Valida un design system risolto (campi noti, valori ammessi, hex validi, nomi di palette, font): chiamata a ogni esecuzione della factory di `extendDesignSystem`. */
 export function validateDesignSystemPreset(name: string, preset: DesignSystemPreset): void {
     const raw = preset as Record<string, unknown>;
-    if (isOggetto(raw['colori']) && 'superfici' in raw['colori']) {
+    if (isPlainObject(raw['colori']) && 'superfici' in raw['colori']) {
         throw new Error(
             `[DesignSystem] "${name}".colori.superfici non esiste più: è diventato due campi, \`colori.tinta\` ('neutra' | 'tenue' | 'piena') ` +
             `ed \`elevazione.pannello\` ('foglio' | 'superficie'). 'foglio' = nessuno dei due; 'distinte' = pannello: 'superficie'; ` +
             `'tenue' = tinta: 'tenue', pannello: 'superficie'; 'tenue-flottante' = tinta: 'tenue'; 'fusione' = tinta: 'piena', pannello: 'superficie'.`
         );
     }
-    if (isOggetto(raw['tono']) && ('forza' in raw['tono'] || 'scelta' in raw['tono'])) {
+    if (isPlainObject(raw['tono']) && ('forza' in raw['tono'] || 'scelta' in raw['tono'])) {
         throw new Error(
             `[DesignSystem] "${name}".tono.forza e tono.scelta non esistono più: sono un campo solo, \`tono.sito\` ` +
             `('auto' | 'light' | 'dark' | 'scelta'). forza: 'dark' = sito: 'dark'; scelta: true = sito: 'scelta'; nessuno dei due = 'auto'.`
@@ -906,7 +916,7 @@ export function validateDesignSystemPreset(name: string, preset: DesignSystemPre
     for (const gruppo of GRUPPI) {
         const valore = raw[gruppo];
         if (valore === undefined) continue;
-        if (!isOggetto(valore)) {
+        if (!isPlainObject(valore)) {
             throw new Error(`[DesignSystem] "${name}".${gruppo} deve essere un oggetto.`);
         }
         const regole: Record<string, RegolaCampo> = REGOLE_GRUPPI[gruppo];
@@ -923,15 +933,10 @@ export function validateDesignSystemPreset(name: string, preset: DesignSystemPre
     checkCampioni(name, colori.campioni);
     checkColoriDalCampionario(name, preset);
 
-    const smoke = preset.smoke;
-    if (smoke?.color != null) checkHex(name, 'smoke.color', smoke.color, ', es. "#b5d9ff"', SMOKE_HEX_COLOR_PATTERN);
-    if (smoke?.opacity !== undefined
-        && (typeof smoke.opacity !== 'number' || !Number.isFinite(smoke.opacity) || smoke.opacity < 0 || smoke.opacity > 1)) {
-        throw new Error(`[DesignSystem] "${name}".smoke.opacity=${String(smoke.opacity)} non valido: atteso un numero fra 0 e 1.`);
-    }
+    checkSmoke(name, preset);
     const icone: unknown = preset.social?.icone;
     if (icone !== undefined) {
-        if (!isOggetto(icone) || Array.isArray(icone)) throw new Error(`[DesignSystem] "${name}".social.icone: atteso un oggetto rete → file SVG.`);
+        if (!isPlainObject(icone)) throw new Error(`[DesignSystem] "${name}".social.icone: atteso un oggetto rete → file SVG.`);
         for (const [rete, file] of Object.entries(icone)) {
             if (!/^[a-z][a-z0-9]*$/.test(rete)) throw new Error(`[DesignSystem] "${name}".social.icone.${rete}: la rete è una chiave minuscola (instagram, facebook…).`);
             if (typeof file !== 'string' || !/^[A-Za-z0-9_\-/.]+\.svg$/.test(file) || file.includes('..') || file.startsWith('//'))
@@ -965,8 +970,8 @@ export function validateDesignSystemPreset(name: string, preset: DesignSystemPre
     if (maxItems !== undefined && maxItems !== 'none' && (!Number.isInteger(maxItems) || maxItems < 3)) {
         throw new Error(
             `[DesignSystem] "${name}".breadcrumb.maxVoci=${JSON.stringify(maxItems)} non valido: deve essere un ` +
-            `intero >= 3 (il troncamento mostra Home, "…", penultimo e ultimo: sotto 3 voci non c'è nulla ` +
-            `da nascondere) oppure la stringa 'none'.`
+            `intero >= 3 (il troncamento mostra Home, "…", penultimo e ultimo, quindi accorcia da 5 voci in su: ` +
+            `3 vale come 4) oppure la stringa 'none'.`
         );
     }
     const scala = preset.font?.scala;
@@ -985,7 +990,7 @@ export function validateDesignSystemPreset(name: string, preset: DesignSystemPre
 function checkBottoni(name: string, preset: DesignSystemPreset): void {
     const font: unknown = preset.bottoni?.font;
     if (font !== undefined) {
-        const ammessi = ['principale', 'titoli', 'mono', ...Object.keys(preset.font?.aggiuntivi ?? {})];
+        const ammessi = [...RUOLI_FONT, ...Object.keys(preset.font?.aggiuntivi ?? {})];
         if (typeof font !== 'string' || !ammessi.includes(font)) {
             throw new Error(
                 `[DesignSystem] "${name}".bottoni.font=${JSON.stringify(font)}: atteso un ruolo del gruppo font o la chiave di ` +
@@ -994,7 +999,7 @@ function checkBottoni(name: string, preset: DesignSystemPreset): void {
     }
     const stile: unknown = preset.bottoni?.stile;
     if (stile === undefined) return;
-    if (!isOggetto(stile)) {
+    if (!isPlainObject(stile)) {
         throw new Error(`[DesignSystem] "${name}".bottoni.stile deve essere un oggetto { proprietà: valore }, come lo style di un componente.`);
     }
     for (const [prop, valore] of Object.entries(stile)) {
@@ -1031,9 +1036,23 @@ const CHIAVI_FONT_RISERVATE = new Set(['sans-serif', 'monospace', 'headings', 'e
 /** Valida il gruppo `font`: i tre ruoli, gli aggiuntivi (chiavi e font) e la coerenza dei font custom fra loro. */
 function checkFonts(name: string, font: DesignSystemPreset['font']): void {
     const custom = new Map<string, { campo: string; firma: string }>();
+    // La famiglia CSS di ogni font usato: due font diversi con la stessa famiglia avrebbero `@font-face` in gara, e il
+    // browser terrebbe l'ultimo (un ruolo disegnato col font dell'altro).
+    const famiglie = new Map<string, { campo: string; key: string }>();
+    const checkFamiglia = (campo: string, key: string, family: string): void => {
+        const nome = family.trim().toLowerCase();
+        const altra = famiglie.get(nome);
+        if (altra && altra.key !== key) {
+            throw new Error(
+                `[DesignSystem] "${name}".${campo}: la famiglia "${family}" è già quella di ${altra.campo} ("${altra.key}"). ` +
+                `Due font diversi con la stessa famiglia si coprono a vicenda: dai a questo una family diversa.`);
+        }
+        famiglie.set(nome, { campo, key });
+    };
     const checkChoice = (campo: string, choice: unknown): void => {
         if (typeof choice === 'string') {
             if (!isSystemFont(choice)) throw new Error(`[DesignSystem] "${name}".${campo}: "${choice}" non è una voce di SystemFont valida.`);
+            checkFamiglia(campo, choice, SYSTEM_FONTS[choice].family);
             return;
         }
         checkCustomFontDef(name, campo, choice as CustomFontDef);
@@ -1047,8 +1066,9 @@ function checkFonts(name: string, font: DesignSystemPreset['font']): void {
                 `Una key è un font solo: stessa definizione nei due punti, o una key diversa.`);
         }
         custom.set(def.key, { campo, firma });
+        checkFamiglia(campo, def.key, def.family ?? def.key);
     };
-    for (const ruolo of ['principale', 'mono', 'titoli'] as const) {
+    for (const ruolo of RUOLI_FONT) {
         if (font?.[ruolo] != null) checkChoice(`font.${ruolo}`, font[ruolo]);
     }
     checkAggiuntivi(name, font?.aggiuntivi, checkChoice);
@@ -1058,7 +1078,7 @@ function checkFonts(name: string, font: DesignSystemPreset['font']): void {
 /** Valida `font.aggiuntivi`: chiavi libere ma non riservate, una classe per chiave, e i font. */
 function checkAggiuntivi(name: string, aggiuntivi: unknown, checkChoice: (campo: string, choice: unknown) => void): void {
     if (aggiuntivi == null) return;
-    if (!isOggetto(aggiuntivi) || Array.isArray(aggiuntivi)) {
+    if (!isPlainObject(aggiuntivi)) {
         throw new Error(`[DesignSystem] "${name}".font.aggiuntivi deve essere un oggetto { chiave: font }, come colori.palette.`);
     }
     const classi = new Map<string, string>();
@@ -1084,7 +1104,10 @@ function checkAggiuntivi(name: string, aggiuntivi: unknown, checkChoice: (campo:
 }
 
 /** I ruoli di `font.stile` oltre alle chiavi degli aggiuntivi. */
-const RUOLI_STILE = ['principale', 'mono', 'titoli'] as const;
+/** I tre ruoli dei font (`font.principale`, `font.mono`, `font.titoli`): chiavi riservate di `font.stile` e `bottoni.font`,
+ *  nell'ordine in cui il tema li scrive. */
+export const RUOLI_FONT = ['principale', 'mono', 'titoli'] as const;
+const RUOLI_STILE = RUOLI_FONT;
 
 /** Proprietà che `font.stile` rifiuta: il font lo sceglie il ruolo (`font` e `all` lo azzererebbero). */
 const PROPRIETA_STILE_VIETATE = new Set(['fontFamily', 'font', 'all']);
@@ -1110,7 +1133,7 @@ function valoreStileValido(valore: unknown): boolean {
 function checkStili(name: string, font: DesignSystemPreset['font']): void {
     const stile: unknown = font?.stile;
     if (stile == null) return;
-    if (!isOggetto(stile) || Array.isArray(stile)) {
+    if (!isPlainObject(stile)) {
         throw new Error(`[DesignSystem] "${name}".font.stile deve essere un oggetto { ruolo: { proprietà: valore } }.`);
     }
     const ammesse = [...RUOLI_STILE, ...Object.keys(font?.aggiuntivi ?? {})];
@@ -1129,7 +1152,7 @@ function checkStili(name: string, font: DesignSystemPreset['font']): void {
 /** Valida uno stile di font (`font.stile`, `footer.titoli`): proprietà CSS scritte come in `style`, valori sicuri.
  *  `campoStile` per i messaggi, `ruolo` quello che sceglie il font. */
 function checkStileFont(name: string, campoStile: string, ruolo: string, proprieta: unknown): void {
-    if (!isOggetto(proprieta) || Array.isArray(proprieta)) {
+    if (!isPlainObject(proprieta)) {
         throw new Error(`[DesignSystem] "${name}".${campoStile} deve essere un oggetto { proprietà: valore }, come lo style di un componente.`);
     }
     for (const [prop, valore] of Object.entries(proprieta)) {
@@ -1171,7 +1194,7 @@ export function stileCss(proprieta: Readonly<Record<string, string | number | un
 
 /** Valida un `CustomFontDef`, in un ruolo o fra gli aggiuntivi. */
 function checkCustomFontDef(name: string, fieldLabel: string, font: CustomFontDef): void {
-    if (!isOggetto(font)) {
+    if (!isPlainObject(font)) {
         throw new Error(`[DesignSystem] "${name}".${fieldLabel}: atteso una voce di SystemFont o un oggetto { key, faces }.`);
     }
     if (typeof font.key !== 'string' || !CUSTOM_FONT_KEY_PATTERN.test(font.key)) {
@@ -1362,12 +1385,7 @@ export function risolviAspetto(p: DesignSystemPreset): Aspetto {
         social: { icone: { ...p.social?.icone } },
         breadcrumb: { show: p.breadcrumb?.show ?? false, stile: p.breadcrumb?.stile ?? 'traccia', maxVoci: p.breadcrumb?.maxVoci ?? 4 },
         fab: { tornaSuSoglia: p.fab?.tornaSuSoglia ?? 'standard', cookie: p.fab?.cookie ?? 'discreto' },
-        smoke: {
-            enable: p.smoke?.enable ?? false,
-            color: p.smoke?.color ?? '#ffffff',
-            opacity: p.smoke?.opacity ?? 0.5,
-            ...SMOKE_INTENSITY[p.smoke?.intensita ?? 'pulviscolo'],
-        },
+        smoke: risolviSmoke(p.smoke, contestoSmoke(movimento, p.colori?.campioni, p.colori?.palette)),
         font: {
             principale: resolveFontChoice(p.font.principale),
             mono: p.font?.mono && resolveFontChoice(p.font.mono),
@@ -1387,82 +1405,50 @@ export function risolviAspetto(p: DesignSystemPreset): Aspetto {
     };
 }
 
-/** Copia di `obj` senza i campi `undefined`: in un patch `undefined` vale "non specificato", quindi resta il valore di `base`. */
-function definiti<T extends object>(obj: T | undefined): Partial<T> {
-    return Object.fromEntries(Object.entries(obj ?? {}).filter(([, v]) => v !== undefined)) as Partial<T>;
+/** Campi che una patch sostituisce interi anche quando sono oggetti: un font (`CustomFontDef`) e un colore per tono
+ *  (`{ chiaro, scuro }`) non si fondono campo per campo con quelli della base. `*` = ogni chiave a quel livello. */
+const FOGLIE_DEL_MERGE = new Set(['font.principale', 'font.mono', 'font.titoli', 'font.aggiuntivi.*', 'colori.palette.*']);
+
+function fogliaDelMerge(percorso: string): boolean {
+    return FOGLIE_DEL_MERGE.has(percorso) || FOGLIE_DEL_MERGE.has(percorso.replace(/\.[^.]+$/, '.*'));
 }
 
-/** Fonde due ruoli gruppo per gruppo, a ogni livello: `{ navbar: { fissa: true } }` sopra `{ navbar: { show: false } }`
- *  tiene entrambi. Un valore che non è un oggetto passa com'è, e la validazione lo giudica. */
-function fondiRuolo(base: SpecRuoloPagina | undefined, patch: SpecRuoloPagina | undefined): SpecRuoloPagina {
-    const fondi = (a: unknown, b: unknown): unknown => {
-        if (b === undefined) return a;
-        if (!isOggetto(a) || !isOggetto(b)) return b;
-        const out: Record<string, unknown> = { ...a };
-        for (const [k, v] of Object.entries(b)) if (v !== undefined) out[k] = fondi(a[k], v);
-        return out;
-    };
-    return (fondi(base ?? {}, patch ?? {}) ?? {}) as SpecRuoloPagina;
+/** `b` sopra `a`, a ogni livello: un oggetto della patch si fonde chiave per chiave con quello della base, un campo
+ *  `undefined` vale "non specificato" e lascia quello della base. Un valore che non è un oggetto (un `false`, una stringa,
+ *  `null`, una funzione) passa com'è e la validazione lo giudica; le foglie (`FOGLIE_DEL_MERGE`) passano intere. */
+function fondi(a: unknown, b: unknown, percorso: string): unknown {
+    if (b === undefined) return a;
+    if (!isPlainObject(b) || fogliaDelMerge(percorso)) return b;
+    const base = isPlainObject(a) ? a : {};
+    const out: Record<string, unknown> = { ...base };
+    for (const [k, v] of Object.entries(b)) {
+        // Solo le chiavi PROPRIE della base: `'toString'`/`'constructor'` non sono campi.
+        if (v !== undefined) out[k] = fondi(Object.hasOwn(base, k) ? base[k] : undefined, v, percorso ? `${percorso}.${k}` : k);
+    }
+    return out;
 }
 
-/** `patch` vince campo per campo su `base`; dentro un gruppo, un campo assente o `undefined` lascia quello di `base`. */
+/** Lo smoke è una funzione: quella del figlio gira dopo quella della base, sullo stesso builder (`false` la spegne). In un
+ *  ruolo anche `true` sopra una funzione la lascia com'è: accende, non toglie l'atmosfera. */
+function smokeFuso(base: unknown, patch: unknown, inRuolo: boolean): SmokeResolver | undefined {
+    if (typeof base !== 'function') return undefined;
+    if (typeof patch === 'function') return componiSmoke(base as SmokeResolver, patch as SmokeResolver);
+    return inRuolo && patch === true ? base as SmokeResolver : undefined;
+}
+
+/** `patch` vince campo per campo su `base`, a ogni livello (`fondi`); lo smoke, che è una funzione, si compone. */
 function mergeDesignSystemPreset(base: DesignSystemPreset, patch: Partial<DesignSystemPreset>): DesignSystemPreset {
-    const merged: Record<string, unknown> = { ...base, ...definiti(patch) };
-    for (const gruppo of GRUPPI) {
-        if (base[gruppo] || patch[gruppo]) merged[gruppo] = { ...base[gruppo], ...definiti(patch[gruppo]) };
-    }
-    const result = merged as DesignSystemPreset;
-    // Un sottogruppo si fonde solo se la patch è un oggetto: un `false` o una stringa passano così come sono, e la validazione
-    // li rifiuta qualunque sia la base.
-    const fondibile = (v: unknown): boolean => v === undefined || (typeof v === 'object' && v !== null && !Array.isArray(v));
-    if ((base.navbar?.marchio || patch.navbar?.marchio) && fondibile(patch.navbar?.marchio)) {
-        result.navbar = { ...result.navbar, marchio: { ...base.navbar?.marchio, ...definiti(patch.navbar?.marchio) } };
-    }
-    if ((base.og?.marchio || patch.og?.marchio) && fondibile(patch.og?.marchio)) {
-        result.og = { ...result.og, marchio: { ...base.og?.marchio, ...definiti(patch.og?.marchio) } };
-    }
-    if (base.colori?.palette || patch.colori?.palette) {
-        result.colori = { ...result.colori, palette: { ...base.colori?.palette, ...definiti(patch.colori?.palette) } as Palette };
-    }
-    if (base.social?.icone || patch.social?.icone) {
-        result.social = { ...result.social, icone: { ...base.social?.icone, ...definiti(patch.social?.icone) } as Readonly<Record<string, string>> };
-    }
-    if (base.font?.aggiuntivi || patch.font?.aggiuntivi) {
-        result.font = { ...result.font, aggiuntivi: { ...base.font?.aggiuntivi, ...definiti(patch.font?.aggiuntivi) } as Record<string, FontChoice> };
-    }
-    // Lo stile si fonde per ruolo e, dentro un ruolo, proprietà per proprietà: un preset in maiuscolo resta in maiuscolo
-    // quando un figlio gli aggiunge una spaziatura.
-    if (base.font?.stile || patch.font?.stile) {
-        const chiavi = new Set([...Object.keys(base.font?.stile ?? {}), ...Object.keys(patch.font?.stile ?? {})]);
-        result.font = { ...result.font, stile: Object.fromEntries([...chiavi].map(k =>
-            // Un valore che non è un oggetto (null, una stringa) passa com'è, e la validazione lo rifiuta con il suo nome.
-            [k, (isOggetto(patch.font?.stile?.[k]) && !Array.isArray(patch.font?.stile?.[k])) || patch.font?.stile?.[k] === undefined
-                ? { ...base.font?.stile?.[k], ...definiti(patch.font?.stile?.[k]) }
-                : patch.font?.stile?.[k]])) as StileFontPerRuolo };
-    }
-    // Lo stile dei titoli del footer si fonde proprietà per proprietà, come quello dei font; `null` passa com'è.
-    if (isOggetto(base.footer?.titoli) && isOggetto(patch.footer?.titoli)) {
-        result.footer = { ...result.footer, titoli: { ...base.footer.titoli, ...definiti(patch.footer.titoli) } };
-    }
-    if (base.bottoni?.stile || patch.bottoni?.stile) {
-        const own = patch.bottoni?.stile;
-        result.bottoni = { ...result.bottoni, stile: (isOggetto(own) || own === undefined
-            ? { ...base.bottoni?.stile, ...definiti(own) }
-            : own) as StileBottoni };
-    }
-    if (base.colori?.campioni || patch.colori?.campioni) {
-        result.colori = { ...result.colori, campioni: { ...base.colori?.campioni, ...definiti(patch.colori?.campioni) } as Record<string, Hex> };
-    }
-    // Ogni ruolo presente da un lato o dall'altro, anche uno custom del base non toccato dal patch.
-    if (base.ruoloPagina || patch.ruoloPagina) {
-        const roles = new Set([...Object.keys(base.ruoloPagina ?? {}), ...Object.keys(patch.ruoloPagina ?? {})]) as Set<PageRole>;
-        const ruoli: Partial<Record<PageRole, SpecRuoloPagina>> = {};
-        for (const role of roles) {
-            const own = (r: Partial<Record<PageRole, SpecRuoloPagina>> | undefined) =>
-                r && Object.hasOwn(r, role) ? r[role] : undefined;
-            ruoli[role] = fondiRuolo(own(base.ruoloPagina), own(patch.ruoloPagina));
+    const result = fondi(base, patch, '') as DesignSystemPreset;
+    const smoke = smokeFuso(base.smoke, patch.smoke, false);
+    if (smoke) result.smoke = smoke;
+    const ruoliPatch: unknown = patch.ruoloPagina;
+    if (isPlainObject(ruoliPatch) && isPlainObject(result.ruoloPagina)) {
+        for (const role of Object.keys(ruoliPatch)) {
+            const spec = result.ruoloPagina[role];
+            const daBase = base.ruoloPagina && Object.hasOwn(base.ruoloPagina, role) ? base.ruoloPagina[role]?.smoke : undefined;
+            const smokeRuolo = smokeFuso(daBase, (ruoliPatch[role] as SpecRuoloPagina | undefined)?.smoke, true);
+            if (smokeRuolo && isPlainObject(spec)) (spec as SpecRuoloPagina).smoke = smokeRuolo;
         }
-        result.ruoloPagina = ruoli;
     }
     return result;
 }
@@ -1477,6 +1463,17 @@ type PatchEsatta<P> = P & Partial<DesignSystemPreset>
     & SoloCampiNoti<DesignSystemPreset, P>
     & { [G in keyof P & Gruppo]?: SoloCampiNoti<NonNullable<DesignSystemPreset[G]>, NonNullable<P[G]>> }
     & { [K in keyof P & 'ruoloPagina']?: { [R in keyof NonNullable<P[K]>]?: SoloCampiNoti<SpecRuoloPagina, NonNullable<NonNullable<P[K]>[R]>> } };
+
+/** I preset usciti da una factory di `extendDesignSystem`, già validati lì (col nome del file che li scrive): chi li riceve
+ *  (`buildSite`) non li valida una seconda volta. Ogni livello di `extendDesignSystem` valida il suo risultato, così un
+ *  errore porta il nome del file che l'ha introdotto. */
+const VALIDATI = new WeakSet<DesignSystemPreset>();
+
+/** Valida un preset, salvo che sia già passato da `validateDesignSystemPreset` uscendo da `extendDesignSystem`: un
+ *  `DesignSystemFactory` scritto a mano lo valida qui chi lo seleziona. */
+export function validaSeNonValidato(name: string, preset: DesignSystemPreset): void {
+    if (!VALIDATI.has(preset)) validateDesignSystemPreset(name, preset);
+}
 
 /** Dove è stato scritto un design system, per i messaggi d'errore: le factory nate da `extendDesignSystem`. */
 const ORIGINE = new WeakMap<DesignSystemFactory, string>();
@@ -1506,6 +1503,7 @@ export function extendDesignSystem<const P>(
         const resolved = base();
         const merged = mergeDesignSystemPreset(resolved, typeof patch === 'function' ? patch(resolved) : patch);
         validateDesignSystemPreset(nome, merged);
+        VALIDATI.add(merged);
         return merged;
     };
     if (qui) ORIGINE.set(factory, qui);

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { Component, input } from '@angular/core';
 
 /** L'immagine dell'apertura: `src` già risolto (asset, blob, URL), `alt` obbligatorio (`''` se è solo decorativa, WCAG 1.1.1). */
 export interface ImmagineApertura {
@@ -21,7 +21,6 @@ export interface ImmagineApertura {
  */
 @Component({
     selector: 'app-apertura-immagine',
-    changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <div class="apertura-immagine sotto-navbar" [class]="'apertura-immagine--' + altezza()" [class.apertura-immagine--riquadro]="velo() === 'riquadro'">
             @if (immagine(); as img) {

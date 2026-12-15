@@ -1,8 +1,7 @@
 import { Directive, computed, inject, type Signal } from '@angular/core';
 import type { PageType } from '../../../../site';
 import { TranslateService } from '../../services/translate.service';
-import { PageMetaService } from '../../services/page-meta.service';
-import { onNavigationEnd } from '../../routing';
+import { leafRoute, onNavigationEnd } from '../../routing';
 import { CHROME_DATA_KEY, type PageRole, type RouteChrome } from '../../siteBuilder';
 import type { ResolvedPage } from '../../pages/content.resolver';
 
@@ -21,7 +20,7 @@ import type { ResolvedPage } from '../../pages/content.resolver';
  */
 @Directive()
 export abstract class BaseAperturaComponent<T = unknown> {
-    private readonly foglia = onNavigationEnd(router => PageMetaService.getLeaf(router.routerState.snapshot), null);
+    private readonly foglia = onNavigationEnd(router => leafRoute(router.routerState.snapshot), null);
 
     /** La pagina corrente (`PageType`), `null` sulle rotte d'errore. */
     protected readonly pagina: Signal<PageType | null> = computed(() => (this.foglia()?.data['pageType'] ?? null) as PageType | null);

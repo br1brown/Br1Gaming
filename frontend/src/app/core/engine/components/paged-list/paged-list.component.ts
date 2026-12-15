@@ -1,10 +1,10 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, Directive, contentChild, ElementRef, TemplateRef, computed, effect, inject, input, linkedSignal, model, resource, signal, untracked } from '@angular/core';
+import { Component, Directive, contentChild, ElementRef, TemplateRef, computed, effect, inject, input, linkedSignal, model, resource, signal, untracked } from '@angular/core';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { scrollToAfterPaint } from '../../utils/scroll';
 import { EmptyStateComponent } from '../empty-state/empty-state.component';
 import { LoadingComponent } from '../loading/loading.component';
-import { PaginationComponent } from '../pagination/pagination.component';
+import { PaginationComponent, pageCount } from '../pagination/pagination.component';
 import { injectIsBrowser } from '../../utils/platform';
 
 /** Cosa chiede il componente alla funzione di caricamento: la pagina (da 1) e quanti elementi per pagina. */
@@ -95,7 +95,6 @@ export class PagedErrorDirective {
 @Component({
     selector: 'app-paged-list',
     imports: [NgTemplateOutlet, TranslatePipe, EmptyStateComponent, LoadingComponent, PaginationComponent],
-    changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <div class="paged-list" tabindex="-1" [attr.aria-busy]="loading()"
              [attr.role]="ariaLabel() ? 'region' : null" [attr.aria-label]="ariaLabel() || null">
@@ -108,10 +107,7 @@ export class PagedErrorDirective {
                     @if (errorTemplate(); as tpl) {
                         <ng-container [ngTemplateOutlet]="tpl.template" [ngTemplateOutletContext]="{ retry: reloadFn }" />
                     } @else {
-                        <div class="alert alert-danger d-flex flex-wrap align-items-center gap-3" role="alert">
-                            <span>{{ 'pagedListError' | translate }}</span>
-                            <button type="button" class="btn btn-outline-danger btn-touch" (click)="reload()">{{ 'pagedListRetry' | translate }}</button>
-                        </div>
+                        <ng-container [ngTemplateOutlet]="errorAlert" [ngTemplateOutletContext]="{ tone: 'danger' }" />
                     }
                 } @else if (loaded() && total() === 0) {
                     @if (emptyTemplate(); as tpl) {
@@ -124,15 +120,19 @@ export class PagedErrorDirective {
                 }
             </app-loading>
             @if (error() && items().length > 0) {
-                <div class="alert alert-warning mt-3 d-flex flex-wrap align-items-center gap-3" role="alert">
-                    <span>{{ 'pagedListError' | translate }}</span>
-                    <button type="button" class="btn btn-outline-secondary btn-touch" (click)="reload()">{{ 'pagedListRetry' | translate }}</button>
-                </div>
+                <div class="mt-3"><ng-container [ngTemplateOutlet]="errorAlert" [ngTemplateOutletContext]="{ tone: 'warning' }" /></div>
             }
             @if (pagination() === 'bottom' || pagination() === 'both') {
                 <div class="mt-3"><app-pagination [page]="page()" [total]="total()" [pageSize]="size()" (pageChange)="goTo($event)" /></div>
             }
         </div>
+        <!-- L'avviso di serie con «Riprova»: rosso senza dati da mostrare, giallo sotto i dati della pagina di prima. -->
+        <ng-template #errorAlert let-tone="tone">
+            <div class="alert d-flex flex-wrap align-items-center gap-3" [class]="'alert-' + tone" role="alert">
+                <span>{{ 'pagedListError' | translate }}</span>
+                <button type="button" class="btn btn-touch" [class]="tone === 'danger' ? 'btn-outline-danger' : 'btn-outline-secondary'" (click)="reload()">{{ 'pagedListRetry' | translate }}</button>
+            </div>
+        </ng-template>
     `,
     styles: [`
         .paged-list { outline: none; }
@@ -178,10 +178,11 @@ export class PagedListComponent<T> {
         },
         loader: async ({ params: { page, pageSize, load }, abortSignal }) => {
             const result = await load({ page, pageSize, signal: abortSignal });
-            // Una risposta storta (niente elenco, un totale che non è un numero) è un errore di chi carica, non un elenco vuoto: si dice, non si finge.
+            // Niente elenco è un errore di chi carica, non un elenco vuoto: si dice, non si finge. Un totale che non è un numero
+            // si stima da quello che è arrivato (le pagine fin qui più questa), così la pagina corrente resta dov'è.
             if (!Array.isArray(result?.items)) throw new Error('paged-list: la risposta di load non ha `items`');
             const total = Number(result.total);
-            return { page, items: result.items, total: Number.isFinite(total) && total >= 0 ? Math.floor(total) : result.items.length };
+            return { page, items: result.items, total: Number.isFinite(total) && total >= 0 ? Math.floor(total) : (page - 1) * pageSize + result.items.length };
         },
     });
 
@@ -198,12 +199,14 @@ export class PagedListComponent<T> {
     protected readonly error = computed(() => this.result.status() === 'error');
     /** Almeno un caricamento è andato a buon fine: prima non si può dire «vuota». */
     protected readonly loaded = computed(() => this.shown() !== undefined);
-    protected readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / this.size())));
+    protected readonly pages = computed(() => pageCount(this.total(), this.size()));
     protected readonly state = computed<PagedState>(() => ({ page: this.page(), pageSize: this.size(), total: this.total(), pages: this.pages(), loading: this.loading() }));
     protected readonly goToFn = (page: number): void => this.goTo(page);
     protected readonly reloadFn = (): void => this.reload();
 
     private lastLoadedPage: number | null = null;
+    /** Il prossimo cambio di pagina non è dell'utente (`reloadOn`, una pagina che non esiste più): niente scroll né focus. */
+    private quietPageChange = false;
 
     constructor() {
         // Il valore osservato cambia (l'effect rigira solo allora; il primo giro è il valore iniziale): pagina 1 e ricarica.
@@ -213,14 +216,14 @@ export class PagedListComponent<T> {
             this.reloadOn();
             if (first) { first = false; return; }
             untracked(() => {
-                if (this.page() !== 1) this.page.set(1);
+                if (this.page() !== 1) { this.quietPageChange = true; this.page.set(1); }
                 else this.reload();
             });
         });
 
         effect(() => {
             const page = this.page();
-            if (!Number.isInteger(page) || page < 1) untracked(() => this.page.set(1));
+            if (!Number.isInteger(page) || page < 1) untracked(() => { this.quietPageChange = true; this.page.set(1); });
         });
 
         // A pagina arrivata: oltre l'ultima (l'elenco si è accorciato) si torna all'ultima che esiste; a pagina cambiata, in cima alla lista.
@@ -228,11 +231,15 @@ export class PagedListComponent<T> {
             if (!this.result.hasValue()) return;
             const { page, total } = this.result.value();
             untracked(() => {
-                const last = Math.max(1, Math.ceil(total / this.size()));
-                if (page > last) { this.page.set(last); return; }
+                const last = pageCount(total, this.size());
+                if (page > last) { this.quietPageChange = true; this.page.set(last); return; }
                 const changed = this.lastLoadedPage !== null && this.lastLoadedPage !== page;
                 this.lastLoadedPage = page;
-                if (changed && this.browser && this.scrollOnPageChange()) void scrollToAfterPaint(this.host.nativeElement.firstElementChild as HTMLElement | null);
+                // Solo a una pagina scelta (paginazione, `goTo`, `[(page)]`): a una pagina 1 per un filtro cambiato chi scrive
+                // nella ricerca tiene il focus e la vista dove sono.
+                const quiet = this.quietPageChange;
+                this.quietPageChange = false;
+                if (changed && !quiet && this.browser && this.scrollOnPageChange()) void scrollToAfterPaint(this.host.nativeElement.firstElementChild as HTMLElement | null);
             });
         });
     }

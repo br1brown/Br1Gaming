@@ -10,13 +10,13 @@
 
 /* Durata da `movimento` del design system (0.25s se la variabile manca). */
 .page-fade {
-    animation: pageFade var(--movimentoPagina, 0.25s) ease-out;
+    animation: pageFade var(--movimentoPagina) ease-out;
 }
 
 /* Transizione del router: la dissolvenza incrociata del browser, con la durata di `movimento`. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
-    animation-duration: var(--movimentoPagina, 0.25s);
+    animation-duration: var(--movimentoPagina);
 }
 
 /* WCAG 2.2 — niente movimento se l'utente preferisce ridurlo. Guardia engine-side, così è

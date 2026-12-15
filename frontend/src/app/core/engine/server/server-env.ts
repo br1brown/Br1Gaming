@@ -3,12 +3,16 @@
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
+import { availableParallelism } from 'node:os';
 import type { GlobalSettings } from '../global-settings.types';
 import { deepMergeSettings } from '../scripts/config/settings-merge';
 import { readSettingsFile } from '../scripts/config/settings-file';
 import type { CspOverride } from './csp';
 import type { PermissionsPolicyOverride } from './permissions-policy';
-import { parseBackupProgetto, parseHostingInfo, terziDaOverride, type HostingInfo, type LegalFacts } from '../legal/hosting-info';
+import { parseBackupProgetto, parseHostingInfo, permessiDaOverride, type HostingInfo, type LegalFacts } from '../legal/hosting-info';
+import { consentMapThirdParties } from '../legal/consent-hosts';
+import { CONSENT_MAP } from '../../services/consent-registry';
+import { currentLegalVersions } from './legal-versions';
 import { environment } from '../../../../environments/environment';
 
 // ── Lettura global-settings.json (+ override global-settings.local.json) ──────────────
@@ -31,19 +35,29 @@ function loadBr1Settings(): Record<string, unknown> {
         resolve(process.cwd(), 'global-settings.local.json'),
         resolve(process.cwd(), '../global-settings.local.json'),
     ]);
-
     return local ? deepMergeSettings(base?.data ?? {}, local.data) : base?.data ?? {};
 }
 
-/** Forma tipizzata di global-settings.json: il tipo `GlobalSettings` è generato dallo schema
- *  (`npm run generate:types`), sorgente unica — niente più interfaccia partial scritta a mano. */
-type Br1Json = GlobalSettings;
+/** Ferma l'avvio se `Backup` di global-settings(.local).json è scritto con altre maiuscole (questo server e il deploy leggono
+ *  `Backup`: un `backup` resterebbe non letto, e la Privacy tacerebbe sulle copie) o se accanto alla configurazione c'è un
+ *  data-policy(.local).json, che nessuno legge: il `Backup` che contiene non varrebbe. Stesso contratto del deploy (`br1_load_config`). */
+export function assertBackupSettings(): void {
+    const scritta = Object.keys(getRawBr1Settings()).find(k => k.toLowerCase() === 'backup' && k !== 'Backup');
+    if (scritta) throw new Error(`[br1-engine] global-settings(.local).json: la chiave "${scritta}" si scrive "Backup", con queste maiuscole.`);
+    const rimasti = ['data-policy.json', 'data-policy.local.json']
+        .flatMap(name => [resolve(process.cwd(), name), resolve(process.cwd(), '..', name)])
+        .filter(p => existsSync(p));
+    if (rimasti.length) {
+        throw new Error(`[br1-engine] ${rimasti.join(', ')} non si usa: Backup sta in global-settings.json (o in global-settings.local.json per un server). Sposta lì il blocco Backup, se c'è, e cancella il file.`);
+    }
+}
 
 // ── Lettura security-headers.json ─────────────────────────────────────────────
-// File del template (header di sicurezza fissi), stessa logica di ricerca del precedente.
-// Se manca, security-headers.ts ricade su FALLBACK_SECURITY_HEADERS. Il contenuto grezzo viene
-// anche hashato (templateHash): security-headers.ts si rifiuta di avviarsi se l'hash non combacia
-// con quello shipped, per intercettare una modifica a mano invece di security-headers.override.json.
+// File del template (header di sicurezza fissi), stessa logica di ricerca del precedente. Il contenuto grezzo viene
+// anche hashato (templateHash): security-headers.ts si rifiuta di avviarsi se l'hash non combacia con quello shipped,
+// per intercettare una modifica a mano. Le estensioni del progetto (security-headers.override.json e gli host di CONSENT_MAP) non
+// si leggono qui: le compone il build (`environment.securityExtensions`). Se il file manca, l'avvio si ferma
+// (`assertSecurityHeadersLoaded`): non all'import, perché il build Docker importa server.ts senza il file nel contesto.
 interface LoadedSecurityHeaders {
     readonly headers: Record<string, string>;
     /** sha256 esadecimale del file letto, null se il file non è stato trovato/leggibile. */
@@ -75,58 +89,14 @@ function loadSecurityHeaders(): LoadedSecurityHeaders {
     return { headers: {}, templateHash: null };
 }
 
-// ── Lettura security-headers.override.json ────────────────────────────────────
-// File del PROGETTO FIGLIO (committabile, non un segreto): estensioni dichiarative alla CSP
-// del template (es. aggiungere un dominio embed a connect-src/frame-src/img-src), senza dover
-// toccare security-headers.json. Assente di default: nessuna estensione, la CSP resta quella del
-// template. Presente ma non valido: l'avvio si ferma (readSettingsFile).
-function readSecurityHeadersOverride(): Record<string, unknown> | null {
-    return readSettingsFile([
-        process.env['SECURITY_HEADERS_OVERRIDE_PATH'],
-        resolve(process.cwd(), 'security-headers.override.json'),
-        resolve(process.cwd(), '../security-headers.override.json'),
-    ])?.data ?? null;
-}
-
-/** Le liste di stringhe di una sezione dell'override (`csp` o `permissionsPolicy`); null se la sezione manca. */
-function overrideSection(section: unknown): Record<string, string[]> | null {
-    if (!section || typeof section !== 'object') return null;
-    const result: Record<string, string[]> = {};
-    for (const [key, values] of Object.entries(section)) {
-        if (Array.isArray(values)) {
-            result[key] = values.filter((s): s is string => typeof s === 'string');
-        }
-    }
-    return result;
-}
-
-function loadCspOverride(): CspOverride | null {
-    return overrideSection(readSecurityHeadersOverride()?.['csp']);
-}
-
-// ── Lettura security-headers.override.json (sezione permissionsPolicy) ────────────
-// Stesso file dell'override CSP (progetto figlio, committabile): estensioni dichiarative alla
-// Permissions-Policy del template (es. autorizzare la geolocalizzazione per il proprio dominio),
-// senza dover toccare security-headers.json.
-function loadPermissionsPolicyOverride(): PermissionsPolicyOverride | null {
-    return overrideSection(readSecurityHeadersOverride()?.['permissionsPolicy']);
-}
-
-let _securityHeaders: LoadedSecurityHeaders | undefined;
-let _cspOverride: CspOverride | null | undefined;
-let _permissionsPolicyOverride: PermissionsPolicyOverride | null | undefined;
-
 let _br1: Record<string, unknown> | undefined;
-function br1(): Br1Json {
-    return (_br1 ??= loadBr1Settings()) as Br1Json;
-}
 
 /** File dei fatti dell'installazione: HOSTING_INFO_PATH (Docker: lo monta il deploy, `/dev/null` se non
  *  configurato) oppure `frontend.hostingInfo` relativo alla cartella di global-settings.json (dev locale).
  *  File vuoto, mancante o percorso non configurato = null (testo generico; un file indicato ma mancante lascia un avviso nel log);
  *  file presente ma non valido = errore. */
 function loadHostingInfo(): HostingInfo | null {
-    const configured = br1().frontend?.hostingInfo?.trim();
+    const configured = getBr1Settings().frontend?.hostingInfo?.trim();
     const file = process.env['HOSTING_INFO_PATH']
         || (configured ? resolve(_settingsPath ? dirname(_settingsPath) : process.cwd(), configured) : '');
     if (!file) return null;
@@ -144,31 +114,41 @@ function loadHostingInfo(): HostingInfo | null {
 
 let _hostingInfo: HostingInfo | null | undefined;
 
-/** Accesso diretto all'intero global-settings.json (tipizzato) — utile per leggere Custom.*  */
+/** L'intero global-settings.json (fuso col .local), tipizzato col tipo generato dallo schema — utile per leggere Custom.*  */
 export function getBr1Settings(): GlobalSettings {
     return (_br1 ??= loadBr1Settings()) as GlobalSettings;
 }
 
-/** Fatti per la Privacy Policy (installazione, servizi di terze parti, backup, sito coperto, finestra del rate limiting): stessa fonte per
- *  il provider Angular (SSR di ogni pagina) e per l'endpoint di scorta (`/internal/legal-facts`), che il
- *  browser interroga solo quando una pagina caricata senza SSR (`requiresAuth`) non gliel'ha già passata.
- *  Già ridotti a ciò che il testo scrive (vedi `LegalFacts`): il limite spento è `null`, non "spento", e la finestra
- *  dei login entra solo col login acceso, fusa in un solo numero. Calcolati una volta: la configurazione non cambia
- *  a processo avviato. */
+/** Lo stesso global-settings.json come oggetto grezzo, per i lettori che lo leggono come il backend (chiavi senza
+ *  distinzione di maiuscole: `readFeaturesLikeBackend`, `readApiPrefixLikeBackend`). */
+export function getRawBr1Settings(): Record<string, unknown> {
+    return (_br1 ??= loadBr1Settings());
+}
+
+/** Fatti per le pagine legali (installazione, servizi di terze parti, backup da `Backup` di global-settings, sito coperto, finestra
+ *  del rate limiting, data di ultimo aggiornamento di ogni pagina): stessa fonte per il provider Angular (SSR di ogni pagina) e per
+ *  l'endpoint di scorta (`/internal/legal-facts`), che il browser interroga solo quando una pagina caricata senza SSR (`requiresAuth`)
+ *  non gliel'ha già passata. Già ridotti a ciò che il testo scrive (vedi `LegalFacts`): il limite spento è `null`, non "spento", e la
+ *  finestra dei login entra solo col login acceso, fusa in un solo numero. Calcolati una volta: la configurazione non cambia a processo
+ *  avviato. Le date no: le calcola `watchLegalVersions` (legal-versions.ts) quando arriva l'identità dal backend, e qui si leggono
+ *  quelle in vigore (vuote fino ad allora). */
 let _legalFacts: LegalFacts | undefined;
 export function computeLegalFacts(): LegalFacts {
-    return (_legalFacts ??= (() => {
+    _legalFacts ??= (() => {
         const rl = getBr1Settings().Security?.ApiConfig?.RateLimiting;
         const attivo = rl?.Enabled ?? true;
         const finestra = Math.max(rl?.Global?.WindowSeconds ?? 60, environment.features.login ? rl?.Login?.WindowSeconds ?? 60 : 0);
+        const terzi = { servizi: consentMapThirdParties(CONSENT_MAP), permessi: permessiDaOverride(environment.securityExtensions.permissionsPolicy) };
         return {
             installazione: serverEnv.hostingInfo,
-            terzi: terziDaOverride(serverEnv.security.cspOverride, serverEnv.security.permissionsPolicyOverride),
-            backup: parseBackupProgetto(getBr1Settings().Backup),
+            terzi,
+            backup: parseBackupProgetto(getRawBr1Settings()['Backup']),
             sito: serverEnv.site.baseUrl || null,
             limiteRichiesteSecondi: attivo ? finestra : null,
+            versioni: {},
         };
-    })());
+    })();
+    return { ..._legalFacts, versioni: currentLegalVersions() };
 }
 
 // ── Interfacce ────────────────────────────────────────────────────────────────
@@ -199,7 +179,7 @@ interface NodeServerEnv {
 
 /** Configurazione del sito e funzionalità opzionali. */
 interface SiteEnv {
-    /** URL canonico del sito, es. "https://tuodominio.it". Impostato da FRONTEND_BASE_URL. */
+    /** URL canonico del sito, es. "https://tuodominio.it", sempre senza slash finale. Impostato da FRONTEND_BASE_URL. */
     readonly baseUrl: string;
     /** Percorso cartella asset caricati dall'utente. Impostato da ASSETS_DIR. */
     readonly assetsDir: string;
@@ -220,12 +200,28 @@ interface SiteEnv {
      *  container (Dockerfile), dove i percorsi dei `SystemFont` esistono per costruzione; spento in sviluppo e nella CI
      *  fuori dal container, dove i font di sistema sono altri. Impostato da OG_FONTS_STRICT (1/true/yes). */
     readonly ogFontsStrict: boolean;
-    /** Qualità WebP (1-100) della variante web-ottimizzata — STESSO `Media.WebOptQuality` letto
-     *  lato backend (`MediaOptions`), unica sorgente `global-settings.json`. Le dimensioni
-     *  richiedibili per `?webopt=true&size=N` NON sono qui: sono la whitelist fissa dell'Engine
-     *  `ALLOWED_WIDTHS` (`asset-config.ts`) — un consumer SSR la importa direttamente da lì, non
-     *  da `serverEnv` (non è più una sezione di `global-settings.json`). Default 85. */
-    readonly webOptQuality: number;
+    /** Cartella dello storico delle policy che resta fra i deploy (oggi le impronte delle pagine legali, `legal-versions.json`). Impostata da
+     *  POLICY_TRACKING_DIR (nel container `/app/policy-tracking`, il volume `policy-tracking`); in sviluppo `frontend/.policy-tracking/`. */
+    readonly policyTrackingDir: string;
+}
+
+/** Cache in-process e su disco del server Node. */
+interface CacheEnv {
+    /** Cartella della cache immagini (miniature, anteprime, font convertiti). Impostata da IMAGE_CACHE_DIR, per puntarla
+     *  a un volume persistente in produzione; `null` = una cartella in `os.tmpdir()` (vedi `server-paths.ts`). */
+    readonly imageCacheDir: string | null;
+    /** Tetto della cache immagini su disco, in byte: oltre, lo sweep LRU toglie i file meno usati. Impostato da
+     *  IMAGE_CACHE_MAX_MB (default 500). */
+    readonly imageCacheMaxBytes: number;
+    /** Job sharp eseguiti insieme (chiavi diverse): una raffica di richieste diverse non satura CPU e RAM. Impostato da
+     *  IMAGE_JOBS_MAX (default: i core disponibili, almeno 2). */
+    readonly imageJobsMax: number;
+    /** Durata della cache di sitemap e llms.txt in ms: solo un ripiego, l'aggiornamento vero è la notifica del backend
+     *  su `/internal/revalidate-sitemap`. Impostata da SITEMAP_CACHE_TTL_MS (default 7 giorni). */
+    readonly sitemapTtlMs: number;
+    /** URL per file oltre cui `/sitemap.xml` diventa un indice di sotto-sitemap. Impostato da SITEMAP_MAX_URLS; `null` =
+     *  il limite del protocollo (50.000), che vale anche come tetto di un valore più alto. */
+    readonly sitemapMaxUrls: number | null;
 }
 
 /** Header di sicurezza condivisi col backend, letti da security-headers.json (file del template). */
@@ -236,12 +232,11 @@ interface SecurityEnv {
     /** sha256 di security-headers.json così com'è su disco; null se il file manca. Usato da
      *  security-headers.ts per il controllo di integrità (fail-fast se modificato a mano). */
     readonly templateHash: string | null;
-    /** Estensioni CSP dichiarate in security-headers.override.json (progetto figlio); null se
-     *  il file manca o non definisce una sezione "csp". */
-    readonly cspOverride: CspOverride | null;
-    /** Estensioni Permissions-Policy dichiarate in security-headers.override.json (progetto
-     *  figlio); null se il file manca o non definisce una sezione "permissionsPolicy". */
-    readonly permissionsPolicyOverride: PermissionsPolicyOverride | null;
+    /** Aggiunte alla CSP composte al build (`environment.securityExtensions`): le sorgenti di security-headers.override.json
+     *  e gli host di terzi di CONSENT_MAP. Il server non legge l'override a runtime. */
+    readonly cspExtensions: CspOverride;
+    /** Aggiunte alla Permissions-Policy composte al build da security-headers.override.json. */
+    readonly permissionsPolicyExtensions: PermissionsPolicyOverride;
 }
 
 /** Configurazione completa dell'ambiente server Node, tipizzata e raggruppata per area. */
@@ -250,6 +245,7 @@ interface ServerEnv {
     readonly server: NodeServerEnv;
     readonly site: SiteEnv;
     readonly security: SecurityEnv;
+    readonly cache: CacheEnv;
     /** Fatti dell'installazione per le pagine legali (file di `frontend.hostingInfo`); null se non configurato.
      *  Un file configurato ma assente vale null, con un avviso; uno che non rispetta lo schema lancia, e server.ts lo controlla all'avvio. */
     readonly hostingInfo: HostingInfo | null;
@@ -266,13 +262,16 @@ const parsePositiveInt = (value: string | undefined, fallback: number): number =
 const parseBool = (value: string | undefined): boolean =>
     ['1', 'true', 'yes', 'on'].includes((value ?? '').trim().toLowerCase());
 
-/** Host locali usati come fallback quando frontend.hostname e NG_ALLOWED_HOSTS sono entrambi vuoti.
+/** Gli host della macchina stessa: il ripiego degli host ammessi quando frontend.hostname e NG_ALLOWED_HOSTS sono
+ *  entrambi vuoti, e gli host per cui HSTS non si emette (`security-headers.ts`). `::1` compare con e senza parentesi:
+ *  Express dà `request.hostname` nella forma dell'header Host. Gemello di `IsLoopbackHost` nel backend
+ *  (`SecurityExtensions.cs`).
  *  @angular/ssr NON riconosce '*' come wildcard globale (fa match solo letterale o '*.dominio'),
  *  quindi usarlo causa 400 Bad Request per qualsiasi host reale (localhost incluso).
  *  Il fallback a host locali espliciti permette lo sviluppo locale senza configurazione aggiuntiva. */
-const LOCAL_DEV_HOSTS: readonly string[] = ['localhost', '127.0.0.1', '[::1]'];
+export const LOCAL_HOSTS: readonly string[] = ['localhost', '127.0.0.1', '[::1]', '::1'];
 
-/** Parsa la lista host separata da virgole; se vuota (né NG_ALLOWED_HOSTS né frontend.hostname), ripiega su LOCAL_DEV_HOSTS.
+/** Parsa la lista host separata da virgole; se vuota (né NG_ALLOWED_HOSTS né frontend.hostname), ripiega su LOCAL_HOSTS.
  *  L'host canonico di `FRONTEND_BASE_URL` (es. `www.dominio.it` con `frontend.hostname` senza www) entra sempre:
  *  altrimenti ogni richiesta finirebbe 301 verso un host che il server stesso rifiuta con 421. */
 const parseAllowedHosts = (value: string | undefined, baseUrl?: string): readonly string[] => {
@@ -280,7 +279,7 @@ const parseAllowedHosts = (value: string | undefined, baseUrl?: string): readonl
         .split(',')
         .map((host) => host.trim().toLowerCase())
         .filter((host) => host.length > 0);
-    const list = hosts.length > 0 ? hosts : [...LOCAL_DEV_HOSTS];
+    const list = hosts.length > 0 ? hosts : [...LOCAL_HOSTS];
     try {
         const canonical = baseUrl ? new URL(baseUrl).hostname.toLowerCase() : '';
         if (canonical && !list.includes(canonical)) list.push(canonical);
@@ -300,6 +299,14 @@ const parseTrustProxy = (value: string | undefined, behindProxy: boolean): boole
     return v;
 };
 
+/** `frontend/.policy-tracking/` in sviluppo, lanciato dalla cartella del frontend (`ng serve`, `serve:ssr`) o dalla radice del progetto. */
+function defaultPolicyTrackingDir(): string {
+    const cwd = process.cwd();
+    if (existsSync(resolve(cwd, 'angular.json'))) return resolve(cwd, '.policy-tracking');
+    if (existsSync(resolve(cwd, 'frontend', 'angular.json'))) return resolve(cwd, 'frontend', '.policy-tracking');
+    return resolve(cwd, '.policy-tracking');
+}
+
 // ── Configurazione lazy per sezione ──────────────────────────────────────────
 //
 // Ogni sezione è un getter: la lettura delle variabili d'ambiente avviene
@@ -310,51 +317,73 @@ let _backend: BackendEnv | undefined;
 let _server: NodeServerEnv | undefined;
 let _site: SiteEnv | undefined;
 let _security: SecurityEnv | undefined;
+let _cache: CacheEnv | undefined;
 
+// I getter sono letti per richiesta (`serverEnv.server.proxyTimeout`, `serverEnv.site.baseUrl`): ogni calcolo sta dentro
+// l'inizializzatore di `??=`, così dopo il primo accesso costano una lettura.
 export const serverEnv: ServerEnv = {
     get backend(): BackendEnv {
         return _backend ??= {
             origin: (process.env['BACKEND_ORIGIN'] ?? '').replace(/\/$/, ''),
             // BACKEND_ORIGIN è sempre una variabile d'ambiente (URL interno a Docker, non configurazione utente)
-            apiKey: br1().Security?.ApiConfig?.Keys?.[0] ?? process.env['BACKEND_API_KEY'] ?? '',
+            apiKey: getBr1Settings().Security?.ApiConfig?.Keys?.[0] ?? process.env['BACKEND_API_KEY'] ?? '',
         };
     },
     get server(): NodeServerEnv {
-        const hostname = br1().frontend?.hostname ?? '';
-        return _server ??= {
-            port:         parsePositiveInt(process.env['PORT'], br1().frontend?.port ?? 3000),
-            trustProxy:   parseTrustProxy(process.env['TRUST_PROXY'], br1().Security?.BehindProxy === true),
-            proxyTimeout: parsePositiveInt(process.env['PROXY_TIMEOUT_MS'], 30_000),
-            allowedHosts: parseAllowedHosts(process.env['NG_ALLOWED_HOSTS'] || hostname, process.env['FRONTEND_BASE_URL']),
-        };
+        return _server ??= (() => {
+            const settings = getBr1Settings();
+            return {
+                port:         parsePositiveInt(process.env['PORT'], settings.frontend?.port ?? 3000),
+                trustProxy:   parseTrustProxy(process.env['TRUST_PROXY'], settings.Security?.BehindProxy === true),
+                proxyTimeout: parsePositiveInt(process.env['PROXY_TIMEOUT_MS'], 30_000),
+                allowedHosts: parseAllowedHosts(process.env['NG_ALLOWED_HOSTS'] || settings.frontend?.hostname, process.env['FRONTEND_BASE_URL']),
+            };
+        })();
     },
     get site(): SiteEnv {
-        const hostname = br1().frontend?.hostname ?? '';
-        const media = br1().Media;
-        return _site ??= {
-            baseUrl:             process.env['FRONTEND_BASE_URL'] || (hostname ? `https://${hostname}` : ''),
-            assetsDir:           process.env['ASSETS_DIR'] ?? '',
-            previewCryptoSecret: process.env['PREVIEW_CRYPTO_SECRET'] ?? '',
-            noindex:             parseBool(process.env['SEO_NOINDEX']),
-            // `fonts/` accanto a global-settings.json, come lo monta compose (/app/fonts) e come lo trova lo sviluppo
-            // (la radice del progetto, non la cartella del frontend).
-            fontsDir:            process.env['FONTS_DIR'] || resolve(_settingsPath ? dirname(_settingsPath) : process.cwd(), 'fonts'),
-            ogFontsStrict:       parseBool(process.env['OG_FONTS_STRICT']),
-            webOptQuality:       media?.WebOptQuality ?? 85,
-        };
+        return _site ??= (() => {
+            const hostname = getBr1Settings().frontend?.hostname ?? '';
+            return {
+                // Senza slash finale, una volta qui: chi lo usa ci attacca un percorso che inizia con `/` (sitemap, llms.txt).
+                baseUrl:             (process.env['FRONTEND_BASE_URL'] || (hostname ? `https://${hostname}` : '')).replace(/\/+$/, ''),
+                assetsDir:           process.env['ASSETS_DIR'] ?? '',
+                previewCryptoSecret: process.env['PREVIEW_CRYPTO_SECRET'] ?? '',
+                noindex:             parseBool(process.env['SEO_NOINDEX']),
+                // `fonts/` accanto a global-settings.json, come lo monta compose (/app/fonts) e come lo trova lo sviluppo
+                // (la radice del progetto, non la cartella del frontend).
+                fontsDir:            process.env['FONTS_DIR'] || resolve(_settingsPath ? dirname(_settingsPath) : process.cwd(), 'fonts'),
+                ogFontsStrict:       parseBool(process.env['OG_FONTS_STRICT']),
+                policyTrackingDir:      process.env['POLICY_TRACKING_DIR']?.trim() ? resolve(process.env['POLICY_TRACKING_DIR'].trim()) : defaultPolicyTrackingDir(),
+            };
+        })();
     },
     get hostingInfo(): HostingInfo | null {
         if (_hostingInfo === undefined) _hostingInfo = loadHostingInfo();
         return _hostingInfo;
     },
     get security(): SecurityEnv {
-        const loaded = (_securityHeaders ??= loadSecurityHeaders());
-        return _security ??= {
-            headers: loaded.headers,
-            templateHash: loaded.templateHash,
-            cspOverride: (_cspOverride ??= loadCspOverride()),
-            permissionsPolicyOverride: (_permissionsPolicyOverride ??= loadPermissionsPolicyOverride()),
-        };
+        return _security ??= (() => {
+            const loaded = loadSecurityHeaders();
+            return {
+                headers: loaded.headers,
+                templateHash: loaded.templateHash,
+                cspExtensions: environment.securityExtensions.csp,
+                permissionsPolicyExtensions: environment.securityExtensions.permissionsPolicy,
+            };
+        })();
+    },
+    get cache(): CacheEnv {
+        return _cache ??= (() => {
+            const imageCacheDir = process.env['IMAGE_CACHE_DIR']?.trim();
+            const maxUrls = Number(process.env['SITEMAP_MAX_URLS']);
+            return {
+                imageCacheDir:      imageCacheDir ? resolve(imageCacheDir) : null,
+                imageCacheMaxBytes: parsePositiveInt(process.env['IMAGE_CACHE_MAX_MB'], 500) * 1024 * 1024,
+                imageJobsMax:       Math.floor(parsePositiveInt(process.env['IMAGE_JOBS_MAX'], Math.max(2, availableParallelism()))),
+                sitemapTtlMs:       parsePositiveInt(process.env['SITEMAP_CACHE_TTL_MS'], 7 * 24 * 60 * 60 * 1000),
+                sitemapMaxUrls:     Number.isInteger(maxUrls) && maxUrls >= 1 ? maxUrls : null,
+            };
+        })();
     },
 };
 
@@ -374,3 +403,15 @@ export function assertRequiredEnv(): void {
     if (missing.length > 0)
         throw new Error(`[server-env] Configurazione obbligatoria mancante: ${missing.join(', ')}`);
 }
+
+/** Ferma l'avvio se security-headers.json non si trova: senza, il sito partirebbe senza CSP né gli altri header del
+ *  template, e senza il controllo d'integrità. Non c'è una copia di riserva nel codice: divergerebbe in silenzio dal file
+ *  a ogni aggiornamento del template. Il backend si comporta allo stesso modo (nessuna intestazione senza il file). */
+export function assertSecurityHeadersLoaded(): void {
+    if (serverEnv.security.templateHash === null) {
+        throw new Error('[security-headers] security-headers.json non trovato (SECURITY_HEADERS_PATH, cartella di lavoro o ' +
+            'cartella superiore): è il file del template con gli header di sicurezza, il server non parte senza. In Docker il ' +
+            'compose lo monta da ./security-headers.json; in sviluppo sta nella radice del progetto.');
+    }
+}
+

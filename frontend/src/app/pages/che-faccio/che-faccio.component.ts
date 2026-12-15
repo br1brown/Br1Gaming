@@ -5,6 +5,7 @@ import {
     computed,
     effect,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MarkdownPipe } from '../../core/engine/pipes/markdown.pipe';
 import { ShareResult, ShareService, shareResultNotice } from '../../core/engine/services/share.service';
@@ -43,6 +44,8 @@ import { FavoriteActionComponent } from '../../core/engine/components/favorite-a
 import { ActionMenuComponent } from '../../core/engine/components/action-menu/action-menu.component';
 import { PagedItemsDirective, PagedListComponent, type PageRequest, type PageResult } from '../../core/engine/components/paged-list/paged-list.component';
 import { parseLooseCoordinate, parseLooseDecimal, parseLooseInteger } from '../../core/engine/utils/input-parsers';
+import { slugify } from '../../core/engine/utils/text-fold';
+import { CHE_FACCIO_SNIPPETS } from './che-faccio.snippets';
 
 /**
  * "Che faccio" (`/che-faccio`, `/en/what-i-do`): la vetrina completa delle funzionalità
@@ -52,6 +55,7 @@ import { parseLooseCoordinate, parseLooseDecimal, parseLooseInteger } from '../.
 @Component({
     selector: 'app-che-faccio',
     imports: [
+        NgTemplateOutlet,
         TranslatePipe,
         FormsModule,
         MarkdownEditorComponent,
@@ -82,11 +86,14 @@ import { parseLooseCoordinate, parseLooseDecimal, parseLooseInteger } from '../.
         PagedItemsDirective,
     ],
     templateUrl: './che-faccio.component.html',
+    styleUrl: './che-faccio.component.scss',
 })
 export class CheFaccioComponent extends PageBaseComponent<void> {
     readonly theme = inject(AppearanceService);
     readonly share = inject(ShareService);
     readonly appName = ContestoSito.config.appName;
+    /** Nome del file dell'immagine generata (download e condivisione): lo slug del sito, una volta sola. */
+    private readonly imgFileName = `${slugify(this.appName, 60, 'sito')}-image.png`;
     readonly auth = inject(AuthService);
 
     /** Canvas raw emesso dalla [appImgRender] directive: serve a download/share. */
@@ -131,7 +138,6 @@ export class CheFaccioComponent extends PageBaseComponent<void> {
 
     // --- Laboratorio Markdown ---
     markdownInput = '';
-    markdownPreview = '';
     markdownHtml = '';
     autoPreview = true;
 
@@ -180,6 +186,8 @@ export class CheFaccioComponent extends PageBaseComponent<void> {
     readonly uploadedItems = signal<{ name: string; slug: string }[]>([]);
     readonly uploadLoading = signal(false);
     readonly uploadError = signal<string | null>(null);
+    /** Descrizione inviata con i file: il DTO del controller dei caricamenti del template (`UploadDetails`). */
+    readonly uploadDescription = signal('');
 
     // --- Risoluzione asset + playground resize ---
     assetId = 'img4k';
@@ -190,324 +198,45 @@ export class CheFaccioComponent extends PageBaseComponent<void> {
     readonly assetWidths = ALLOWED_WIDTHS;
 
     // --- Context menu per immagini generate ---
-    readonly imgContextMenuOptions = computed<ContextMenuOption[]>(() => [
-        {
-            label: this.translate.translate('scaricaAzione'),
-            icon: 'fa-solid fa-download',
-            action: () => this.downloadImgDemo()
-        },
-        {
-            label: this.translate.translate('condividiAzione'),
-            icon: 'fa-solid fa-share-nodes',
-            action: () => this.shareImgDemo()
-        }
-    ]);
+    /** Le due voci (Scarica, Condividi) dei menu contestuali dell'immagine e del QR: stesso menu, azioni diverse. */
+    private shareMenu(download: () => void, share: () => void): ContextMenuOption[] {
+        return [
+            { label: this.translate.translate('scaricaAzione'), icon: 'fa-solid fa-download', action: download },
+            { label: this.translate.translate('condividiAzione'), icon: 'fa-solid fa-share-nodes', action: share },
+        ];
+    }
+
+    readonly imgContextMenuOptions = computed<ContextMenuOption[]>(() =>
+        this.shareMenu(() => this.downloadImgDemo(), () => this.shareImgDemo()));
 
     readonly qrContextMenuOptions = computed<ContextMenuOption[]>(() => {
         const blob = this.qrBlob();
-        return blob ? [
-            {
-                label: this.translate.translate('scaricaAzione'),
-                icon: 'fa-solid fa-download',
-                action: () => void this.share.downloadBlob(blob, 'qrcode.png')
-            },
-            {
-                label: this.translate.translate('condividiAzione'),
-                icon: 'fa-solid fa-share-nodes',
-                action: () => void this.share.shareBlob(blob, 'qrcode.png', 'QR Code').then(r => this.notifyShare(r))
-            }
-        ] : [];
+        return blob ? this.shareMenu(
+            () => void this.share.downloadBlob(blob, 'qrcode.png'),
+            () => void this.share.shareBlob(blob, 'qrcode.png', 'QR Code').then(r => this.notifyShare(r)),
+        ) : [];
     });
 
     // --- Demo modali ---
     readonly modalResult = signal('');
 
-    // --- Snippet di codice per la colonna destra di ogni sezione ---
-    readonly snippets = {
-        markdown:
-`<!-- Editor: barra, colori e anteprima dalla stessa pipeline -->
-<app-markdown-editor [(ngModel)]="content" />
-
-<!-- Pipe nel template -->
-<div [innerHTML]="content | markdown"></div>
-
-<!-- Import nel componente -->
-imports: [MarkdownEditorComponent, FormsModule, MarkdownPipe]`,
-
-        imgRender:
-`// Config
-config: ImgRenderConfig = {
-  text: 'Testo',
-  fontSize: 60,
-  renderMode: 'wrap', // 'wrap'|'fit'|'single'
-};
-
-// Template
-// Nota: $event negli output Angular non è un DOM event
-// (come in un click), ma il valore emesso direttamente
-// dalla directive — qui HTMLCanvasElement|null.
-// Ometti (canvasChange) se non ti serve il canvas raw.
-<img [appImgRender]="config"
-     (canvasChange)="canvas.set($event)"
-     alt="Immagine generata">`,
-
-        qrCode:
-`// Config (type: text|whatsapp|email|wifi|sepa)
-config: QrConfig = {
-  type: 'text',
-  content: 'https://example.com',
-};
-
-// Template
-// Nota: $event negli output Angular non è un DOM event
-// (come in un click), ma il valore emesso direttamente
-// dalla directive — qui Blob|null o string|null.
-// Entrambi gli output sono opzionali: omettili se non
-// hai bisogno di download/condivisione o messaggi errore.
-<img [appQrContent]="config"
-     (blobChange)="blob.set($event)"
-     (errorChange)="err.set($event)"
-     alt="QR Code">`,
-
-        speech:
-`speech = inject(SpeechService);
-
-// Parla / ferma
-speech.speak('Ciao!');
-speech.stop();
-
-// Signals
-speech.isSpeaking()   // boolean
-speech.currentVoice() // SpeechSynthesisVoice`,
-
-        notify:
-`notify = inject(NotificationService);
-
-// Toast
-notify.toast('Salvato', 'success');
-
-// Alert
-await notify.success('Completato');
-
-// Conferma
-const ok = await notify.confirm(
-  'Titolo', 'Sei sicuro?'
-);
-
-// Scelta a 3 vie ('confirm'|'deny'|'cancel')
-const c = await notify.choose(
-  'Modifiche', 'Salvare?'
-);
-
-// Lavoro async: spinner → toast esito
-await notify.promise(api.save(), {
-  loading: 'Salvo…', success: 'Salvato'
-});
-
-// Prompt
-const val = await notify.prompt(
-  'Titolo', 'Campo', 'OK', 'Annulla'
-);`,
-
-        theme:
-`/* Token CSS — sempre da variabile */
-background: var(--tone-surface-bg);
-color:       var(--bs-body-color);
-border: 1px solid var(--bs-border-color);
-
-/* Colore brand (WCAG AA garantito) */
-background: var(--bs-primary);
-color:       var(--tone-primary-color);
-
-/* Focus ring (WCAG 2.4.7) */
-outline: var(--bs-focus-ring-width)
-         solid var(--tone-focus-color);
-
-/* Trappole Bootstrap — la utility "giusta sulla carta"
-   non è quella WCAG-safe: */
-
-/* ✗ .text-secondary = accent brand (badge/bottoni) */
-/* ✓ testo attenuato: */
-<p class="text-body-secondary">…</p>
-
-/* ✗ .form-floating > label: opacity 0.65 fissa,
-      può scendere sotto AA su brand scuri */
-/* ✓ già corretto dall'Engine — nessuna azione */
-
-/* Colori, tono, superfici: dal design system, mai
-   negli SCSS dell'Engine (site.ts → shell.designSystem) */
-export const mio = extendDesignSystem(muroDesignSystem, {
-  colori: {
-    brand: '#5c1a2b',
-    palette: { oro: '#d4af37' }, // → .btn-oro, .alert-oro…
-  },
-});`,
-
-        i18n:
-`// Template
-{{ 'chiave' | translate }}
-[attr.aria-label]="'chiave' | translate"
-{{ 'msg' | translate : arg1 }}
-
-// TypeScript
-translate = inject(TranslateService);
-translate.translate('chiave');
-translate.currentLang() // Signal<string>
-
-// File: src/assets/i18n/
-//   basic.it.json  /  basic.en.json
-//   addon.it.json  /  addon.en.json`,
-
-        api:
-`// 1. core/services/api.service.ts
-getItems(): Promise<Item[]> {
-  return this.api_get<Item[]>('items');
-}
-
-// 2. pages/app.pages.ts — il contenuto lo carica la rotta
-{ path: 'elenco', pageType: AppPages.Elenco, title: 'elenco',
-  component: () => import('./elenco/elenco.component')
-    .then(m => m.ElencoComponent),
-  contentLoader: withApi(async (ctx, api) =>
-    ({ content: await api.getItems() })) },
-
-// 3. Componente: PageBaseComponent<Item[]>
-pageContent() // Signal<Item[] | null>
-
-// 4. Chiamata extra, dal componente
-const altri = await this.api.getItems();`,
-
-        asset:
-`<!-- Originale -->
-<img [appAsset]="'nomeAsset'" alt="Foto">
-
-<!-- Ridimensionato (WebP) -->
-<img [appAsset]="'nomeAsset'"
-     [appAssetWidth]="480"
-     alt="Foto">
-
-<!-- URL da TypeScript -->
-asset.getUrl('nomeAsset', 480)
-// → /assets/.../nomeAsset_480.webp
-
-<!-- Lightbox: click/Invio apre l'immagine a
-     tutto schermo (CDK Overlay), solo su <img> -->
-<img [appAsset]="'nomeAsset'" [appAssetLightbox]="true">
-
-<!-- Href per link/download -->
-<a [appAssetHref]="'documento'">
-  Scarica PDF
-</a>`,
-
-        upload:
-`<!-- Template: componente Engine, dumb -->
-<app-upload-form
-  [multiple]="true"
-  [accept]="['image/*']"
-  [maxSize]="10 * 1024 * 1024"
-  [isLoading]="uploadLoading()"
-  [externalError]="uploadError()"
-  (filesConfirmed)="onFilesConfirmed($event)" />
-
-// Componente: l'upload vero lo fa ApiService
-async onFilesConfirmed(files: File[]) {
-  this.uploadLoading.set(true);
-  try {
-    const slugs = await this.api.uploadBlobs(files);
-    // slugs: string[] nello stesso ordine di files
-  } finally {
-    this.uploadLoading.set(false);
-  }
-}
-
-<!-- Render: URL relativo, cache eterna (slug = GUID) -->
-<img [src]="api.getBlobUrl(slug)" alt="…">`,
-
-        toggles:
-`// ── INTERRUTTORI A ICONA ──
-// Permanente (di serie): lo stato è tuo
-<app-like-action [action]="registra"
-                 [liked]="piace()" />
-// Interruttore: si accende e si spegne;
-// action(prossimo) → false = rifiuta
-<app-favorite-action [toggle]="true"
-  [favorite]="salvato()" [action]="alterna" />
-<app-favorite-action [toggle]="true"
-  icon="fa-solid fa-bookmark" tone="primary"
-  [action]="alterna" />
-
-// ── MENU «⋮» A CLICK ──
-<app-action-menu [options]="voci"
-                 label="Azioni su X" />
-
-// ── LISTA A PAGINE ──
-carica = async ({ page, pageSize }) =>
-  ({ items: [...], total: 23 });
-<app-paged-list [load]="carica" [pageSize]="5">
-  <ng-template [appPagedItems]="carica" let-items>
-    @for (r of items; track r.id) { … }
-  </ng-template>
-</app-paged-list>
-
-// ── NUMERI SCRITTI A MANO ──
-parseLooseDecimal('1.200,50 €')  // 1200.5
-parseLooseInteger('circa 40')    // 40
-parseLooseCoordinate('3.2 W')    // -3.2`,
-
-        actionComponents:
-`// ── AZIONI (bottone + servizio) ──
-// Funzione che PRODUCE il dato: il
-// componente fa il resto (servizio,
-// loading, errori), tu non inietti nulla.
-getText = () => this.myText();
-getBlob = () => new Blob([this.myText()]);
-
-<app-copy-action [action]="getText" />
-<app-share-action [action]="getText" />
-<app-speech-action [action]="getText"
-                   labelStop="speechPlaying" />
-<app-download-action [action]="getBlob"
-                     filename="file.txt" />
-<app-print-action />
-
-// PDF: apre in scheda oppure forza il
-// download (fetch→blob, anche cross-origin)
-pdf = { url: '/doc.pdf', openInTab: false };
-<app-pdf-action [config]="pdf" />
-
-// ── CONTATTI (link a canale dedicato) ──
-mail = { to: 'info@...', subject: '...' };
-<app-mail-contact [config]="mail" />
-<app-phone-contact number="+39..." />
-wa = { phone: '+39...', text: 'Ciao' };
-<app-whatsapp-contact [config]="wa" />
-<app-telegram-contact handle="utente" />
-// override opzionale (es. apri una modale):
-<app-mail-contact [config]="mail"
-                  [action]="openMailModal" />
-
-// ── NAVIGAZIONE (social e link) ──
-// handle nudo → URL profilo completo
-<app-social-link type="github"
-                 value="angular" />
-
-// Comune ai link: [showLabel]="etichetta",
-// [showValue]="dato", entrambe="Etichetta: dato"
-// (es. "PEC: xxx@pec.it"). + [fullWidth]`,
-    } as const;
+    /** Il codice d'uso accanto a ogni sezione: vedi `che-faccio.snippets.ts`. */
+    readonly snippets = CHE_FACCIO_SNIPPETS;
 
     // ==================== Laboratorio Markdown ====================
 
     onMarkdownChange(): void {
-        if (this.autoPreview && this.markdownInput.trim()) {
+        if (!this.autoPreview) return;
+        if (this.markdownInput.trim()) {
             this.renderMarkdown();
+        } else {
+            // Casella svuotata: l'anteprima si svuota con lei, non resta l'ultimo testo.
+            this.markdownHtml = '';
         }
     }
 
     renderMarkdown(): void {
-        const html = MarkdownPipe.render(this.markdownInput);
-        this.markdownHtml = html;
-        this.markdownPreview = html;
+        this.markdownHtml = MarkdownPipe.render(this.markdownInput);
     }
 
     setPreset(type: 'base' | 'table'): void {
@@ -546,14 +275,14 @@ wa = { phone: '+39...', text: 'Ciao' };
     downloadImgDemo(): void {
         const canvas = this.imgCanvas();
         if (!canvas) return;
-        void this.share.downloadCanvas(canvas, `${this.appName.toLowerCase().replace(/\s+/g, '-')}-image.png`);
+        void this.share.downloadCanvas(canvas, this.imgFileName);
     }
 
     shareImgDemo(): void {
         const canvas = this.imgCanvas();
         if (!canvas) return;
         void this.share
-            .shareCanvas(canvas, `${this.appName.toLowerCase().replace(/\s+/g, '-')}-image.png`, this.appName)
+            .shareCanvas(canvas, this.imgFileName, this.appName)
             .then(r => this.notifyShare(r));
     }
 
@@ -625,8 +354,10 @@ wa = { phone: '+39...', text: 'Ciao' };
         const value = await this.notify.prompt(
             this.translate.translate('modalFormTitle'),
             this.translate.translate('modalFormNameLabel'),
-            this.translate.translate('modalFormSubmit'),
-            this.translate.translate('annullaAzione'),
+            {
+                confirmText: this.translate.translate('modalFormSubmit'),
+                cancelText: this.translate.translate('annullaAzione'),
+            },
         );
         if (value !== null) {
             this.modalResult.set(`${this.translate.translate('modalResultSubmitted')}: ${value}`);
@@ -717,13 +448,14 @@ wa = { phone: '+39...', text: 'Ciao' };
     // <DEMO_BLOCK_END>
 
     /** Riceve i `File` già validati da `UploadFormComponent` (estensione/peso), li carica via
-     *  `ApiService.uploadBlobs` e accoda nome+slug (stesso ordine di `files`) a quelli già
+     *  `ApiService.uploadBlobs` con la descrizione come DTO e accoda nome+slug (stesso ordine di `files`) a quelli già
      *  mostrati in pagina — la corrispondenza file→GUID resta visibile nella demo. */
     async onFilesConfirmed(files: File[]): Promise<void> {
         this.uploadLoading.set(true);
         this.uploadError.set(null);
         try {
-            const slugs = await this.api.uploadBlobs(files);
+            const description = this.uploadDescription().trim();
+            const slugs = await this.api.uploadBlobs(files, { description: description || undefined });
             const items = files.map((file, i) => ({ name: file.name, slug: slugs[i] }));
             this.uploadedItems.update(existing => [...existing, ...items]);
         } catch {
@@ -743,10 +475,6 @@ wa = { phone: '+39...', text: 'Ciao' };
         this.appliedAssetId.set(this.assetId);
     }
 
-    get apiStatus(): string {
-        return this.translate.translate(
-            'apiStato',
-            this.translate.translate('onlineStato')
-        );
-    }
+    /** `translate()` legge il catalogo come signal: il testo segue il cambio di lingua. */
+    readonly apiStatus = computed(() => this.translate.translate('apiStato', this.translate.translate('onlineStato')));
 }

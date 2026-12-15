@@ -54,13 +54,20 @@ export function prefersReducedMotion(): boolean {
 /** Preferenza "meno movimento" come signal reattivo (`false` in SSR), per chi anima in JS: per il CSS
  *  basta la media query. Da chiamare in un injection context; il listener si toglie alla distruzione. */
 export function injectPrefersReducedMotion(): Signal<boolean> {
-    const reduce = signal(false);
+    return injectMediaQuery(REDUCED_MOTION_QUERY);
+}
+
+/** Una media query come signal reattivo (`false` in SSR), per chi deve reagire in JS a una preferenza o a una condizione
+ *  che il CSS da solo non basta a seguire (un loop da fermare, non solo un elemento da nascondere). Da chiamare in un
+ *  injection context; il listener si toglie alla distruzione. */
+export function injectMediaQuery(media: string): Signal<boolean> {
+    const matches = signal(false);
     if (injectIsBrowser()) {
-        const query = window.matchMedia(REDUCED_MOTION_QUERY);
-        reduce.set(query.matches);
-        const onChange = (e: MediaQueryListEvent): void => reduce.set(e.matches);
+        const query = window.matchMedia(media);
+        matches.set(query.matches);
+        const onChange = (e: MediaQueryListEvent): void => matches.set(e.matches);
         query.addEventListener('change', onChange);
         inject(DestroyRef).onDestroy(() => query.removeEventListener('change', onChange));
     }
-    return reduce.asReadonly();
+    return matches.asReadonly();
 }

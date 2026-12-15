@@ -12,14 +12,17 @@ import { SSR_REQUEST_TIMEOUT } from './core/engine/interceptors/ssr-timeout.inte
 import { LEGAL_FILE_READER } from './core/engine/pages/content.resolver';
 import { ogDesignHash } from './core/engine/server/og-design';
 import { SSR_PREVIEW_ENCRYPT_FN, SSR_FRONTEND_ORIGIN } from './core/engine/services/page-meta.service';
-import { computePaletteCached, siteOverrides } from './core/engine/color-system';
+import { paletteDi } from './core/engine/color-system';
 import { serverEnv, getBr1Settings, computeLegalFacts } from './core/engine/server/server-env';
 import { PreviewCrypto } from './core/engine/server/preview-crypto.server';
 import type { SsrRequestContext } from './core/engine/server/request-context';
 import { tryParseUrl } from './core/engine/utils/url-parse';
+import { isPlainObject } from './core/engine/utils/object';
 import { CATALOG_READER, type CatalogReader } from './core/engine/services/translate.service';
 import { APP_CUSTOM, CUSTOM_STATE_KEY, type AppCustom } from './core/engine/app-custom';
 import { LEGAL_FACTS, LEGAL_FACTS_STATE_KEY, type LegalFacts } from './core/engine/legal/hosting-info';
+import { LEGAL_ARCHIVE } from './core/engine/legal/legal-archive';
+import { legalArchiveReader } from './core/engine/server/legal-versions';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve, sep } from 'node:path';
 import { existsSync } from 'node:fs';
@@ -39,7 +42,7 @@ async function readLegalFile(file: string): Promise<string | null> {
     try {
         return await readFile(path, 'utf-8');
     } catch (err) {
-        // ENOENT: testo facoltativo assente (outro, variante `off/`), non un errore.
+        // ENOENT: testo facoltativo assente (outro), non un errore.
         if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
             console.warn(`[LEGAL_FILE_READER] Lettura fallita per assets/legal/${file}`, err);
         }
@@ -86,11 +89,11 @@ function toServerRoute(path: string, renderMode: SiteRenderMode): ServerRoute {
 
 /** Array delle rotte server: prende le impostazioni da ContestoSito e le converte per Angular */
 const serverRoutes: ServerRoute[] = [
-    /** Spatola (spread) tutte le pagine definite nella configurazione del tuo sito */
+    /** Tutte le pagine dichiarate in `site.ts`, ciascuna col suo modo di rendering */
     ...ContestoSito.serverRenderEntries.map(({ path, renderMode }) =>
         toServerRoute(path, renderMode)
     ),
-    /** Wildcard: tutto ci che non  mappato esplicitamente viene gestito solo dal browser (Client Side) */
+    /** Jolly: tutto ciò che non è elencato sopra lo disegna solo il browser (Client Side) */
     {
         path: '**',
         renderMode: RenderMode.Client
@@ -151,8 +154,9 @@ const serverConfig: ApplicationConfig = {
             provide: HTTP_TRANSFER_CACHE_ORIGIN_MAP,
             useFactory: (): Record<string, string> => {
                 const request = inject(REQUEST, { optional: true });
-                const backend = URL.canParse(serverEnv.backend.origin) ? new URL(serverEnv.backend.origin).origin : null;
-                return request && backend ? { [backend]: new URL(request.url).origin } : {};
+                const backend = tryParseUrl(serverEnv.backend.origin)?.origin;
+                const pagina = request ? tryParseUrl(request.url)?.origin : undefined;
+                return backend && pagina ? { [backend]: pagina } : {};
             },
         }, {
             provide: CSP_NONCE,
@@ -165,8 +169,8 @@ const serverConfig: ApplicationConfig = {
             // Il CSS del tema è compilato in build per [data-bs-theme]: qui basta l'attributo del tono
             // iniziale (forzato, o naturale del brand: prefers-color-scheme non arriva al server).
             // Nel browser theme-init.js lo corregge sulla preferenza OS prima del primo paint.
-            const { colorTema, aspetto } = ContestoSito.config;
-            const palette = computePaletteCached(colorTema, siteOverrides(), aspetto.tono.visibili);
+            const { aspetto } = ContestoSito.config;
+            const palette = paletteDi(aspetto);
             const forza = tonoFisso(aspetto.tono.sito);
             const tone = forza ?? palette.naturalTone;
             doc.documentElement.setAttribute('data-bs-theme', tone);
@@ -206,7 +210,7 @@ const serverConfig: ApplicationConfig = {
             provide: APP_CUSTOM,
             useFactory: (): AppCustom => {
                 const raw = getBr1Settings()['Custom'];
-                return (raw && typeof raw === 'object') ? raw as AppCustom : {};
+                return isPlainObject(raw) ? raw as AppCustom : {};
             },
         },
         // Fatti per la Privacy Policy: stessa funzione di `/internal/legal-facts` (server.ts), il fallback che il
@@ -215,6 +219,8 @@ const serverConfig: ApplicationConfig = {
             provide: LEGAL_FACTS,
             useFactory: (): LegalFacts => computeLegalFacts(),
         },
+        // Versioni precedenti delle pagine legali: l'archivio che il server scrive nella cartella dello stato, letto solo qui.
+        { provide: LEGAL_ARCHIVE, useFactory: () => legalArchiveReader(serverEnv.site.policyTrackingDir) },
         // Serializza `Custom` e i fatti dell'installazione in TransferState per il browser. L'app-initializer
         // forza il set: il solo useFactory è lazy e senza un consumer non girerebbe.
         provideAppInitializer(() => {

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, DOCUMENT, ElementRef, afterRenderEffect, computed, effect, inject, input, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, DOCUMENT, ElementRef, afterRenderEffect, computed, effect, inject, input, untracked, viewChild } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { TranslateService } from '../../services/translate.service';
@@ -6,12 +6,11 @@ import { focusElement, type FieldErrorItem } from './form-errors';
 
 /** Riepilogo degli errori in cima al form: nome e messaggio di ogni campo (`items`, il clic porta al campo) e messaggi senza campo (`general`).
  *  A ogni nuovo elenco prende il focus, e finché è visibile il titolo della pagina inizia con «Errore: ».
- *  Oltre `maxItems` campi l'elenco non si mostra (su un telefono coprirebbe il form) e il focus va al primo campo da correggere;
- *  se c'è anche un messaggio `general`, il riquadro resta con quello e una riga che conta i campi e porta al primo. */
+ *  Oltre `maxItems` campi l'elenco non si mostra (su un telefono coprirebbe il form): il riquadro resta, compatto, con il titolo
+ *  e una riga che conta i campi e porta al primo, così annuncio e titolo della pagina restano uguali. */
 @Component({
     selector: 'app-error-summary',
     imports: [TranslatePipe],
-    changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         @if (visible()) {
             <div #box class="alert alert-danger error-summary" tabindex="-1" data-error-summary>
@@ -47,7 +46,7 @@ export class ErrorSummaryComponent {
     /** Chiave i18n (o testo) del titolo. */
     readonly heading = input('errorSummaryTitolo');
 
-    /** Quanti campi al massimo si elencano: oltre, nessun elenco e focus sul primo campo. `null` = sempre l'elenco. */
+    /** Quanti campi al massimo si elencano: oltre, il riquadro è compatto (titolo e una riga che porta al primo campo). `null` = sempre l'elenco. */
     readonly maxItems = input<number | null>(5);
 
     private readonly box = viewChild<ElementRef<HTMLElement>>('box');
@@ -55,18 +54,15 @@ export class ErrorSummaryComponent {
         const max = this.maxItems();
         return max !== null && this.items().length > max ? [] : this.items();
     });
-    /** Quanti campi restano fuori dall'elenco: con un messaggio `general` il riquadro si mostra comunque, e una riga li conta e porta al primo. */
+    /** Quanti campi restano fuori dall'elenco: una riga li conta e porta al primo. */
     protected readonly unlisted = computed(() => this.items().length - this.listed().length);
-    protected readonly visible = computed(() => this.listed().length > 0 || this.general().length > 0);
+    protected readonly visible = computed(() => this.items().length > 0 || this.general().length > 0);
 
     constructor() {
-        // Un nuovo elenco non vuoto: il focus al riepilogo, dopo che è stato disegnato; a elenco troppo lungo, al primo campo.
+        // Un nuovo elenco non vuoto: il focus al riepilogo, dopo che è stato disegnato.
         afterRenderEffect(() => {
-            const items = this.items(); this.general();
-            untracked(() => {
-                if (this.visible()) this.box()?.nativeElement.focus({ preventScroll: false });
-                else if (items.length > 0) this.go(items[0]);
-            });
+            this.items(); this.general();
+            untracked(() => { if (this.visible()) this.box()?.nativeElement.focus({ preventScroll: false }); });
         });
         // «Errore: » davanti al titolo finché il riepilogo si vede.
         effect(() => {

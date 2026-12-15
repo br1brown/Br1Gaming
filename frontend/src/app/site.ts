@@ -23,7 +23,7 @@ export type PageType = (typeof PageType)[keyof typeof PageType];
 export const ContestoSito = buildSite({
 
     // home: il marchio della navbar ci porta, il breadcrumb parte da lei. login: dove vanno gli utenti non
-    // autenticati (assente → /error/401), noindex di default; se esiste e se è linkato in navbar lo decide
+    // autenticati (assente → /error/401 aprendo l'indirizzo, un avviso navigando nel sito), noindex di default; se esiste e se è linkato in navbar lo decide
     // Features.Login/PublicLogin (global-settings.json): la demo ha il login pubblico.
     slot: { home: PageType.Home, login: PageType.Login },
 
@@ -31,14 +31,17 @@ export const ContestoSito = buildSite({
 
     // Pagine legali (rotte /policy/* create dall'Engine): lo slot dice cos'è la pagina, il PageType
     // la identifica nel sito. Privacy obbligatoria; Cookie Policy obbligatoria con cookie o PWA (qui
-    // c'è: la demo è una PWA); slot assente = pagina non creata.
+    // c'è: la demo è una PWA); slot assente = pagina non creata. La data di ultimo aggiornamento la calcola
+    // il server dal testo composto; solo la Dichiarazione di accessibilità formale (`obbligato: true`) ha le sue
+    // (`redatta`, la prima redazione, e `updated`, l'ultimo riesame).
     legal: {
-        privacy: { page: PageType.PrivacyPolicy, updated: new Date('2026-09-22') },
-        cookie: { page: PageType.CookiePolicy, updated: new Date('2026-09-22') },
-        termsOfService: { page: PageType.TermsOfService, updated: new Date('2026-09-22') },
-        legalNotice: { page: PageType.LegalNotice, updated: new Date('2026-09-22') },
-        // Contenuti non accessibili noti: `nonAccessibili: [{ descrizioneKey, motivo, alternativaKey? }]`, testi in addon.*.json.
-        accessibility: { page: PageType.AccessibilityStatement, updated: new Date('2026-09-23') },
+        privacy: PageType.PrivacyPolicy,
+        cookie: PageType.CookiePolicy,
+        termsOfService: PageType.TermsOfService,
+        legalNotice: PageType.LegalNotice,
+        // Impegno per l'accessibilità, scritto dall'Engine. Chi è tenuto alla Dichiarazione di accessibilità formale (Legge 4/2004):
+        // `{ page, obbligato: true, redatta: new Date('…'), updated: new Date('…'), stato?, nonAccessibili?: [{ descrizioneKey, motivo, … }] }`.
+        accessibility: PageType.AccessibilityStatement,
     },
 
     // Comportamento di navbar/footer/header/pannello: il design system attivo decide tutto (navbar

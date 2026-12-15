@@ -20,8 +20,7 @@ import { ContestoSito } from '../../../site';
     selector: 'app-user-nav',
     imports: [TranslatePipe, LoginLinkDirective, LogoutDirective],
     templateUrl: './user-nav.component.html',
-    styleUrl: './user-nav.component.scss',
-    host: { class: 'contents' }
+    styleUrl: './user-nav.component.scss'
 })
 export class UserNavComponent {
     protected readonly auth = inject(AuthService);

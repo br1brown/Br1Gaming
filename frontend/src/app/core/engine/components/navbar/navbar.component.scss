@@ -33,7 +33,7 @@
    entra nell'altezza che la navbar agganciata dichiara a focus e ancore (--navOffset); i click lo attraversano e
    arrivano al contenuto che scorre sotto, come la cornice della barra dei cookie. Fuori la navbar sopra
    l'apertura, che è parte dell'immagine sotto di lei. */
-@media (min-width: #{lib.$bp-md}) {
+@include lib.da(lib.$bp-md) {
     :host(:not(.navbar-host--sopra)) {
         padding: calc(var(--barreStacco, 0) * var(--densitaRespiroLargo)) calc(var(--barreStacco, 0) * var(--densitaRespiroLargo)) 0;
         pointer-events: none;
@@ -76,7 +76,7 @@
 }
 
 .navbar {
-    transition: background-color var(--movimentoMicro, 0.15s) ease, color var(--movimentoMicro, 0.15s) ease;
+    transition: background-color var(--movimentoMicro) ease, color var(--movimentoMicro) ease;
 }
 
 /* Menu mobile aperto: il pannello deve superare il cookie banner (1040); il suo z-index conta solo
@@ -100,7 +100,7 @@
     background-position: center;
     background-size: 100% 0.12em;
     /* Il morph ☰→X annuncia l'apertura del pannello: stessa durata del pannello che compare. */
-    transition: background-size var(--movimentoPannello, 0.15s) ease;
+    transition: background-size var(--movimentoPannello) ease;
 }
 
 /* Barre alta e bassa. */
@@ -113,7 +113,7 @@
     height: 0.12em;
     border-radius: 1px;
     background-color: var(--tone-nav-color, var(--tone-tema-color));
-    transition: transform var(--movimentoPannello, 0.15s) ease;
+    transition: transform var(--movimentoPannello) ease;
 }
 
 .navbar-toggler-icon::before { top: 0.24em; }
@@ -169,82 +169,19 @@
     height: 2.5rem;
 }
 
-/* ── Selettore lingua ─────────────────────────────────────────────── */
-
-/* min-width: posto riservato, così la barra non si ridispone quando il nome della lingua cambia
-   lunghezza. Il bottone sta sul lato destro del posto: il suo bordo cade sulla linea del contenuto
-   (.shell-line) invece di lasciare un vuoto variabile prima del bordo. */
-.language-picker {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-2);
-    min-width: 8.5rem;
-}
-
-.language-dropdown {
-    min-width: 5.5rem;
-}
-
-/* Il selettore del tema è solo un'icona: il menu si allarga quanto il nome più lungo. Su schermo stretto
-   l'icona sta a metà barra e un menu allineato al suo bordo uscirebbe a sinistra: lì si appoggia al
-   blocco dei selettori, col bordo destro accanto alla lingua. */
+/* I selettori di tema e lingua (app-nav-picker) hanno i loro stili; qui solo il blocco che li tiene, a cui il menu
+   del tema si appoggia sotto md (vedi nav-picker.component.scss). */
 .navbar-pickers {
     position: relative;
 }
 
-.tono-dropdown {
-    position: static;
-}
-
-.tono-dropdown-menu {
-    width: max-content;
-    max-width: calc(100vw - 1rem);
-}
-
-@media (min-width: #{lib.$bp-md}) {
-    .tono-dropdown {
-        position: relative;
-    }
-}
-
-/* .nav-link (con .language-toggle) porta un color proprio di Bootstrap: senza override il testo non
-   erediterebbe quello della navbar, come per .navbar-toggler sopra. */
-.language-toggle,
-.tono-toggle {
-    color: inherit;
-    font-size: var(--fs-sm);
-    font-weight: 600;
-    letter-spacing: var(--ls-wide);
-}
-
-/* Posizionato a destra a mano (niente Popper); z-index sopra l'overlay del pannello mobile, perché
-   il selettore lingua resta cliccabile (fuori da #navbar-menu) anche col menu aperto. */
-.language-dropdown-menu {
-    z-index: calc(var(--z-mobile-nav-overlay, 1045) + 1);
-    inset-inline-end: 0;
-    inset-inline-start: auto;
-    min-width: 5.5rem;
-}
-
-.language-link {
-    font-size: var(--fs-sm);
-    font-weight: 600;
-    letter-spacing: var(--ls-wide);
-}
-
-@media (min-width: #{lib.$bp-md}) {
-    .language-dropdown-menu {
-        width: max-content;
-        max-width: min(14rem, calc(100vw - 1rem));
-    }
-
+@include lib.da(lib.$bp-md) {
     .navbar-collapse {
         gap: var(--space-3);
     }
 
     /* flex-shrink:0: .navbar-nav non va mai schiacciata dai fratelli, altrimenti offsetWidth (letto
-       da recomputeOverflow) misurerebbe una larghezza già compressa. */
+       dalla misura di nav-overflow.ts) misurerebbe una larghezza già compressa. */
     .navbar-nav {
         flex-shrink: 0;
         position: relative;
@@ -260,7 +197,7 @@
     }
 }
 
-@media (max-width: #{lib.$bp-md - 0.02px}) {
+@include lib.sotto(lib.$bp-md) {
     /* Il filo e lo spazio sopra ci sono solo se il wrapper ha davvero una voce (login o logout):
        senza login `app-user-nav` è vuoto e resterebbe un filo senza motivo sotto l'ultima voce. */
     .user-nav-wrapper:has(.navbar-nav) {
@@ -294,15 +231,6 @@
     .navbar-toggler:focus-visible {
         outline: var(--bs-focus-ring-width) solid currentColor;
         outline-offset: var(--focusRingOffset);
-    }
-
-    .navbar .language-toggle,
-    .navbar .language-toggle:hover,
-    .navbar .language-toggle:focus-visible,
-    .navbar .tono-toggle,
-    .navbar .tono-toggle:hover,
-    .navbar .tono-toggle:focus-visible {
-        background-color: transparent;
     }
 
     /* Pannello mobile come overlay a schermo intero (position:fixed): esce dal flusso, niente calcoli
@@ -344,8 +272,6 @@
     /* Lo stato finale (X) resta come indizio statico: disattiviamo solo il
        movimento animato, in linea con i caret in nav.scss. */
     .navbar,
-    .language-toggle,
-    .tono-toggle,
     .navbar-toggler-icon,
     .navbar-toggler-icon::before,
     .navbar-toggler-icon::after {

@@ -5,6 +5,8 @@
  *  `resolveFonts` prepara. Un solo meccanismo per ogni font: `FontChoice` è sempre self-hosted via @font-face, e le
  *  og:image disegnano lo stesso file, registrato dal server per quello che è (`server/canvas-fonts.ts`). */
 
+import { CdnCgi } from './asset-config';
+
 /** Percorso radice dei font di sistema nel container, dove li mettono i pacchetti Alpine di `SYSTEM_FONTS`. */
 const FONTS_ROOT = '/usr/share/fonts';
 
@@ -451,17 +453,6 @@ export function resolveFontChoice(choice: FontChoice): ResolvedFontChoice {
     };
 }
 
-/** La faccia di `faces` più vicina al peso `weight` fra quelle a stile normale (fra tutte, se
- *  nessuna è normale; a parità vince la prima). `undefined` solo su lista vuota. */
-export function closestFace<F extends { weight: number; style: 'normal' | 'italic' }>(faces: readonly F[], weight: number): F | undefined {
-    const normal = faces.filter(f => f.style === 'normal');
-    let best: F | undefined;
-    for (const face of normal.length > 0 ? normal : faces) {
-        if (!best || Math.abs(face.weight - weight) < Math.abs(best.weight - weight)) best = face;
-    }
-    return best;
-}
-
 /** Key di una scelta — il valore dell'enum per un `SystemFont`, `.key` per un font custom. */
 export function choiceKey(choice: FontChoice | ResolvedFontChoice): string {
     return typeof choice === 'string' ? choice : choice.key;
@@ -536,11 +527,31 @@ export interface ResolvedFonts {
     features: readonly string[];
 }
 
+/** Revisione del modo in cui si producono i file dei font (taglio di `server/font-subset.ts`, conversione WOFF2): entra
+ *  nell'impronta degli URL, va aumentata quando cambia il risultato a parità di dichiarazione. */
+const FONT_FILE_REVISION = 1;
+
+/** FNV-1a a 32 bit, in base 36: un'impronta corta e sincrona, uguale nel browser e in Node. Non è crittografica: distingue
+ *  le versioni di un URL, non protegge niente. */
+function fingerprint(text: string): string {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) {
+        hash ^= text.charCodeAt(i);
+        hash = Math.imul(hash, 0x01000193);
+    }
+    return (hash >>> 0).toString(36);
+}
+
 /** URL pubblico di una faccia — deve combaciare col routing di `server/routes/system-font.ts`
- *  (`/cdn-cgi/font/:key/:index`), stesso per `SystemFont` e font custom: la chiave è tutto ciò
- *  che serve per disambiguare, l'endpoint prova prima il catalogo di sistema. */
-function fontFaceUrl(key: string, index: number, subset: FontSubset): string {
-    return `/cdn-cgi/font/${encodeURIComponent(key)}/${index}/${subset}`;
+ *  (`/cdn-cgi/font/:key/:index/:subset`), stesso per `SystemFont` e font custom: la chiave è tutto ciò
+ *  che serve per disambiguare, l'endpoint prova prima il catalogo di sistema. `?v=` è l'impronta di ciò da cui dipende il
+ *  contenuto del file (la faccia, la sua posizione, il sottoinsieme e i suoi caratteri, le funzioni OpenType tenute, la
+ *  revisione del taglio): l'endpoint la ignora, ma il browser la usa come chiave di cache, quindi un file servito
+ *  `immutable` cambia URL quando cambia ciò che contiene. I byte del pacchetto Alpine non entrano: il ramo è fisso nel
+ *  Dockerfile, e un font aggiornato dentro il ramo resta compatibile con la sua dichiarazione. */
+function fontFaceUrl(key: string, index: number, subset: FontSubset, face: unknown, features: readonly string[]): string {
+    const version = fingerprint(JSON.stringify([FONT_FILE_REVISION, key, index, face, subset, fontSubsetUnicodeRange(subset), features]));
+    return `${CdnCgi.font}/${encodeURIComponent(key)}/${index}/${subset}?v=${version}`;
 }
 
 /** Famiglia, generica e facce di una scelta. `roleGeneric` è la famiglia generica di un font custom che non la dichiara
@@ -560,6 +571,7 @@ export function resolveFonts(config: AppFontConfig): ResolvedFonts {
     const customFonts = new Map<string, CustomFont>();
     const systemFonts: SystemFont[] = [];
     const included = new Set<string>();
+    const features = fontFeatures(config.stile);
     const use = (choice: ResolvedFontChoice | undefined, roleGeneric: Generic): string | null => {
         if (choice == null) return null;
         const key = choiceKey(choice);
@@ -568,11 +580,15 @@ export function resolveFonts(config: AppFontConfig): ResolvedFonts {
             included.add(key);
             // Due facce con lo stesso file (un font variabile dichiarato a 400 e a 700) hanno lo stesso URL: il browser lo
             // scarica una volta.
-            faces.forEach(face => FONT_SUBSETS.forEach(subset => fontFaces.push({
-                family, weight: face.weight, style: face.style, format: 'woff2',
-                url: fontFaceUrl(key, faces.findIndex(f => f.file === face.file), subset),
-                subset, unicodeRange: fontSubsetUnicodeRange(subset),
-            })));
+            faces.forEach(face => {
+                // La prima faccia con quel file: è lei che l'endpoint serve a quell'indice, e l'impronta segue lei.
+                const index = faces.findIndex(f => f.file === face.file);
+                FONT_SUBSETS.forEach(subset => fontFaces.push({
+                    family, weight: face.weight, style: face.style, format: 'woff2',
+                    url: fontFaceUrl(key, index, subset, faces[index], features),
+                    subset, unicodeRange: fontSubsetUnicodeRange(subset),
+                }));
+            });
             if (typeof choice === 'string') systemFonts.push(choice);
             else customFonts.set(key, choice);
         }
@@ -584,5 +600,5 @@ export function resolveFonts(config: AppFontConfig): ResolvedFonts {
     const titoli = use(config.titoli, 'sans-serif');
     const aggiuntivi = Object.fromEntries(
         Object.entries(config.aggiuntivi).map(([nome, choice]) => [nome, use(choice, 'sans-serif') as string]));
-    return { principale, mono, titoli, aggiuntivi, fontFaces, systemFonts, customFonts: [...customFonts.values()], features: fontFeatures(config.stile) };
+    return { principale, mono, titoli, aggiuntivi, fontFaces, systemFonts, customFonts: [...customFonts.values()], features };
 }

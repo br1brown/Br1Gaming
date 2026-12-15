@@ -1,6 +1,8 @@
 import type { Request, Response } from 'express';
 import { environment } from '../../../../../environments/environment';
 import { serverEnv } from '../server-env';
+import { backendFetch } from '../backend-fetch';
+import { CacheControl } from '../http-cache';
 import { ContactUrl } from '../../utils/contact-url';
 
 /** Endpoint `/.well-known/security.txt` (RFC 9116): generato ad ogni richiesta, non al build.
@@ -9,23 +11,19 @@ import { ContactUrl } from '../../utils/contact-url';
  *  di un anno), quindi non scade mai finché il sito riceve traffico. `Canonical` solo con un URL del sito
  *  in https: un indirizzo inventato o in chiaro dichiarerebbe canonico un file che non è questo.
  *  Nessun contatto configurato (email/telefono assenti) → 404: peggio pubblicarlo senza un modo
- *  reale di raggiungere qualcuno che non pubblicarlo affatto. */
+ *  reale di raggiungere qualcuno che non pubblicarlo affatto. Il 404 è senza corpo: chi lo chiede è uno scanner o un
+ *  ricercatore, che cerca il file e non un messaggio. */
 
 interface IdentityContact {
     contatti?: { email?: string; telefono?: string };
 }
 
-/** Stesso pattern di `dynamic-sitemap.ts` (fetch diretto al backend, bypassando il proxy `/api/*`
- *  perché questo codice gira già lato server). Nessun `x-forwarded-for`: il file non dipende da chi lo
+/** Chiamata diretta al backend (`backendFetch`). Nessun `x-forwarded-for`: il file non dipende da chi lo
  *  chiede, e il backend conta queste richieste come del server Node. Per questo l'identità letta resta
  *  in memoria qualche minuto: una raffica di crawler non consuma il limite di richieste del sito. */
 async function fetchIdentity(): Promise<IdentityContact | null> {
-    const url = `${serverEnv.backend.origin}/identity`;
     try {
-        const response = await fetch(url, {
-            headers: { 'x-api-key': serverEnv.backend.apiKey },
-            signal: AbortSignal.timeout(serverEnv.server.proxyTimeout),
-        });
+        const response = await backendFetch('/identity');
         if (!response.ok) return null;
         return await response.json() as IdentityContact;
     } catch {
@@ -77,5 +75,5 @@ export async function securityTxtHandler(_req: Request, res: Response): Promise<
         ...(baseUrl.startsWith('https://') ? [`Canonical: ${baseUrl}/.well-known/security.txt`] : []),
     ];
 
-    res.set('Cache-Control', 'no-cache').type('text/plain').send(lines.join('\n') + '\n');
+    res.set('Cache-Control', CacheControl.revalidate).type('text/plain').send(lines.join('\n') + '\n');
 }

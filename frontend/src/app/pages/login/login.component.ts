@@ -3,7 +3,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TranslatePipe } from '../../core/engine/pipes/translate.pipe';
 import { PageBaseComponent } from '../../core/engine/pages/page-base.component';
 import { LoginFormComponent } from '../../components/shared/login-form/login-form.component';
-import { loginReturnTarget } from '../../core/engine/login-return';
+import { loginReturnTarget, PARAM_REASON, REASON_AUTH } from '../../core/engine/login-return';
 
 @Component({
     selector: 'app-login',
@@ -21,7 +21,7 @@ export class LoginComponent extends PageBaseComponent<void> {
     // Avviso informativo (non un errore) mostrato quando l'authGuard ha rediretto qui.
     // `computed()`: il testo segue la lingua anche se la si cambia restando sulla pagina.
     protected readonly infoMessage = computed(() =>
-        this.route.snapshot.queryParamMap.get('reason') === 'auth'
+        this.route.snapshot.queryParamMap.get(PARAM_REASON) === REASON_AUTH
             ? this.translate.translate('loginRichiestoMotivo')
             : null
     );

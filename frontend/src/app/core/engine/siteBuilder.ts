@@ -3,22 +3,34 @@ import type { PageType } from '../../site';
 import type { PageBaseComponent } from './pages/page-base.component';
 import { environment } from '../../../environments/environment';
 import { hasCookiesConfigured } from './services/cookie/cookie-utils';
+import { assertConsentMap } from './legal/consent-hosts';
+import { CONSENT_MAP } from '../services/consent-registry';
 import { SITE_MAP_PAGE, buildPolicySection, buildSiteMapPage, filterManagedLegalPages, resolveLegalPages, type LegalDefinition, type LegalPageSpec } from './legal/legal-pages';
 import type { StructuredDataInput } from './services/structured-data';
 import type { BaseAperturaComponent } from './components/base/base-apertura.component';
 import {
     chromeDiSerie, NAKED_CHROME,
-    validateDesignSystemPreset, risolviAspetto,
+    validaSeNonValidato, risolviAspetto,
     type ContentWidth,
     type DesignSystemFactory, type DesignSystemPreset, type PageRole, type SpecRuoloPagina, type ChromePiatta, type Aspetto, appiattisciRuolo,
 } from './design-system-presets';
 import { resolveFonts, type ResolvedFonts } from './font-system';
+import { contestoSmoke, risolviSmokeRuolo, type SmokeSettings } from './smoke';
 import { ariaDesignSystem } from '../../components/shared/design-systems/engine/aria.design-system';
 
-export type { PageRole, SmokeSettings } from './design-system-presets';
+export type { PageRole } from './design-system-presets';
+export type { SmokeSettings, SmokeResolver, SmokeContesto, SmokeAtmosfera } from './smoke';
 
 /** Pagine legali: tipi della sezione `legal` di `site.ts`. */
 export type { LegalDefinition, LegalSlot, ExtraLegalPage, LegalPageSpec } from './legal/legal-pages';
+
+/** Parametri delle rotte dinamiche e `contentLoader`: vivono in file loro, `siteBuilder.ts` resta il punto d'import di sempre. */
+export * from './dynamic-params';
+export * from './loader-info';
+import { withoutUndefined } from './utils/object';
+import { RESERVED_SEGMENTS } from './reserved-segments';
+import { hasUnresolvedPathParam, type DynamicPageEntry, type DynamicParamsContext, type SlugNode } from './dynamic-params';
+import type { ContentLoader } from './loader-info';
 
 // ======================================================
 // MODELLI DI CONFIGURAZIONE
@@ -27,38 +39,49 @@ export type { LegalDefinition, LegalSlot, ExtraLegalPage, LegalPageSpec } from '
 export const SITE_CONFIG = new InjectionToken<SiteConfig>('SITE_CONFIG');
 
 /**
- * Chrome GIÀ RISOLTA (da `resolveRuoloPagina`) per il ruolo della pagina attiva — output del design
- * system, mai scritta a mano. `AppComponent` la legge da `route.data[CHROME_DATA_KEY]`
- * (`normalizeSitePage` → `routing.ts`) per decidere come renderizzarsi ad ogni navigazione.
+ * Il ruolo di una pagina GIÀ RISOLTO (da `resolveRuoloPagina`) contro il design system attivo: ogni interruttore è il valore
+ * finale, con le regole già applicate (un ruolo spegne e basta ciò che il sito accende, `fitViewport` toglie footer, pannello,
+ * smoke di serie e apertura). Chi lo legge (`AppComponent`, `routing.ts`, og:image) non le ripete: output del design system,
+ * mai scritto a mano.
  */
-export interface RouteChrome {
+export interface ChromeRuolo {
     /** Mostra la navbar. */
-    showNav?: boolean;
+    showNav: boolean;
     /** Mostra il pannello contenuti. */
-    showPanel?: boolean;
+    showPanel: boolean;
     /** Mostra il footer. */
-    showFooter?: boolean;
+    showFooter: boolean;
     /** Vista full-bleed senza pannello/container. */
-    fitViewport?: boolean;
+    fitViewport: boolean;
     /** Mostra l'effetto smoke su questa rotta. */
-    showSmoke?: boolean;
+    showSmoke: boolean;
+    /** L'atmosfera dello smoke su questa rotta, se il ruolo la cambia (`ruoloPagina.<ruolo>.smoke` funzione); assente: quella del sito. */
+    smoke?: SmokeSettings;
     /** Mostra il breadcrumb su questa rotta. */
-    showBreadcrumb?: boolean;
+    showBreadcrumb: boolean;
+    /** Fade d'ingresso della pagina (le transizioni del design system, se il ruolo non lo spegne). */
+    pageFade: boolean;
     /** Mostra l'icona di brand nella navbar su questa rotta. */
-    showBrandIcon?: boolean;
-    /** Larghezza del contenuto su questa rotta (assente: quella del design system). */
+    showBrandIcon: boolean;
+    /** Larghezza del contenuto su questa rotta, se il ruolo la sceglie (assente: quella del design system, senza override
+     *  sulla shell). */
     larghezza?: ContentWidth;
-    /** Navbar agganciata in cima su questa rotta (assente: quella del design system). */
-    navbarFissa?: boolean;
-    /** Nome del sito accanto all'icona su questa rotta (assente: quello del design system). */
-    marchioNome?: boolean;
+    /** Navbar agganciata in cima su questa rotta. */
+    navbarFissa: boolean;
+    /** Nome del sito accanto all'icona su questa rotta. */
+    marchioNome: boolean;
     /** Mostra l'apertura del sito (`shell.apertura`) su questa rotta: dichiarata dalla shell, accesa dal ruolo, mai con `fitViewport`. */
-    showApertura?: boolean;
+    showApertura: boolean;
     /** Navbar trasparente sopra l'apertura, piena allo scorrimento (`ruoloPagina.<ruolo>.navbar.sopra`, solo con l'apertura accesa). */
-    navbarSopra?: boolean;
+    navbarSopra: boolean;
     /** Il ruolo della pagina (`layout.role`), per chi deve sapere che pagina è senza leggere il design system (l'apertura). */
-    ruolo?: PageRole;
+    ruolo: PageRole;
 }
+
+/** La chrome della rotta attiva, in `route.data[CHROME_DATA_KEY]`: il ruolo risolto senza `pageFade`, che viaggia a parte
+ *  (input di `PageBaseComponent`). `AppComponent` la legge così com'è. `ruolo` manca solo prima della prima navigazione
+ *  (`chromeSenzaRotta`). */
+export type RouteChrome = Omit<ChromeRuolo, 'pageFade' | 'ruolo'> & { ruolo?: PageRole };
 
 /** Chiave in `route.data` riservata a `RouteChrome`. */
 export const CHROME_DATA_KEY = 'engineChrome';
@@ -88,9 +111,6 @@ export interface SiteConfig {
     version: string;
     /** Descrizione generale del sito per-lingua (chiavi = tag lingua). */
     description: Record<string, string>;
-    /** Il colore del brand: `colori.brand` del design system attivo (default `'#0d6efd'`, il blu di Bootstrap), come
-     *  `aspetto.colori.brand`. Tenuto qui perché è il colore d'identità che leggono og:image, icone e palette. */
-    colorTema: string;
     /** Link di login in navbar: `Features.PublicLogin` (global-settings.json). */
     showLoginInHeader: boolean;
     /** Mostra il campanellino delle notifiche realtime. Default: false. */
@@ -104,7 +124,7 @@ export interface SiteConfig {
     /** La pagina d'errore (`errore`), coi default già applicati. */
     errore: Readonly<{ suggerimenti: readonly PageType[]; pagina: (() => Promise<Type<unknown>>) | null }>;
     /** Chrome del ruolo 'error', già risolta dal design system: `routing.ts` la applica alle rotte di errore (404/401...), che restano nell'Engine e non passano dalla DSL delle pagine. */
-    errorChrome: ChromePiatta;
+    errorChrome: ChromeRuolo;
     /** L'aspetto da cui nasce l'og:image di ogni ruolo (di serie e del design system): `aspetto` col pannello e la navbar che il
      *  ruolo spegne e il suo gruppo `og` fuso sopra quello del sito. Un ruolo assente qui vale `default`. */
     ogRuoli: Readonly<Record<string, Aspetto>>;
@@ -233,24 +253,6 @@ export interface ConfigSEORisolta {
     dynamicSitemapCache: boolean;
 }
 
-/** Fonde l'`ogImage` di un `contentLoader` con quello statico: un `id`/`blobGuid` non vuoto del loader sostituisce
- *  l'immagine della pagina, altrimenti resta quella della pagina (o la card generata); `soloSfondo` del loader vince
- *  se dichiarato. `false` del loader = nessuna og:image. */
-export function mergeOgImage(base: OgImageRef | false | undefined, over: OgImageRef | false | undefined): OgImageRef | false | undefined {
-    if (over === false) return false;
-    if (!over || typeof over !== 'object') return base;
-    const pagina = base && typeof base === 'object' ? base : undefined;
-    const soloSfondo = over.soloSfondo ?? pagina?.soloSfondo;
-    const immagine = over.id || over.blobGuid ? over : pagina;
-    // Senza immagine né nel loader né nella pagina resta il valore della pagina (assente o `false`): card generata o niente.
-    if (!immagine) return base;
-    const ref: OgImageRef = {};
-    if (immagine.id) ref.id = immagine.id;
-    if (immagine.blobGuid) ref.blobGuid = immagine.blobGuid;
-    if (soloSfondo !== undefined) ref.soloSfondo = soloSfondo;
-    return ref;
-}
-
 /** Pagina interna con componente lazy e rotta Angular. */
 export type LeafPageInput = BasePageInput & {
     kind?: 'leaf';
@@ -324,6 +326,8 @@ export type SitePageInput = ParentPageInput | LeafPageInput | ExternalPageInput;
 export type ParentPage = Omit<ParentPageInput, 'children' | 'kind'> & {
     kind: 'parent';
     children: SitePage[];
+    /** Ruoli dei contenitori sopra di lei che il suo `requiresRole` non ripete: vedi `PageInfo.inheritedRoles`. */
+    inheritedRoles?: readonly (readonly string[])[];
 };
 
 /** Versione normalizzata della pagina foglia: `otherSEO` appiattito al top-level, le levette di chrome raggruppate in `chrome` (viaggia fino a `route.data[CHROME_DATA_KEY]`); `pageFade` resta a parte, flat, input di PageBaseComponent. */
@@ -331,6 +335,8 @@ export type LeafPage = Omit<LeafPageInput, 'kind' | 'layout' | 'otherSEO'> & {
     kind: 'leaf';
     /** Levette di chrome raggruppate, lette dal root via `route.data[CHROME_DATA_KEY]`. */
     chrome: RouteChrome;
+    /** Ruoli dei contenitori sopra di lei che il suo `requiresRole` non ripete: vedi `PageInfo.inheritedRoles`. */
+    inheritedRoles?: readonly (readonly string[])[];
     pageFade?: boolean;
     ogImage?: OgImageRef | false;
     ogType?: string;
@@ -391,7 +397,8 @@ const assertDeclaredKind = (
 const normalizeSitePage = (
     page: SitePageInput,
     context: string,
-    ruoli: RuoliDelSito
+    ruoli: RuoliDelSito,
+    inheritedRoles: readonly (readonly string[])[] = []
 ): SitePage => {
     if (!isExternalPageInput(page) && page.requiresRole !== undefined) {
         if (page.requiresAuth === false) {
@@ -416,19 +423,27 @@ const normalizeSitePage = (
             });
         }
 
+        const parentRoles = page.requiresRole === undefined ? undefined : [page.requiresRole].flat();
         return {
             ...page,
             enabled: page.enabled ?? true,
             kind: 'parent',
+            ...(inheritedRoles.length > 0 && { inheritedRoles }),
             // `requiresAuth` sul contenitore vale per l'intero sottoalbero: senza propagarlo il router
             // metterebbe il guard sul padre, ma i figli resterebbero SSR, in sitemap e indicizzabili.
-            children: page.children.map((child, index) =>
-                normalizeSitePage(
-                    page.requiresAuth && !isExternalPageInput(child)
+            children: page.children.map((child, index) => {
+                const internal = page.requiresAuth && !isExternalPageInput(child);
+                // Un figlio con un `requiresRole` suo prende il posto di quello del contenitore nel suo guard, ma il router
+                // controlla anche il contenitore: per il menu i ruoli del contenitore restano una condizione in più.
+                const childInherited = internal && parentRoles && child.requiresRole !== undefined
+                    ? [...inheritedRoles, parentRoles]
+                    : inheritedRoles;
+                return normalizeSitePage(
+                    internal
                         ? { ...child, requiresAuth: child.requiresAuth ?? true, requiresRole: child.requiresRole ?? page.requiresRole }
                         : child,
-                    `${context}.children[${index}]`, ruoli)
-            )
+                    `${context}.children[${index}]`, ruoli, childInherited);
+            })
         };
     }
 
@@ -453,23 +468,9 @@ const normalizeSitePage = (
             ...rest,
             enabled: page.enabled ?? true,
             kind: 'leaf',
-            // Flag di layout per route.data, dal ruolo già risolto: fitViewport toglie anche il
-            // footer; un campo assente lo decide la shell dal design system.
-            chrome: {
-                showNav: ruoloPagina.showNav,
-                showPanel: ruoloPagina.showPanel,
-                showFooter: ruoloPagina.fitViewport ? false : ruoloPagina.showFooter,
-                fitViewport: ruoloPagina.fitViewport,
-                showSmoke: ruoloPagina.showSmoke,
-                showBreadcrumb: ruoloPagina.showBreadcrumb,
-                showBrandIcon: ruoloPagina.showBrandIcon,
-                larghezza: ruoloPagina.larghezza,
-                navbarFissa: ruoloPagina.navbarFissa,
-                marchioNome: ruoloPagina.marchioNome,
-                showApertura: ruoloPagina.showApertura,
-                navbarSopra: ruoloPagina.navbarSopra,
-                ruolo: role,
-            } satisfies RouteChrome,
+            ...(inheritedRoles.length > 0 && { inheritedRoles }),
+            // Il ruolo già risolto per route.data; `pageFade` resta a parte, input di PageBaseComponent.
+            chrome: routeChromeDi(ruoloPagina),
             pageFade: ruoloPagina.pageFade,
             ogImage: otherSEO?.ogImage,
             ogType: otherSEO?.ogType,
@@ -600,6 +601,9 @@ export type PageInfo = {
     requiresAuth?: boolean;
     /** Ruoli della pagina (`requiresRole`), in elenco: il menu la mostra solo a chi ne ha uno. */
     requiresRole?: readonly string[];
+    /** Ruoli dei contenitori sopra la pagina quando il suo `requiresRole` è un altro: il router li controlla tutti, quindi
+     *  il menu la mostra solo a chi ha almeno un ruolo di ogni elenco, oltre a uno di `requiresRole`. */
+    inheritedRoles?: readonly (readonly string[])[];
 };
 
 export interface BuiltSite {
@@ -651,10 +655,11 @@ export type SitemapEntry = {
 // ENGINE PRINCIPALE
 // ======================================================
 
-/** Risolve un testo per-lingua con fallback a cascata. */
-export function pickLocaleText(map: Record<string, string> | undefined, lang: string): string {
+/** Risolve un testo per-lingua con fallback a cascata: la lingua chiesta, quella di default (di serie quella dell'environment,
+ *  come `resolvePagePath` la riceve da chi chiama), la prima che c'è. */
+export function pickLocaleText(map: Record<string, string> | undefined, lang: string, defaultLang: string = environment.defaultLang): string {
     if (!map) return '';
-    return map[lang] ?? map[environment.defaultLang] ?? Object.values(map)[0] ?? '';
+    return map[lang] ?? map[defaultLang] ?? Object.values(map)[0] ?? '';
 }
 
 /** Risolve il path (stringa singola o record per-lingua) sulla lingua richiesta. */
@@ -665,11 +670,6 @@ export function resolvePagePath(path: LocalizedPath, lang: string, defaultLang: 
         console.warn(`[SiteBuilder] path per-lingua senza segmento per "${lang}" né fallback su "${defaultLang}": ${JSON.stringify(path)} — path vuoto, la pagina rischia di collassare sul genitore.`);
     }
     return resolved ?? '';
-}
-
-/** Verifica se il path contiene segmenti parametrici `:param`. */
-function hasUnresolvedPathParam(path: string): boolean {
-    return path.split('/').some(segment => segment.startsWith(':'));
 }
 
 /** Restituisce il prefisso di rotta per la lingua ('/en' o stringa vuota per default). */
@@ -709,29 +709,47 @@ interface RuoliDelSito {
     apertura: boolean;
 }
 
-/** Per ogni campo di ruolo vincolato, se il design system risolto (default compresi) lo tiene acceso. */
-const ACCESO_NEL_SITO: Record<Exclude<keyof ChromePiatta, CampoDefault>, (a: Aspetto) => boolean> = {
-    showNav: a => a.navbar.show,
-    showFooter: a => a.footer.show,
-    showPanel: a => a.pannello,
-    showSmoke: a => a.smoke.enable,
-    showBreadcrumb: a => a.breadcrumb.show,
-    pageFade: a => a.transizioni,
-};
+/** Gli interruttori di un ruolo in forma piatta, risolti contro il design system: un ruolo può solo spegnere gli interruttori
+ *  del sito (navbar, footer, pannello, breadcrumb, smoke, fade), che restano spenti se il design system risolto li tiene spenti;
+ *  `fitViewport` lo decide il ruolo e toglie footer, pannello, apertura e (se il ruolo non lo dice) lo smoke; icona e nome del
+ *  marchio, navbar fissa e larghezza sono default del design system che il ruolo cambia nei due versi. L'apertura è un
+ *  interruttore della shell: accesa solo se `shell.apertura` c'è, e la navbar sopra di lei la segue. Unico posto della regola. */
+function chromeRisolta(spec: ChromePiatta, ruoli: RuoliDelSito, role: PageRole): Omit<ChromeRuolo, 'smoke'> {
+    const { aspetto } = ruoli;
+    const fitViewport = spec.fitViewport ?? false;
+    const showApertura = ruoli.apertura && spec.showApertura !== false && !fitViewport;
+    return {
+        showNav: aspetto.navbar.show && (spec.showNav ?? true),
+        showPanel: aspetto.pannello && (spec.showPanel ?? true) && !fitViewport,
+        showFooter: aspetto.footer.show && (spec.showFooter ?? true) && !fitViewport,
+        fitViewport,
+        showSmoke: aspetto.smoke.enable && (spec.showSmoke ?? !fitViewport),
+        showBreadcrumb: aspetto.breadcrumb.show && (spec.showBreadcrumb ?? true),
+        pageFade: aspetto.transizioni && (spec.pageFade ?? true),
+        showBrandIcon: spec.showBrandIcon ?? aspetto.navbar.marchio.icona,
+        ...(spec.larghezza !== undefined && { larghezza: spec.larghezza }),
+        navbarFissa: spec.navbarFissa ?? aspetto.navbar.fissa,
+        marchioNome: spec.marchioNome ?? aspetto.navbar.marchio.nome,
+        showApertura,
+        navbarSopra: showApertura && spec.navbarSopra === true,
+        ruolo: role,
+    };
+}
 
-/** Campi di ruolo che NON sono interruttori del sito: `fitViewport` lo decide il ruolo; gli altri sono default del design system, che il ruolo cambia liberamente. */
-type CampoDefault = 'fitViewport' | 'showBrandIcon' | 'larghezza' | 'navbarFissa' | 'marchioNome' | 'navbarSopra' | 'showApertura';
+/** La chrome di una rotta da un ruolo risolto: tutto tranne `pageFade`. */
+function routeChromeDi({ pageFade: _pageFade, ...chrome }: ChromeRuolo): RouteChrome {
+    return chrome;
+}
 
-/** Un ruolo può solo spegnere gli interruttori del sito (navbar, footer, pannello, breadcrumb, smoke, fade; vedi `CampoDefault` per gli altri): un campo che il design system risolto tiene spento resta spento anche se il ruolo lo accende. */
-function spentoSeSpentoNelSito(chrome: ChromePiatta, aspetto: Aspetto): ChromePiatta {
-    let result = chrome;
-    for (const field of Object.keys(ACCESO_NEL_SITO) as (keyof typeof ACCESO_NEL_SITO)[]) {
-        if (result[field] === true && !ACCESO_NEL_SITO[field](aspetto)) {
-            if (result === chrome) result = { ...chrome };
-            result[field] = false;
-        }
-    }
-    return result;
+/** La chrome prima che una rotta ne dia una (il primo disegno prima della prima navigazione, una rotta senza dati): quella di
+ *  un ruolo che non dice niente, senza apertura. `AppComponent` parte da qui. */
+export function chromeSenzaRotta(aspetto: Aspetto): RouteChrome {
+    return senzaRuolo(routeChromeDi(chromeRisolta({}, { ruoloPagina: {}, aspetto, apertura: false }, 'default')));
+}
+
+/** Senza rotta non c'è un ruolo da dichiarare: la chrome resta quella di `default`, ma `ruolo` non compare. */
+function senzaRuolo({ ruolo: _ruolo, ...chrome }: RouteChrome): RouteChrome {
+    return chrome;
 }
 
 /** I 4 ruoli di serie dell'Engine — sempre validi, a prescindere dal design system attivo. */
@@ -755,15 +773,18 @@ function assertRuoloConosciuto(role: PageRole, ruoli: RuoliDelSito, context: str
 
 /** Risolve il ruolo di una pagina nel bundle di comportamento dettato dal design system attivo.
  *  `'naked'` è fisso (`NAKED_CHROME`); `'error'`/`'legal'` hanno un default di Engine sovrascrivibile. */
-function resolveRuoloPagina(role: PageRole, ruoli: RuoliDelSito): ChromePiatta {
-    if (role === 'naked') return appiattisciRuolo(NAKED_CHROME);
-    const base = chromeDiSerie(role);
+function resolveRuoloPagina(role: PageRole, ruoli: RuoliDelSito): ChromeRuolo {
     // In forma piatta i campi sono tutti allo stesso livello: il ruolo vince campo per campo sul default dell'Engine.
-    const spec = spentoSeSpentoNelSito({ ...appiattisciRuolo(base), ...appiattisciRuolo(specDi(ruoli, role)) }, ruoli.aspetto);
-    // L'apertura è un interruttore della shell, non del design system: accesa solo se `shell.apertura` c'è, il ruolo la
-    // spegne, `fitViewport` la toglie sempre. La navbar sopra di lei segue: senza apertura resta una navbar normale.
-    const showApertura = ruoli.apertura && spec.showApertura !== false && spec.fitViewport !== true;
-    return { ...spec, showApertura, navbarSopra: showApertura && spec.navbarSopra === true };
+    const spec = role === 'naked'
+        ? appiattisciRuolo(NAKED_CHROME)
+        : { ...appiattisciRuolo(chromeDiSerie(role)), ...appiattisciRuolo(specDi(ruoli, role)) };
+    // L'atmosfera del ruolo parte da quella del sito, già risolta; solo dove lo smoke non è spento.
+    const fnSmoke = role === 'naked' ? undefined : specDi(ruoli, role)?.smoke;
+    const { aspetto } = ruoli;
+    const smoke = typeof fnSmoke === 'function' && aspetto.smoke.enable && spec.showSmoke !== false
+        ? risolviSmokeRuolo(aspetto.smoke, fnSmoke, contestoSmoke(aspetto.movimento, aspetto.colori.campioni, aspetto.colori.palette), role)
+        : undefined;
+    return { ...chromeRisolta(spec, ruoli, role), ...(smoke ? { smoke } : {}) };
 }
 
 /** L'aspetto dell'og:image di un ruolo: pannello e navbar come li lascia il ruolo (un ruolo spegne e basta, `fitViewport` toglie
@@ -772,25 +793,20 @@ function aspettoOgDiRuolo(role: PageRole, ruoli: RuoliDelSito): Aspetto {
     const { aspetto } = ruoli;
     const chrome = resolveRuoloPagina(role, ruoli);
     // Il default di Engine del ruolo (`'legal'` in `editoriale`) sotto quello che il design system scrive per lui.
-    const og = role === 'naked' ? undefined : { ...chromeDiSerie(role).og, ...definiti(specDi(ruoli, role)?.og) };
+    const og = role === 'naked' ? undefined : { ...chromeDiSerie(role).og, ...withoutUndefined(specDi(ruoli, role)?.og ?? {}) };
     return {
         ...aspetto,
-        pannello: aspetto.pannello && chrome.showPanel !== false && chrome.fitViewport !== true,
-        navbar: { ...aspetto.navbar, show: aspetto.navbar.show && chrome.showNav !== false },
+        pannello: chrome.showPanel,
+        navbar: { ...aspetto.navbar, show: chrome.showNav },
         og: {
             ...aspetto.og,
             tipo: og?.tipo ?? aspetto.og.tipo,
             fondo: og?.fondo ?? aspetto.og.fondo,
-            marchio: { ...aspetto.og.marchio, ...definiti(og?.marchio) },
+            marchio: { ...aspetto.og.marchio, ...withoutUndefined(og?.marchio ?? {}) },
             soloFoto: og?.soloFoto ?? aspetto.og.soloFoto,
             descrizione: og?.descrizione ?? aspetto.og.descrizione,
         },
     };
-}
-
-/** Copia senza i campi `undefined`: un campo assente nel ruolo segue il sito. */
-function definiti<T extends object>(obj: T | undefined): Partial<T> {
-    return Object.fromEntries(Object.entries(obj ?? {}).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
 
 /** Un ruolo con `navbar.sopra` in un sito senza `shell.apertura`: la barra non avrebbe niente sopra cui stare. */
@@ -853,14 +869,16 @@ function buildFinalConfig(definition: SiteDefinition): { config: SiteConfig; ruo
     const cfg = environment.config;
     const shell = definition.shell ?? {};
     const preset = resolveDesignSystemPreset(shell.designSystem);
-    // Validato di nuovo: un DesignSystemFactory scritto a mano (non via extendDesignSystem) non è
-    // validato altrove finché qualcuno lo seleziona.
-    validateDesignSystemPreset('shell.designSystem', preset);
+    // Un DesignSystemFactory scritto a mano (non via extendDesignSystem) non è validato altrove finché qualcuno lo seleziona;
+    // uno di extendDesignSystem lo è già, col nome del file che lo scrive.
+    validaSeNonValidato('shell.designSystem', preset);
     const aspetto = risolviAspetto(preset);
     const ruoli: RuoliDelSito = { ruoloPagina: preset.ruoloPagina ?? {}, aspetto, apertura: shell.apertura != null };
     assertNavbarSopraConApertura(ruoli);
     const login = normalizeLoginPage(definition.slot?.login);
-    const legalPages = resolveLegalPages(definition.legal, hasCookiesConfigured(definition.isWebApp ?? false));
+    // Il registro del consenso: host di terzi, fornitore e paese dei server validati qui, quindi al build (`generate:statics`) e all'avvio.
+    assertConsentMap(CONSENT_MAP);
+    const legalPages = resolveLegalPages(definition.legal, hasCookiesConfigured(definition.isWebApp ?? false, login.page != null && login.showInHeader));
     const cookieSlot = definition.legal.cookie;
     const cookiePage = cookieSlot == null ? null : typeof cookieSlot === 'object' ? cookieSlot.page : cookieSlot;
     const config: SiteConfig = {
@@ -868,7 +886,6 @@ function buildFinalConfig(definition: SiteDefinition): { config: SiteConfig; ruo
         aggiornamento: { ...definition.aggiornamento },
         version: normalizeVersion(environment.version) || '1.0.0',
         description: cfg.description ?? {},
-        colorTema: aspetto.colori.brand,
         aspetto,
         showLoginInHeader: login.showInHeader,
         showNotifications: shell.showNotifications ?? false,
@@ -891,34 +908,38 @@ function buildFinalConfig(definition: SiteDefinition): { config: SiteConfig; ruo
     return { config, ruoli };
 }
 
+/** Quello che `processPages` riempie, lingua dopo lingua: un oggetto solo, creato da `buildSite`. */
+interface RaccoltaPagine {
+    pageMap: Map<string, PageInfo>;
+    serverRenderEntries: ServerRenderEntry[];
+    dynamicPages: Map<PageType, DynamicPageEntry>;
+    contentLoaders: Map<PageType, ContentLoader>;
+    auditPaths: string[];
+    siteMapPages: SitemapEntry[];
+}
+
 /**
  * Percorre l'albero pagine e popola mappe di lookup, configurazione SSR e sitemap per la lingua data.
  * @throws Se rileva PageType duplicati o path interni duplicati.
  */
-function processPages(
-    pages: SitePage[],
-    pageMap: Map<string, PageInfo>,
-    serverRenderEntries: ServerRenderEntry[],
-    dynamicPages: Map<PageType, DynamicPageEntry>,
-    contentLoaders: Map<PageType, ContentLoader>,
-    auditPaths: string[],
-    loginPageType: PageType | null,
-    lang: string,
-    defaultLang: string,
-    siteMapPages: SitemapEntry[],
-): SitemapEntry[] {
+function processPages(pages: SitePage[], acc: RaccoltaPagine, loginPageType: PageType | null, lang: string, defaultLang: string): SitemapEntry[] {
+    const { pageMap, serverRenderEntries, dynamicPages, contentLoaders, auditPaths, siteMapPages } = acc;
     const seenInternalPaths = new Map<string, PageType>();
+    /** Registra la pagina in `pageMap`: un PageType già visto in questa lingua ferma il build. */
+    const registerPage = (type: PageType, info: PageInfo): void => {
+        const key = pageMapKey(type, lang, defaultLang);
+        if (pageMap.has(key)) {
+            throw new Error(`[SiteBuilder] PageType duplicato rilevato: "${String(type)}" (lingua "${lang}"). Ogni pagina deve avere un pageType unico.`);
+        }
+        pageMap.set(key, info);
+    };
 
     const walk = (nodes: SitePage[], parent: string, trail: readonly string[]): SitemapEntry[] =>
         nodes.flatMap((page) => {
             if (!page.enabled) return [];
 
             if (isExternalPage(page)) {
-                const key = pageMapKey(page.pageType, lang, defaultLang);
-                if (pageMap.has(key)) {
-                    throw new Error(`[SiteBuilder] PageType duplicato rilevato: "${String(page.pageType)}" (lingua "${lang}"). Ogni pagina deve avere un pageType unico.`);
-                }
-                pageMap.set(key, { title: page.title, path: page.externalUrl, isExternal: true });
+                registerPage(page.pageType, { title: page.title, path: page.externalUrl, isExternal: true });
                 return [];
             }
 
@@ -927,19 +948,27 @@ function processPages(
 
             if (isParentPage(page)) return walk(page.children, fullPath, page.title ? [...trail, page.title] : trail);
 
+            // Lingua di default, senza prefisso: le rotte delle altre lingue e quelle d'errore vengono prima nel router
+            // (routing.ts), e i percorsi che il server Node serve da sé non arrivano mai ad Angular: una pagina che comincia
+            // con uno di quei segmenti non si aprirebbe mai.
+            if (lang === defaultLang) {
+                const first = fullPath.split('/').find(Boolean);
+                const riservato = first !== undefined && RESERVED_SEGMENTS.includes(first);
+                if (riservato || (first !== undefined && first !== defaultLang && environment.availableLanguages.includes(first))) {
+                    throw new Error(`[SiteBuilder] Il percorso "${fullPath}" di "${String(page.pageType)}" comincia con "${first}", `
+                        + (riservato ? `riservato all'Engine (${RESERVED_SEGMENTS.join(', ')})` : `il prefisso della lingua "${first}"`)
+                        + ': la pagina non si aprirebbe mai. Scegli un altro percorso.');
+                }
+            }
+
             if (seenInternalPaths.has(fullPath)) {
                 const engineMap = page.pageType === SITE_MAP_PAGE || seenInternalPaths.get(fullPath) === SITE_MAP_PAGE;
                 throw new Error(`[SiteBuilder] Path interno duplicato rilevato: "${fullPath}".` + (engineMap
                     ? ' È l\'indirizzo della Mappa del sito che l\'Engine aggiunge da sé: per usare una tua pagina dichiara `legal: { siteMap: false }` in site.ts (oppure scegli un altro percorso).'
                     : ''));
             }
-            const key = pageMapKey(page.pageType, lang, defaultLang);
-            if (pageMap.has(key)) {
-                throw new Error(`[SiteBuilder] PageType duplicato rilevato: "${String(page.pageType)}" (lingua "${lang}"). Ogni pagina deve avere un pageType unico.`);
-            }
-            seenInternalPaths.set(fullPath, page.pageType);
             const noindex = page.pageType === loginPageType ? (page.noindex ?? true) : !!page.noindex;
-            pageMap.set(key, {
+            registerPage(page.pageType, {
                 title: page.title,
                 path: fullPath,
                 isExternal: false,
@@ -950,7 +979,9 @@ function processPages(
                 noindex,
                 requiresAuth: !!page.requiresAuth,
                 requiresRole: page.requiresRole === undefined ? undefined : [page.requiresRole].flat(),
+                ...(page.inheritedRoles && { inheritedRoles: page.inheritedRoles }),
             });
+            seenInternalPaths.set(fullPath, page.pageType);
             if (page.contentLoader) contentLoaders.set(page.pageType, page.contentLoader);
 
             const renderMode = page.requiresAuth ? 'client' : (page.renderMode ?? 'server');
@@ -1003,6 +1034,11 @@ function assertSlotResolved(slotName: string, type: PageType, pageMap: Map<strin
 /** Valida che tutti gli slot di ruolo pagina puntino a pagine registrate. */
 function validatePageRefs(config: SiteConfig, legalPages: readonly LegalPageSpec[], pageMap: Map<string, PageInfo>): void {
     if (config.loginPage) assertSlotResolved('loginPage', config.loginPage, pageMap);
+    // Una pagina di login riservata (anche solo perché sta in un contenitore riservato) rimanderebbe authGuard a sé stessa, senza fine.
+    if (config.loginPage && pageMap.get(config.loginPage)?.requiresAuth) {
+        throw new Error(`[SiteBuilder] Slot "loginPage" punta a "${String(config.loginPage)}", che richiede il login (requiresAuth o requiresRole, `
+            + 'anche ereditati da un contenitore): chi non è loggato tornerebbe al login senza fine. Spostala fuori dal contenitore riservato.');
+    }
     if (config.loginPage && !config.menuUtente) {
         throw new Error('[SiteBuilder] Login acceso (slot.login) senza shell.menuUtente: serve il menu utente del progetto, '
             + "un componente del progetto (es. menuUtente: () => import('./components/shared/user-nav/user-nav.component').then(m => m.UserNavComponent)).");
@@ -1011,188 +1047,6 @@ function validatePageRefs(config: SiteConfig, legalPages: readonly LegalPageSpec
     for (const spec of legalPages) {
         assertSlotResolved(`legal["${spec.markdown ?? spec.folder}"]`, spec.page, pageMap);
     }
-}
-
-/** Nodo dell'albero di parametri dinamici per rotte parametriche. */
-export interface SlugNode {
-    /** Valore concreto del segmento di rotta. */
-    slug: string;
-    /** Nodi per i parametri successivi della rotta. */
-    children?: SlugNode[];
-    /** Data di ultima modifica (YYYY-MM-DD) per la sitemap. */
-    lastModified?: string;
-}
-
-/** Contesto passato a `LeafPageInput.dynamicParams`. */
-export interface DynamicParamsContext {
-    fetchBackendJson: <T>(path: string) => Promise<T>;
-    /** Chiama `path` con `?page=N&pageSize=M` (N da 1) finché una pagina è più corta di `pageSize` e rende tutti gli elementi; la risposta
-     *  è un array o `{ items }`. Oltre `maxPages` (di serie 1000) lancia: il backend ignora forse `page`. */
-    fetchBackendPages: <T>(path: string, options?: { pageSize?: number; maxPages?: number }) => Promise<T[]>;
-}
-
-/** Contesto passato a `LeafPageInput.contentLoader`. */
-export interface ContentLoaderContext {
-    lang: string;
-    /** I valori dei `:segmenti` della rotta. */
-    params: Record<string, string>;
-    /** I parametri di query dell'indirizzo (il primo valore per chiave), come al momento della risoluzione:
-     *  un cambio della sola query sulla stessa pagina non rilancia il `contentLoader`. */
-    query: Record<string, string>;
-}
-
-/** Esito di `LeafPageInput.contentLoader`. */
-export interface ContentLoaderResult {
-    content: unknown;
-    info?: ContentLoaderInfo;
-    structuredData?: StructuredDataInput | null;
-}
-
-/** I metadati che un `contentLoader` fonde sopra il `PageInfo` statico della pagina (titolo, descrizione, `noindex`…).
- *  Un campo assente, `undefined` o `null` vale «nessun valore»: resta quello della pagina (`mergeLoaderInfo`). */
-export type ContentLoaderInfo = Partial<Omit<PageInfo, 'updatedOn'>> & {
-    /** Ultimo aggiornamento REALE del contenuto caricato (es. la data dell'articolo o della scheda), per
-     *  `og:updated_time` e `dateModified` del JSON-LD. `Date` o stringa ISO 8601 (`2026-09-22` o con l'ora);
-     *  assente, `null` o non valida = resta la data di build. */
-    updatedOn?: Date | string | null;
-};
-
-/** I campi di {@link PageInfo} che un `contentLoader` può restituire, ognuno col tipo che il resolver accetta. */
-const CAMPI_INFO_DEL_LOADER: Record<string, (valore: unknown) => boolean> = {
-    title: v => typeof v === 'string',
-    path: v => typeof v === 'string',
-    description: v => typeof v === 'string',
-    ogType: v => typeof v === 'string',
-    isExternal: v => typeof v === 'boolean',
-    noindex: v => typeof v === 'boolean',
-    structuredData: v => typeof v === 'object' && v !== null,
-};
-
-/** Un `ogImage` di loader ammesso: `false` (nessuna immagine) o un oggetto con `id`/`blobGuid` stringhe e `soloSfondo` booleano. */
-function ogImageValido(valore: unknown): boolean {
-    if (valore === false) return true;
-    if (typeof valore !== 'object' || valore === null || Array.isArray(valore)) return false;
-    const { id, blobGuid, soloSfondo } = valore as Record<string, unknown>;
-    return (id === undefined || typeof id === 'string') && (blobGuid === undefined || typeof blobGuid === 'string')
-        && (soloSfondo === undefined || typeof soloSfondo === 'boolean');
-}
-
-/** Filtra l'`info` di un `contentLoader` prima della fusione col `PageInfo` statico.
- *  - Un campo assente, `undefined` o `null` (e un `ogType` vuoto) è «nessun valore»: non entra, e vale quello della pagina.
- *    Il «no» esplicito si scrive `ogImage: false`, `noindex: false`.
- *  - Un campo noto col tipo sbagliato, e ogni campo sconosciuto, non entra: la pagina tiene il suo valore, e `onScartato` lo segnala.
- *  `updatedOn` è a parte (`mergeLoaderInfo`). */
-export function sanitizeContentLoaderInfo(
-    info: Record<string, unknown>,
-    onScartato: (campo: string, valore: unknown) => void,
-): Partial<Omit<PageInfo, 'updatedOn'>> {
-    const pulita: Record<string, unknown> = {};
-    for (const [campo, valore] of Object.entries(info)) {
-        if (valore === undefined || valore === null) continue;
-        if (campo === 'ogType' && typeof valore === 'string' && valore.trim() === '') continue;
-        if (campo === 'ogImage') {
-            if (ogImageValido(valore)) pulita[campo] = valore; else onScartato(campo, valore);
-            continue;
-        }
-        // Solo le chiavi PROPRIE: `'__proto__'`, `'constructor'` e `'toString'` non sono campi del loader.
-        const ammesso = Object.hasOwn(CAMPI_INFO_DEL_LOADER, campo) ? CAMPI_INFO_DEL_LOADER[campo] : undefined;
-        if (ammesso?.(valore)) pulita[campo] = valore; else onScartato(campo, valore);
-    }
-    return pulita as Partial<Omit<PageInfo, 'updatedOn'>>;
-}
-
-/** Fonde l'`info` di un `contentLoader` sul `PageInfo` statico della pagina: ciò che il loader dichiara (filtrato da
- *  {@link sanitizeContentLoaderInfo}) vince, il resto resta quello della pagina; `ogImage` si fonde con {@link mergeOgImage};
- *  `updatedOn` entra già in ISO, o non entra (resta la data di build). */
-export function mergeLoaderInfo(
-    base: PageInfo,
-    loaderInfo: ContentLoaderInfo,
-    onScartato: (campo: string, valore: unknown) => void,
-): PageInfo {
-    const { updatedOn, ...grezzo } = loaderInfo;
-    const rest = sanitizeContentLoaderInfo(grezzo, onScartato);
-    const iso = normalizeUpdatedOn(updatedOn);
-    const info: PageInfo = { ...base, ...rest, ...(iso && { updatedOn: iso }) };
-    if ('ogImage' in rest) info.ogImage = mergeOgImage(base.ogImage, rest.ogImage);
-    return info;
-}
-
-/** `info.updatedOn` di un `contentLoader` in stringa ISO: una `Date` diventa `YYYY-MM-DD` (come le pagine legali),
- *  una stringa valida resta com'è. Una data non valida non diventa un meta sbagliato: torna null. */
-export function normalizeUpdatedOn(value: Date | string | null | undefined): string | null {
-    if (value == null) return null;
-    if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10);
-    const text = value.trim();
-    return text !== '' && !Number.isNaN(Date.parse(text)) ? text : null;
-}
-
-export type ContentLoader = (ctx: ContentLoaderContext) => Promise<ContentLoaderResult>;
-
-/** Pagina con parametri dinamici per la sitemap. */
-export interface DynamicPageEntry {
-    pageType: PageType;
-    description?: string;
-    pathByLang: Record<string, string>;
-    dynamicParams: (ctx: DynamicParamsContext) => Promise<SlugNode[]>;
-}
-
-/** Risultato di `flattenDynamicParams` per un percorso radice-foglia. */
-export interface FlattenedDynamicParams {
-    params: Record<string, string>;
-    lastModified?: string;
-}
-
-const MAX_FLATTENED_ENTRIES = 50_000;
-
-/** Espande l'albero di SlugNode in combinazioni concrete di parametri rotta. */
-export function flattenDynamicParams(path: string, nodes: SlugNode[]): FlattenedDynamicParams[] {
-    const paramNames = path.split('/').filter(segment => segment.startsWith(':')).map(segment => segment.slice(1));
-    if (paramNames.length === 0) return [];
-
-    const results: FlattenedDynamicParams[] = [];
-    let truncated = false;
-    const walk = (level: SlugNode[], depth: number, acc: Record<string, string>): void => {
-        for (const node of level) {
-            if (results.length >= MAX_FLATTENED_ENTRIES) { truncated = true; return; }
-            const next = { ...acc, [paramNames[depth]]: node.slug };
-            const isLastParam = depth === paramNames.length - 1;
-            if (isLastParam) {
-                if (node.children?.length && isDevMode()) {
-                    console.warn(`[SiteBuilder] dynamicParams per "${path}": il nodo "${node.slug}" ha children oltre l'ultimo parametro della rotta (ne servono ${paramNames.length}) — ignorati.`);
-                }
-                results.push({ params: next, lastModified: node.lastModified });
-            } else if (node.children?.length) {
-                walk(node.children, depth + 1, next);
-            } else if (isDevMode()) {
-                console.warn(`[SiteBuilder] dynamicParams per "${path}": il nodo "${node.slug}" si ferma al livello ${depth + 1} ma la rotta ha ${paramNames.length} parametri — combinazione incompleta, scartata.`);
-            }
-        }
-    };
-    walk(nodes, 0, {});
-    if (truncated) {
-        console.warn(`[SiteBuilder] dynamicParams per "${path}": espansione troncata a ${MAX_FLATTENED_ENTRIES} combinazioni (limite di sicurezza) — il provider sta restituendo più elementi di quanti questa funzione ne accumuli.`);
-    }
-    return results;
-}
-
-/** Sostituisce nel path i segmenti `:param` coi valori di `params`. */
-export function applyPathParams(path: string, params: Record<string, string> | undefined, devContext: string): string {
-    if (!params) return path;
-    return path
-        .split('/')
-        .map(segment => {
-            if (!segment.startsWith(':')) return segment;
-            const key = segment.slice(1);
-            const value = params[key];
-            if (value === undefined) {
-                if (isDevMode()) {
-                    console.warn(`[SiteBuilder] ${devContext}: manca il valore per il parametro ":${key}" nel path "${path}" — il link resta rotto.`);
-                }
-                return segment;
-            }
-            return encodeURIComponent(value);
-        })
-        .join('/');
 }
 
 /** Le pagine della fascia in fondo al footer (`ShellNavContext.legalPages`): `legalPages` (non filtrata dall'override) più la
@@ -1204,20 +1058,21 @@ function legalStripPageList(legalPages: readonly LegalPageSpec[], pageMap: Map<s
         .filter(page => pageMap.has(pageMapKey(page, defaultLang, defaultLang)));
 }
 
-/** Almeno una pagina mostra lo smoke? Stessa regola di `AppComponent.showSmoke`: il ruolo della pagina può dirlo (`showSmoke`), altrimenti c'è dove c'è il pannello e la vista non è a tutto schermo. */
-function anyPageShowsSmoke(pages: readonly SitePage[], pannello: boolean): boolean {
+/** Almeno una pagina mostra lo smoke? Stessa regola di `AppComponent.showSmoke` (`chromeShowsSmoke`). */
+function anyPageShowsSmoke(pages: readonly SitePage[]): boolean {
     return pages.some(page => {
         if (!page.enabled) return false;
-        if (isParentPage(page)) return anyPageShowsSmoke(page.children, pannello);
+        if (isParentPage(page)) return anyPageShowsSmoke(page.children);
         if (page.kind !== 'leaf') return false;
-        return chromeShowsSmoke(page.chrome, pannello);
+        return chromeShowsSmoke(page.chrome);
     });
 }
 
-/** Lo smoke su una rotta, a smoke acceso nel design system: `showSmoke` del ruolo, altrimenti dove c'è il pannello e la
- *  vista non è full-bleed. Regola unica per il build (`anyPageShowsSmoke`) e per la shell (`AppComponent.showSmoke`). */
-export function chromeShowsSmoke(chrome: RouteChrome, pannello: boolean): boolean {
-    return chrome.showSmoke ?? (pannello && (chrome.showPanel ?? true) && !(chrome.fitViewport ?? false));
+/** Lo smoke su una rotta, a smoke acceso nel design system: lo decide il ruolo (`showSmoke`), e un ruolo che non lo dice lo
+ *  mostra, tranne in una vista full-bleed (`fitViewport`). Il pannello non conta. Regola unica per il build
+ *  (`anyPageShowsSmoke`) e per la shell (`AppComponent.showSmoke`). */
+export function chromeShowsSmoke(chrome: RouteChrome): boolean {
+    return chrome.showSmoke ?? !(chrome.fitViewport ?? false);
 }
 
 /** Spegne (`enabled: false`) la pagina con quel PageType, ovunque sia nell'albero. */
@@ -1248,9 +1103,10 @@ export function buildSite(definition: SiteDefinition): BuiltSite {
     // Mappa del sito: accesa di serie (`legal.siteMap: false` la spegne), in coda alle pagine dichiarate e alle policy.
     const siteMapOn = definition.legal.siteMap !== false;
     const sitePages = normalizeSitePages([...declaredPages, ...(policySection ? [policySection] : []), ...(siteMapOn ? [buildSiteMapPage()] : [])], ruoli);
-    // Lo smoke acceso dal design system ma che nessuna pagina mostra (tutti i ruoli senza pannello o a tutto schermo) è come spento: così `AppearanceService.smokeAvailable`
+    // Lo smoke acceso dal design system ma che nessuna pagina mostra (tutti i ruoli lo spengono) è come spento: così `AppearanceService.smokeAvailable`
     // e il controllo di pausa non compaiono per un effetto che non si vede mai, e la voce `smokePaused` non entra nella Cookie Policy.
-    if (finalConfig.aspetto.smoke.enable && !anyPageShowsSmoke(sitePages, finalConfig.aspetto.pannello)) {
+    // Contano anche le pagine d'errore (ruolo 'error', fuori dalla DSL delle pagine): uno smoke acceso solo lì resta acceso.
+    if (finalConfig.aspetto.smoke.enable && !anyPageShowsSmoke(sitePages) && !chromeShowsSmoke(finalConfig.errorChrome)) {
         finalConfig.aspetto.smoke.enable = false;
     }
     // Login spento (Features.Login): la pagina puntata da `loginPage` resta dichiarata ma non viene
@@ -1259,19 +1115,20 @@ export function buildSite(definition: SiteDefinition): BuiltSite {
         disablePage(sitePages, definition.slot.login);
     }
 
-    const pageMap = new Map<string, PageInfo>();
-    const serverRenderEntries: ServerRenderEntry[] = [];
-    const dynamicPages = new Map<PageType, DynamicPageEntry>();
-    const contentLoaders = new Map<PageType, ContentLoader>();
-    const auditPaths: string[] = [];
+    const acc: RaccoltaPagine = {
+        pageMap: new Map<string, PageInfo>(),
+        serverRenderEntries: [],
+        dynamicPages: new Map<PageType, DynamicPageEntry>(),
+        contentLoaders: new Map<PageType, ContentLoader>(),
+        auditPaths: [],
+        siteMapPages: [],
+    };
+    const { pageMap, serverRenderEntries, dynamicPages, contentLoaders, auditPaths, siteMapPages } = acc;
     const defaultLang = environment.defaultLang;
     let sitemap: SitemapEntry[] = [];
-    const siteMapPages: SitemapEntry[] = [];
 
     for (const lang of environment.availableLanguages) {
-        sitemap = sitemap.concat(
-            processPages(sitePages, pageMap, serverRenderEntries, dynamicPages, contentLoaders, auditPaths, finalConfig.loginPage ?? null, lang, defaultLang, siteMapPages)
-        );
+        sitemap = sitemap.concat(processPages(sitePages, acc, finalConfig.loginPage ?? null, lang, defaultLang));
     }
 
     validatePageRefs(finalConfig, allLegalPages, pageMap);

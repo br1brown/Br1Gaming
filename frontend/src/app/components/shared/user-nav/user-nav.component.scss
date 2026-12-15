@@ -1,18 +1,17 @@
 @use 'engine/base/lib' as lib;
 
-/* ── Logout ────────────────────────────────────────────────────────
-   È un'azione (chiama auth.logout()), non una rotta: resta un <button>
-   ma lo rendiamo visivamente identico a un nav-link, azzerando lo stile
-   nativo del bottone. */
+/* ── Menu utente ───────────────────────────────────────────────────
+   Il bottone del menu e le voci (Esci compreso, un <button class="dropdown-item">) prendono lo stile
+   dei dropdown della navbar (styles/engine/nav/): qui solo host, allineamento del pannello e nome. */
 
-/* :host usa display: contents per non rompere il flusso flex della navbar */
-:host(.contents) {
+/* display: contents: l'host non fa da scatola, così le voci restano figlie dirette del flex della navbar */
+:host {
     display: contents;
 }
 
 /* Il menu utente sta in fondo a destra della navbar: su desktop il pannello si allinea al bordo destro del bottone,
    così non esce dallo schermo. Su mobile è statico dentro il menu, come gli altri dropdown. */
-@media (min-width: #{lib.$bp-md}) {
+@include lib.da(lib.$bp-md) {
     .user-nav-dropdown .dropdown-menu {
         inset-inline-end: 0;
         inset-inline-start: auto;
@@ -38,6 +37,6 @@
 .user-nav-dropdown .nav-dropdown-toggle:focus-visible .user-nav-testo,
 .user-nav-dropdown.show .user-nav-testo {
     text-decoration: underline;
-    text-decoration-thickness: 0.14rem;
-    text-underline-offset: 0.2rem;
+    text-decoration-thickness: var(--navSottolineatura);
+    text-underline-offset: var(--navSottolineaturaOffset);
 }
