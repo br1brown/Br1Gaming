@@ -14,8 +14,8 @@ import { PageDirective } from '../../directives/page.directive';
 
 /** Id del pannello delle preferenze nella Cookie Policy: chiusa la barra su quella pagina, il focus va lì. */
 const COOKIE_PANEL_ID = 'preferenze-cookie';
-/** Fornitori terzi nominati nella barra: oltre, la barra dice solo quanti sono. */
-const MAX_TERZI_NOMINATI = 4;
+/** Caratteri dell'elenco dei fornitori terzi nella barra (circa due righe di telefono): oltre, la barra dice solo quanti sono. */
+const MAX_ELENCO_TERZI = 100;
 
 /** Quota massima dell'altezza visibile che la barra fissa può coprire: oltre (zoom, testo ingrandito, schermo basso) torna nel
  *  flusso in cima alla pagina, invece di lasciare alla lettura una fessura. Si confronta l'altezza NATURALE della barra (quella che
@@ -245,11 +245,13 @@ export class CookieBannerComponent {
             frasi.push(tecnici === 0 ? t('cookieBannerAperturaSoloConsenso', elenco)
                 : t(tecnici === 1 ? 'cookieBannerAperturaTecnicoUno' : 'cookieBannerAperturaTecniciPiu', elenco));
         }
-        // Oltre MAX_TERZI_NOMINATI fornitori, solo quanti sono: tutti per esteso, su un telefono la barra superava l'altezza
-        // dello schermo e i bottoni finivano sotto la piega. Chi sono lo dice la Cookie Policy, a un link.
+        // Più fornitori il cui elenco supera MAX_ELENCO_TERZI caratteri non si nominano (uno solo sì, sempre): conta la lunghezza,
+        // non il numero dei nomi, perché due nomi lunghi pesano quanto cinque corti. Per esteso, su un telefono la barra superava
+        // l'altezza dello schermo e i bottoni finivano sotto la piega. Chi sono lo dice la Cookie Policy, a un link.
         const terzi = this.cookieConsent.thirdPartyProviders;
-        if (terzi.length > MAX_TERZI_NOMINATI) frasi.push(t('cookieBannerTerziMolti', String(terzi.length)));
-        else if (terzi.length > 0) frasi.push(t(terzi.length === 1 ? 'cookieBannerTerzoUno' : 'cookieBannerTerziPiu', joinList(lang, terzi)));
+        const elencoTerzi = joinList(lang, terzi);
+        if (terzi.length > 1 && elencoTerzi.length > MAX_ELENCO_TERZI) frasi.push(t('cookieBannerTerziMolti', String(terzi.length)));
+        else if (terzi.length > 0) frasi.push(t(terzi.length === 1 ? 'cookieBannerTerzoUno' : 'cookieBannerTerziPiu', elencoTerzi));
         frasi.push(t('cookieBannerChiusura'));
         // La pagina Cookie Policy è quella valorizzata in `cookiePolicy` (site.ts), non un PageType nominato qui: il link passa
         // dal router con [appPage], che segue la lingua da sé.
