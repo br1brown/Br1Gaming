@@ -1,80 +1,182 @@
-import { Injectable, computed, inject, isDevMode, REQUEST, signal, DOCUMENT } from '@angular/core';
-import { COOKIE_MAP, type CookieKey } from '../../services/cookie-registry';
-import { SITE_CONFIG } from '../siteBuilder';
-import { ConsentCategory, CookieConfig, CookieValueType, ENGINE_COOKIE_MAP, EngineCookieKey, ESSENTIAL_ENGINE_STORAGE_KEYS, CONSENT_COOKIE_MAP, CONSENT_KEYS, StorageMedium } from './cookie/cookie-type';
+import { Injectable, computed, inject, isDevMode, REQUEST, signal, DOCUMENT, type Signal, type WritableSignal } from '@angular/core';
+import { CONSENT_MAP, type ConsentKey } from '../../services/consent-registry';
+import { SITE_CONFIG, type SiteConfig } from '../siteBuilder';
+import { ConsentCategory, ConsentEntry, ENGINE_CONSENT_MAP, EngineConsentKey, CONSENT_KEYS, NGSW_WORKER } from './cookie/cookie-type';
+import { activeEngineCookies, listedEngineCookies } from '../legal/engine-cookies';
+import {
+    ALL_STORAGE_ENTRIES, DEFAULT_COOKIE_MAX_AGE_SECONDS, buildPhysicalCookieKey, deserializeStorageValue, expireCookie, readCookie,
+    readWebStorage, removeWebStorage, serializeStorageValue, watchLocalStorage, writeCookie, writeWebStorage,
+} from './cookie/consent-storage';
+import { registerServiceWorker, unregisterServiceWorkers } from './cookie/service-worker-lifecycle';
 import { injectIsBrowser } from '../utils/platform';
 
-export type { CookieKey } from '../../services/cookie-registry';
+export type { ConsentKey } from '../../services/consent-registry';
 
-/** Inferisce il tipo di ritorno di get/set da `valueType` in COOKIE_MAP/ENGINE_COOKIE_MAP; assente ⇒ string. */
-export type InferCookieType<K extends CookieKey | EngineCookieKey> =
-    (typeof ENGINE_COOKIE_MAP & typeof COOKIE_MAP)[K] extends { valueType: 'boolean' } ? boolean :
-    (typeof ENGINE_COOKIE_MAP & typeof COOKIE_MAP)[K] extends { valueType: 'number' } ? number :
-    (typeof ENGINE_COOKIE_MAP & typeof COOKIE_MAP)[K] extends { valueType: 'json' } ? unknown :
+/** Le chiavi di `CONSENT_MAP` che scrivono sul dispositivo: una voce `storage: 'none'` è solo il collegamento a un servizio di terzi, e
+ *  `set`/`get`/`remove`/`watch` non la accettano. */
+export type StoredConsentKey = { [K in ConsentKey]: (typeof CONSENT_MAP)[K] extends { storage: 'none' } ? never : K }[ConsentKey];
+export { buildPhysicalCookieKey } from './cookie/consent-storage';
+
+/** Inferisce il tipo di ritorno di get/set da `valueType` in CONSENT_MAP/ENGINE_CONSENT_MAP; assente ⇒ string. */
+export type InferCookieType<K extends StoredConsentKey | EngineConsentKey> =
+    (typeof ENGINE_CONSENT_MAP & typeof CONSENT_MAP)[K] extends { valueType: 'boolean' } ? boolean :
+    (typeof ENGINE_CONSENT_MAP & typeof CONSENT_MAP)[K] extends { valueType: 'number' } ? number :
+    (typeof ENGINE_CONSENT_MAP & typeof CONSENT_MAP)[K] extends { valueType: 'json' } ? unknown :
     string;
 
-/** Se il consenso ai cookie TechnicalOptional (PWA/SW built-in o categoria omonima) è già salvato nel browser. Usata anche da app.config.ts per decidere il Service Worker prima del bootstrap Angular. */
-export function isTechnicalOptionalConsentGiven(): boolean {
-    try {
-        if (typeof document === 'undefined') return false;
-
-        // Per recuperare la chiave usiamo direttamente il builder bypassando la DI
-        const fullKey = buildPhysicalCookieKey(CONSENT_KEYS.technicalOptional);
-        if (!fullKey) return false;
-
-        const cookies = document.cookie.split(';');
-        for (let i = 0; i < cookies.length; i++) {
-            const cookie = cookies[i].trim();
-            if (cookie.startsWith(fullKey + '=')) {
-                return decodeURIComponent(cookie.substring(fullKey.length + 1)) === '1';
-            }
-        }
-        return false;
-    } catch {
-        return false;
-    }
-}
-
-/** Nome fisico (namespace) con cui il cookie viene salvato. Esportata fuori dalla classe per non sporcare l'API pubblica del servizio. Null se `rawKey` non è censita. */
-export function buildPhysicalCookieKey(rawKey: CookieKey | EngineCookieKey, config?: CookieConfig): string | null {
-    if (rawKey === CookieConsentService.NGSW_WORKER) {
-        return rawKey;
-    }
-
-    const cfg = config ?? ({ ...ENGINE_COOKIE_MAP, ...COOKIE_MAP } as Readonly<Record<string, CookieConfig | undefined>>)[rawKey];
-    if (!cfg) {
-        console.error(`[CookieConsentService] Cookie "${rawKey}" non censito.`);
-        return null;
-    }
-
-    // Cookie di un provider terzo (`provider` valorizzato): il nome lo decide lui (`_ga`), non noi.
-    // Prefissarlo darebbe in Cookie Policy un cookie che non esiste e alla revoca cancellerebbe quello sbagliato.
-    if (cfg.provider) return rawKey;
-
-    // Sanitizzazione sicura (sottobanco): rimuove qualsiasi carattere che non sia
-    // alfanumerico, trattino o underscore per evitare problemi nel parser nativo
-    const safeKey = rawKey.replace(/[^a-zA-Z0-9_-]/g, '');
-    const prefix = ConsentCategory[cfg.category].toLowerCase();
-    return `${prefix}_${safeKey}`;
+/** Una revoca del consenso: le categorie che erano accettate e la scelta appena salvata ha spento. */
+export interface ConsentWithdrawal {
+    readonly categories: readonly ConsentCategory[];
+    readonly at: Date;
 }
 
 /** Le tre scelte del banner, coi nomi di `CONSENT_KEYS` e di `consent_log`. */
 type ConsentChoice = keyof typeof CONSENT_KEYS;
 const CONSENT_CHOICES: readonly ConsentChoice[] = ['technicalOptional', 'analytics', 'profiling'];
+const CHOICE_CATEGORY: Readonly<Record<ConsentChoice, ConsentCategory>> = {
+    technicalOptional: ConsentCategory.TechnicalOptional,
+    analytics: ConsentCategory.Analytics,
+    profiling: ConsentCategory.Profiling,
+};
 
-/** Il progetto ha almeno una voce di `category` in COOKIE_MAP. */
-function projectUsesCategory(category: ConsentCategory): boolean {
-    return (Object.values(COOKIE_MAP) as CookieConfig[]).some(c => c.category === category);
+/** Una scelta salvata nel suo cookie: accettata o no, e la versione delle voci per cui vale (`null` in un cookie scritto prima che
+ *  la versione stesse nel valore). */
+interface StoredChoice {
+    readonly accepted: boolean;
+    readonly version: string | null;
 }
 
-/** Gestione centralizzata del consenso (ePrivacy + GDPR), "Privacy by Default": Technical è esente per legge (si dichiara, non si chiede); Analytics/Profiling/TechnicalOptional sbloccano la scrittura solo a consenso esplicito. */
+/** Il valore del cookie di una scelta: `1` o `0`, un punto e la versione delle voci (`1.3f9a0c12`). La versione vive con la scelta
+ *  e muore con lei: se stesse altrove (`consent_log`, in localStorage) uno storage svuotato o negato lascerebbe la scelta senza
+ *  versione, e il banner non si ripresenterebbe più quando le voci cambiano. */
+function encodeChoice(accepted: boolean, version: string): string {
+    return `${accepted ? '1' : '0'}.${version}`;
+}
+
+/** Legge il valore di un cookie di scelta; null se manca o non è riconoscibile. `1`/`0` senza versione sono il formato di prima. */
+function decodeChoice(raw: string | null): StoredChoice | null {
+    if (raw === null) return null;
+    const match = /^([01]|true|false)(?:\.([0-9a-f]{1,16}))?$/.exec(raw);
+    if (!match) return null;
+    return { accepted: match[1] === '1' || match[1] === 'true', version: match[2] ?? null };
+}
+
+/** Il registro del consenso (`consent_log`) come oggetto, o null. */
+function readConsentLog(): Record<string, unknown> | null {
+    const raw = readWebStorage('consent_log', 'local');
+    if (!raw) return null;
+    try {
+        const parsed: unknown = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : null;
+    } catch { return null; }
+}
+
+/** La versione delle voci per cui vale una scelta: quella nel suo cookie; per un cookie del formato di prima, quella annotata in
+ *  `consent_log`, se c'è. `undefined` = nessuna versione: un consenso di prima della versione, che si annota con quella di adesso. */
+function choiceVersion(choice: StoredChoice, log: Record<string, unknown> | null): string | undefined {
+    if (choice.version !== null) return choice.version;
+    const logged = log?.['entriesVersion'];
+    return typeof logged === 'string' ? logged : undefined;
+}
+
+/** FNV-1a a 32 bit in esadecimale: serve a confrontare, non a nascondere. */
+function fnv1a(text: string): string {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+    return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+/** L'impronta per categoria che il servizio salvava in `consent_log.fingerprints` prima di `entriesVersion`: chiave e provider delle
+ *  voci di quella categoria, in ordine. Serve solo a migrare un consenso di allora: la formula non cambia mai. */
+function legacyFingerprintOf(entries: Readonly<Record<string, ConsentEntry | undefined>>, category: ConsentCategory): string {
+    return fnv1a((Object.entries(entries) as [string, ConsentEntry | undefined][])
+        .filter(([, c]) => c?.category === category)
+        .map(([key, c]) => `${key}|${c?.provider ?? ''}`)
+        .sort()
+        .join('\n'));
+}
+
+/** Un consenso di prima della versione (`choiceVersion` undefined) annotato con le impronte per categoria: vale per le voci di adesso
+ *  solo se ogni impronta salvata è uguale a quella che le stesse voci danno oggi con la formula di allora. Un'impronta diversa vuol
+ *  dire che il trattamento è cambiato dopo quella scelta, esattamente come una versione diversa; un'impronta assente non dice nulla. */
+function legacyFingerprintChanged(
+    choice: ConsentChoice, entries: Readonly<Record<string, ConsentEntry | undefined>>, log: Record<string, unknown> | null,
+): boolean {
+    const stored = log?.['fingerprints'];
+    if (!stored || typeof stored !== 'object') return false;
+    const before = (stored as Record<string, unknown>)[choice];
+    return typeof before === 'string' && before !== legacyFingerprintOf(entries, CHOICE_CATEGORY[choice]);
+}
+
+/** Se la scelta salvata non vale più per le voci di adesso: versione diversa, o (consenso di prima della versione) impronta per
+ *  categoria diversa. */
+function choiceOutdated(
+    c: ConsentChoice, choice: StoredChoice, log: Record<string, unknown> | null,
+    entries: Readonly<Record<string, ConsentEntry | undefined>>, currentVersion: string,
+): boolean {
+    const version = choiceVersion(choice, log);
+    return version === undefined ? legacyFingerprintChanged(c, entries, log) : version !== currentVersion;
+}
+
+/** Il progetto ha almeno una voce di `category` in CONSENT_MAP. */
+function projectUsesCategory(category: ConsentCategory): boolean {
+    return (Object.values(CONSENT_MAP) as ConsentEntry[]).some(c => c.category === category);
+}
+
+/** Se la scelta serve in questa configurazione: TechnicalOptional per il SW/PWA built-in o un cookie di progetto in quella categoria,
+ *  le altre per una voce di progetto della loro categoria. */
+function choiceNeeded(siteConfig: SiteConfig, choice: ConsentChoice): boolean {
+    if (choice === 'technicalOptional') return siteConfig.isWebApp || projectUsesCategory(ConsentCategory.TechnicalOptional);
+    return projectUsesCategory(CHOICE_CATEGORY[choice]);
+}
+
+/** Le voci del motore che questa configurazione usa davvero: cookie (SW, memorie del consenso, sessione) e Web Storage
+ *  (consent_log, sessione, preferenze). La regola è una sola, in `legal/engine-cookies.ts`: la usa anche il server per
+ *  l'impronta della Cookie Policy. */
+function activeEngineEntries(siteConfig: SiteConfig): Record<string, ConsentEntry> {
+    return activeEngineCookies(siteConfig, CONSENT_MAP);
+}
+
+/** La versione del trattamento: un'impronta delle voci non tecniche della mappatura attiva (voci dell'Engine e `CONSENT_MAP`:
+ *  chiave, categoria, provider, paese dei server e host contattati, in ordine). Cambia se se ne aggiunge, toglie o rinomina una, se
+ *  cambia chi la scrive, dove ha i server, quali host contatta o la sua categoria: il consenso dato valeva per quel trattamento; una voce tecnica, esente da consenso, non la tocca. FNV-1a a 32 bit: serve a confrontare, non a nascondere. */
+function entriesVersionOf(entries: Readonly<Record<string, ConsentEntry | undefined>>): string {
+    const text = (Object.entries(entries) as [string, ConsentEntry | undefined][])
+        .filter(([, c]) => c !== undefined && c.category !== ConsentCategory.Technical)
+        .map(([key, c]) => `${key}|${c?.category}|${c?.provider ?? ''}|${c?.providerCountry ?? ''}|${Object.values(c?.csp ?? {}).flat().sort().join(',')}`)
+        .sort()
+        .join('\n');
+    return fnv1a(text);
+}
+
+/** Se il consenso TechnicalOptional (PWA/SW built-in o categoria omonima) salvato nel browser vale ancora: accettato, e dato per le
+ *  voci di adesso (la stessa regola di `CookieConsentService` all'avvio: una scelta di una versione diversa è decaduta). Usata da
+ *  app.config.ts per decidere il Service Worker prima del bootstrap Angular, fuori dalla DI: senza il controllo di versione, il SW
+ *  si registrerebbe di nuovo proprio mentre il servizio lo toglie per il consenso decaduto. */
+export function isTechnicalOptionalConsentGiven(siteConfig: SiteConfig): boolean {
+    if (typeof document === 'undefined') return false;
+    const fullKey = buildPhysicalCookieKey(CONSENT_KEYS.technicalOptional);
+    if (!fullKey) return false;
+    let choice: StoredChoice | null;
+    try { choice = decodeChoice(readCookie(document.cookie, fullKey)); } catch { return false; }
+    if (!choice?.accepted) return false;
+    const entries = { ...activeEngineEntries(siteConfig), ...CONSENT_MAP };
+    return !choiceOutdated('technicalOptional', choice, readConsentLog(), entries, entriesVersionOf(entries));
+}
+
+/** Le scelte a cui si applica Global Privacy Control: vendita e condivisione dei dati, mai le funzioni tecniche. */
+const GPC_CHOICES: readonly ConsentChoice[] = ['analytics', 'profiling'];
+
+/** Gestione centralizzata del consenso (ePrivacy + GDPR), "Privacy by Default": Technical è esente per legge (si dichiara, non si chiede); Analytics/Profiling/TechnicalOptional sbloccano la scrittura solo a consenso esplicito.
+ *  Il ponte verso cookie e Web Storage sta in `cookie/consent-storage.ts`, il Service Worker in `cookie/service-worker-lifecycle.ts`:
+ *  qui restano lo stato del consenso e il gate davanti a `set`/`get`/`remove`/`watch`. */
 @Injectable({ providedIn: 'root' })
 export class CookieConsentService {
-    public static readonly NGSW_WORKER = 'ngsw-worker.js';
-    /** Memoria del consenso: 180 giorni. Le Linee guida cookie del Garante (2021) vietano di riproporre
-     *  il banner prima di 6 mesi; allo scadere è ammesso. Più corta del Max-Age di default di `set()` (1
+    public static readonly NGSW_WORKER = NGSW_WORKER;
+    /** Memoria del consenso: 184 giorni. Le Linee guida cookie del Garante (2021) vietano di riproporre il banner prima di 6 mesi, e
+     *  184 giorni sono 6 mesi di calendario anche quando ne contengono quattro da 31. Più corta del Max-Age di serie di `set()` (1
      *  anno), che vale per i cookie applicativi non soggetti a questo vincolo. */
-    private static readonly CONSENT_MAX_AGE_SECONDS = 60 * 60 * 24 * 180;
+    private static readonly CONSENT_MAX_AGE_SECONDS = 60 * 60 * 24 * 184;
 
     private readonly document = inject(DOCUMENT);
     private readonly isBrowser = injectIsBrowser();
@@ -88,45 +190,63 @@ export class CookieConsentService {
 
     // ─── CATEGORIE: isNeeded ────────────────────────────────────────────
     //
-    // Dipendono solo dalla configurazione (COOKIE_MAP, site.ts): fisse per tutta la vita dell'app.
+    // Dipendono solo dalla configurazione (CONSENT_MAP, site.ts): fisse per tutta la vita dell'app.
 
-    /** True se c'è almeno una voce TechnicalOptional che richiede una VERA scelta (SW/PWA built-in o un cookie di progetto in quella categoria); tutte condividono lo stesso switch. Technical vero è esente per legge, non passa da qui — vedi `hasTechnicalCategory`. */
-    readonly isTechnicalOptionalNeeded = computed(() =>
-        this.siteConfig.isWebApp || projectUsesCategory(ConsentCategory.TechnicalOptional));
+    /** Per ogni scelta, se c'è almeno una voce che la richiede. TechnicalOptional: SW/PWA built-in o un cookie di progetto in quella
+     *  categoria, tutti sotto lo stesso switch. Technical vero è esente per legge, non passa da qui (vedi `hasTechnicalCategory`). */
+    private readonly needed: Readonly<Record<ConsentChoice, Signal<boolean>>> = {
+        technicalOptional: computed(() => choiceNeeded(this.siteConfig, 'technicalOptional')),
+        analytics: computed(() => choiceNeeded(this.siteConfig, 'analytics')),
+        profiling: computed(() => choiceNeeded(this.siteConfig, 'profiling')),
+    };
 
-    readonly isAnalyticsNeeded = computed(() => projectUsesCategory(ConsentCategory.Analytics));
-
-    readonly isProfilingNeeded = computed(() => projectUsesCategory(ConsentCategory.Profiling));
+    readonly isTechnicalOptionalNeeded = this.needed.technicalOptional;
+    readonly isAnalyticsNeeded = this.needed.analytics;
+    readonly isProfilingNeeded = this.needed.profiling;
 
     /** True se c'è almeno una voce Technical da dichiarare in banner e policy, del progetto o dell'Engine attiva in questa
      *  configurazione (`__Host-session` e `sessione` col login, `smokePaused` con lo smoke, `tonoScelto` con `tono.sito: 'scelta'`, le memorie del consenso con un'altra categoria attiva). */
     readonly hasTechnicalCategory = computed(() =>
         Object.values(this._cm).some(c => c?.category === ConsentCategory.Technical));
 
+    /** Quante voci attive (dell'Engine e di CONSENT_MAP) ha una categoria: il banner ne parla al singolare o al plurale. */
+    entryCount(category: ConsentCategory): number {
+        return Object.values(this._cm).filter(c => c?.category === category).length;
+    }
+
     /** True se almeno una categoria richiede una scelta dell'utente (quindi il banner deve
      *  comparire). I cookie strettamente necessari NON bastano da soli a farlo comparire: non c'è
      *  nulla su cui l'utente possa scegliere, solo l'obbligo di dichiararli nella Cookie Policy.
      *  Falso lato server: il banner non va nell'HTML SSR, compare solo dopo l'idratazione. */
-    readonly isNeeded = computed(() =>
-        this.isBrowser && (this.isTechnicalOptionalNeeded() || this.isAnalyticsNeeded() || this.isProfilingNeeded())
-    );
+    readonly isNeeded = computed(() => this.isBrowser && CONSENT_CHOICES.some(c => this.needed[c]()));
+
+    /** I terzi delle voci soggette a consenso (`provider` delle voci di CONSENT_MAP, anche di un solo collegamento `storage: 'none'`),
+     *  senza ripetizioni, nell'ordine del registro: il primo livello del banner li nomina, perché chi sceglie sappia già lì che non c'è
+     *  solo questo sito. */
+    readonly thirdPartyProviders: readonly string[] = [...new Set(
+        (Object.values(CONSENT_MAP) as ConsentEntry[])
+            .filter(c => c.category !== ConsentCategory.Technical && c.provider)
+            .map(c => c.provider as string),
+    )];
 
     // ─── CONSENSO PER CATEGORIA ─────────────────────────────────────────
 
-    private readonly _technicalOptionalAccepted = signal(false);
-    private readonly _analyticsAccepted = signal(false);
-    private readonly _profilingAccepted = signal(false);
+    private readonly accepted: Readonly<Record<ConsentChoice, WritableSignal<boolean>>> = {
+        technicalOptional: signal(false),
+        analytics: signal(false),
+        profiling: signal(false),
+    };
 
-    readonly technicalOptionalAccepted = this._technicalOptionalAccepted.asReadonly();
-    readonly analyticsAccepted = this._analyticsAccepted.asReadonly();
-    readonly profilingAccepted = this._profilingAccepted.asReadonly();
+    readonly technicalOptionalAccepted = this.accepted.technicalOptional.asReadonly();
+    readonly analyticsAccepted = this.accepted.analytics.asReadonly();
+    readonly profilingAccepted = this.accepted.profiling.asReadonly();
 
     /** Categorie spente per Global Privacy Control: segnale attivo, categoria in uso e non accettata.
-     *  Un consenso esplicito già salvato prevale sul segnale (`applyGpcOptOut`): quella categoria è
+     *  Un consenso esplicito già salvato prevale sul segnale (vedi `restoreConsent`): quella categoria è
      *  accesa e qui risulta `false`. */
     readonly gpcOptedOut = computed(() => ({
-        analytics: this.gpcSignaled && this.isAnalyticsNeeded() && !this._analyticsAccepted(),
-        profiling: this.gpcSignaled && this.isProfilingNeeded() && !this._profilingAccepted(),
+        analytics: this.gpcSignaled && this.needed.analytics() && !this.accepted.analytics(),
+        profiling: this.gpcSignaled && this.needed.profiling() && !this.accepted.profiling(),
     }));
 
     /** True se l'utente ha interagito con il banner (ora o in sessioni precedenti).
@@ -134,148 +254,102 @@ export class CookieConsentService {
     private readonly _responded = signal(false);
     readonly responded = this._responded.asReadonly();
 
-    /** Voci built-in del motore attive per questa configurazione (cookie lingua/SW/memorie del
-     *  consenso + Web Storage consent_log/sessione). Esposte alla policy per l'elenco unico. */
-    private readonly _activeEngine = signal<Record<string, CookieConfig>>({});
+    /** L'ultima revoca fatta in questa pagina (`null` finché non ce n'è una): un oggetto nuovo a ogni revoca, quindi un `effect` la
+     *  vede anche se si ripete uguale. Le voci della categoria sono già cancellate quando arriva; resta al progetto fermare ciò che
+     *  ha caricato con quel consenso, perché uno script di terzi già in pagina continua a girare e a riscrivere i suoi cookie:
+     *  `gtag('consent', 'update', …)` a `denied` e poi `location.reload()`, o lo spegnimento dell'SDK se ne ha uno. */
+    private readonly _revoked = signal<ConsentWithdrawal | null>(null);
+    readonly revoked = this._revoked.asReadonly();
+
+    /** Voci dell'Engine che la Cookie Policy elenca per questa configurazione (`listedEngineCookies`): Service Worker, memorie del
+     *  consenso, preferenze e, col login pubblico, la sessione. */
+    private readonly _activeEngine = signal<Record<string, ConsentEntry>>({});
     readonly activeEngine = this._activeEngine.asReadonly();
-    private readonly _cm: Readonly<Record<string, CookieConfig | undefined>>;
+    private readonly _cm: Readonly<Record<string, ConsentEntry | undefined>>;
 
     constructor() {
-        // Popoliamo le voci "engine" (built-in) dinamicamente in base alla configurazione.
-        // Mappa unica: cookie (lingua, SW, memorie del consenso) + Web Storage (consent_log, sessione).
-        const engine: Record<string, CookieConfig> = {};
-
-        // Se è una PWA, il cookie del service worker diventa necessario
-        if (this.siteConfig.isWebApp) {
-            engine[CookieConsentService.NGSW_WORKER] = ENGINE_COOKIE_MAP['ngsw-worker.js'];
-        }
-
-        const isTechnicalOptionalNeededNow = this.isTechnicalOptionalNeeded();
-        const isAnalyticsNeededNow = this.isAnalyticsNeeded();
-        const isProfilingNeededNow = this.isProfilingNeeded();
-
-        // Se una categoria richiede consenso, registriamo i cookie built-in che memorizzano quel consenso
-        if (isTechnicalOptionalNeededNow) engine[CONSENT_KEYS.technicalOptional] = CONSENT_COOKIE_MAP[CONSENT_KEYS.technicalOptional];
-        if (isAnalyticsNeededNow) engine[CONSENT_KEYS.analytics] = CONSENT_COOKIE_MAP[CONSENT_KEYS.analytics];
-        if (isProfilingNeededNow) engine[CONSENT_KEYS.profiling] = CONSENT_COOKIE_MAP[CONSENT_KEYS.profiling];
-
-        // Voci essenziali del motore: consent_log quando il banner è attivo, cookie e stato della sessione solo se è
-        // configurato un login. Elencate in policy ma escluse dalla pulizia alla revoca.
-        if (isTechnicalOptionalNeededNow || isAnalyticsNeededNow || isProfilingNeededNow) {
-            engine['consent_log'] = ENGINE_COOKIE_MAP['consent_log'];
-        }
-        if (this.siteConfig.loginPage != null) {
-            engine['__Host-session'] = ENGINE_COOKIE_MAP['__Host-session'];
-            engine['sessione'] = ENGINE_COOKIE_MAP['sessione'];
-        }
-        if (this.siteConfig.aspetto.smoke.enable) {
-            engine['smokePaused'] = ENGINE_COOKIE_MAP['smokePaused'];
-        }
-        if (this.siteConfig.aspetto.tono.sito === 'scelta') {
-            engine['tonoScelto'] = ENGINE_COOKIE_MAP['tonoScelto'];
-        }
-
-        this._activeEngine.set(engine);
-        this._cm = { ...engine, ...COOKIE_MAP };
-
-        if (this.isBrowser) {
-            try {
-                // Una categoria le cui voci (chiave + provider) sono cambiate dall'ultima scelta torna senza risposta:
-                // il consenso dato valeva per le voci di allora. Le altre scelte restano.
-                const storedFingerprints = this.storedFingerprints();
-                const current = this.consentFingerprints();
-                const stillValid = (category: ConsentChoice): boolean | null => {
-                    const stored = this.get(CONSENT_KEYS[category]);
-                    const before = storedFingerprints?.[category];
-                    if (stored === null || typeof before !== 'string' || before === current[category]) return stored;
-                    this.remove(CONSENT_KEYS[category]);
-                    return null;
-                };
-                const technicalOptionalStored = stillValid('technicalOptional');
-                let analyticsStored = stillValid('analytics');
-                let profilingStored = stillValid('profiling');
-
-                // GPC: opt-out per Analytics/Profiling (mai Technical/TechnicalOptional, GPC riguarda
-                // solo vendita/condivisione dati), solo se l'utente non ha già risposto (una scelta dal
-                // banner prevale sempre). Va REGISTRATO subito, non solo applicato in-memory, altrimenti
-                // il banner riproporrebbe la domanda ogni visita nonostante il browser dica già "no".
-                analyticsStored = this.applyGpcOptOut(CONSENT_KEYS.analytics, isAnalyticsNeededNow, analyticsStored);
-                profilingStored = this.applyGpcOptOut(CONSENT_KEYS.profiling, isProfilingNeededNow, profilingStored);
-
-                if (technicalOptionalStored !== null) this._technicalOptionalAccepted.set(technicalOptionalStored);
-                if (analyticsStored !== null) this._analyticsAccepted.set(analyticsStored);
-                if (profilingStored !== null) this._profilingAccepted.set(profilingStored);
-
-                const anyStored = technicalOptionalStored !== null || analyticsStored !== null || profilingStored !== null;
-                const allAnswered =
-                    (!isTechnicalOptionalNeededNow || technicalOptionalStored !== null) &&
-                    (!isAnalyticsNeededNow || analyticsStored !== null) &&
-                    (!isProfilingNeededNow || profilingStored !== null);
-                if (anyStored && allAnswered) this._responded.set(true);
-
-                // Un consenso salvato prima delle impronte (o appena registrato da GPC) vale per le voci di
-                // adesso: si annotano quelle, invece di riproporre il banner a tutti dopo l'aggiornamento.
-                const answered: Record<ConsentChoice, boolean | null> = {
-                    technicalOptional: technicalOptionalStored, analytics: analyticsStored, profiling: profilingStored,
-                };
-                const fingerprints = { ...storedFingerprints };
-                let missing = false;
-                for (const category of CONSENT_CHOICES) {
-                    if (answered[category] !== null && fingerprints[category] !== current[category]) {
-                        fingerprints[category] = current[category];
-                        missing = true;
-                    }
-                }
-                if (missing) this.writeConsentLog({ fingerprints });
-
-                // ─── PULIZIA DEI COOKIE REVOCATI ───
-                this.clearRevokedCookies();
-
-                // ─── PULIZIA SW ALL'AVVIO ───
-                // Se la PWA non deve essere attiva (isWebApp:false o consenso negato) ma un
-                // SW è rimasto da una sessione/configurazione precedente, de-registralo subito: gli
-                // utenti di ritorno già "risposti" non rivedono il banner e non ripassano da
-                // persistConsent, quindi senza questo il SW resterebbe vivo a servire una cache obsoleta.
-                if (!isDevMode() && (!this.siteConfig.isWebApp || !this._technicalOptionalAccepted())) {
-                    this.unregisterServiceWorker();
-                }
-            } catch { }
-        }
+        this._activeEngine.set(listedEngineCookies(this.siteConfig, CONSENT_MAP));
+        this._cm = { ...activeEngineEntries(this.siteConfig), ...CONSENT_MAP };
+        // Niente try/catch intorno: gli accessi allo storage sono già protetti uno per uno in `consent-storage.ts`, e un errore di
+        // programmazione qui deve vedersi, non lasciare l'utente trattato in silenzio come «mai risposto».
+        if (this.isBrowser) this.restoreConsent();
     }
 
-    /** Applica l'opt-out da Global Privacy Control a una categoria (Analytics o Profiling): se il
-     *  segnale è attivo, la categoria serve, e l'utente non ha ancora risposto, registra un rifiuto
-     *  e ritorna `false`; altrimenti ritorna `stored` invariato. Fattorizza la stessa logica per le
-     *  due categorie a cui GPC si applica (mai Technical/TechnicalOptional). */
-    private applyGpcOptOut(
-        key: typeof CONSENT_KEYS.analytics | typeof CONSENT_KEYS.profiling,
-        needed: boolean,
-        stored: boolean | null,
-    ): boolean | null {
-        if (!this.gpcSignaled || !needed || stored !== null) return stored;
-        this.set(key, false, CookieConsentService.CONSENT_MAX_AGE_SECONDS);
-        return false;
+    /** All'avvio nel browser: rilegge le scelte salvate, applica GPC, pulisce ciò che non è più accettato. */
+    private restoreConsent(): void {
+        const log = readConsentLog();
+        const currentVersion = this.entriesVersion();
+        const stored = {} as Record<ConsentChoice, StoredChoice | null>;
+        for (const c of CONSENT_CHOICES) stored[c] = decodeChoice(this.get(CONSENT_KEYS[c]));
+
+        // Il trattamento è cambiato dall'ultima scelta (una voce non tecnica aggiunta o tolta, un terzo nuovo, una categoria
+        // diversa): il consenso dato valeva per le voci di allora, e le Linee guida cookie del Garante (2021) chiedono di
+        // riproporre il banner anche prima dei 6 mesi. Decadono tutte le scelte, e il banner si ripresenta. Per un consenso di
+        // prima della versione il confronto è con l'impronta per categoria che allora si salvava nel registro.
+        const changed = CONSENT_CHOICES.some(c => {
+            const choice = stored[c];
+            return choice !== null && choiceOutdated(c, choice, log, this._cm, currentVersion);
+        });
+        if (changed) {
+            for (const c of CONSENT_CHOICES) {
+                if (stored[c] !== null) this.remove(CONSENT_KEYS[c]);
+                stored[c] = null;
+            }
+            // Il registro non mostra più come valide le categorie di una scelta decaduta: tornano solo con la prossima scelta.
+            this.writeConsentLog({ categories: undefined, entriesVersion: undefined, fingerprints: undefined });
+        }
+
+        // Una scelta senza versione (un cookie scritto prima che la versione stesse nel valore, e senza versione nel registro) e con
+        // le impronte di allora uguali, o assenti, vale per le voci di adesso: si annota la versione, nel cookie qui sotto e nel
+        // registro (che perde le impronte), invece di riproporre il banner a tutti dopo l'aggiornamento.
+        const legacyFormat = CONSENT_CHOICES.filter(c => stored[c] !== null && stored[c]?.version === null);
+
+        const answered = {} as Record<ConsentChoice, boolean | null>;
+        for (const c of CONSENT_CHOICES) {
+            let accepted = stored[c]?.accepted ?? null;
+            // GPC: opt-out solo se l'utente non ha già risposto (una scelta dal banner prevale sempre). Va REGISTRATO subito, non solo
+            // applicato in memoria, altrimenti il banner riproporrebbe la domanda a ogni visita nonostante il browser dica già "no".
+            if (accepted === null && this.gpcSignaled && GPC_CHOICES.includes(c) && this.needed[c]()) {
+                this.writeChoice(c, false);
+                accepted = false;
+            } else if (accepted !== null && legacyFormat.includes(c)) {
+                // Il formato di prima (`1`/`0`): riscritto con la versione nel valore, che da qui in poi viaggia con la scelta.
+                this.writeChoice(c, accepted);
+            }
+            if (accepted !== null) this.accepted[c].set(accepted);
+            answered[c] = accepted;
+        }
+
+        const anyStored = CONSENT_CHOICES.some(c => answered[c] !== null);
+        const allAnswered = CONSENT_CHOICES.every(c => !this.needed[c]() || answered[c] !== null);
+        if (anyStored && allAnswered) this._responded.set(true);
+
+        const loggedVersion = changed ? undefined : log?.['entriesVersion'];
+        if (anyStored && loggedVersion !== currentVersion) this.writeConsentLog({ entriesVersion: currentVersion, fingerprints: undefined });
+
+        this.clearRevokedCookies();
+
+        // Se la PWA non deve essere attiva (isWebApp:false o consenso negato o decaduto) ma un SW è rimasto da una sessione o
+        // configurazione precedente, va tolto subito: chi ha già risposto non rivede il banner e non ripassa da persistConsent, e
+        // senza questo il SW resterebbe vivo a servire una cache obsoleta.
+        if (!isDevMode() && (!this.siteConfig.isWebApp || !this.accepted.technicalOptional())) unregisterServiceWorkers();
     }
 
+    /** Salva la scelta `c` nel suo cookie, con la versione delle voci di adesso. */
+    private writeChoice(c: ConsentChoice, accepted: boolean): void {
+        this.set(CONSENT_KEYS[c], encodeChoice(accepted, this.entriesVersion()), CookieConsentService.CONSENT_MAX_AGE_SECONDS);
+    }
 
     // ─── GESTIONE CONSENSO ──────────────────────────────────────────────
 
     /** Accetta tutte le categorie attualmente attive. */
     accept(): void {
-        if (this.isTechnicalOptionalNeeded()) this._technicalOptionalAccepted.set(true);
-        if (this.isAnalyticsNeeded()) this._analyticsAccepted.set(true);
-        if (this.isProfilingNeeded()) this._profilingAccepted.set(true);
-        this._responded.set(true);
-        this.persistConsent();
+        this.applyChoice({ technicalOptional: true, analytics: true, profiling: true });
     }
 
     /** Rifiuta tutte le categorie. */
     reject(): void {
-        this._technicalOptionalAccepted.set(false);
-        this._analyticsAccepted.set(false);
-        this._profilingAccepted.set(false);
-        this._responded.set(true);
-        this.persistConsent();
+        this.applyChoice({ technicalOptional: false, analytics: false, profiling: false });
     }
 
     /** Riapre il banner per permettere all'utente di modificare le proprie preferenze. */
@@ -285,11 +359,20 @@ export class CookieConsentService {
 
     /** Salva la selezione granulare fatta dall'utente tramite i toggle del banner. */
     saveSelected(technicalOptional: boolean, analytics: boolean, profiling: boolean): void {
-        if (this.isTechnicalOptionalNeeded()) this._technicalOptionalAccepted.set(technicalOptional);
-        if (this.isAnalyticsNeeded()) this._analyticsAccepted.set(analytics);
-        if (this.isProfilingNeeded()) this._profilingAccepted.set(profiling);
+        this.applyChoice({ technicalOptional, analytics, profiling });
+    }
+
+    /** Applica una scelta del banner: una categoria che il sito non usa resta spenta. Annuncia in `revoked` le categorie spente. */
+    private applyChoice(choice: Readonly<Record<ConsentChoice, boolean>>): void {
+        const withdrawn: ConsentCategory[] = [];
+        for (const c of CONSENT_CHOICES) {
+            const next = this.needed[c]() && choice[c];
+            if (this.accepted[c]() && !next) withdrawn.push(CHOICE_CATEGORY[c]);
+            this.accepted[c].set(next);
+        }
         this._responded.set(true);
         this.persistConsent();
+        if (withdrawn.length > 0) this._revoked.set({ categories: withdrawn, at: new Date() });
     }
 
     /**
@@ -298,226 +381,108 @@ export class CookieConsentService {
      */
     private persistConsent(): void {
         if (!this.isBrowser) return;
-        try {
-            if (this.isTechnicalOptionalNeeded())
-                this.set(CONSENT_KEYS.technicalOptional, this._technicalOptionalAccepted(), CookieConsentService.CONSENT_MAX_AGE_SECONDS);
-            else
-                this.remove(CONSENT_KEYS.technicalOptional);
+        for (const c of CONSENT_CHOICES) {
+            if (this.needed[c]()) this.writeChoice(c, this.accepted[c]());
+            else this.remove(CONSENT_KEYS[c]);
+        }
+        this.writeConsentLog({
+            categories: Object.fromEntries(CONSENT_CHOICES.map(c => [c, this.accepted[c]()])),
+            timestamp: new Date().toISOString(),
+            version: this.siteConfig.version,
+            // Le voci per cui vale la scelta: al prossimo avvio, se sono cambiate, il banner si ripresenta.
+            entriesVersion: this.entriesVersion(),
+            fingerprints: undefined,   // l'impronta per categoria di prima, sostituita da `entriesVersion`
+        });
 
-            if (this.isAnalyticsNeeded())
-                this.set(CONSENT_KEYS.analytics, this._analyticsAccepted(), CookieConsentService.CONSENT_MAX_AGE_SECONDS);
-            else
-                this.remove(CONSENT_KEYS.analytics);
+        // Service Worker allineato a isWebApp e al consenso TechnicalOptional. Senza, de-registrato con le sue cache, così chi lo
+        // aveva già non resta servito da una copia obsoleta (la stessa pulizia gira all'avvio per chi non ripassa da qui).
+        if (!isDevMode()) {
+            if (this.siteConfig.isWebApp && this.accepted.technicalOptional()) registerServiceWorker(NGSW_WORKER);
+            else unregisterServiceWorkers();
+        }
 
-            if (this.isProfilingNeeded())
-                this.set(CONSENT_KEYS.profiling, this._profilingAccepted(), CookieConsentService.CONSENT_MAX_AGE_SECONDS);
-            else
-                this.remove(CONSENT_KEYS.profiling);
-
-            const logValue = JSON.stringify({
-                categories: {
-                    technicalOptional: this._technicalOptionalAccepted(),
-                    analytics: this._analyticsAccepted(),
-                    profiling: this._profilingAccepted(),
-                },
-                timestamp: new Date().toISOString(),
-                version: this.siteConfig.version,
-                // Le voci per cui vale la scelta: al prossimo avvio una categoria cambiata torna da chiedere.
-                fingerprints: this.consentFingerprints(),
-            });
-            localStorage.setItem('consent_log', logValue);
-        } catch { }
-
-        try {
-            // ─── SIDE EFFECT DEL CONSENSO ───────────────────────────────────────
-
-            // 1. Service Worker: allinea lo stato del SW al flag isWebApp e al consenso TechnicalOptional.
-            if (!isDevMode() && 'serviceWorker' in navigator) {
-                if (this.siteConfig.isWebApp && this._technicalOptionalAccepted()) {
-                    // PWA attiva e consenso dato: registra nella sessione corrente (se non già presente).
-                    navigator.serviceWorker.getRegistration().then(existing => {
-                        if (!existing) {
-                            navigator.serviceWorker.register(CookieConsentService.NGSW_WORKER, { scope: '/' }).catch(() => { });
-                        }
-                    });
-                } else {
-                    // PWA disattivata (isWebApp:false) o consenso tecnico negato: de-registra ogni SW
-                    // residuo e svuota le sue cache, così chi aveva già il SW non resta servito da una
-                    // copia obsoleta. Stessa pulizia gira anche all'avvio (costruttore), per gli utenti
-                    // di ritorno che non ripassano da qui.
-                    this.unregisterServiceWorker();
-                }
-            }
-
-            // 2. Pulizia: rimuove attivamente tutti i cookie la cui categoria non è approvata
-            this.clearRevokedCookies();
-        } catch { }
+        this.clearRevokedCookies();
     }
 
-    /** Impronta delle voci di ogni categoria soggetta a consenso (chiave + provider, in ordine): cambia se se ne
-     *  aggiunge, toglie o rinomina una, o se cambia chi la scrive. FNV-1a a 32 bit: serve a confrontare, non a nascondere. */
-    private consentFingerprints(): Record<ConsentChoice, string> {
-        const of = (category: ConsentCategory): string => {
-            const text = (Object.entries(this._cm) as [string, CookieConfig | undefined][])
-                .filter(([, c]) => c?.category === category)
-                .map(([key, c]) => `${key}|${c?.provider ?? ''}`)
-                .sort()
-                .join('\n');
-            let hash = 0x811c9dc5;
-            for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
-            return (hash >>> 0).toString(16).padStart(8, '0');
-        };
-        return {
-            technicalOptional: of(ConsentCategory.TechnicalOptional),
-            analytics: of(ConsentCategory.Analytics),
-            profiling: of(ConsentCategory.Profiling),
-        };
-    }
-
-    /** Le impronte salvate con l'ultima scelta in `consent_log`; null se il registro manca, non si legge o è di prima delle impronte. */
-    private storedFingerprints(): Partial<Record<ConsentChoice, string>> | null {
-        const log = this.readConsentLog();
-        const fingerprints = log?.['fingerprints'];
-        return fingerprints && typeof fingerprints === 'object' ? fingerprints as Partial<Record<ConsentChoice, string>> : null;
-    }
-
-    /** Il registro del consenso (`consent_log`) come oggetto, o null. */
-    private readConsentLog(): Record<string, unknown> | null {
-        const raw = this.readWebStorage('consent_log', 'local');
-        if (!raw) return null;
-        try {
-            const parsed: unknown = JSON.parse(raw);
-            return parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : null;
-        } catch { return null; }
+    /** La versione del trattamento per la mappatura attiva (vedi `entriesVersionOf`). */
+    private entriesVersion(): string {
+        return entriesVersionOf(this._cm);
     }
 
     /** Aggiorna dei campi del registro del consenso lasciando gli altri come sono. */
     private writeConsentLog(patch: Record<string, unknown>): void {
-        try { localStorage.setItem('consent_log', JSON.stringify({ ...this.readConsentLog(), ...patch })); } catch { }
+        writeWebStorage('consent_log', JSON.stringify({ ...readConsentLog(), ...patch }), 'local');
     }
 
     // ─── GESTIONE ARCHIVIAZIONE (cookie + Web Storage) ──────────────────
-    // Chiave fisica del cookie: {category}_{rawKey} (eccetto service worker); per il Web Storage
+    // Chiave fisica del cookie: {category}_{rawKey} (salvo i nomi decisi da altri); per il Web Storage
     // è raw. Il mezzo lo decide `config.storage`. Una chiave non censita blocca la scrittura.
 
-    /** Scrive una voce (cookie o Web Storage, secondo `config.storage`). Bloccata se la chiave non è censita o manca il consenso (Privacy by Default); i memo del consenso stesso bypassano il gate. */
-    set<K extends CookieKey | EngineCookieKey>(key: K, value: InferCookieType<K>, maxAgeSeconds: number = 60 * 60 * 24 * 365): void {
+    /** Scrive una voce (cookie o Web Storage, secondo `config.storage`). Bloccata se la chiave non è censita o manca il consenso alla sua categoria (Privacy by Default). */
+    set<K extends StoredConsentKey | EngineConsentKey>(key: K, value: InferCookieType<K>, maxAgeSeconds: number = DEFAULT_COOKIE_MAX_AGE_SECONDS): void {
         const rawKey = key as string;
         const config = this._cm[rawKey];
         if (!config || !this.isBrowser) return;
 
         // Voce a prefisso: rappresenta una famiglia di chiavi create dal provider (non da noi) →
         // la scrittura via API non ha una chiave singola su cui operare. È solo policy + pulizia.
-        if (config.match === 'prefix') return;
-
-        // I memo del consenso bypassano il gate, altrimenti non potremmo salvare uno "0" su rifiuto.
-        const isConsentMemo = (Object.values(CONSENT_KEYS) as string[]).includes(rawKey);
-        if (!this.isCategoryAccepted(config.category) && !isConsentMemo) return;
-
-        const strValue = this.serialize(value, config.valueType);
-        if (strValue === null) return; // valore non serializzabile → nessuna scrittura (niente crash)
+        // Il Service Worker non si scrive: lo registra il consenso.
         const medium = config.storage ?? 'cookie';
+        if (config.match === 'prefix' || medium === 'serviceWorker' || medium === 'none') return;
+        if (!this.isCategoryAccepted(config.category)) return;
+
+        const strValue = serializeStorageValue(value, config.valueType);
+        if (strValue === null) return;
 
         if (medium === 'cookie') {
             const fullKey = buildPhysicalCookieKey(key, config);
-            if (!fullKey) return;
-            this.document.cookie = `${fullKey}=${encodeURIComponent(strValue)}; Max-Age=${maxAgeSeconds}${this.cookieSecurityAttributes()}`;
+            if (fullKey) writeCookie(this.document, fullKey, strValue, maxAgeSeconds);
         } else {
-            this.writeWebStorage(rawKey, strValue, medium);
+            writeWebStorage(rawKey, strValue, medium);
         }
-    }
-
-    /** Serializza un valore in stringa secondo il `valueType` (comune a cookie e Web Storage).
-     *  Ritorna `null` se il valore non è serializzabile (JSON circolare, `undefined`, ecc.): la
-     *  scrittura viene SALTATA invece di propagare un'eccezione e rompere il chiamante. */
-    private serialize(value: unknown, type: CookieValueType = 'string'): string | null {
-        try {
-            if (type === 'boolean') return value ? '1' : '0';
-            if (type === 'number') return String(value);
-            if (type === 'json') return JSON.stringify(value) ?? null;
-            return String(value);
-        } catch (err) {
-            if (isDevMode()) console.warn('[CookieConsentService] valore non serializzabile, scrittura saltata', err);
-            return null;
-        }
-    }
-
-    /** Attributi di sicurezza comuni: `Secure` aggiunto automaticamente se la pagina è su HTTPS, deciso a runtime dal protocollo (zero-config). */
-    private cookieSecurityAttributes(): string {
-        const secure = this.isBrowser && this.document.location?.protocol === 'https:' ? '; Secure' : '';
-        return `; Path=/; SameSite=Lax${secure}`;
     }
 
     /** Legge una voce (cookie o Web Storage). Le letture non richiedono consenso (il gate è solo sulla scrittura). I cookie si leggono anche in SSR; il Web Storage è browser-only → null in SSR (non usarlo per contenuto renderizzato SSR). */
-    get<K extends CookieKey | EngineCookieKey>(key: K): InferCookieType<K> | null {
+    get<K extends StoredConsentKey | EngineConsentKey>(key: K): InferCookieType<K> | null {
         const config = this._cm[key as string];
         if (!config) return null;
         const medium = config.storage ?? 'cookie';
-        const raw = medium === 'cookie'
-            ? this.readRawCookie(buildPhysicalCookieKey(key, config) ?? (key as string))
-            : this.readWebStorage(key as string, medium);
-        if (raw === null) return null;
-        return this.deserialize<InferCookieType<K>>(raw, config.valueType);
+        let raw: string | null = null;
+        if (medium === 'none') return null;
+        if (medium === 'cookie') raw = readCookie(this.cookieHeader(), buildPhysicalCookieKey(key, config) ?? (key as string));
+        else if (medium !== 'serviceWorker' && this.isBrowser) raw = readWebStorage(key as string, medium);
+        return raw === null ? null : deserializeStorageValue<InferCookieType<K>>(raw, config.valueType);
     }
 
-    /** Deserializza una stringa nel tipo dichiarato (`valueType`). Comune a cookie e Web Storage. */
-    private deserialize<T>(raw: string, type: CookieValueType = 'string'): T | null {
-        if (type === 'boolean') return (raw === '1' || raw === 'true') as T;
-        if (type === 'number') { const n = parseFloat(raw); return isNaN(n) ? null : (n as T); }
-        if (type === 'json') { try { return JSON.parse(raw) as T; } catch { return null; } }
-        return raw as T;
-    }
-
-    /** Valore grezzo: da `document.cookie` nel browser, dall'header `cookie` della REQUEST in SSR — senza, `get` tornerebbe sempre null lato server e un cookie letto per personalizzare il render SSR uscirebbe con l'HTML sbagliato fino all'idratazione. */
-    private readRawCookie(fullKey: string): string | null {
-        const header = this.isBrowser
-            ? this.document.cookie
-            : (this.request?.headers.get('cookie') ?? '');
-        if (!header) return null;
-        for (const part of header.split(';')) {
-            const cookie = part.trim();
-            if (cookie.startsWith(fullKey + '=')) {
-                return decodeURIComponent(cookie.substring(fullKey.length + 1));
-            }
-        }
-        return null;
+    /** I cookie: da `document.cookie` nel browser, dall'header `cookie` della REQUEST in SSR — senza, `get` tornerebbe sempre null lato server e un cookie letto per personalizzare il render SSR uscirebbe con l'HTML sbagliato fino all'idratazione. */
+    private cookieHeader(): string {
+        return this.isBrowser ? this.document.cookie : (this.request?.headers.get('cookie') ?? '');
     }
 
     /** Rimuove una voce; a differenza della scrittura, sempre consentita anche a consenso revocato. */
-    remove(key: CookieKey | EngineCookieKey): void {
+    remove(key: StoredConsentKey | EngineConsentKey): void {
         if (!this.isBrowser) return;
-        const config = this._cm[key as string];
+        // Una voce del motore non attiva in questa configurazione (es. il memo di un consenso che non serve più) si cancella col suo nome
+        // fisico (`technical_consent_analytics`), non con quello grezzo, che non esiste.
+        const config = this._cm[key as string] ?? ALL_STORAGE_ENTRIES[key as string];
         const medium = config?.storage ?? 'cookie';
+        if (medium === 'serviceWorker' || medium === 'none') return;   // il SW lo toglie unregisterServiceWorkers; un collegamento non scrive niente
         if (medium === 'cookie') {
             // Best-effort: una chiave non censita qui è innocua, risolviamo il nome in silenzio.
             const fullKey = config ? buildPhysicalCookieKey(key, config) ?? (key as string) : (key as string);
-            this.document.cookie = `${fullKey}=; Max-Age=0${this.cookieSecurityAttributes()}`;
-            // Un SDK terzo scrive di solito con `Domain=.dominio.tld`: senza lo stesso Domain la
-            // cancellazione non lo tocca. Best-effort sul dominio corrente e sui suoi genitori; il gate
-            // vero resta non caricare l'SDK prima del consenso.
-            if (config?.provider) {
-                const parts = (this.document.location?.hostname ?? '').split('.');
-                for (let i = 0; i < parts.length - 1; i++) {
-                    const domain = parts.slice(i).join('.');
-                    this.document.cookie = `${fullKey}=; Max-Age=0; Path=/; Domain=${domain}${this.cookieSecurityAttributes()}`;
-                    this.document.cookie = `${fullKey}=; Max-Age=0; Path=/; Domain=.${domain}${this.cookieSecurityAttributes()}`;
-                }
-            }
+            expireCookie(this.document, fullKey, !!config?.provider);
         } else {
-            this.removeWebStorage(key as string, medium, config?.match);
+            removeWebStorage(key as string, medium, config?.match);
         }
     }
 
-    /** Scrive nel Web Storage (browser-only, best-effort). Chiave raw, non prefissata come i cookie. */
-    private writeWebStorage(rawKey: string, value: string, medium: StorageMedium): void {
-        if (!this.isBrowser) return;
-        try { (medium === 'session' ? sessionStorage : localStorage).setItem(rawKey, value); } catch { }
-    }
-
-    /** Legge dal Web Storage (browser-only). Chiave raw. */
-    private readWebStorage(rawKey: string, medium: StorageMedium): string | null {
-        if (!this.isBrowser) return null;
-        try { return (medium === 'session' ? sessionStorage : localStorage).getItem(rawKey); } catch { return null; }
+    /** Segue i cambi di una voce in `localStorage` fatti da un'ALTRA scheda dello stesso sito (evento `storage`; la scheda che scrive non lo riceve).
+     *  Browser-only, solo per le voci `storage: 'local'` (cookie e `sessionStorage` non hanno un evento fra schede). Restituisce la funzione che smette di ascoltare. */
+    watch(key: StoredConsentKey | EngineConsentKey, onChange: () => void): () => void {
+        const config = this._cm[key as string];
+        const view = this.document.defaultView;
+        if (!this.isBrowser || !view || config?.storage !== 'local') return () => { };
+        return watchLocalStorage(view, key as string, onChange);
     }
 
     // ─── HELPER INTERNI ───────────────────────────────────────────────
@@ -527,71 +492,24 @@ export class CookieConsentService {
     isCategoryAccepted(category: ConsentCategory): boolean {
         switch (category) {
             case ConsentCategory.Technical: return true;
-            case ConsentCategory.TechnicalOptional: return this._technicalOptionalAccepted();
-            case ConsentCategory.Analytics: return this._analyticsAccepted();
-            case ConsentCategory.Profiling: return this._profilingAccepted();
-            default: return false;
+            case ConsentCategory.TechnicalOptional: return this.accepted.technicalOptional();
+            case ConsentCategory.Analytics: return this.accepted.analytics();
+            case ConsentCategory.Profiling: return this.accepted.profiling();
+            default: {
+                // Una categoria nuova in ConsentCategory non compila finché non ha il suo case.
+                const unhandled: never = category;
+                return unhandled;
+            }
         }
     }
 
-    /** De-registra ogni Service Worker residuo e svuota le cache; idempotente. Usato quando la PWA non deve essere attiva, così un SW registrato in passato non continua a servire una copia obsoleta. */
-    private unregisterServiceWorker(): void {
-        if (!this.isBrowser || !('serviceWorker' in navigator)) return;
-        navigator.serviceWorker.getRegistrations()
-            .then(regs => regs.forEach(r => r.unregister().catch(() => { })))
-            .catch(() => { });
-        if (typeof caches !== 'undefined') {
-            caches.keys()
-                .then(keys => keys.forEach(k => caches.delete(k).catch(() => { })))
-                .catch(() => { });
-        }
-    }
-
-    /**
-     * Rimuove fisicamente dal browser tutte le voci gestite (cookie + Web Storage) la cui categoria
-     * è attualmente rifiutata dall'utente. Sono ignorate: le memorie del consenso e il Web Storage
-     * essenziale del motore (consent_log, sessione), per non perdere l'ultima scelta salvata e la sessione.
-     */
+    /** Rimuove fisicamente dal browser tutte le voci gestite (cookie + Web Storage) la cui categoria è attualmente rifiutata.
+     *  Le voci Technical (memorie del consenso, sessione, preferenze) non vi passano mai, perché sono sempre accettate; il
+     *  Service Worker lo toglie `unregisterServiceWorkers`. */
     private clearRevokedCookies(): void {
         if (!this.isBrowser) return;
-
-        for (const [rawKey, config] of Object.entries(this._cm) as [string, CookieConfig | undefined][]) {
-            // Saltiamo: Service Worker, memorie del consenso e Web Storage essenziale del motore.
-            if (!config
-                || rawKey === CookieConsentService.NGSW_WORKER
-                || (Object.values(CONSENT_KEYS) as string[]).includes(rawKey)
-                || (ESSENTIAL_ENGINE_STORAGE_KEYS as readonly string[]).includes(rawKey)) {
-                continue;
-            }
-            // remove() instrada da solo su cookie o Web Storage in base a config.storage.
-            if (!this.isCategoryAccepted(config.category)) {
-                this.remove(rawKey as CookieKey | EngineCookieKey);
-            }
+        for (const [rawKey, config] of Object.entries(this._cm) as [string, ConsentEntry | undefined][]) {
+            if (config && !this.isCategoryAccepted(config.category)) this.remove(rawKey as StoredConsentKey | EngineConsentKey);
         }
-    }
-
-    /** Rimuove una voce dal Web Storage (browser-only, best-effort). Il nome è la chiave raw,
-     *  non prefissata come i cookie. Con `match:'prefix'` rimuove l'intera famiglia di chiavi che
-     *  iniziano per `rawKey` (telemetria di terza parte con suffisso dinamico), altrimenti la
-     *  singola chiave esatta. */
-    private removeWebStorage(rawKey: string, medium: StorageMedium, match: 'exact' | 'prefix' = 'exact'): void {
-        if (!this.isBrowser) return;
-        try {
-            const store = medium === 'session' ? sessionStorage : localStorage;
-            if (match === 'prefix') {
-                // Snapshot delle chiavi: removeItem muta l'indice dello Storage durante il ciclo.
-                // Le chiavi ESSENZIALI del motore (consent_log, sessione) sono saltate SEMPRE: un
-                // prefisso del progetto non può conoscerle né distinguerle, ma cancellarle vuol dire
-                // perdere l'ultima scelta di consenso salvata o la sessione. Sono protette a monte in
-                // clearRevokedCookies per le loro voci; qui va difeso anche il match collaterale.
-                for (const k of Object.keys(store)) {
-                    if (k.startsWith(rawKey) && !(ESSENTIAL_ENGINE_STORAGE_KEYS as readonly string[]).includes(k)) {
-                        store.removeItem(k);
-                    }
-                }
-            } else {
-                store.removeItem(rawKey);
-            }
-        } catch { }
     }
 }

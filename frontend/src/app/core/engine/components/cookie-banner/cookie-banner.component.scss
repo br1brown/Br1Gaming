@@ -75,7 +75,7 @@ app-cookie-banner .cookie-banner-modern {
 }
 
 app-cookie-banner .cookie-banner:not(.cookie-banner--panel) .cookie-banner__shell {
-    animation: cookieBarEnter var(--movimentoPannello, 0.15s) ease-out both;
+    animation: cookieBarEnter var(--movimentoPannello) ease-out both;
 }
 /* bg/color/box-shadow vengono dalla utility .surface-elevated nell'HTML */
 app-cookie-banner .cookie-banner-modern .cookie-banner__shell {
@@ -98,16 +98,39 @@ app-cookie-banner .cookie-banner:not(.cookie-banner--panel) .cookie-banner__shel
     box-shadow: var(--shadowBarUp);
     max-height: 60vh;
     max-height: 60dvh;
-    grid-template-rows: minmax(2rem, 1fr) auto;
     overflow-y: auto;
     overscroll-behavior: contain;
+    /* La X ha una colonna sua accanto al contenuto, e la riga dei bottoni passa sotto entrambi: mai sopra uno switch o un
+       link, nemmeno col contenuto che scorre a schermo basso (WCAG 2.4.11, 2.5.8). La prima riga è alta almeno quanto la X. */
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(var(--touchTarget), 1fr) auto;
+}
+
+/* Il contenuto prende da sé la cella libera accanto alla X; nel pannello (una colonna, senza X) i bottoni restano sotto. */
+app-cookie-banner .cookie-banner__actions { grid-column: 1 / -1; }
+app-cookie-banner .cookie-banner__close {
+    grid-area: 1 / 2;
+    align-self: start;
+}
+
+/* Barra che senza tetto sarebbe più alta del 60% della finestra sotto md, del 40% da md in su (zoom, testo ingrandito, schermo
+   basso; `inFlow` nel TS): nel flusso in cima alla pagina, senza tetto né scorrimento interno, come la navbar che si sgancia.
+   Si legge e si sceglie, poi si scorre oltre. */
+app-cookie-banner .cookie-banner--in-flusso {
+    position: static;
+}
+
+/* Senza tetto sulla shell, il max-height: 100% del contenuto non limita più niente: non scorre. */
+app-cookie-banner .cookie-banner.cookie-banner--in-flusso .cookie-banner__shell {
+    max-height: none;
+    overflow-y: visible;
 }
 
 /* Barra staccata dai bordi (--barreStacco: 1 con l'ombra 'flottante' e il pannello, altrimenti 0): il respiro della
    shell attorno, il raggio di `elevazione.angoli`, l'ombra delle superfici sollevate e, in tono scuro, un filo che la
    separa dal fondo. Il margine è padding del contenitore, così entra nell'altezza che la pagina riserva in fondo; da md
    in su, perché su uno schermo stretto toglierebbe spazio al testo. Stessa regola della navbar. */
-@media (min-width: #{lib.$bp-md}) {
+@include lib.da(lib.$bp-md) {
     app-cookie-banner .cookie-banner-modern:not(.cookie-banner--panel) {
         padding: calc(var(--barreStacco, 0) * var(--densitaRespiroLargo));
         padding-bottom: calc(var(--barreStacco, 0) * var(--densitaRespiroLargo) + env(safe-area-inset-bottom, 0px));
@@ -134,32 +157,41 @@ app-cookie-banner .cookie-banner-modern .cookie-banner__content {
     max-width: 70ch;
 }
 
+/* minmax(0, 1fr), non 1fr: una colonna `1fr` non scende sotto il contenuto più largo che non va a capo (un badge, una parola
+   lunga con la spaziatura di WCAG 1.4.12), e a 320px il pannello uscirebbe dalla pagina, tagliato dal contenitore. */
 app-cookie-banner .cookie-banner-modern .cookie-banner__shell--detailed {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
 }
 
 app-cookie-banner .cookie-banner-modern .cookie-banner__shell--detailed .cookie-banner__content {
     max-width: none;
 }
 
-/* Trick CSS-only per animare apertura E chiusura del <details>: grid a due righe, content da 0fr a 1fr. */
+/* min-width: 0 e overflow-wrap: la colonna del testo cede alla parola più lunga, così a 320px con la
+   spaziatura di WCAG 1.4.12 il badge «Necessari» o lo switch accanto non escono dal contenitore. */
 app-cookie-banner .cookie-category {
-    display: grid;
-    grid-template-rows: auto 0fr;
-    transition: grid-template-rows var(--movimentoPannello, 0.15s) ease-out;
     padding: var(--space-2) 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
-app-cookie-banner .cookie-category[open] {
+/* Trick CSS-only per animare apertura E chiusura del <details>: grid a due righe, content da 0fr a 1fr. */
+app-cookie-banner details.cookie-category {
+    display: grid;
+    grid-template-rows: auto 0fr;
+    transition: grid-template-rows var(--movimentoPannello) ease-out;
+}
+
+app-cookie-banner details.cookie-category[open] {
     grid-template-rows: auto 1fr;
 }
 
-app-cookie-banner .cookie-category > *:not(summary) {
+app-cookie-banner details.cookie-category > *:not(summary) {
     overflow: hidden;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    app-cookie-banner .cookie-category { transition: none; }
+    app-cookie-banner details.cookie-category { transition: none; }
     app-cookie-banner .cookie-banner__shell { animation: none; }
 }
 
@@ -180,13 +212,13 @@ app-cookie-banner .cookie-banner-modern .cookie-banner__actions .btn {
     padding-inline: var(--space-4);
 }
 
-@media (max-width: #{lib.$bp-md - 0.02px}) {
+@include lib.sotto(lib.$bp-md) {
     app-cookie-banner .cookie-banner-modern {
         padding-bottom: env(safe-area-inset-bottom, 0px);
     }
 
     app-cookie-banner .cookie-banner-modern .cookie-banner__shell {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         @include lib.padding-area-sicura(var(--space-3), var(--space-3), $fondo: false);
         gap: var(--space-3);
         border-radius: 0;

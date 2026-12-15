@@ -1,16 +1,17 @@
-import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, Directive, ElementRef, Injector, Renderer2, REQUEST, afterNextRender, computed, effect, inject, input, isDevMode, signal, viewChild } from '@angular/core';
+import { Component, DOCUMENT, DestroyRef, Directive, ElementRef, Injector, Renderer2, REQUEST, afterNextRender, computed, effect, inject, input, isDevMode, signal, viewChild } from '@angular/core';
 import { AssetDirective } from '../../directives/asset.directive';
 import { NuovaSchedaDirective } from '../../directives/new-tab.directive';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { CookieConsentService } from '../../services/cookie-consent.service';
-import { COOKIE_MAP } from '../../../services/cookie-registry';
-import { ConsentCategory, type CookieConfig } from '../../services/cookie/cookie-type';
+import { CONSENT_MAP } from '../../../services/consent-registry';
+import { ConsentCategory, type ConsentEntry } from '../../services/cookie/cookie-type';
 import { SSR_FRONTEND_ORIGIN } from '../../services/page-meta.service';
 import { IconComponent } from '../icon/icon.component';
 import { brandColors } from '../social-link/social-networks';
 import { EMBED_MAX_HEIGHT, EMBED_MIN_HEIGHT, EMBED_PROVIDERS, resolveEmbed, type EmbedProvider, type EmbedSizeMessage, type EmbedSource } from './embed';
-import { injectIsBrowser } from '../../utils/platform';
+import { injectHydrated, injectIsBrowser } from '../../utils/platform';
 import { tryParseUrl } from '../../utils/url-parse';
+import { entriesCoverFrame } from '../../legal/consent-hosts';
 
 // Un solo ascolto per pagina, non uno per istanza: gli host bloccati dalla CSP si segnalano una volta ciascuno.
 const warnedHosts = new Set<string>();
@@ -45,13 +46,13 @@ export class EmbedFrameDirective {
     }
 }
 
-/** Un contenuto di terzi descritto da un `EmbedSource`. Con una categoria di consenso (`consent`): prima una facade senza richieste a terzi, poi il frame al clic su «Carica»
- *  o da solo, dopo l'idratazione, con la categoria accettata; il clic vale per quel contenuto, non per l'istanza. Con `consent: null` il frame si carica subito.
- *  Un oggetto non valido non disegna niente. L'host del frame va in `frame-src`; in sviluppo un host bloccato dalla CSP, o una categoria che nessuna voce di `COOKIE_MAP` copre, si segnala in console. */
+/** Un contenuto di terzi descritto da un `EmbedSource`. Le voci di `CONSENT_MAP` che cita (`consent`) devono dichiarare l'host del frame in `csp['frame-src']`,
+ *  col fornitore e il paese dei server: senza, non si disegna niente (in sviluppo un errore in console dice quale voce scrivere). Con una categoria di consenso: prima
+ *  una facade senza richieste a terzi, poi il frame al clic su «Carica» o da solo, dopo l'idratazione, con la categoria accettata; il clic vale per quel contenuto,
+ *  non per l'istanza. Con sole voci `Technical` (un collegamento senza archiviazione, `storage: 'none'`) il frame si carica subito. Un oggetto non valido non disegna niente. */
 @Component({
     selector: 'app-embed',
     imports: [AssetDirective, EmbedFrameDirective, IconComponent, TranslatePipe, NuovaSchedaDirective],
-    changeDetection: ChangeDetectionStrategy.OnPush,
     host: { class: 'd-block' },
     template: `
         @if (resolved(); as r) {
@@ -139,7 +140,21 @@ export class EmbedComponent {
         return tryParseUrl(this.ssrOrigin)?.origin ?? tryParseUrl(this.request?.url)?.origin ?? null;
     });
 
-    protected readonly resolved = computed(() => resolveEmbed(this.source(), this.providers(), { siteOrigin: this.siteOrigin(), maxHeight: this.maxHeight() }));
+    /** L'embed che passa i controlli di `resolveEmbed`, prima della copertura del registro. */
+    private readonly candidate = computed(() => resolveEmbed(this.source(), this.providers(), { siteOrigin: this.siteOrigin(), maxHeight: this.maxHeight() }));
+    /** Le voci citate da `consent` che il registro ha. */
+    private readonly citedEntries = computed<readonly ConsentEntry[]>(() => {
+        const registry = CONSENT_MAP as Readonly<Record<string, ConsentEntry>>;
+        return (this.candidate()?.consent ?? []).filter(key => Object.hasOwn(registry, key)).map(key => registry[key]);
+    });
+    /** Il frame è coperto dalla mappatura: una voce citata ne dichiara l'host in `frame-src`, quindi la CSP lo ammette e la Privacy dice chi
+     *  lo fornisce, dove vanno i dati e su che base. Un embed non coperto non si disegna. */
+    private readonly covered = computed(() => {
+        const r = this.candidate();
+        const host = r ? tryParseUrl(r.embedUrl)?.hostname : null;
+        return !!host && entriesCoverFrame(this.citedEntries(), host);
+    });
+    protected readonly resolved = computed(() => this.covered() ? this.candidate() : null);
     protected readonly brand = computed(() => brandColors(this.resolved()?.key ?? ''));
     protected readonly sandboxText = computed(() => this.sandbox() ?? this.resolved()?.sandbox ?? '');
     protected readonly allowText = computed(() => this.allow() ?? this.resolved()?.allow ?? '');
@@ -151,22 +166,26 @@ export class EmbedComponent {
     /** L'indirizzo per cui chi legge ha premuto «Carica»: il clic vale per quel contenuto, non per l'istanza. */
     private readonly clickedFor = signal<string | null>(null);
     // Il server non conosce il consenso: la prima disegnata (server e idratazione) è sempre la facade, poi si guarda il consenso.
-    private readonly hydrated = signal(false);
-    /** Le categorie da cui dipende il frame, ricavate dalle sue voci di `COOKIE_MAP`: una voce che cambia categoria la cambia per ogni embed che la cita.
-     *  `null` = iframe diretto. Un elenco con una voce sconosciuta, o un dato assente o non valido, vale la categoria di ripiego (mai `null`). */
+    private readonly hydrated = injectHydrated();
+    /** Le categorie da cui dipende il frame, ricavate dalle sue voci di `CONSENT_MAP`: una voce che cambia categoria la cambia per ogni embed che la cita.
+     *  `null` = iframe diretto (sole voci `Technical`). Con una voce sconosciuta alle categorie delle voci note si aggiunge quella di
+     *  ripiego, e il frame non è mai diretto: una chiave scritta male non toglie un consenso che le altre voci chiedono. */
     private readonly gate = computed<{ categories: readonly ConsentCategory[]; unknownKeys: readonly string[]; fallback: boolean } | null>(() => {
-        const r = this.resolved();
-        if (!r || r.consent === null && !r.consentFallback) return null;
-        const registry = COOKIE_MAP as Readonly<Record<string, CookieConfig>>;
+        const r = this.candidate();
+        if (!r) return null;
+        const registry = CONSENT_MAP as Readonly<Record<string, ConsentEntry>>;
         const unknownKeys = (r.consent ?? []).filter(key => !Object.hasOwn(registry, key));
-        if (r.consent === null || unknownKeys.length > 0) return { categories: [r.fallbackCategory], unknownKeys, fallback: true };
-        return { categories: [...new Set(r.consent.map(key => registry[key].category))], unknownKeys, fallback: false };
+        const categories = [...new Set(this.citedEntries().map(e => e.category))];
+        if (r.consent === null || unknownKeys.length > 0) {
+            return { categories: [...new Set([...categories, r.fallbackCategory])], unknownKeys, fallback: true };
+        }
+        return categories.every(c => c === ConsentCategory.Technical) ? null : { categories, unknownKeys, fallback: false };
     });
     private readonly autoloaded = computed(() => {
         const gate = this.gate();
         return this.hydrated() && !!gate && gate.categories.every(category => this.consent.isCategoryAccepted(category));
     });
-    /** `consent: null` (nessun cookie né storage): niente da autorizzare, il frame c'è subito. */
+    /** Sole voci `Technical`: niente da autorizzare, il frame c'è subito. */
     protected readonly loaded = computed(() => {
         const r = this.resolved();
         return !!r && (this.gate() === null || this.clickedFor() === r.embedUrl || this.autoloaded());
@@ -187,8 +206,6 @@ export class EmbedComponent {
     private rafId = 0;
 
     constructor() {
-        // Solo nel browser: sul server resta `false` (esplicito, senza dipendere da come Angular tratta gli hook di rendering).
-        afterNextRender(() => { if (this.isBrowser) this.hydrated.set(true); });
         if (this.isBrowser) {
             const view = this.document.defaultView;
             const onMessage = (event: MessageEvent): void => this.onSizeMessage(event);
@@ -240,19 +257,26 @@ export class EmbedComponent {
 
     /** Solo sviluppo: ciò che il compilatore non vede, dichiarato male o in contrasto con la configurazione del sito. */
     private devChecks(): void {
-        const r = this.resolved();
+        const r = this.candidate();
         if (!r) {
             console.warn('[app-embed] contenuto non valido: provider sconosciuto, id non valido, indirizzo non https, di troppo lunghezza o della stessa origine del sito, host fuori dalla lista del provider. Non si disegna niente.', this.source());
             return;
         }
+        if (!this.covered()) {
+            const host = tryParseUrl(r.embedUrl)?.hostname ?? r.embedUrl;
+            console.error(`[app-embed] "${r.label}": nessuna voce citata in consent (${(r.consent ?? []).join(', ') || 'nessuna'}) dichiara l'host ${host} in csp["frame-src"] di CONSENT_MAP. ` +
+                `Non si disegna niente: scrivi in consent-registry.ts la voce del servizio con csp: { 'frame-src': ['https://${host}'] }, provider, providerCountry ` +
+                '(e transferSafeguard fuori dallo SEE), e citala nell\'embed: la Privacy dice così chi riceve i dati e dove vanno.', this.source());
+            return;
+        }
         const gate = this.gate();
         if (gate?.unknownKeys.length) {
-            console.warn(`[app-embed] "${r.label}": voci di consent che COOKIE_MAP non ha (${gate.unknownKeys.join(', ')}): si usa ${ConsentCategory[r.fallbackCategory]}. Registrale in cookie-registry.ts.`, this.source());
+            console.warn(`[app-embed] "${r.label}": voci di consent che CONSENT_MAP non ha (${gate.unknownKeys.join(', ')}): si usa ${ConsentCategory[r.fallbackCategory]}. Registrale in consent-registry.ts.`, this.source());
         } else if (r.consentFallback) {
-            console.warn(`[app-embed] "${r.label}": consent assente o non valido (serve null o un elenco non vuoto di chiavi di COOKIE_MAP): si usa ${ConsentCategory[r.fallbackCategory]}.`, this.source());
+            console.warn(`[app-embed] "${r.label}": consent assente o non valido (serve un elenco non vuoto di chiavi di CONSENT_MAP): si usa ${ConsentCategory[r.fallbackCategory]}.`, this.source());
         }
-        if (r.consent === null && !r.consentFallback && r.provider && r.provider.category !== ConsentCategory.Technical) {
-            console.warn(`[app-embed] "${r.label}": consent null, ma il provider di solito imposta cookie (${ConsentCategory[r.provider.category]}). L'iframe si carica subito: verifica che per questo contenuto sia vero.`);
+        if (gate === null && r.provider && r.provider.category !== ConsentCategory.Technical) {
+            console.warn(`[app-embed] "${r.label}": le voci citate sono tutte Technical, ma il provider di solito imposta cookie (${ConsentCategory[r.provider.category]}). L'iframe si carica subito: verifica che per questo contenuto sia vero.`);
         }
         // Con le voci dichiarate la categoria esiste per costruzione; solo il ripiego può puntare a una categoria che nessuna voce copre.
         if (gate?.fallback) {
@@ -261,7 +285,7 @@ export class EmbedComponent {
                 : r.fallbackCategory === ConsentCategory.TechnicalOptional ? this.consent.isTechnicalOptionalNeeded()
                 : true;
             if (!covered) {
-                console.warn(`[app-embed] "${r.label}" dipende dalla categoria di ripiego ${ConsentCategory[r.fallbackCategory]}, ma nessuna voce di COOKIE_MAP la copre: il banner non mostra l'interruttore, la categoria non diventa mai accettata e il frame non parte da solo, nemmeno dopo «Accetta tutto». Dichiara le voci del frame in "consent".`);
+                console.warn(`[app-embed] "${r.label}" dipende dalla categoria di ripiego ${ConsentCategory[r.fallbackCategory]}, ma nessuna voce di CONSENT_MAP la copre: il banner non mostra l'interruttore, la categoria non diventa mai accettata e il frame non parte da solo, nemmeno dopo «Accetta tutto». Dichiara le voci del frame in "consent".`);
             }
         }
         if (this.sizeConfig() && !this.sandboxText().split(/\s+/).includes('allow-same-origin')) {
@@ -279,7 +303,7 @@ export class EmbedComponent {
             if (!host) return;
             if (warnedHosts.has(host)) return;
             warnedHosts.add(host);
-            console.warn(`[app-embed] la CSP ha bloccato ${host}: aggiungilo a "csp.frame-src" in security-headers.override.json.`);
+            console.warn(`[app-embed] la CSP ha bloccato ${host}: dichiaralo in csp["frame-src"] della voce del servizio in CONSENT_MAP (consent-registry.ts).`);
         });
     }
 }
