@@ -43,13 +43,16 @@ global-settings.local.json
 /backups/
 
 # Font custom (font.principale / font.aggiuntivi del design system attivo):
-# il file va accanto a global-settings.json (vedi FONTS_DIR in DOCKER_README.md), ma è quasi
+# il file va accanto a global-settings.json (vedi BR1_FONTS_DIR in DOCKER_README.md), ma è quasi
 # sempre a licenza — non si committa. La cartella resta nel repo solo come segnaposto.
 /fonts/*
 !/fonts/.gitkeep
 
 # Font del catalogo (SystemFont) convertiti in WOFF2 da generate:statics, rigenerati a ogni build.
 /frontend/fonts-web/
+
+# Date e archivio delle pagine legali che il server SSR scrive in sviluppo (nel container è il volume policy-tracking).
+/frontend/.policy-tracking/
 
 # OS generated files
 .DS_Store

@@ -1,99 +1,144 @@
 #!/usr/bin/env bash
 # =============================================================================
-# backup.sh - Backup dei volumi dati persistenti (uploads, db) con retention.
+# backup.sh - Backup dei volumi dati persistenti (uploads, db, storico delle policy) con retention.
 #
 # I dati che sopravvivono ai deploy vivono nei volumi Docker
-# <progetto>_uploads-data e <progetto>_db-data. Questo script ne crea un
-# archivio .tar.gz datato e tiene solo gli ultimi N backup.
+# <progetto>_uploads-data e <progetto>_db-data (i dati del progetto) e <progetto>_policy-tracking
+# (lo storico delle policy, montato dal solo frontend). Questo script crea un archivio .tar.gz datato
+# per ciascun volume: lo storico delle policy in un archivio suo (policy-tracking-*.tar.gz), separato da
+# quelli dei dati del progetto, con la stessa rotazione. Di ogni volume tiene solo gli ultimi N backup,
+# non più vecchi di MaxDays giorni.
 #
-# Uso:
-#   ./backup.sh                    Backup in ./backups, retention da Backup.Retention (global-settings(.local).json), altrimenti 14
+# Uso (nel repo lo script è ./scripts/backup.sh, nel deploy bundle di una release ./backup.sh):
+#   ./backup.sh                    Backup dei tre volumi in ./backups, con Backup.Retention e Backup.MaxDays di global-settings(.local).json
+#   ./backup.sh db-data            Solo i volumi nominati (uploads-data, db-data, policy-tracking)
 #   BACKUP_DIR=/mnt/dati ./backup.sh
-#   RETENTION=30 ./backup.sh       La variabile vince su global-settings.json
+#   ./backup.sh --help             Mostra questo messaggio
+#
+# Quante copie tenere e per quanti giorni lo dice solo Backup in global-settings.json (o global-settings.local.json su
+# un server), lo stesso valore che la Privacy Policy scrive: nessuna variabile d'ambiente lo cambia. Senza Backup lo
+# script si ferma e non fa copie: la Privacy Policy non dice nulla sui backup, e una conservazione scelta qui sarebbe
+# una conservazione che nessuno ha dichiarato.
 #
 # Il progetto è quello del deploy (br1_compose_project_name): con "deploy-istanza" nel .local
 # si fa il backup dei volumi di QUESTA installazione, non di un'altra dello stesso progetto.
 #
-# Cron (ogni notte alle 3:00):
-#   0 3 * * * cd /percorso/progetto && ./backup.sh >> backups/backup.log 2>&1
+# Esce con un codice diverso da zero se Docker non risponde, se un backup fallisce o se manca un volume di cui in
+# BACKUP_DIR ci sono già copie (progetto Docker rinominato, volume rimosso). Un volume che non c'è mai stato si salta.
+#
+# Cron (ogni notte alle 3:00), richiesto con Backup.MaxDays: le copie più vecchie si tolgono solo quando lo script gira,
+# e la Privacy Policy promette che nessuna supera MaxDays giorni (il deploy avvisa se manca):
+#   0 3 * * * cd /percorso/progetto && ./scripts/backup.sh >> backups/backup.log 2>&1
 #
 # Ripristino di un volume da un archivio (ESEMPIO, sovrascrive i dati!):
 #   docker run --rm -v <progetto>_uploads-data:/data -v "$PWD/backups":/b alpine:3.22 \
 #     sh -c 'rm -rf /data/* && tar xzf /b/uploads-data-AAAAmmGG-HHMMSS.tar.gz -C /data'
+# Lo stesso per lo storico delle policy, a frontend fermo: <progetto>_policy-tracking e policy-tracking-AAAAmmGG-HHMMSS.tar.gz.
 # =============================================================================
 
 set -euo pipefail
 
+usage() { sed -n '3,36p' "$0" | sed 's/^# \{0,1\}//'; }
+
+# I volumi da copiare: tutti, o quelli nominati sulla riga di comando (il deploy copia quelli del lato che pubblica).
+ALL_VOLUMES=(uploads-data db-data policy-tracking)
+VOLUMES=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --help|-h) usage; exit 0 ;;
+        uploads-data|db-data|policy-tracking) VOLUMES+=("$1"); shift ;;
+        *) echo "  ERR argomento sconosciuto: $1 (volumi: ${ALL_VOLUMES[*]})" >&2; echo >&2; usage >&2; exit 2 ;;
+    esac
+done
+(( ${#VOLUMES[@]} > 0 )) || VOLUMES=("${ALL_VOLUMES[@]}")
+
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
-# Quante copie tenere: la variabile RETENTION, altrimenti Backup.Retention della configurazione (la stessa fonte
-# che la Privacy Policy scrive nella sezione "Copie di sicurezza"), altrimenti 14. Risolta dopo la lettura del progetto.
-RETENTION="${RETENTION:-}"
 
-if [[ -t 1 ]]; then
-    BOLD='\033[1m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; RED='\033[0;31m'; RESET='\033[0m'
-else
-    BOLD=''; GREEN=''; YELLOW=''; RED=''; RESET=''
-fi
-ok()   { echo -e "  ${GREEN}OK${RESET} $*"; }
-warn() { echo -e "  ${YELLOW}WARN${RESET} $*"; }
+# Gli archivi contengono dati personali (account, file caricati), e la configurazione letta sotto i segreti: tutto
+# quello che lo script scrive è leggibile solo dal proprietario.
+umask 077
 
-command -v docker >/dev/null 2>&1 || { echo -e "  ${RED}ERR${RESET} Docker non trovato" >&2; exit 1; }
-command -v node   >/dev/null 2>&1 || { echo -e "  ${RED}ERR${RESET} Node.js non trovato (serve per leggere il nome progetto)" >&2; exit 1; }
-[[ -f global-settings.json ]] || { echo -e "  ${RED}ERR${RESET} global-settings.json non trovato (esegui dalla root del progetto)" >&2; exit 1; }
-
-# Nome del progetto Docker (i volumi sono prefissati con lui): lo stesso del deploy, da br1-config.sh, che
-# conta anche deploy-istanza del .local. La libreria sta in scripts/lib/ dalla radice del progetto, sia nel
-# repo (questo script in scripts/) sia nel deploy bundle (questo script alla radice).
+# Messaggi e lettura della configurazione: le librerie stanno in scripts/lib/ dalla radice del progetto, sia nel repo
+# (questo script in scripts/) sia nel deploy bundle (questo script alla radice).
 _root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 while [[ "$_root" != "/" && ! -f "$_root/docker-compose.yml" ]]; do _root="$(dirname "$_root")"; done
-[[ -f "$_root/scripts/lib/br1-config.sh" ]] || { echo -e "  ${RED}ERR${RESET} scripts/lib/br1-config.sh non trovato (serve per il nome del progetto)" >&2; exit 1; }
+if [[ ! -f "$_root/scripts/lib/log.sh" || ! -f "$_root/scripts/lib/br1-config.sh" ]]; then
+    echo "  ERR scripts/lib/log.sh o scripts/lib/br1-config.sh non trovato (servono per il nome del progetto)" >&2
+    exit 1
+fi
+# shellcheck source=scripts/lib/log.sh
+source "$_root/scripts/lib/log.sh"
 # shellcheck source=scripts/lib/br1-config.sh
 source "$_root/scripts/lib/br1-config.sh"
-PROJ="$(br1_compose_project_name)" || { echo -e "  ${RED}ERR${RESET} Impossibile derivare il nome del progetto Docker" >&2; exit 1; }
-[[ -n "$PROJ" ]] || { echo -e "  ${RED}ERR${RESET} Impossibile derivare il nome del progetto Docker" >&2; exit 1; }
 
-# Backup.Retention dalla configurazione effettiva: il file montato dall'ultimo deploy se c'è, altrimenti
-# global-settings.json con sopra il .local (stessa precedenza di br1_load_config).
-if [[ -z "$RETENTION" ]]; then
-    RETENTION="$(node --input-type=module --eval "
-import { readFileSync, existsSync } from 'fs';
-const read = f => existsSync(f) ? JSON.parse(readFileSync(f, 'utf-8')) : {};
-const eff = '.br1-settings.effective.json';
-const r = existsSync(eff)
-    ? read(eff).Backup?.Retention
-    : (read('global-settings.local.json').Backup?.Retention ?? read('global-settings.json').Backup?.Retention);
-process.stdout.write(Number.isInteger(r) ? String(r) : '14');
-")"
+command -v docker >/dev/null 2>&1 || die "Docker non trovato"
+command -v node   >/dev/null 2>&1 || die "Node.js non trovato (serve per leggere il nome progetto)"
+[[ -f global-settings.json ]] || die "global-settings.json non trovato (esegui dalla root del progetto)"
+
+# Nome del progetto Docker (i volumi sono prefissati con lui): lo stesso del deploy (br1_compose_project_name), che
+# conta anche deploy-istanza del .local.
+PROJ="$(br1_compose_project_name)" || die "Impossibile derivare il nome del progetto Docker"
+[[ -n "$PROJ" ]] || die "Impossibile derivare il nome del progetto Docker"
+
+# Le variabili RETENTION e MAX_DAYS non contano: la conservazione la dice solo Backup di global-settings, come nella Privacy Policy.
+# Un cron che le imposta lo sa da qui, invece di credere che valgano.
+for _v in RETENTION MAX_DAYS; do
+    [[ -z "${!_v+x}" ]] || warn "${_v} dall'ambiente ignorata: copie ed età massima le dice solo Backup in global-settings(.local).json."
+done
+unset RETENTION MAX_DAYS
+
+# Backup.Retention e Backup.MaxDays letti come li legge il deploy (br1_load_config: global-settings.json con sopra il
+# .local, fuso in profondità, e validato: interi da 1 a 3650), in un file temporaneo tolto all'uscita: il file montato in
+# produzione non si tocca.
+_cfg="$(mktemp)"
+trap 'rm -f "$_cfg"' EXIT
+br1_load_config "$(br1_native_path "$_cfg")" || die "Lettura di global-settings(.local).json fallita (vedi sopra)"
+RETENTION="${BR1_BACKUP_RETENTION:-}"
+MAX_DAYS="${BR1_BACKUP_MAX_DAYS:-}"
+[[ -n "$RETENTION" ]] || die "Backup non dichiarato in global-settings.json (\"Backup\": { \"Retention\": 14, \"MaxDays\": 30 }): nessuna conservazione dichiarata, quindi nessuna copia. Dichiaralo (la Privacy Policy lo scrive) e rilancia."
+# Già validati da br1_load_config (interi da 1 a 3650): un controllo in più, perché qui decidono cosa si cancella.
+[[ "$RETENTION" =~ ^[1-9][0-9]*$ ]] || die "Backup.Retention=${RETENTION} non è un numero intero positivo"
+[[ -z "$MAX_DAYS" || "$MAX_DAYS" =~ ^[1-9][0-9]*$ ]] || die "Backup.MaxDays=${MAX_DAYS} non è un numero intero positivo di giorni"
+
+# Una cartella che c'è già (magari indicata da chi lancia, condivisa con altro) tiene i suoi permessi: gli
+# archivi sono comunque 0600 per l'umask.
+if [[ ! -d "$BACKUP_DIR" ]]; then
+    mkdir -p "$BACKUP_DIR"
+    chmod 700 "$BACKUP_DIR"
 fi
-
-# Minimo 1: con RETENTION=0 `tail -n +1` includerebbe anche l'archivio appena creato in questo stesso
-# run fra i "vecchi da eliminare" — lo script cancellerebbe il backup che ha appena fatto, stampando
-# comunque "Backup completato" (nessun archivio resterebbe sul disco). Non esiste un modo sensato per
-# "nessuna retention" che non sia "nessun backup", quindi il minimo utile è 1.
-if (( RETENTION < 1 )); then
-    warn "RETENTION=${RETENTION} non valido (cancellerebbe anche il backup appena creato) — forzato a 1."
-    RETENTION=1
-fi
-
-# Gli archivi contengono dati personali (account, file caricati): cartella e archivi leggibili solo dal proprietario.
-umask 077
-mkdir -p "$BACKUP_DIR"
-chmod 700 "$BACKUP_DIR"
 # Il tar gira come root nel container: l'archivio passa all'utente che lancia lo script. Con Docker rootless
 # il root del container è già quell'utente, e un chown lo sposterebbe su un id della sua sotto-mappa.
 HOST_UID="$(id -u)"; HOST_GID="$(id -g)"
 if docker info -f '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless; then HOST_UID=""; HOST_GID=""; fi
 STAMP="$(date +%Y%m%d-%H%M%S)"
 
+# L'elenco dei volumi, chiesto una volta: se Docker non risponde (demone fermo, utente fuori dal gruppo docker) lo
+# script si ferma qui, invece di prendere ogni volume per inesistente e uscire senza copie e senza errore.
+_volumes_err="$(mktemp)"
+trap 'rm -f "$_cfg" "$_volumes_err"' EXIT
+existing_volumes="$(docker volume ls -q 2>"$_volumes_err")" \
+    || die "Docker non risponde (demone fermo, o l'utente $(id -un 2>/dev/null || echo corrente) non può usarlo?): nessuna copia fatta. $(head -n 1 "$_volumes_err")"
+
 echo
 echo -e "${BOLD}Backup volumi del progetto '${PROJ}' → ${BACKUP_DIR}${RESET}"
 
 backed_up=0
-for vol_suffix in uploads-data db-data; do
+missing=0
+# I dati del progetto (uploads-data, db-data) e lo storico delle policy (policy-tracking): un archivio per volume, quindi lo
+# storico delle policy resta separato dai dati del progetto, con la stessa rotazione (Retention, MaxDays).
+for vol_suffix in "${VOLUMES[@]}"; do
     vol="${PROJ}_${vol_suffix}"
 
-    if ! docker volume inspect "$vol" >/dev/null 2>&1; then
-        warn "Volume ${vol} inesistente — saltato (nessun dato ancora?)"
+    if ! grep -Fxq -- "$vol" <<< "$existing_volumes"; then
+        # Un volume mai esistito (primo deploy, lato mai pubblicato) si salta. Se invece ne esistono già copie, prima
+        # c'era: il progetto Docker ha cambiato nome o il volume è stato rimosso, e uscire con 0 nasconderebbe che da
+        # oggi non si copia più niente.
+        if compgen -G "${BACKUP_DIR}/${vol_suffix}-*.tar.gz" >/dev/null; then
+            fail "Volume ${vol} inesistente, ma in ${BACKUP_DIR} ci sono già sue copie: il progetto Docker ha cambiato nome (project.name, deploy-istanza) o il volume è stato rimosso. Nessuna copia fatta."
+            missing=$((missing + 1))
+        else
+            warn "Volume ${vol} inesistente — saltato (nessun dato ancora?)"
+        fi
         continue
     fi
 
@@ -103,14 +148,14 @@ for vol_suffix in uploads-data db-data; do
     # passa dall'API di backup di SQLite (`.backup`, connessione in sola lettura, attesa se è occupato) e il
     # resto del volume si copia. SQLite in WAL vuole scrivere accanto al database i suoi file di appoggio:
     # volume montato in scrittura, sqlite3 con l'utente proprietario dei dati (quello del backend), così
-    # nessun file nasce di root. Su `db-data` sqlite e su-exec si scaricano da alpine a ogni backup.
+    # nessun file nasce di root. sqlite e su-exec si scaricano da alpine solo se nel volume c'è un database SQLite:
+    # senza, il backup di `db-data` non ha bisogno della rete.
     mount="${vol}:/data:ro"
     snapshot='set -e; umask 077; tar czf "/backup/$1" -C /data .; [ -z "$HOST_UID" ] || chown "$HOST_UID:$HOST_GID" "/backup/$1"'
     if [[ "$vol_suffix" == "db-data" ]]; then
         mount="${vol}:/data"
         snapshot='set -e
 umask 077
-apk add --no-cache -q sqlite su-exec >/dev/null
 owner="$(stat -c %u:%g /data)"
 mkdir -p /snap
 chown "$owner" /snap
@@ -119,6 +164,7 @@ find . -type f ! -name "*-journal" ! -name "*-wal" ! -name "*-shm" | while IFS= 
     mkdir -p "/snap/$(dirname "$f")"
     chown "$owner" "/snap/$(dirname "$f")"
     if [ "$(head -c 15 "$f")" = "SQLite format 3" ]; then
+        command -v sqlite3 >/dev/null || apk add --no-cache -q sqlite su-exec >/dev/null
         su-exec "$owner" sqlite3 "file:$f?mode=ro" ".timeout 10000" ".backup /snap/$f"
     else
         cp -p "$f" "/snap/$f"
@@ -141,8 +187,7 @@ tar czf "/backup/$1" -C /snap .
         ok "Creato $(basename "$archive") ($(du -h "$archive" 2>/dev/null | cut -f1))"
         backed_up=$((backed_up + 1))
     else
-        echo -e "  ${RED}ERR${RESET} Backup del volume ${vol} fallito" >&2
-        exit 1
+        die "Backup del volume ${vol} fallito"
     fi
 
     # Retention: tiene i RETENTION archivi più recenti di questo volume, elimina i più vecchi.
@@ -150,11 +195,24 @@ tar czf "/backup/$1" -C /snap .
     for f in "${old[@]}"; do
         [[ -n "$f" ]] && rm -f "$f" && echo "    rimosso vecchio backup: $(basename "$f")"
     done
+    # Età massima: anche sotto il numero di copie, un archivio più vecchio di MAX_DAYS giorni se ne va. È il tempo entro
+    # cui un dato cancellato dal sito (un account, un file) sparisce anche dalle copie: con pochi deploy e senza cron,
+    # il solo conteggio lo terrebbe per sempre. Vale a ogni esecuzione, quindi serve un backup periodico (cron): il
+    # deploy avvisa se nel crontab manca (br1_backup_schedule_warnings).
+    if [[ -n "$MAX_DAYS" ]]; then
+        while IFS= read -r f; do
+            [[ -n "$f" ]] && rm -f "$f" && echo "    rimosso backup più vecchio di ${MAX_DAYS} giorni: $(basename "$f")"
+        done < <(find "$BACKUP_DIR" -maxdepth 1 -type f -name "${vol_suffix}-*.tar.gz" -mmin +$((MAX_DAYS * 1440)) 2>/dev/null || true)
+    fi
 done
 
 echo
+if (( backed_up > 0 )); then
+    ok "Backup completato (${backed_up} volume/i). Retention: ultimi ${RETENTION}${MAX_DAYS:+, al massimo ${MAX_DAYS} giorni}."
+fi
+if (( missing > 0 )); then
+    die "${missing} volume/i con copie precedenti non trovato/i (vedi sopra): backup incompleto."
+fi
 if (( backed_up == 0 )); then
     warn "Nessun volume di dati trovato — niente di cui fare backup."
-else
-    ok "Backup completato (${backed_up} volume/i). Retention: ultimi ${RETENTION}."
 fi

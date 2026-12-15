@@ -50,7 +50,7 @@
       "properties": {
         "hostname": {
           "type": "string",
-          "description": "Dominio pubblico del sito senza schema (es. 'miodominio.it'). Usato per FRONTEND_BASE_URL, NG_ALLOWED_HOSTS e per derivare Security.CorsOrigins. Se vuoto, il frontend Node SSR accetta solo gli host locali (localhost, 127.0.0.1, [::1]): fail-closed, così in produzione senza hostname il traffico reale viene rifiutato (421) invece di accettare qualsiasi Host. Valorizzarlo (o impostare NG_ALLOWED_HOSTS) per servire il dominio reale.",
+          "description": "Dominio pubblico del sito senza schema (es. 'miodominio.it'). Usato per FRONTEND_BASE_URL e NG_ALLOWED_HOSTS (Security.CorsOrigins resta a parte, non ne deriva). Se vuoto, il frontend Node SSR accetta solo gli host locali (localhost, 127.0.0.1, [::1]): fail-closed, così in produzione senza hostname il traffico reale viene rifiutato (421) invece di accettare qualsiasi Host. Valorizzarlo (o impostare NG_ALLOWED_HOSTS) per servire il dominio reale.",
           "examples": ["", "miodominio.it", "www.miodominio.it"]
         },
         "port": {
@@ -120,7 +120,7 @@
       "description": "Funzioni opzionali dell'Engine accese dal progetto. Committato e senza segreti; voce assente = spenta. Il flag è l'interruttore, la configurazione in global-settings.local.json il requisito: configurazione presente con flag spento = funzione spenta, flag acceso senza configurazione = il backend non parte. Ogni flag vale per frontend e backend insieme: il frontend lo legge a compilazione (login, navbar, sezioni della Privacy Policy), il backend all'avvio (endpoint di login, invio email, segnalazione errori). Valori: true o false senza virgolette; qualunque altra forma ferma il build. Solo in questo file: né in global-settings.local.json né in variabili d'ambiente.",
       "additionalProperties": false,
       "properties": {
-        "Login": { "type": "boolean", "default": false, "description": "Login riservato (amministratori): la pagina indicata da loginPage in site.ts esiste ma non è linkata in navbar, e la Privacy Policy non ne parla. Richiede Security.Token.SecretKey." },
+        "Login": { "type": "boolean", "default": false, "description": "Login riservato (amministratori): la pagina indicata da slot.login in site.ts esiste ma non è linkata in navbar, e la Privacy Policy non ne parla. Richiede Security.Token.SecretKey." },
         "PublicLogin": { "type": "boolean", "default": false, "description": "Login pubblico: link di login in navbar e sezione dedicata nella Privacy Policy. Vince su Login, che non serve accendere. Richiede Security.Token.SecretKey." },
         "Mail": { "type": "boolean", "default": false, "description": "Invio email. Richiede Mail.Host e Mail.FromAddress. Accende la sezione dedicata della Privacy Policy." },
         "ErrorReporting": { "type": "boolean", "default": false, "description": "Segnalazione errori via webhook. Richiede ErrorReporting.WebhookUrl. Accende la sezione dedicata della Privacy Policy." },
@@ -160,7 +160,7 @@
             },
             "RateLimiting": {
               "type": "object",
-              "description": "Rate limiting delle API: soglia globale (per IP), soglia dedicata al login (POST /auth/login) e stream di notifiche aperti insieme per IP.",
+              "description": "Rate limiting delle API: soglia globale (per IP), soglie dedicate al login (POST /auth/login) e alle segnalazioni d'errore dal browser, e stream di notifiche aperti insieme per IP.",
               "additionalProperties": false,
               "properties": {
                 "Enabled": {
@@ -186,6 +186,15 @@
                     "WindowSeconds": { "type": "integer", "description": "Durata della finestra, in secondi.", "default": 60, "minimum": 1 }
                   }
                 },
+                "ClientErrors": {
+                  "type": "object",
+                  "description": "Limite sulle segnalazioni d'errore dal browser (POST /diagnostics/ui-fault), partizionato per IP client: anonime, e ognuna diventa un messaggio nel canale degli alert.",
+                  "additionalProperties": false,
+                  "properties": {
+                    "PermitLimit": { "type": "integer", "description": "Richieste ammesse per finestra.", "default": 10, "minimum": 1 },
+                    "WindowSeconds": { "type": "integer", "description": "Durata della finestra, in secondi.", "default": 60, "minimum": 1 }
+                  }
+                },
                 "StreamConnections": {
                   "type": "integer",
                   "description": "Stream delle notifiche (GET /notifications/stream) aperti insieme da uno stesso IP client, uno per scheda: oltre, 429.",
@@ -204,7 +213,7 @@
         },
         "BehindProxy": {
           "type": "boolean",
-          "description": "Indica se il sito è dietro un reverse proxy (es. nginx, Cloudflare). Se true, il server Node si fida degli X-Forwarded-* delle reti private e le porte pubblicate di default si legano a 127.0.0.1. Il backend legge sempre l'IP del visitatore dal server Node del progetto; da un proxy dell'host verso la porta pubblicata del backend solo se è true. Impostare a true quando si usa frontend.hostname.",
+          "description": "Indica se il sito è dietro un reverse proxy (es. nginx, Cloudflare). Se true, il server Node si fida degli X-Forwarded-* delle reti private. Non cambia l'indirizzo delle porte pubblicate (di default 0.0.0.0, anche dietro un proxy): per legarle a 127.0.0.1 si imposta frontend.bind / backend.bind. Il backend legge sempre l'IP del visitatore dal server Node del progetto; da un proxy dell'host verso la porta pubblicata del backend solo se è true. Impostare a true quando si usa frontend.hostname.",
           "default": false
         },
         "Token": {
@@ -301,18 +310,9 @@
         }
       }
     },
-    "Backup": {
-      "type": "object",
-      "description": "Copie di sicurezza dei dati del sito (volumi Docker uploads-data e db-data), fatte da scripts/backup.sh. Una sola fonte: lo script usa Retention come numero di copie da tenere (se non lo passi con la variabile RETENTION) e la Privacy Policy la scrive nella sezione 'Copie di sicurezza'. Dichiararlo ATTIVA il backup: deploy.sh e deploy-release.sh lanciano scripts/backup.sh prima di pubblicare il backend (un backup fallito ferma il rilascio; al primo deploy i volumi non esistono e vengono saltati). Assente = nessun backup nel deploy e nessuna frase nella Privacy Policy: la policy non dichiara ciò che il deploy non fa. Per copie periodiche, oltre a quella di ogni deploy, lancia scripts/backup.sh da cron. Committabile, senza segreti.",
-      "additionalProperties": false,
-      "required": ["Retention"],
-      "properties": {
-        "Retention": { "type": "integer", "minimum": 1, "maximum": 3650, "description": "Quante copie restano (le più vecchie vengono cancellate). È un conteggio, non giorni: con una copia al giorno sono i giorni.", "examples": [14] }
-      }
-    },
     "Media": {
       "type": "object",
-      "description": "Qualità della variante web-ottimizzata di un blob immagine (EngineBlobController.webopt). Le DIMENSIONI richiedibili non sono qui: sono una whitelist fissa dell'Engine (`ALLOWED_WIDTHS` in `frontend/src/app/core/engine/asset-config.ts`, rispecchiata lato C# in `EngineBlobController.AllowedWebOptSizes`) — non una scelta per-progetto, sono le stesse larghezze per qualunque sito.",
+      "description": "Qualità e cache della variante web-ottimizzata di un blob immagine (EngineBlobController.webopt). Le DIMENSIONI richiedibili non sono qui: sono una whitelist fissa dell'Engine (`ALLOWED_WIDTHS` in `frontend/src/app/core/engine/asset-config.ts`, rispecchiata lato C# in `EngineBlobController.AllowedWebOptSizes`) — non una scelta per-progetto, sono le stesse larghezze per qualunque sito.",
       "additionalProperties": false,
       "properties": {
         "WebOptQuality": {
@@ -321,6 +321,12 @@
           "minimum": 1,
           "maximum": 100,
           "default": 85
+        },
+        "WebOptCacheMaxMb": {
+          "type": "integer",
+          "description": "Tetto in MB della cache in memoria delle varianti web-ottimizzate già calcolate (GET /blob/{slug}?webopt=true): oltre, le meno usate escono. Si può dare anche come variabile d'ambiente Media__WebOptCacheMaxMb.",
+          "minimum": 1,
+          "default": 500
         }
       }
     },
@@ -342,6 +348,28 @@
           "minimum": 1,
           "maximum": 300,
           "default": 5
+        }
+      }
+    },
+    "Backup": {
+      "type": "object",
+      "description": "Copie di sicurezza dei dati del sito (volumi Docker uploads-data, db-data e policy-tracking), fatte da scripts/backup.sh. Una sola fonte: lo script usa Retention come numero di copie da tenere e MaxDays come loro età massima (nessuna variabile d'ambiente li cambia; senza Backup lo script si ferma e non fa copie) e la Privacy Policy la scrive nella sezione 'Copie di sicurezza'. Dichiararlo ATTIVA il backup: deploy.sh e deploy-release.sh lanciano scripts/backup.sh prima di pubblicare, sui volumi del lato pubblicato (un backup fallito ferma il rilascio; al primo deploy i volumi non esistono e vengono saltati). Assente = nessun backup nel deploy e nessuna frase nella Privacy Policy: la policy non dichiara ciò che il deploy non fa. Per copie periodiche, oltre a quella di ogni deploy, lancia scripts/backup.sh da cron: con MaxDays è richiesto, e il deploy avvisa se nel crontab manca. Committabile in global-settings.json, senza segreti; un server può cambiarlo in global-settings.local.json. Si scrive Backup, con queste maiuscole: il deploy e il frontend rifiutano un'altra grafia.",
+      "additionalProperties": false,
+      "required": ["Retention"],
+      "properties": {
+        "Retention": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3650,
+          "description": "Quante copie restano (le più vecchie vengono cancellate). È un conteggio, non giorni: con una copia al giorno sono i giorni.",
+          "examples": [14]
+        },
+        "MaxDays": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3650,
+          "description": "Età massima di una copia, in giorni: a ogni esecuzione di scripts/backup.sh le copie più vecchie vengono cancellate anche se sono meno di Retention. È il tempo entro cui un dato cancellato dal sito (un account, un file caricato) sparisce anche dalle copie, e la Privacy Policy lo scrive. Vale a ogni esecuzione di backup.sh, quindi richiede il backup periodico da cron (il deploy avvisa se manca, o se c'è già una copia più vecchia). Assente = conta solo Retention.",
+          "examples": [30]
         }
       }
     },

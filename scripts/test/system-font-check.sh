@@ -20,11 +20,8 @@
 
 set -euo pipefail
 
-if [[ -t 1 ]]; then
-    GREEN='\033[0;32m'; RED='\033[0;31m'; RESET='\033[0m'
-else
-    GREEN=''; RED=''; RESET=''
-fi
+# shellcheck source=scripts/lib/log.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/log.sh"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FRONTEND_DIR="${SCRIPT_DIR}/../../frontend"
@@ -33,12 +30,12 @@ NG_BIN="${FRONTEND_DIR}/node_modules/@angular/cli/bin/ng.js"
 source "${SCRIPT_DIR}/../lib/gh-summary.sh"
 
 if ! command -v node >/dev/null 2>&1; then
-    echo "  WARN Node.js non trovato — test endpoint system-font saltati"
+    warn "Node.js non trovato — test endpoint system-font saltati"
     exit 2
 fi
 
 if [[ ! -f "$NG_BIN" ]]; then
-    echo "  WARN Angular CLI non installato localmente (npm ci --include=dev mancante) — test saltati"
+    warn "Angular CLI non installato localmente (npm ci --include=dev mancante) — test saltati"
     exit 2
 fi
 
@@ -46,19 +43,18 @@ cd "$FRONTEND_DIR"
 
 # Il binario ng salta i pre-hook npm: il tema Sass (generated/_theme.scss) e gli statici si generano qui.
 if ! npm run --silent generate:statics; then
-    echo -e "  ${RED}ERR${RESET} generate:statics fallito" >&2
-    exit 1
+    die "generate:statics fallito"
 fi
 
 TEST_LOG="$(mktemp)"
 trap 'rm -f "$TEST_LOG"' EXIT
 
 if node "$NG_BIN" test 2>&1 | tee "$TEST_LOG"; then
-    echo -e "  ${GREEN}OK${RESET} Test endpoint system-font superati"
+    ok "Test endpoint system-font superati"
     gh_summary_append "### 🔤 Endpoint system-font (Vitest)
 ✅ Test superati"
 else
-    echo -e "  ${RED}ERR${RESET} Uno o più test endpoint system-font falliti" >&2
+    fail "Uno o più test endpoint system-font falliti"
     gh_summary_append "### 🔤 Endpoint system-font (Vitest)
 ❌ Uno o più test falliti
 

@@ -24,6 +24,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
+# shellcheck source=scripts/lib/log.sh
+source "${ROOT}/scripts/lib/log.sh"
 
 NO_CACHE=false
 DOWN_AFTER=false
@@ -36,24 +38,16 @@ while [[ $# -gt 0 ]]; do
         --down-after) DOWN_AFTER=true; shift ;;
         --public-host) PUBLIC_HOST="$2"; shift 2 ;;
         --public-port) PUBLIC_PORT="$2"; shift 2 ;;
-        *) echo "  WARN opzione sconosciuta ignorata: $1" >&2; shift ;;
+        *) warn "opzione sconosciuta ignorata: $1" >&2; shift ;;
     esac
 done
 
-if [[ -t 1 ]]; then
-    BOLD='\033[1m'; GREEN='\033[0;32m'; RED='\033[0;31m'; RESET='\033[0m'
-else
-    BOLD=''; GREEN=''; RED=''; RESET=''
-fi
-info() { echo -e "  ${BOLD}[info]${RESET} $*"; }
-ok()   { echo -e "  ${GREEN}OK${RESET} $*"; }
-
-command -v docker >/dev/null 2>&1 || { echo -e "  ${RED}ERR${RESET} Docker non trovato" >&2; exit 1; }
-command -v node >/dev/null 2>&1 || { echo -e "  ${RED}ERR${RESET} Node.js non trovato" >&2; exit 1; }
+command -v docker >/dev/null 2>&1 || die "Docker non trovato"
+command -v node >/dev/null 2>&1 || die "Node.js non trovato"
 
 # shellcheck source=scripts/lib/br1-config.sh
 source "${ROOT}/scripts/lib/br1-config.sh"
-br1_load_config || { echo -e "  ${RED}ERR${RESET} Lettura/merge della config fallito" >&2; exit 1; }
+br1_load_config || die "Lettura/merge della config fallito"
 
 compose_files=(-f docker-compose.yml)
 [[ "${EXPOSE_BACKEND:-no}" == "yes" && -f docker-compose.backend-exposed.yml ]] && compose_files+=(-f docker-compose.backend-exposed.yml)
@@ -102,7 +96,7 @@ done
 if [[ "${status:-}" == "200" ]]; then
     ok "Proxy pubblico raggiungibile (HTTP 200)"
 else
-    echo -e "  ${RED}ERR${RESET} Il proxy pubblico non risponde su /health" >&2
+    fail "Il proxy pubblico non risponde su /health"
     compose_test logs --tail 20
     exit 1
 fi

@@ -31,13 +31,15 @@ Prima di scrivere codice, ti preghiamo di leggere le guide di sviluppo interne:
 
 I controlli girano in due posti: la **CI** a ogni push/PR (il gate ufficiale) e, **on-demand in locale**, `./scripts/test/run-all.sh` dalla root (l'audit live Pa11y/Lighthouse gira solo se è attivo un server da testare).
 
-**In CI** (`.github/workflows/`) ogni push e pull request esegue questi job:
+**In CI** (`.github/workflows/controlli-automatici.yml`) i push al branch di default e a `fix/**` e le pull request verso il branch di default eseguono questi job, ciascuno solo se la sua parte è toccata (l'elenco dei singoli controlli, con cosa verifica ognuno, è la tabella «Test Suite Automatica» del [README](../README.md)):
 
-- **Compila backend** — `dotnet build` Release + scan dei pacchetti NuGet vulnerabili (`dotnet list package --vulnerable`)
-- **Compila frontend** — `npm audit` (blocca solo su critical, prod), ESLint, type-check, dipendenze circolari, generazione asset statici/icone, build di produzione Angular
-- **Completezza i18n** — simmetria delle chiavi di traduzione tra tutte le lingue
+- **Backend** — `dotnet build` Release + scan dei pacchetti NuGet vulnerabili (`dotnet list package --vulnerable --include-transitive`, blocca solo su critical)
+- **Frontend** — `npm audit` (blocca solo su critical, prod), generazione asset statici, seed allineato a `global-settings.json`, ESLint, type-check, dipendenze circolari, ruoli allineati fra backend e frontend, larghezze webopt allineate fra backend e frontend, endpoint system-font, invarianti SiteBuilder, motore colore e og:image su ogni preset, icone, tipi allineati a `global-settings.schema.json`
+- **Catalogo font** — ogni `SystemFont` si installa nel container con la famiglia, il peso e lo stile attesi
+- **i18n** — simmetria delle chiavi di traduzione tra tutte le lingue
+- **Script** — sintassi di ogni script di `scripts/` e di `setup.mjs` (`bash -n`, `node --check`), senza eseguirli
 - **Sicurezza (gitleaks)** — secret scanning del repo (solo in CI)
-- **Test live** — alza lo stack dietro reverse proxy (`public-test.sh`) ed esegue l'audit Pa11y + Lighthouse su un browser condiviso (`live-test.sh`, dipende da backend + frontend verdi)
+- **Audit live** — sul branch di default e sulle pull request: alza lo stack dietro reverse proxy (`public-test.sh`), esegue l'audit Pa11y + Lighthouse (`live-test.sh`) , l'accessibilità live in tema chiaro e scuro (`a11y-check.sh`) e la prima visita senza consenso (`consent-network-check.sh`: nessuna richiesta a host dichiarati a consenso); dipende da backend + frontend verdi
 - **CodeQL** (workflow separato, `CodeQL.yml`) — analisi statica di sicurezza su frontend e backend, risultati nel tab Security → Code scanning
 
 ## Segnalazioni di Problemi e Bug

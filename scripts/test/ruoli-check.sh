@@ -19,26 +19,21 @@
 
 set -euo pipefail
 
-if [[ -t 1 ]]; then
-    GREEN='\033[0;32m'; RED='\033[0;31m'; RESET='\033[0m'
-else
-    GREEN=''; RED=''; RESET=''
-fi
+# shellcheck source=scripts/lib/log.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/log.sh"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/lib/gh-summary.sh
 source "${SCRIPT_DIR}/../lib/gh-summary.sh"
 
 if ! command -v node >/dev/null 2>&1; then
-    echo "  WARN Node.js non trovato — controllo ruoli saltato"
+    warn "Node.js non trovato — controllo ruoli saltato"
     exit 2
 fi
 
 ROOT="${SCRIPT_DIR}/../.."
-# Su Git Bash/Windows Node.js è il binario Win32: vuole C:/Users/..., non /c/Users/...
-if node -e "process.exit(process.platform==='win32'?0:1)" 2>/dev/null && command -v cygpath >/dev/null 2>&1; then
-    ROOT="$(cygpath -m "$ROOT")"
-fi
+# Su Git Bash/Windows Node.js è il binario Win32: vuole C:/Users/..., non /c/Users/... (br1_native_path, log.sh).
+ROOT="$(br1_native_path "$ROOT")"
 
 RUOLI_LOG="$(mktemp)"
 trap 'rm -f "$RUOLI_LOG"' EXIT
@@ -71,13 +66,13 @@ code=${PIPESTATUS[0]}
 set -e
 
 if [[ $code -eq 0 ]]; then
-    echo -e "  ${GREEN}OK${RESET} Ruoli di backend e frontend allineati"
+    ok "Ruoli di backend e frontend allineati"
     gh_summary_append "### 🔑 Ruoli backend / frontend
 ✅ Allineati"
     exit 0
 fi
 
-echo -e "  ${RED}ERR${RESET} Ruoli diversi fra backend/Models/Ruoli.cs e frontend/src/app/core/dto/session.dto.ts" >&2
+fail "Ruoli diversi fra backend/Models/Ruoli.cs e frontend/src/app/core/dto/session.dto.ts"
 gh_summary_append "### 🔑 Ruoli backend / frontend
 ❌ Nomi o valori diversi fra i due lati
 

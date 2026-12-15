@@ -1,6 +1,4 @@
-# Volume di dati a runtime (SQLite di AppDbContext): ignora tutto il contenuto della cartella,
-# versiona solo la cartella stessa (tramite questo file). Separata da uploads/ apposta: lo sweep
-# degli orfani in AppBlobStore enumera SOLO uploads/, così non rischia mai di cancellare app.db
-# (o i suoi sidecar -wal/-shm) scambiandolo per un blob non censito.
+# Dati a runtime del progetto (nel container il volume db-data, /app/db): un database SQLite e i suoi file -wal/-shm.
+# Si ignora tutto il contenuto e si versiona solo la cartella, tramite questo file.
 *
 !.gitignore

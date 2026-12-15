@@ -40,7 +40,7 @@ export interface GlobalSettings {
    */
   frontend?: {
     /**
-     * Dominio pubblico del sito senza schema (es. 'miodominio.it'). Usato per FRONTEND_BASE_URL, NG_ALLOWED_HOSTS e per derivare Security.CorsOrigins. Se vuoto, il frontend Node SSR accetta solo gli host locali (localhost, 127.0.0.1, [::1]): fail-closed, così in produzione senza hostname il traffico reale viene rifiutato (421) invece di accettare qualsiasi Host. Valorizzarlo (o impostare NG_ALLOWED_HOSTS) per servire il dominio reale.
+     * Dominio pubblico del sito senza schema (es. 'miodominio.it'). Usato per FRONTEND_BASE_URL e NG_ALLOWED_HOSTS (Security.CorsOrigins resta a parte, non ne deriva). Se vuoto, il frontend Node SSR accetta solo gli host locali (localhost, 127.0.0.1, [::1]): fail-closed, così in produzione senza hostname il traffico reale viene rifiutato (421) invece di accettare qualsiasi Host. Valorizzarlo (o impostare NG_ALLOWED_HOSTS) per servire il dominio reale.
      */
     hostname?: string;
     /**
@@ -93,7 +93,7 @@ export interface GlobalSettings {
    */
   Features?: {
     /**
-     * Login riservato (amministratori): la pagina indicata da loginPage in site.ts esiste ma non è linkata in navbar, e la Privacy Policy non ne parla. Richiede Security.Token.SecretKey.
+     * Login riservato (amministratori): la pagina indicata da slot.login in site.ts esiste ma non è linkata in navbar, e la Privacy Policy non ne parla. Richiede Security.Token.SecretKey.
      */
     Login?: boolean;
     /**
@@ -137,7 +137,7 @@ export interface GlobalSettings {
        */
       Keys?: [string, ...string[]];
       /**
-       * Rate limiting delle API: soglia globale (per IP), soglia dedicata al login (POST /auth/login) e stream di notifiche aperti insieme per IP.
+       * Rate limiting delle API: soglia globale (per IP), soglie dedicate al login (POST /auth/login) e alle segnalazioni d'errore dal browser, e stream di notifiche aperti insieme per IP.
        */
       RateLimiting?: {
         /**
@@ -171,6 +171,19 @@ export interface GlobalSettings {
           WindowSeconds?: number;
         };
         /**
+         * Limite sulle segnalazioni d'errore dal browser (POST /diagnostics/ui-fault), partizionato per IP client: anonime, e ognuna diventa un messaggio nel canale degli alert.
+         */
+        ClientErrors?: {
+          /**
+           * Richieste ammesse per finestra.
+           */
+          PermitLimit?: number;
+          /**
+           * Durata della finestra, in secondi.
+           */
+          WindowSeconds?: number;
+        };
+        /**
          * Stream delle notifiche (GET /notifications/stream) aperti insieme da uno stesso IP client, uno per scheda: oltre, 429.
          */
         StreamConnections?: number;
@@ -181,7 +194,7 @@ export interface GlobalSettings {
      */
     CorsOrigins?: string[];
     /**
-     * Indica se il sito è dietro un reverse proxy (es. nginx, Cloudflare). Se true, il server Node si fida degli X-Forwarded-* delle reti private e le porte pubblicate di default si legano a 127.0.0.1. Il backend legge sempre l'IP del visitatore dal server Node del progetto; da un proxy dell'host verso la porta pubblicata del backend solo se è true. Impostare a true quando si usa frontend.hostname.
+     * Indica se il sito è dietro un reverse proxy (es. nginx, Cloudflare). Se true, il server Node si fida degli X-Forwarded-* delle reti private. Non cambia l'indirizzo delle porte pubblicate (di default 0.0.0.0, anche dietro un proxy): per legarle a 127.0.0.1 si imposta frontend.bind / backend.bind. Il backend legge sempre l'IP del visitatore dal server Node del progetto; da un proxy dell'host verso la porta pubblicata del backend solo se è true. Impostare a true quando si usa frontend.hostname.
      */
     BehindProxy?: boolean;
     /**
@@ -253,22 +266,17 @@ export interface GlobalSettings {
     WebhookUrl?: string;
   };
   /**
-   * Copie di sicurezza dei dati del sito (volumi Docker uploads-data e db-data), fatte da scripts/backup.sh. Una sola fonte: lo script usa Retention come numero di copie da tenere (se non lo passi con la variabile RETENTION) e la Privacy Policy la scrive nella sezione 'Copie di sicurezza'. Dichiararlo ATTIVA il backup: deploy.sh e deploy-release.sh lanciano scripts/backup.sh prima di pubblicare il backend (un backup fallito ferma il rilascio; al primo deploy i volumi non esistono e vengono saltati). Assente = nessun backup nel deploy e nessuna frase nella Privacy Policy: la policy non dichiara ciò che il deploy non fa. Per copie periodiche, oltre a quella di ogni deploy, lancia scripts/backup.sh da cron. Committabile, senza segreti.
-   */
-  Backup?: {
-    /**
-     * Quante copie restano (le più vecchie vengono cancellate). È un conteggio, non giorni: con una copia al giorno sono i giorni.
-     */
-    Retention: number;
-  };
-  /**
-   * Qualità della variante web-ottimizzata di un blob immagine (EngineBlobController.webopt). Le DIMENSIONI richiedibili non sono qui: sono una whitelist fissa dell'Engine (`ALLOWED_WIDTHS` in `frontend/src/app/core/engine/asset-config.ts`, rispecchiata lato C# in `EngineBlobController.AllowedWebOptSizes`) — non una scelta per-progetto, sono le stesse larghezze per qualunque sito.
+   * Qualità e cache della variante web-ottimizzata di un blob immagine (EngineBlobController.webopt). Le DIMENSIONI richiedibili non sono qui: sono una whitelist fissa dell'Engine (`ALLOWED_WIDTHS` in `frontend/src/app/core/engine/asset-config.ts`, rispecchiata lato C# in `EngineBlobController.AllowedWebOptSizes`) — non una scelta per-progetto, sono le stesse larghezze per qualunque sito.
    */
   Media?: {
     /**
      * Qualità WebP (1-100) della variante web-ottimizzata, per ogni dimensione della whitelist fissa dell'Engine.
      */
     WebOptQuality?: number;
+    /**
+     * Tetto in MB della cache in memoria delle varianti web-ottimizzate già calcolate (GET /blob/{slug}?webopt=true): oltre, le meno usate escono. Si può dare anche come variabile d'ambiente Media__WebOptCacheMaxMb.
+     */
+    WebOptCacheMaxMb?: number;
   };
   /**
    * Canale realtime SSE (EngineNotificationStreamController, `GET /notifications/stream`).
@@ -282,6 +290,19 @@ export interface GlobalSettings {
      * Delay di riconnessione (secondi) suggerito al browser (campo SSE `retry:`).
      */
     ReconnectDelaySeconds?: number;
+  };
+  /**
+   * Copie di sicurezza dei dati del sito (volumi Docker uploads-data, db-data e policy-tracking), fatte da scripts/backup.sh. Una sola fonte: lo script usa Retention come numero di copie da tenere e MaxDays come loro età massima (nessuna variabile d'ambiente li cambia; senza Backup lo script si ferma e non fa copie) e la Privacy Policy la scrive nella sezione 'Copie di sicurezza'. Dichiararlo ATTIVA il backup: deploy.sh e deploy-release.sh lanciano scripts/backup.sh prima di pubblicare, sui volumi del lato pubblicato (un backup fallito ferma il rilascio; al primo deploy i volumi non esistono e vengono saltati). Assente = nessun backup nel deploy e nessuna frase nella Privacy Policy: la policy non dichiara ciò che il deploy non fa. Per copie periodiche, oltre a quella di ogni deploy, lancia scripts/backup.sh da cron: con MaxDays è richiesto, e il deploy avvisa se nel crontab manca. Committabile in global-settings.json, senza segreti; un server può cambiarlo in global-settings.local.json. Si scrive Backup, con queste maiuscole: il deploy e il frontend rifiutano un'altra grafia.
+   */
+  Backup?: {
+    /**
+     * Quante copie restano (le più vecchie vengono cancellate). È un conteggio, non giorni: con una copia al giorno sono i giorni.
+     */
+    Retention: number;
+    /**
+     * Età massima di una copia, in giorni: a ogni esecuzione di scripts/backup.sh le copie più vecchie vengono cancellate anche se sono meno di Retention. È il tempo entro cui un dato cancellato dal sito (un account, un file caricato) sparisce anche dalle copie, e la Privacy Policy lo scrive. Vale a ogni esecuzione di backup.sh, quindi richiede il backup periodico da cron (il deploy avvisa se manca, o se c'è già una copia più vecchia). Assente = conta solo Retention.
+     */
+    MaxDays?: number;
   };
   /**
    * Identità ed estetica MINIMA del sito (committabile, del progetto). Iniettata nel frontend al build via environment.ts. Qui non c'è nessun colore: il brand (`colori.brand`) e tutto il resto dell'aspetto (tono, superfici e pannello, palette, navbar, footer, breadcrumb, movimento, font, og:image, effetto smoke, comportamento per ruolo di pagina) non è un campo di questo file: lo decide il design system attivo (`DesignSystemPreset`), scelto o esteso in site.ts e passato a `shell.designSystem`. `shell` ha solo `designSystem` e `showNotifications`; `isWebApp` è un campo proprio di site.ts; il link di login in navbar lo decide Features.PublicLogin. Il menu di header/footer e l'icona di brand sono dato risolto a runtime in nav.ts.

@@ -7,5 +7,6 @@
     { "tipo": "accessi", "campi": ["ip", "dataOra", "url", "metodo", "stato", "dimensione", "referrer", "userAgent"], "conservazioneGiorni": 35 },
     { "tipo": "errori", "campi": ["ip", "dataOra", "url", "referrer"], "conservazioneGiorni": 77 },
     { "tipo": "applicazione" }
-  ]
+  ],
+  "posta": { "fornitore": "OVH SAS", "paese": "FR" }
 }

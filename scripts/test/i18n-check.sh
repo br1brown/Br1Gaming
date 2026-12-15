@@ -12,23 +12,16 @@
 #
 # Exit code:
 #   0  Tutti i file presenti e chiavi sincronizzate
-#   1  File mancanti, chiavi non allineate, o una chiave scritta nel codice
-#      ('chiave' | translate, translate.translate('chiave')) assente da basic e addon
+#   1  File mancanti, chiavi non allineate, o (con più lingue) una chiave scritta nel codice
+#      ('chiave' | translate, translate.translate('chiave')) assente da basic e addon. Con una
+#      lingua sola quella è solo un avviso: translate() restituisce il testo così com'è.
 #   2  Node.js non disponibile — test saltato
 # =============================================================================
 
 set -euo pipefail
 
-if [[ -t 1 ]]; then
-    BOLD='\033[1m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; RED='\033[0;31m'; RESET='\033[0m'
-else
-    BOLD=''; GREEN=''; YELLOW=''; RED=''; RESET=''
-fi
-
-info() { echo -e "  ${BOLD}[info]${RESET} $*"; }
-ok()   { echo -e "  ${GREEN}OK${RESET} $*"; }
-warn() { echo -e "  ${YELLOW}WARN${RESET} $*"; }
-fail() { echo -e "  ${RED}ERR${RESET} $*" >&2; }
+# shellcheck source=scripts/lib/log.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/log.sh"
 
 if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
     sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
@@ -53,16 +46,11 @@ I18N_LOG="$(mktemp)"
 trap 'rm -f "$I18N_LOG"' EXIT
 exec > >(tee "$I18N_LOG") 2>&1
 
-# Su Git Bash/Windows, Node.js è il binario nativo Win32 e non capisce i path
-# Unix-style /c/Users/... — li converte in C:/Users/... con cygpath -m.
-if node -e "process.exit(process.platform==='win32'?0:1)" 2>/dev/null && command -v cygpath >/dev/null 2>&1; then
-    I18N_DIR="$(cygpath -m "$I18N_DIR")"
-    APP_DIR="$(cygpath -m "$APP_DIR")"
-    SETTINGS_JSON="$(cygpath -m "$SETTINGS_JSON")"
-    CHECKS="$(cygpath -m "${SCRIPT_DIR}/i18n-checks.mjs")"
-else
-    CHECKS="${SCRIPT_DIR}/i18n-checks.mjs"
-fi
+# Su Git Bash/Windows Node.js è il binario Win32: vuole C:/Users/..., non /c/Users/... (br1_native_path, log.sh).
+I18N_DIR="$(br1_native_path "$I18N_DIR")"
+APP_DIR="$(br1_native_path "$APP_DIR")"
+SETTINGS_JSON="$(br1_native_path "$SETTINGS_JSON")"
+CHECKS="$(br1_native_path "${SCRIPT_DIR}/i18n-checks.mjs")"
 
 if node "$CHECKS" "$SETTINGS_JSON" "$I18N_DIR" "$APP_DIR"; then
     ok "Controllo i18n superato: cataloghi allineati, ogni chiave usata esiste"

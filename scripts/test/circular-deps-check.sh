@@ -22,18 +22,15 @@
 
 set -euo pipefail
 
-if [[ -t 1 ]]; then
-    GREEN='\033[0;32m'; RED='\033[0;31m'; RESET='\033[0m'
-else
-    GREEN=''; RED=''; RESET=''
-fi
+# shellcheck source=scripts/lib/log.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/log.sh"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/lib/gh-summary.sh
 source "${SCRIPT_DIR}/../lib/gh-summary.sh"
 
 if ! command -v node >/dev/null 2>&1; then
-    echo "  WARN Node.js non trovato — controllo dipendenze cicliche saltato"
+    warn "Node.js non trovato — controllo dipendenze cicliche saltato"
     exit 2
 fi
 
@@ -47,13 +44,13 @@ set -e
 
 case $code in
     0)
-        echo -e "  ${GREEN}OK${RESET} Nessuna dipendenza ciclica pericolosa"
+        ok "Nessuna dipendenza ciclica pericolosa"
         gh_summary_append "### 🔄 Dipendenze cicliche
 ✅ Nessun ciclo eager pericoloso"
         ;;
     2) exit 2 ;;
     *)
-        echo -e "  ${RED}ERR${RESET} Dipendenza ciclica pericolosa rilevata" >&2
+        fail "Dipendenza ciclica pericolosa rilevata"
         gh_summary_append "### 🔄 Dipendenze cicliche
 ❌ Ciclo eager pericoloso rilevato
 
