@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using DnsClient;
 using Microsoft.Extensions.Hosting;
 using Backend.Models;
 
@@ -59,6 +60,9 @@ public interface IEmailQueue
 /// </summary>
 internal sealed class ChannelEmailQueue : IEmailQueue
 {
+    /// <summary>Email in attesa al massimo: oltre, <see cref="TryEnqueue"/> risponde false invece di far crescere la memoria.</summary>
+    private const int Capacity = 1000;
+
     private readonly Channel<EmailMessage> _channel;
     private readonly IEngineMailer _mailer;
 
@@ -67,7 +71,7 @@ internal sealed class ChannelEmailQueue : IEmailQueue
     {
         _mailer = mailer;
         // Bounded: in modalità Wait, TryWrite ritorna false quando è piena (non blocca mai).
-        _channel = Channel.CreateBounded<EmailMessage>(new BoundedChannelOptions(1000)
+        _channel = Channel.CreateBounded<EmailMessage>(new BoundedChannelOptions(Capacity)
         {
             FullMode = BoundedChannelFullMode.Wait,
             SingleReader = true
@@ -150,5 +154,22 @@ internal sealed class EmailSenderHostedService : BackgroundService
                 return;
             }
         }
+    }
+}
+
+/// <summary>Registrazione DI del sottosistema mail del template.</summary>
+public static class MailExtensions
+{
+    /// <summary>Registra mailer, coda e worker (<see cref="EmailSenderHostedService"/>, con retry), così la richiesta HTTP non aspetta
+    /// l'SMTP. Attivo solo con <c>Features.Mail</c>; <see cref="ILookupClient"/> è il DNS con cache del controllo MX opzionale.</summary>
+    public static IServiceCollection AddTemplateMail(this IServiceCollection services)
+    {
+        services.AddSingleton<ILookupClient>(
+            new LookupClient(new LookupClientOptions { Timeout = TimeSpan.FromSeconds(5), UseCache = true }));
+        services.AddSingleton<IEngineMailer, EngineMailer>();
+        services.AddSingleton<ChannelEmailQueue>();
+        services.AddSingleton<IEmailQueue>(sp => sp.GetRequiredService<ChannelEmailQueue>());
+        services.AddHostedService<EmailSenderHostedService>();
+        return services;
     }
 }

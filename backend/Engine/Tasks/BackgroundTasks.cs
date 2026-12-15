@@ -21,8 +21,11 @@ public interface IBackgroundTaskQueue
 /// </summary>
 internal sealed class ChannelBackgroundTaskQueue : IBackgroundTaskQueue
 {
+    /// <summary>Task in attesa al massimo: oltre, <c>TryEnqueue</c> risponde false (il chiamante risponde 503) invece di far crescere la memoria.</summary>
+    private const int Capacity = 1000;
+
     private readonly Channel<Func<IServiceProvider, CancellationToken, Task>> _channel =
-        Channel.CreateBounded<Func<IServiceProvider, CancellationToken, Task>>(new BoundedChannelOptions(1000)
+        Channel.CreateBounded<Func<IServiceProvider, CancellationToken, Task>>(new BoundedChannelOptions(Capacity)
         {
             // Bounded + Wait: TryWrite ritorna false quando è piena (non blocca mai il chiamante).
             FullMode = BoundedChannelFullMode.Wait,

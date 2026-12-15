@@ -37,9 +37,6 @@ public class SecurityOptions
     /// da cui passa un proxy dell'host verso una porta pubblicata, solo se è true.</summary>
     public bool BehindProxy { get; set; }
 
-    /// <summary><see cref="TokenOptions.SecretKey"/> valorizzata: requisito del login, non l'interruttore.</summary>
-    public bool HasSecretKey => !string.IsNullOrWhiteSpace(Token.SecretKey);
-
     /// <summary>Se il login JWT è attivo: lo decide <c>Features.Login</c>/<c>PublicLogin</c> all'avvio
     /// (Program.cs), non la sola chiave. Setter interno: non si legge dal JSON.</summary>
     public bool LoginEnabled { get; internal set; }
@@ -61,9 +58,18 @@ public class TokenOptions
     [Range(60, int.MaxValue)]
     public int ExpirationSeconds { get; set; } = 3000;
 
-    /// <summary>Durata massima di una sessione dal login, rinnovi compresi (<c>POST /session/refresh</c>): <see cref="ExpirationSeconds"/> × 9,5,
-    /// con i 50 minuti di serie 7 ore e 55. Non si configura; passato il tetto serve un nuovo login.</summary>
-    public int MaxSessionSeconds => (int)Math.Min(int.MaxValue, ExpirationSeconds * 9.5);
+    /// <summary>Durata massima di una sessione dal login, rinnovi compresi (<c>POST /session/refresh</c>). Il browser avvisa
+    /// <see cref="SessionWarningSeconds"/> prima della scadenza, e ogni «Resta connesso» dato all'avviso fa guadagnare almeno
+    /// <c>ExpirationSeconds − 120 s</c>: il tetto <c>ExpirationSeconds + 10 × (ExpirationSeconds − 120 s)</c> lascia almeno dieci
+    /// proroghe complete (WCAG 2.2.1, opzione «Extend»). Oltre le 20 ore vale 20 ore, che bastano da sole (eccezione delle 20 ore della
+    /// stessa regola). Con i 50 minuti di serie 8 ore e 50. Non si configura; passato il tetto serve un nuovo login.</summary>
+    public int MaxSessionSeconds =>
+        (int)Math.Min(TwentyHoursSeconds, Math.Ceiling(ExpirationSeconds + 10.0 * Math.Max(0, ExpirationSeconds - SessionWarningSeconds)));
+
+    /// <summary>Quanto prima della scadenza il browser mostra l'avviso con «Resta connesso» (<c>SessionExpiryNoticeService</c>, due minuti).</summary>
+    private const int SessionWarningSeconds = 120;
+
+    private const int TwentyHoursSeconds = 20 * 60 * 60;
 
     /// <summary>Segnaposto di <c>global-settings.local.example.json</c>: lungo abbastanza da passare il minimo di
     /// 32 byte, ma pubblico nel repo.</summary>

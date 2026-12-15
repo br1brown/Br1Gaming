@@ -64,9 +64,6 @@
   <data name="pwd_required" xml:space="preserve">
     <value>La password è obbligatoria.</value>
   </data>
-  <data name="pwd_length" xml:space="preserve">
-    <value>La password deve contenere almeno 8 caratteri.</value>
-  </data>
   <data name="error_not_found" xml:space="preserve">
     <value>Risorsa non trovata.</value>
   </data>
@@ -135,6 +132,9 @@
   </data>
   <data name="error_gateway_timeout" xml:space="preserve">
     <value>Il servizio upstream non ha risposto in tempo. Riprova più tardi.</value>
+  </data>
+  <data name="error_identity_contact_missing" xml:space="preserve">
+    <value>Il nome o i recapiti del titolare del sito non sono disponibili.</value>
   </data>
   <data name="error_mail_disabled" xml:space="preserve">
     <value>L'invio email non è configurato.</value>

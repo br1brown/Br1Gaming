@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Backend.Models;
-using Microsoft.Extensions.Caching.Memory;
 using Backend.Engine;
 
 namespace Backend.Store;
@@ -11,22 +10,19 @@ namespace Backend.Store;
 /// </summary>
 public class FileContentStore : IContentStore
 {
-    private readonly string _dataPath;
-    private readonly IMemoryCache _cache;
+    private readonly DataFileReader _files;
 
-    /// <summary>Inizializza lo store file-based sulla cartella <c>data/</c> della content root (con cache condivisa).</summary>
-    public FileContentStore(IWebHostEnvironment env, IMemoryCache cache)
+    /// <summary>Inizializza lo store sul lettore dei file di <c>data/</c> dell'Engine (con cache condivisa).</summary>
+    public FileContentStore(DataFileReader files)
     {
-        _cache = cache;
-        _dataPath = Path.Combine(env.ContentRootPath, "data");
+        _files = files;
     }
 
     /// <summary>Recupera i social da <c>social.json</c>: mappa nome→URL, pronta per filtro/esposizione.</summary>
     public async Task<Dictionary<string, string>> GetSocialAsync(CancellationToken cancellationToken = default)
     {
-        var json = await FileUtils.ReadStaticFileAsync("social", _dataPath, _cache, cancellationToken: cancellationToken);
+        var json = await _files.ReadAsync("social", cancellationToken);
         return JsonSerializer.Deserialize<Dictionary<string, string>>(json, EngineJson.Web)
             ?? throw new DecodingException();
     }
-
 }

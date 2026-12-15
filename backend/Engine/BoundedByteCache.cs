@@ -11,12 +11,10 @@ public sealed class BoundedByteCache : IDisposable
     private readonly MemoryCache _cache;
     private readonly ConcurrentDictionary<string, Lazy<Task<byte[]>>> _inProgress = new();
 
-    /// <param name="maxMbEnvVar">Nome della variabile d'ambiente che imposta il tetto in MB.</param>
-    /// <param name="defaultMb">Tetto di default se la variabile non è impostata o non è un numero valido.</param>
-    public BoundedByteCache(string maxMbEnvVar, int defaultMb = 500)
+    /// <param name="maxMb">Tetto della cache in MB (almeno 1).</param>
+    public BoundedByteCache(int maxMb)
     {
-        var raw = Environment.GetEnvironmentVariable(maxMbEnvVar);
-        var maxMb = int.TryParse(raw, out var parsed) && parsed > 0 ? parsed : defaultMb;
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxMb, 1);
         _cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = (long)maxMb * 1024 * 1024 });
     }
 

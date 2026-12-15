@@ -52,7 +52,7 @@ public abstract class EngineApiController : ControllerBase
     {
         get
         {
-            var value = Request.Headers["X-Connection-Id"].ToString();
+            var value = Request.Headers[SecurityDefaults.ConnectionIdHeaderName].ToString();
             return string.IsNullOrEmpty(value) ? null : value;
         }
     }
@@ -67,8 +67,8 @@ public abstract class EngineApiController : ControllerBase
     protected async Task<T?> OptionalSessionAsync<T>() where T : class
         => (await OptionalUserAsync())?.GetSession<T>();
 
-    /// <summary>L'utente del token valido, se la richiesta ne porta uno; <c>null</c> per un visitatore.</summary>
-    private async Task<System.Security.Claims.ClaimsPrincipal?> OptionalUserAsync()
+    /// <summary>L'utente del token valido, se la richiesta ne porta uno; <c>null</c> per un visitatore. Stesse regole di <see cref="OptionalSessionAsync{T}"/>.</summary>
+    protected async Task<System.Security.Claims.ClaimsPrincipal?> OptionalUserAsync()
     {
         if (User.IsInRole(SecurityDefaults.AuthenticatedRole)) return User; // rotta già protetta: il token è già stato letto
         // Col login spento lo schema JWT non esiste (AuthenticateAsync lancerebbe): nessuno può essere loggato.

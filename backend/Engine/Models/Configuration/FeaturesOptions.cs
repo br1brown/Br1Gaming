@@ -23,17 +23,27 @@ public class FeaturesOptions
     /// <summary>Login attivo, riservato o pubblico: richiede <c>Security.Token.SecretKey</c>.</summary>
     public bool LoginActive => Login || PublicLogin;
 
+    /// <summary>Invio email attivo. Basta il flag: acceso senza configurazione il server non parte (<see cref="EnsureRequirements"/>), quindi
+    /// a runtime flag acceso vuol dire configurazione presente. L'unica regola per mailer, coda e stato all'avvio.</summary>
+    public bool MailEnabled => Mail;
+
+    /// <summary>Segnalazione errori attiva. Basta il flag, per la stessa ragione di <see cref="MailEnabled"/>: l'unica regola per il servizio,
+    /// l'handler delle eccezioni e l'endpoint delle segnalazioni dal browser.</summary>
+    public bool ErrorReportingEnabled => ErrorReporting;
+
     /// <summary>Lancia se una funzione accesa non ha la configurazione che le serve (per la chiave del login,
     /// <see cref="TokenOptions.SecretKeyProblem"/>).</summary>
     public void EnsureRequirements(SecurityOptions security, MailOptions mail, ErrorReportingOptions errorReporting)
     {
         var errors = new List<string>();
-        if (LoginActive && !security.HasSecretKey)
-            errors.Add("Features.Login/PublicLogin è acceso ma manca Security.Token.SecretKey in global-settings.local.json: generane una con openssl rand -base64 48, oppure spegni il flag in global-settings.json.");
-        else if (LoginActive && security.Token.SecretKeyProblem() is { } problem)
-            errors.Add(problem);
+        if (LoginActive && security.Token.SecretKeyProblem() is { } problem)
+            errors.Add($"Features.Login/PublicLogin è acceso ma {problem} Oppure spegni il flag in global-settings.json.");
         if (Mail && !mail.IsConfigured)
             errors.Add("Features.Mail è acceso ma mancano Mail.Host e Mail.FromAddress (global-settings.local.json).");
+        // Un mittente illeggibile scoperto solo all'invio darebbe un 400 che incolpa chi scrive e farebbe scartare
+        // ogni mail in coda: lo si ferma qui, con la stessa regola del mailer.
+        else if (Mail && !Backend.Mail.EngineMailer.TryParseStrict(mail.FromAddress, out _))
+            errors.Add($"Features.Mail è acceso ma Mail.FromAddress (\"{mail.FromAddress}\") non è un indirizzo email valido con dominio (global-settings.local.json).");
         if (ErrorReporting && !errorReporting.IsConfigured)
             errors.Add("Features.ErrorReporting è acceso ma manca ErrorReporting.WebhookUrl (global-settings.local.json).");
         if (errors.Count > 0)

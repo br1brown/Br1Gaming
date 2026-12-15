@@ -42,7 +42,8 @@ public class BaseController : EngineApiController
             {
                 Target = NotificationTarget.Connection(cid),
                 Body = "Elenco social aggiornato.",
-                Icon = "info"
+                MessageKey = "socialAggiornati",
+                Icon = ToastIcon.Info
             }, cancellationToken: cancellationToken);
 
         return Ok(data);
@@ -64,8 +65,8 @@ public class BaseController : EngineApiController
         // Contratto i18n: si manda una CHIAVE di traduzione, il client la traduce nella lingua corrente.
         var delivered = Notifications.Publish(NotificationTarget.Connection(cid), new NotificationMessage
         {
-            Type = "toast",
-            Payload = new { messageKey = "notificaDemoPing", icon = "info" }
+            Type = NotificationTypes.Toast,
+            Payload = new { messageKey = "notificaDemoPing", icon = ToastIcon.Info.Value }
         });
 
         return Ok(new { delivered, recipients = delivered ? 1 : 0 });
@@ -95,12 +96,16 @@ public class BaseController : EngineApiController
             {
                 Target = NotificationTarget.Connection(cid),
                 Title = "Import completato",
-                Body = "Import di 12.000 record completato.",
-                Icon = "success"
+                Body = "Import di 12.000 record completato.",   // l'email: il server non ha le traduzioni del frontend
+                MessageKey = "importDemoCompletato",
+                Icon = ToastIcon.Success
             }, DeliveryChannel.Auto, ct);
         });
 
-        // 202: accettato ed in elaborazione. 503 se la coda è satura (backpressure).
-        return enqueued ? Accepted() : StatusCode(StatusCodes.Status503ServiceUnavailable);
+        // 503 se la coda è satura (backpressure): si lancia, come ogni errore, per avere il ProblemDetails localizzato.
+        if (!enqueued)
+            throw new ServiceUnavailableException();
+        // 202: accettato ed in elaborazione.
+        return Accepted();
     }
 }

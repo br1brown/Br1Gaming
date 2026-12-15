@@ -27,12 +27,10 @@ public class SiteService
         if (nomi == null || nomi.Length == 0)
             return data;
 
-        var filtro = nomi
-            .Select(n => n.ToLowerInvariant())
-            .ToHashSet();
+        var filtro = nomi.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         return data
-            .Where(kv => filtro.Contains(kv.Key.ToLowerInvariant()))
+            .Where(kv => filtro.Contains(kv.Key))
             .ToDictionary(kv => kv.Key, kv => kv.Value);
     }
 }

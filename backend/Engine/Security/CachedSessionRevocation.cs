@@ -12,7 +12,7 @@ public sealed record AccountSessionState(bool Enabled, DateTimeOffset? ValidFrom
 /// <summary>Revoca su database del progetto: chi la estende dice dove sta lo stato (tre metodi: <see cref="AccountKey"/>, <see cref="LoadStateAsync"/>,
 /// <see cref="SaveValidFromAsync"/>), qui ci sono cache, confronto con l'emissione e rifiuto dei token senza account. Lo stato di un account resta
 /// in cache per <see cref="CacheDuration"/>, così lo store si legge al più una volta per account in quella finestra; <see cref="Forget"/> lo fa rileggere subito.
-/// Si registra in <c>Program.cs</c> ("SERVIZI APPLICATIVI") e vince sul default; lo store si legge con una <c>IDbContextFactory</c>.</summary>
+/// Si registra in <c>Program.cs</c> ("SERVIZI APPLICATIVI") e vince sul default; con un database del progetto lo stato si legge con la sua <c>IDbContextFactory</c>.</summary>
 public abstract class CachedSessionRevocation : ISessionRevocation
 {
     private sealed record Cached(AccountSessionState? State);
@@ -89,11 +89,7 @@ public abstract class CachedSessionRevocation : ISessionRevocation
     private static bool IsRevoked(AccountSessionState? state, ClaimsPrincipal user)
     {
         if (state is null || !state.Enabled) return true;
-        if (state.ValidFrom is not { } validFrom) return false;
-
-        // Un token che non dice quando è nato non può dimostrare di essere successivo alla revoca.
-        var loginTime = SessionRevocation.LoginTimeMs(user);
-        return loginTime is null || loginTime <= validFrom.ToUnixTimeMilliseconds();
+        return state.ValidFrom is { } validFrom && SessionRevocation.IssuedNoLaterThan(user, validFrom.ToUnixTimeMilliseconds());
     }
 
     private static string CacheKey(string accountKey) => $"session-account:{accountKey}";

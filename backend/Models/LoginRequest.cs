@@ -1,4 +1,4 @@
-namespace Backend.Services;
+namespace Backend.Models;
 
 /// <summary>Body JSON della richiesta di login.</summary>
 /// <param name="Username">Nome utente fornito dal client.</param>

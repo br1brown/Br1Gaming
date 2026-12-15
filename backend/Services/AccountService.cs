@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Backend.Models;
 using Backend.Security;
 using Microsoft.Extensions.Hosting;
@@ -7,8 +5,8 @@ using Microsoft.Extensions.Hosting;
 namespace Backend.Services;
 
 /// <summary>
-/// Unico posto del progetto che conosce gli account utenti: verifica credenziali (per AuthController)
-/// e cancella l'account (per AppPersonalDataStore, diritto all'oblio). Da non confondere con
+/// Unico posto del progetto che conosce gli account utenti: verifica credenziali (per AuthController),
+/// esporta e cancella l'account (per AppPersonalDataStore, accesso e diritto all'oblio). Da non confondere con
 /// <c>IIdentityStore</c> (identità del brand) né <c>AuthService</c> (JWT Engine). Reali → riscrivi solo qui.
 /// </summary>
 public class AccountService
@@ -29,15 +27,13 @@ public class AccountService
     /// </summary>
     public Task<SessionInfo?> ValidateCredentialsAsync(string? username, string? pwd, CancellationToken cancellationToken = default)
     {
-        // Credenziali demo del template: utente "admin", password "Password1!" salvata come hash PasswordHasher.
-        // Il login è opzionale e ogni progetto ha la propria sorgente di identità (IdP, DB...) con cui
-        // sostituire questa verifica: un account reale salva PasswordHasher.Hash(password), mai la password.
+        // Credenziali demo: vedi ValidUsername più sotto. Un account reale salva PasswordHasher.Hash(password), mai la password.
         EnsureDemoAllowed();
 
         // Username case-insensitive in tempo costante; la password passa sempre da Verify, anche a username
         // sbagliato, così il tempo di risposta non dice quale dei due non corrisponde.
         // Il validator ha già escluso i campi vuoti: il coalesce copre il nullable del record.
-        var usernameOk = FixedTimeEquals((username ?? "").ToLowerInvariant(), ValidUsername);
+        var usernameOk = SecretCompare.FixedTimeEquals((username ?? "").ToLowerInvariant(), ValidUsername);
         var passwordOk = PasswordHasher.Verify(pwd ?? "", ValidPasswordHash);
 
         if (!usernameOk || !passwordOk)
@@ -55,6 +51,14 @@ public class AccountService
     }
 
     /// <summary>
+    /// I dati dell'account da restituire nell'export dei dati personali (<c>GET /me/data</c>, art. 15 e 20 GDPR), per
+    /// <c>AppPersonalDataStore</c>. Demo: ciò che di lui il sito conosce, cioè il payload della sessione. Reali → il record
+    /// dell'account (nome, email, data di iscrizione...), mai l'hash della password.
+    /// </summary>
+    public Task<object> ExportAccountAsync(SessionInfo session, CancellationToken cancellationToken = default)
+        => Task.FromResult<object>(new { session.UserId, session.DisplayName, session.Roles });
+
+    /// <summary>
     /// Cancella l'account (credenziali e identificativi), la parte "account" dell'oblio; i dati di
     /// dominio restano ad <c>AppPersonalDataStore</c>, che chiama questo per ultimo. Demo: no-op
     /// (account = costanti compile-time). Reali → rimuovi record/file; IdP esterno → scollega copia locale.
@@ -65,8 +69,8 @@ public class AccountService
         return Task.CompletedTask;
     }
 
-    // Credenziali demo del template: utente "admin", password "Password1!" salvata come hash PasswordHasher. Un progetto
-    // le sostituisce con la sua sorgente di identità (IdP, DB...); la verifica è qui sopra.
+    // Credenziali demo del template: utente "admin", password "Password1!" salvata come hash PasswordHasher. Il login è
+    // opzionale e ogni progetto le sostituisce con la sua sorgente di identità (IdP, DB...); la verifica è qui sopra.
     private const string ValidUsername = "admin";
     private const string ValidPasswordHash = "600000.hU1q9JmnagWHaP+GWEK4OQ==.Ra2iyDqDUKuz8FfrxrGX+Hyot41p7hMLPULe+9XhIfc=";
 
@@ -84,14 +88,4 @@ public class AccountService
 
     /// <summary>Hash della password demo del template ("Password1!"): finché <see cref="ValidPasswordHash"/> vale questo, il login fuori da Development è rifiutato.</summary>
     private const string DemoPasswordHash = "600000.hU1q9JmnagWHaP+GWEK4OQ==.Ra2iyDqDUKuz8FfrxrGX+Hyot41p7hMLPULe+9XhIfc=";
-
-    /// <summary>
-    /// Confronto di stringhe in tempo costante (UTF-8, byte per byte).
-    /// </summary>
-    private static bool FixedTimeEquals(string presented, string expected)
-    {
-        return CryptographicOperations.FixedTimeEquals(
-            Encoding.UTF8.GetBytes(presented),
-            Encoding.UTF8.GetBytes(expected));
-    }
 }

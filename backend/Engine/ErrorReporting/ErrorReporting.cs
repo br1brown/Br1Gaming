@@ -4,6 +4,16 @@ namespace Backend.Diagnostics;
 // contratto del servizio. La chiamata HTTP verso il webhook resta in EngineErrorReporting.cs.
 // Stesso schema di Mail/Notifications/Delivery/Tasks.
 
+/// <summary>Fonte di un <see cref="ErrorReport"/>; nel payload del webhook è il campo <c>source</c>, <c>"server"</c> o <c>"client"</c>.</summary>
+public enum ErrorSource
+{
+    /// <summary>Bug lato API (eccezione non applicativa o status ≥500).</summary>
+    Server,
+
+    /// <summary>Eccezione JS non gestita nel browser di un visitatore, vedi <see cref="Backend.Controllers.EngineClientErrorController"/>.</summary>
+    Client,
+}
+
 /// <summary>Istantanea immutabile di un errore, costruita SINCRONAMENTE prima di accodare la segnalazione: mai la <c>HttpContext</c> live, che Kestrel ricicla e non è sicura da leggere in background.</summary>
 public sealed record ErrorReport
 {
@@ -25,10 +35,8 @@ public sealed record ErrorReport
     /// <summary>Stack trace, se disponibile. Nessun troncamento qui: lo decide l'implementazione in base al trasporto.</summary>
     public string? StackTrace { get; init; }
 
-    /// <summary><c>"server"</c> (default, bug lato API) o <c>"client"</c> (eccezione JS non gestita
-    /// nel browser di un visitatore, vedi <see cref="Backend.Controllers.EngineClientErrorController"/>)
-    /// — distingue le due fonti nello stesso canale di allerta, senza due sistemi separati.</summary>
-    public string Source { get; init; } = "server";
+    /// <summary>Da dove viene l'errore: distingue le due fonti nello stesso canale di allerta, senza due sistemi separati.</summary>
+    public ErrorSource Source { get; init; } = ErrorSource.Server;
 
     /// <summary>Quante volte si è presentato lo stesso errore: 1 di norma, N nel riepilogo di una raffica (vedi <see cref="ErrorReportDispatcher"/>).</summary>
     public int Occurrences { get; init; } = 1;

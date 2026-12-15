@@ -37,7 +37,11 @@ public static class LocalSettingsFile
         FileStream stream;
         try
         {
-            stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            // Segreti: su Unix il file nasce leggibile dal solo proprietario (0600).
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+            if (!OperatingSystem.IsWindows())
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            stream = new FileStream(path, options);
         }
         catch (IOException) when (File.Exists(path))
         {

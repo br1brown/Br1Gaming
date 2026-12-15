@@ -15,6 +15,10 @@ public class ApiException : Exception
     /// <summary>Secondi di attesa suggeriti; se valorizzato l'handler aggiunge l'header <c>Retry-After</c>.</summary>
     public int? RetryAfterSeconds { get; protected init; }
 
+    /// <summary>URI che identifica il tipo di problema (<c>type</c> di RFC 9457), per un errore che un client deve riconoscere senza
+    /// leggere il testo né fidarsi del solo status; <c>null</c> = il tipo di serie di ASP.NET per lo status.</summary>
+    public string? ProblemType { get; protected init; }
+
     /// <summary>Chiave del messaggio, status HTTP e argomenti per i segnaposto.</summary>
     public ApiException(string messageKey, int statusCode, params object[] args)
         : base(messageKey)
@@ -48,7 +52,7 @@ public class InvalidImageException : ApiException
     }
 }
 
-/// <summary>Errore 400: file con un'estensione fuori da <see cref="Backend.Blob.FileBlobStore.AllowedExtensions"/>.</summary>
+/// <summary>Errore 400: file con un'estensione fuori da quelle ammesse dal controller dei caricamenti (<c>EngineBlobController.AllowedExtensions</c>).</summary>
 public class FileTypeNotAllowedException : ApiException
 {
     /// <summary>Crea l'eccezione con chiave <c>error_file_type_not_allowed</c> e status 400.</summary>
@@ -65,6 +69,22 @@ public class InvalidParametersException : ApiException
     public InvalidParametersException()
         : base("error_invalid_parameters", 400)
     {
+    }
+}
+
+/// <summary>Errore 400: il corpo della richiesta non rispetta le regole del suo validator. Il ProblemDetails porta, oltre al messaggio
+/// localizzato, l'estensione <c>errors</c> (campo → messaggi), la stessa forma del <c>ValidationProblem</c> di ASP.NET. La lancia
+/// <see cref="Backend.Engine.ValidatorExtensions.EnsureValidAsync{T}"/>.</summary>
+public class ValidationFailedException : ApiException
+{
+    /// <summary>Messaggi d'errore per campo, nell'ordine del validator.</summary>
+    public IReadOnlyDictionary<string, string[]> Errors { get; }
+
+    /// <summary>Crea l'eccezione con chiave <c>error_invalid_parameters</c>, status 400 e gli errori per campo.</summary>
+    public ValidationFailedException(IReadOnlyDictionary<string, string[]> errors)
+        : base("error_invalid_parameters", 400)
+    {
+        Errors = errors;
     }
 }
 
@@ -163,7 +183,7 @@ public class UnprocessableEntityException : ApiException
 
 /// <summary>
 /// Rappresenta un errore 413 per un payload che supera un limite di dimensione applicativo
-/// (es. upload blob oltre <c>FileBlobStore.MaxUploadSizeBytes</c>).
+/// (es. upload blob oltre <c>EngineBlobController.MaxUploadSizeBytes</c>).
 /// </summary>
 public class PayloadTooLargeException : ApiException
 {
@@ -195,11 +215,25 @@ public class TooManyRequestsException : ApiException
 /// <summary>Errore 501: endpoint pianificato ma non ancora disponibile. Nome distinto da <c>System.NotImplementedException</c> per evitare ambiguità con i metodi astratti C#.</summary>
 public class NotImplementedEndpointException : ApiException
 {
+    private readonly string? _developerNote;
+
     /// <summary>Crea l'eccezione con chiave <c>error_not_implemented</c> e status 501.</summary>
     public NotImplementedEndpointException()
         : base("error_not_implemented", 501)
     {
     }
+
+    /// <summary>Come il costruttore senza argomenti, con una nota per chi sviluppa (cosa implementare, e dove): è il
+    /// <see cref="Exception.Message"/>, che l'handler delle eccezioni scrive nel log una volta, come avviso. Un 501 non va alla
+    /// segnalazione degli errori: non è un guasto. Al client va sempre il messaggio localizzato.</summary>
+    public NotImplementedEndpointException(string developerNote)
+        : this()
+    {
+        _developerNote = developerNote;
+    }
+
+    /// <inheritdoc />
+    public override string Message => _developerNote ?? base.Message;
 }
 
 // ── 502 Bad Gateway ──────────────────────────────────────────────────────────
