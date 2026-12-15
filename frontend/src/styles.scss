@@ -61,14 +61,6 @@ main#main-content {
     max-width: var(--shellMaxWidth);
     margin: 0 auto;
     padding-inline: var(--shellGutter);
-    /* Spazio fisso sotto per non nascondere contenuto sotto il cookie banner fisso */
-    padding-bottom: 8rem;
-}
-
-@media (min-width: #{lib.$bp-md}) {
-    main#main-content {
-        padding-bottom: 5rem;
-    }
 }
 
 // Forma a pillola, peso e spaziatura del testo dei bottoni li dà il design system (`bottoni`): qui solo le misure.
