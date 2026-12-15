@@ -1,6 +1,6 @@
 # Termini di Servizio
 
-Questi termini spiegano come puoi usare il sito. Usandolo, li accetti.
+Questi termini spiegano come puoi usare il sito e valgono per chiunque lo usi. Non tolgono nessuno dei diritti che la legge ti riconosce, in particolare come consumatore.
 
 ## Contenuti e proprietà intellettuale
 

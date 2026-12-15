@@ -1,6 +1,6 @@
 # Terms of Service
 
-These terms explain how you may use the site. By using it, you accept them.
+These terms explain how you may use the site and apply to anyone who uses it. They do not take away any of the rights the law gives you, in particular as a consumer.
 
 ## Content and intellectual property
 

@@ -47,6 +47,8 @@
     "cdn": { "$ref": "#/definitions/server/cdn" },
     "reverseProxy": { "$ref": "#/definitions/server/reverseProxy" },
     "log": { "$ref": "#/definitions/server/log" },
+    "posta": { "$ref": "#/definitions/fornitore", "description": "Fornitore di posta (SMTP) dei siti del server. La Privacy di un sito con Features.Mail acceso lo nomina fra i Destinatari, col paese dei server; senza, scrive 'il fornitore di posta'." },
+    "segnalazioni": { "$ref": "#/definitions/fornitore", "description": "Servizio che riceve le segnalazioni di errore (il webhook di ErrorReporting). La Privacy di un sito con Features.ErrorReporting acceso lo nomina fra i Destinatari, col paese dei server. Molti servizi di chat (Slack, Discord, Telegram) hanno i server fuori dallo SEE: verifica che offrano un accordo sul trattamento dei dati (art. 28 GDPR)." },
     "backend": {
       "type": "object",
       "additionalProperties": false,

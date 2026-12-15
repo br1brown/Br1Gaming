@@ -19,7 +19,8 @@ public class AppIdentityStore : FileIdentityStore
 
     /// <summary>
     /// Compone l'identità: riceve il modello da <c>data/identity.json</c> (o <c>null</c>) e lo
-    /// restituisce — di base invariato. Fondi qui pezzi presi altrove (DB/API) prima di restituirlo.
+    /// restituisce — di base invariato. Fondi qui pezzi presi altrove (DB/API) prima di restituirlo. Il risultato deve avere
+    /// <c>contatti.email</c> o <c>contatti.pec</c>: senza, <c>GET /identity</c> risponde 503 e il frontend non parte.
     /// </summary>
     /// <example><code>
     /// identity ??= new SiteIdentity();

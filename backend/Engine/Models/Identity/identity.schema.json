@@ -74,6 +74,11 @@
         "albo": { "type": "string", "description": "Iscrizione a un albo o ordine professionale, così come va pubblicata (es. 'Ordine degli Ingegneri di Milano n. 1234'). Per i professionisti iscritti a un albo (D.Lgs. 70/2003 art. 7)." },
         "capitaleSociale": { "type": "number" },
         "capitaleInteramenteVersato": { "type": "boolean" },
+        "capitaleVersato": { "type": "number", "minimum": 0, "description": "Capitale effettivamente versato, nella valuta di 'currency', quando non è interamente versato (art. 2250 c.c.: va indicato l'importo versato)." },
+        "autoritaVigilanza": { "$ref": "#/definitions/localizedString", "description": "Autorità che vigila sull'attività, se soggetta ad autorizzazione (D.Lgs. 70/2003 art. 7, lett. e; es. 'Banca d'Italia', 'IVASS')." },
+        "titoloProfessionale": { "$ref": "#/definitions/localizedString", "description": "Titolo professionale, per le professioni regolamentate (D.Lgs. 70/2003 art. 7, lett. f; es. 'Ingegnere'). L'ordine o albo va in 'albo'." },
+        "statoRilascio": { "type": "string", "pattern": "^[A-Z]{2}$", "description": "Stato che ha conferito il titolo professionale, codice ISO 3166-1 alpha-2 (D.Lgs. 70/2003 art. 7, lett. f; es. 'IT')." },
+        "normeProfessionali": { "$ref": "#/definitions/localizedString", "description": "Norme professionali e codici di condotta che si applicano, e dove consultarli (D.Lgs. 70/2003 art. 7, lett. f; es. 'Codice deontologico degli ingegneri, su www.cni.it')." },
         "isSocioUnico": { "type": "boolean" },
         "inLiquidazione": { "type": "boolean" },
         "codiceSdi": { "type": "string" }

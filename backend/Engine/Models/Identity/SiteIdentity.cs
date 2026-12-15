@@ -122,6 +122,21 @@ public class CompanyDetails
     /// <summary>Se il capitale sociale risulta interamente versato.</summary>
     public bool? CapitaleInteramenteVersato { get; set; }
 
+    /// <summary>Capitale effettivamente versato, quando non è interamente versato (art. 2250 c.c.).</summary>
+    public decimal? CapitaleVersato { get; set; }
+
+    /// <summary>Autorità di vigilanza, per un'attività soggetta ad autorizzazione (D.Lgs. 70/2003 art. 7, lett. e).</summary>
+    public string? AutoritaVigilanza { get; set; }
+
+    /// <summary>Titolo professionale, per una professione regolamentata (D.Lgs. 70/2003 art. 7, lett. f).</summary>
+    public string? TitoloProfessionale { get; set; }
+
+    /// <summary>Stato che ha conferito il titolo professionale, codice ISO 3166-1 alpha-2.</summary>
+    public string? StatoRilascio { get; set; }
+
+    /// <summary>Norme professionali e codici di condotta applicabili, e dove consultarli (D.Lgs. 70/2003 art. 7, lett. f).</summary>
+    public string? NormeProfessionali { get; set; }
+
     /// <summary>Se la società ha un socio unico.</summary>
     public bool? IsSocioUnico { get; set; }
 
