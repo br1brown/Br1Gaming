@@ -2,6 +2,17 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Schermi strettissimi: pagine legali centrate, navbar su una riga, pannello del consenso leggibile
+
+Provato a 280 e 320 px, anche coi caratteri al 150% e la spaziatura del testo di WCAG 1.4.12, con 42 voci di consenso e fornitori dai nomi lunghi: nessun elemento esce dallo schermo né viene tagliato.
+
+- **Pagine legali.** L'`<article>` aveva insieme `container-fluid` e `row`: con la larghezza fissata al 100%, i margini negativi della riga spostavano tutto il testo di 12px a sinistra, a ogni larghezza (a 320 px, 28 px di margine a sinistra e 52 a destra). Ora è centrato.
+- **Navbar sul telefono.** Sotto sm il selettore della lingua mostra il codice («IT») invece del nome, senza il posto riservato al nome più lungo. A 320 px marchio, lingua e menu non stavano su una riga, e l'hamburger andava a capo da solo sotto il marchio. Il nome resta nell'etichetta per i lettori di schermo e nel menu.
+- **Pannello del consenso.** Interruttore o badge «Necessari» accanto al titolo della categoria, descrizione sotto a tutta larghezza. Prima il badge stava accanto all'intero blocco e, sul telefono, lasciava alla descrizione mezza riga, con le parole spezzate a metà («memorizzazion-e»). Se titolo e controllo non entrano affiancati (testo ingrandito), il controllo scende sotto il titolo.
+- **`min-w-0`.** La classe era usata (elenco della Cookie Policy, embed) ma non esisteva: Bootstrap non ha una utility per `min-width`. Ora è un'utility dell'Engine.
+
+**Al merge:** niente da fare. Chi usava `min-w-0` nei propri template ora la trova funzionante.
+
 ### Cookie Policy senza barra, pannello delle preferenze in cima; barra più ariosa da desktop
 
 - **Cookie Policy.** La barra dei cookie non compare più su questa pagina, nemmeno prima di una scelta: il pannello delle preferenze, con gli stessi controlli, sta in cima alla pagina, subito dopo la sintesi, ed è visibile sempre (prima stava in fondo e solo dopo una risposta). Chi entra dal link «Leggi la cookie policy» della barra la vede sparire e trova la scelta in pagina. Il pannello era rientrato di 24px rispetto al testo della pagina: ora è allineato.

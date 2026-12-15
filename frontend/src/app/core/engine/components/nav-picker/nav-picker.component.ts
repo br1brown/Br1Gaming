@@ -33,6 +33,8 @@ export class NavPickerComponent {
     private readonly toggleEl = viewChild.required<ElementRef<HTMLElement>>('toggleEl');
 
     protected readonly current = computed(() => this.options().find(o => o.value === this.value()) ?? null);
+    /** Il codice della lingua corrente («IT»), al posto del nome su uno schermo stretto: il nome resta nell'`aria-label`. */
+    protected readonly codice = computed(() => this.current()?.lang?.split('-')[0].toUpperCase() ?? null);
 
     /** Il focus torna sul bottone: dopo una scelta che non naviga (il tema), che altrimenti lo perderebbe con la voce che sparisce. */
     focusToggle(): void {

@@ -173,6 +173,22 @@ app-cookie-banner .cookie-banner-modern .cookie-banner__shell--detailed .cookie-
 app-cookie-banner .cookie-banner__categorie { margin-top: var(--space-4); }
 app-cookie-banner .cookie-banner:not(.cookie-banner--panel) .cookie-category { padding-block: var(--space-3); }
 
+/* Pannello: interruttore (o badge «Necessari») accanto al titolo, descrizione sotto a tutta larghezza. Accanto all'intero
+   blocco, su un telefono stretto, il badge lasciava alla descrizione mezza riga, che spezzava le parole a metà.
+   `display: contents` sulla colonna del testo mette titolo e descrizione direttamente nella riga, che va a capo: se il
+   titolo (almeno 8rem) e il controllo non stanno affiancati (testo ingrandito su uno schermo stretto), il controllo
+   scende sotto il titolo invece di spezzarlo in sillabe. `!important` supera il `d-flex` di Bootstrap, che resta per la barra. */
+app-cookie-banner .cookie-banner--panel .cookie-riga {
+    display: flex !important;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+    padding-block: var(--space-3);
+}
+app-cookie-banner .cookie-banner--panel .cookie-riga > .cookie-category { display: contents; }
+app-cookie-banner .cookie-banner--panel .cookie-riga > .cookie-category > :first-child { flex: 1 1 8rem; min-width: 0; }
+app-cookie-banner .cookie-banner--panel .cookie-riga > :last-child { margin-inline-start: auto; }
+app-cookie-banner .cookie-banner--panel .cookie-riga > .cookie-category > :nth-child(2) { flex-basis: 100%; order: 1; }
+
 /* min-width: 0 e overflow-wrap: la colonna del testo cede alla parola più lunga, così a 320px con la
    spaziatura di WCAG 1.4.12 il badge «Necessari» o lo switch accanto non escono dal contenitore. */
 app-cookie-banner .cookie-category {

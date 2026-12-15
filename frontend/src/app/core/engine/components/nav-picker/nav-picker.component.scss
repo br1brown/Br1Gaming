@@ -86,6 +86,17 @@
     }
 }
 
+/* Sul telefono in verticale il selettore della lingua mostra il codice («IT») invece del nome: col nome, marchio, selettore
+   e menu non stavano su una riga e l'hamburger andava a capo da solo. Il nome resta nell'`aria-label` e nel menu. */
+.nav-picker-codice { display: none; }
+@include lib.sotto(lib.$bp-sm) {
+    .nav-picker-nome--codice { display: none; }
+    .nav-picker-codice { display: inline; }
+    /* Il codice ha sempre due lettere: il posto riservato al nome più lungo qui non serve. */
+    :host(.nav-picker--lingua),
+    :host(.nav-picker--lingua) .nav-picker { min-width: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .nav-picker-toggle {
         transition: none;

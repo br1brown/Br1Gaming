@@ -1,4 +1,5 @@
-<article class="container-fluid  row justify-content-center">
+<!-- `row` senza `container-fluid`: con la larghezza al 100% i margini negativi della riga spostavano il testo a sinistra di 12px. -->
+<article class="row justify-content-center">
     <div class="col-12 col-md-11 col-lg-10">
         @if (archive(); as v) {
             <ng-container *ngTemplateOutlet="archiveView; context: { $implicit: v }" />

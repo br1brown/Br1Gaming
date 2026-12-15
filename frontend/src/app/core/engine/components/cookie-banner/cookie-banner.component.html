@@ -72,7 +72,7 @@
     @for (categoria of categories; track categoria.titleKey) {
         @if (categoria.needed()) {
             <hr class="mt-0 mb-0">
-            <div class="d-flex align-items-center gap-3">
+            <div class="cookie-riga d-flex align-items-center gap-3">
                 @if (panelMode()) {
                     <div class="cookie-category flex-grow-1">
                         <p class="fw-semibold mb-0">{{ categoria.titleKey | translate }}</p>
