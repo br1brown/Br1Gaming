@@ -4,8 +4,10 @@ using Backend.Models;
 
 namespace Backend.Blob;
 
-/// <summary>Toglie da JPEG, PNG e WebP i metadati di posizione (GPS dell'EXIF, XMP, IPTC, dati in coda all'immagine) senza
-/// ricodificare i pixel (art. 5.1.c GDPR); restano ICC, orientamento e il resto dell'EXIF. Altri formati passano invariati.</summary>
+/// <summary>Toglie da JPEG, PNG e WebP i metadati di posizione (GPS dell'EXIF, XMP, IPTC, dati in coda all'immagine) e i campi EXIF
+/// che nominano l'autore o identificano l'apparecchio (Artist, XPAuthor, CameraOwnerName, numeri di serie di corpo e obiettivo), senza
+/// ricodificare i pixel (art. 5.1.c e 25 GDPR); restano ICC, orientamento, Copyright e il resto dell'EXIF. Altri formati (documenti, audio,
+/// video) passano invariati, con l'autore e gli altri metadati che il programma che li ha creati vi ha scritto.</summary>
 public static class ImageLocationScrubber
 {
     /// <summary>Byte iniziali che bastano a <see cref="IsSupported"/> per riconoscere il formato.</summary>
@@ -15,11 +17,15 @@ public static class ImageLocationScrubber
     private static readonly byte[] JpegXmpHeader = Encoding.ASCII.GetBytes("http://ns.adobe.com/xap/1.0/\0");
     private static readonly byte[] JpegExtendedXmpHeader = Encoding.ASCII.GetBytes("http://ns.adobe.com/xmp/extension/\0");
     private static readonly byte[] MpfHeader = "MPF\0"u8.ToArray();
-    private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
     private const string PngRawProfilePrefix = "Raw profile type ";
     // Profili di ImageMagick che trasportano EXIF, XMP o IPTC; "icc"/"icm" (profilo colore) restano.
     private static readonly HashSet<string> PngRawProfilesWithLocation = new(StringComparer.OrdinalIgnoreCase) { "exif", "APP1", "xmp", "iptc", "8bim" };
     private const ushort GpsIfdTag = 0x8825;
+    private const ushort ExifIfdTag = 0x8769;
+    // Campi EXIF che nominano una persona o identificano l'apparecchio di chi ha scattato: Artist e XPAuthor (Windows) nella sezione
+    // principale, CameraOwnerName, BodySerialNumber e LensSerialNumber nella sezione Exif. Il Copyright resta: è l'informazione sul regime
+    // dei diritti, e toglierla dal file di chi lo carica non spetta al sito (direttiva 2001/29/CE, art. 7).
+    private static readonly HashSet<ushort> PersonalTags = [0x013B, 0x9C9D, 0xA430, 0xA431, 0xA435];
 
     private enum Format { None, Jpeg, Png, Webp }
 
@@ -57,8 +63,8 @@ public static class ImageLocationScrubber
     {
         // Basta l'SOI: un decoder JPEG salta i byte estranei che lo seguono, quindi il file va trattato (o rifiutato) come JPEG.
         if (h.Length >= 2 && h[0] == 0xFF && h[1] == 0xD8) return Format.Jpeg;
-        if (h.StartsWith(PngSignature)) return Format.Png;
-        if (h.Length >= 12 && h[..4].SequenceEqual("RIFF"u8) && h.Slice(8, 4).SequenceEqual("WEBP"u8)) return Format.Webp;
+        if (ImageFormats.Png.Matches(h)) return Format.Png;
+        if (ImageFormats.Webp.Matches(h)) return Format.Webp;
         return Format.None;
     }
 
@@ -106,7 +112,7 @@ public static class ImageLocationScrubber
             if (marker == 0xE1 && payload.StartsWith(ExifHeader))
             {
                 var segment = data.AsSpan(pos, end - pos).ToArray();
-                ClearGpsIfd(segment.AsSpan(4 + ExifHeader.Length));
+                ScrubTiff(segment.AsSpan(4 + ExifHeader.Length));
                 output.Write(segment);
             }
             else
@@ -158,8 +164,8 @@ public static class ImageLocationScrubber
     /// <summary>Chunk PNG fino a IEND: eXIf ripulito (CRC ricalcolato), testi XMP/EXIF/IPTC scartati, byte dopo IEND troncati.</summary>
     private static void ScrubPng(byte[] data, MemoryStream output)
     {
-        output.Write(data, 0, PngSignature.Length);
-        var pos = PngSignature.Length;
+        output.Write(data, 0, ImageFormats.PngSignature.Length);
+        var pos = ImageFormats.PngSignature.Length;
         while (true)
         {
             if (pos + 12 > data.Length)
@@ -182,7 +188,7 @@ public static class ImageLocationScrubber
                 var chunk = data.AsSpan(pos, end - pos).ToArray();
                 var tiff = chunk.AsSpan(8, size);
                 if (tiff.StartsWith(ExifHeader)) tiff = tiff[ExifHeader.Length..];
-                if (ClearGpsIfd(tiff))
+                if (ScrubTiff(tiff))
                     BinaryPrimitives.WriteUInt32BigEndian(chunk.AsSpan(8 + size, 4), Crc32(chunk.AsSpan(4, 4 + size)));
                 output.Write(chunk);
             }
@@ -238,7 +244,7 @@ public static class ImageLocationScrubber
             {
                 var chunk = data.AsSpan(pos, end - pos).ToArray();
                 var tiff = chunk.AsSpan(8, (int)size);
-                ClearGpsIfd(tiff.StartsWith(ExifHeader) ? tiff[ExifHeader.Length..] : tiff);
+                ScrubTiff(tiff.StartsWith(ExifHeader) ? tiff[ExifHeader.Length..] : tiff);
                 output.Write(chunk);
             }
             else
@@ -255,10 +261,10 @@ public static class ImageLocationScrubber
             result[20] &= unchecked((byte)~0x04);
     }
 
-    /// <summary>Nel blocco TIFF (formato dell'EXIF) svuota la sezione GPS: valori e voci azzerati, conteggio a zero,
-    /// così resta valida ma vuota e il resto non si sposta. True se ha modificato qualcosa; un puntatore GPS fuori
-    /// dal blocco non porta a nessun dato e resta com'è.</summary>
-    private static bool ClearGpsIfd(Span<byte> tiff)
+    /// <summary>Nel blocco TIFF (formato dell'EXIF) svuota la sezione GPS e cancella i campi che nominano chi ha scattato o di chi è
+    /// l'apparecchio (<see cref="PersonalTags"/>). True se ha modificato qualcosa; un puntatore fuori dal blocco non porta a nessun dato
+    /// e resta com'è, una sezione principale o GPS che ne esce a metà lancia <see cref="InvalidImageException"/>.</summary>
+    private static bool ScrubTiff(Span<byte> tiff)
     {
         if (tiff.Length < 8) return false;
         bool little;
@@ -270,14 +276,22 @@ public static class ImageLocationScrubber
         if (ifd0 < 8 || ifd0 + 2L > tiff.Length) return false;
         var count0 = U16(tiff, (int)ifd0, little);
 
-        long gps = -1;
+        long gps = -1, exif = -1;
         for (var i = 0; i < count0; i++)
         {
             var entry = (int)ifd0 + 2 + i * 12;
-            if (entry + 12 > tiff.Length) return false;
-            if (U16(tiff, entry, little) == GpsIfdTag) { gps = U32(tiff, entry + 8, little); break; }
+            // Sezione principale che comincia nel blocco ma ne esce: un lettore permissivo ne leggerebbe le prime voci, GPS compreso.
+            if (entry + 12 > tiff.Length)
+                throw new InvalidImageException();
+            var tag = U16(tiff, entry, little);
+            if (tag == GpsIfdTag) gps = U32(tiff, entry + 8, little);
+            else if (tag == ExifIfdTag) exif = U32(tiff, entry + 8, little);
         }
-        if (gps < 8 || gps + 2 > tiff.Length) return false;
+
+        var changed = BlankPersonalEntries(tiff, (int)ifd0, little);
+        if (exif >= 8 && exif + 2 <= tiff.Length)
+            changed |= BlankPersonalEntries(tiff, (int)exif, little);
+        if (gps < 8 || gps + 2 > tiff.Length) return changed;
 
         var at = (int)gps;
         var count = U16(tiff, at, little);
@@ -286,16 +300,39 @@ public static class ImageLocationScrubber
         if (entriesEnd > tiff.Length)
             throw new InvalidImageException();
         for (var i = 0; i < count; i++)
-        {
-            var entry = at + 2 + i * 12;
-            var size = TypeSize(U16(tiff, entry + 2, little)) * (long)U32(tiff, entry + 4, little);
-            if (size <= 4) continue; // valore contenuto nella voce stessa, azzerato sotto
-            var offset = (long)U32(tiff, entry + 8, little);
-            if (offset >= 8 && offset < tiff.Length)
-                tiff.Slice((int)offset, (int)Math.Min(size, tiff.Length - offset)).Clear();
-        }
+            ClearValue(tiff, at + 2 + i * 12, little); // i valori nelle voci li azzera la pulizia della sezione qui sotto
         // Voci azzerate e conteggio a 0: il puntatore "sezione successiva" che segue ora legge 0.
         tiff.Slice(at, Math.Min(entriesEnd + 4, tiff.Length) - at).Clear();
+        return true;
+    }
+
+    /// <summary>Nella sezione a <paramref name="at"/> azzera il valore delle voci di <see cref="PersonalTags"/>, lasciandone tipo e lunghezza:
+    /// un testo diventa vuoto e nessun altro dato si sposta. Le voci che escono dal blocco non si toccano (un lettore non le legge).</summary>
+    private static bool BlankPersonalEntries(Span<byte> tiff, int at, bool little)
+    {
+        var count = U16(tiff, at, little);
+        var changed = false;
+        for (var i = 0; i < count; i++)
+        {
+            var entry = at + 2 + i * 12;
+            if (entry + 12 > tiff.Length) break;
+            if (!PersonalTags.Contains(U16(tiff, entry, little))) continue;
+            // Fino a 4 byte il valore sta nella voce stessa; oltre, la voce ne tiene l'offset, che resta (azzerato, punterebbe all'intestazione).
+            if (!ClearValue(tiff, entry, little)) tiff.Slice(entry + 8, 4).Clear();
+            changed = true;
+        }
+        return changed;
+    }
+
+    /// <summary>Azzera i byte del valore di una voce quando stanno fuori dalla voce (oltre 4 byte, all'offset che la voce indica).
+    /// False se il valore sta nella voce stessa: lo azzera il chiamante.</summary>
+    private static bool ClearValue(Span<byte> tiff, int entry, bool little)
+    {
+        var size = TypeSize(U16(tiff, entry + 2, little)) * (long)U32(tiff, entry + 4, little);
+        if (size <= 4) return false;
+        var offset = (long)U32(tiff, entry + 8, little);
+        if (offset >= 8 && offset < tiff.Length)
+            tiff.Slice((int)offset, (int)Math.Min(size, tiff.Length - offset)).Clear();
         return true;
     }
 

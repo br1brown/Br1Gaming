@@ -92,7 +92,7 @@ export class UploadFormComponent {
         const files = Array.from(target.files ?? []);
         // Azzera il valore per consentire la riselezione dello stesso file
         target.value = '';
-        this.setFilesIfAllowed(files);
+        this.select(files);
     }
 
     protected onDragOver(event: DragEvent): void {
@@ -115,56 +115,51 @@ export class UploadFormComponent {
         if (this.isLoading()) return;
 
         const files = Array.from(event.dataTransfer?.files ?? []);
-        this.setFilesIfAllowed(files);
+        this.select(files);
     }
 
-    /** Valida i file selezionati secondo i filtri `accept` e `multiple`. */
-    private setFilesIfAllowed(files: File[]): void {
+    /** Prende la selezione secondo `multiple` e la valida: se un file non passa, la selezione si svuota e resta il motivo. */
+    private select(files: File[]): void {
         const picked = this.multiple() ? files : files.slice(0, 1);
-        if (picked.length === 0) {
-            this.setFiles([]);
-            return;
-        }
-
-        for (const file of picked) {
-            if (!this.isExtensionAllowed(file)) {
-                this.errorMessage.set(this.labels().typeNotAllowedError
-                    ?? this.translate.translate('uploadFileNonAmmesso'));
-                this.setFiles([]);
-                return;
-            }
-        }
-        this.setFiles(picked);
+        const error = this.validate(picked);
+        this.setFiles(error ? [] : picked, error);
     }
 
-    private setFiles(files: File[]): void {
-        if (files.length > 0 && this.maxSize() > 0 && files.some(f => f.size > this.maxSize())) {
-            this.errorMessage.set(this.labels().tooLargeError
-                ?? this.translate.translate('uploadFileTroppoGrande'));
-            this.selectedFiles.set([]);
-            this.filesSelected.emit([]);
-            return;
+    /** Il primo motivo per cui la selezione non va bene (tipo fuori da `accept`, peso oltre `maxSize`), o `null`. */
+    private validate(files: File[]): string | null {
+        if (files.some(f => !this.isExtensionAllowed(f))) {
+            return this.labels().typeNotAllowedError ?? this.translate.translate('uploadFileNonAmmesso');
         }
+        const max = this.maxSize();
+        if (max > 0 && files.some(f => f.size > max)) {
+            return this.labels().tooLargeError ?? this.translate.translate('uploadFileTroppoGrande');
+        }
+        return null;
+    }
+
+    /** Selezione ed errore insieme: un errore impostato non viene cancellato dalla selezione vuota che lo accompagna. */
+    private setFiles(files: File[], error: string | null): void {
         this.selectedFiles.set(files);
         this.filesSelected.emit(files);
-        this.errorMessage.set(null);
+        this.errorMessage.set(error);
     }
 
     private isExtensionAllowed(file: File): boolean {
         const allowed = this.accept();
         if (allowed.length === 0) return true; // Nessun filtro applicato
 
-        const fileExt = '.' + file.name.split('.').pop()?.toLowerCase();
+        const fileName = file.name.toLowerCase();
         const fileMime = file.type.toLowerCase();
 
         return allowed.some(p => {
             p = p.trim().toLowerCase();
+            // Per suffisso, come il selettore del browser: `.tar.gz` regge un'estensione composta.
             if (p.startsWith('.')) {
-                return p === fileExt;
+                return fileName.endsWith(p);
             }
+            // `image/*`: il tipo, con la barra (`image` da solo combacerebbe anche un `imagex/…`).
             if (p.endsWith('/*')) {
-                const baseMime = p.replace('/*', '');
-                return fileMime.startsWith(baseMime);
+                return fileMime.startsWith(p.slice(0, -1));
             }
             return p === fileMime;
         });
