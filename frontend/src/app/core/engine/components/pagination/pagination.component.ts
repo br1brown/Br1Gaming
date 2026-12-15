@@ -16,16 +16,18 @@ export function pageCount(total: number, pageSize: number): number {
     imports: [TranslatePipe],
     template: `
         @if (pages() > 1) {
+            <!-- Sotto sm i bottoni restano a sola freccia (il nome è nell'aria-label): «Precedente», «Pagina 1 di 3» e «Successiva»
+                 su una riga non entravano a 320px col testo ingrandito. -->
             <nav class="d-flex align-items-center justify-content-between gap-2" [attr.aria-label]="'paginationNav' | translate">
                 <button type="button" class="btn btn-outline-primary btn-touch" [class.disabled]="page() <= 1"
-                        [attr.aria-disabled]="page() <= 1 || null" (click)="go(page() - 1)">
+                        [attr.aria-disabled]="page() <= 1 || null" [attr.aria-label]="'paginationPrev' | translate" (click)="go(page() - 1)">
                     <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
-                    <span>{{ 'paginationPrev' | translate }}</span>
+                    <span class="d-none d-sm-inline">{{ 'paginationPrev' | translate }}</span>
                 </button>
                 <span class="text-center small" aria-live="polite">{{ 'paginationPageOf' | translate: page() : pages() }}</span>
                 <button type="button" class="btn btn-outline-primary btn-touch" [class.disabled]="page() >= pages()"
-                        [attr.aria-disabled]="page() >= pages() || null" (click)="go(page() + 1)">
-                    <span>{{ 'paginationNext' | translate }}</span>
+                        [attr.aria-disabled]="page() >= pages() || null" [attr.aria-label]="'paginationNext' | translate" (click)="go(page() + 1)">
+                    <span class="d-none d-sm-inline">{{ 'paginationNext' | translate }}</span>
                     <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
                 </button>
             </nav>

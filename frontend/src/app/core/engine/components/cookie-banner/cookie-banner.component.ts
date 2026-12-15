@@ -11,17 +11,18 @@ import { injectIsBrowser } from '../../utils/platform';
 import { observeSize } from '../../utils/element-height';
 import { joinList } from '../../utils/list-format';
 import { PageDirective } from '../../directives/page.directive';
-import { injectMediaQuery, viewportAtLeastQuery } from '../../utils/breakpoints';
 
 /** Id del pannello delle preferenze nella Cookie Policy: chiusa la barra su quella pagina, il focus va lì. */
 const COOKIE_PANEL_ID = 'preferenze-cookie';
+/** Caratteri dell'elenco dei fornitori terzi nella barra (circa due righe di telefono): oltre, la barra dice solo quanti sono. */
+const MAX_ELENCO_TERZI = 100;
 
 /** Quota massima dell'altezza visibile che la barra fissa può coprire: oltre (zoom, testo ingrandito, schermo basso) torna nel
  *  flusso in cima alla pagina, invece di lasciare alla lettura una fessura. Si confronta l'altezza NATURALE della barra (quella che
- *  avrebbe senza il tetto `max-height` della shell), non quella già tagliata dal tetto: sotto md (un telefono) il 60%, lo stesso
- *  del tetto, così la barra fissa non scorre mai dentro di sé se non quando il contenuto cresce dopo (una tendina aperta); da md in
- *  su il 40%, perché lì lo schermo è largo e la barra bassa: oltre vuol dire testo ingrandito o finestra schiacciata. */
-const MAX_FIXED_VIEWPORT_SHARE = { mobile: 0.6, md: 0.4 } as const;
+ *  avrebbe senza il tetto `max-height` della shell), non quella già tagliata dal tetto. Il 60%, lo stesso del tetto, così la barra
+ *  fissa non scorre mai dentro di sé se non quando il contenuto cresce dopo (una tendina aperta). Uguale su telefono e desktop:
+ *  la barra resta in fondo come quella degli altri siti, e passa in cima solo quando coprirebbe più di metà dello schermo. */
+const MAX_FIXED_VIEWPORT_SHARE = 0.6;
 
 /** Isteresi del ritorno al fisso: una barra nel flusso torna fissa solo quando la sua altezza naturale scende sotto questa frazione
  *  della quota. L'altezza naturale è la stessa nei due stati (fissa sotto la quota non scorre, quindi niente barra di scorrimento che
@@ -71,8 +72,8 @@ export class CookieBannerComponent {
     private readonly document = inject(DOCUMENT);
     /** Pulsante di riapertura a schermo: consenso già dato, fuori dalla Cookie Policy (lì c'è il pannello). */
     readonly reopenVisible = computed(() => this.cookieConsent.responded() && !this.onCookiePolicy());
-    /** Sulla Cookie Policy le preferenze sono nel pannello della pagina, non nel pulsante flottante. */
-    private readonly onCookiePolicy = computed(() =>
+    /** Sulla Cookie Policy le preferenze sono nel pannello in cima alla pagina: niente barra né pulsante flottante. */
+    protected readonly onCookiePolicy = computed(() =>
         ContestoSito.config.cookiePolicy != null && this.pageMeta.currentPageType() === ContestoSito.config.cookiePolicy);
 
     /** `'discreto'` (default): FAB di riapertura più piccolo del `.fab`
@@ -137,10 +138,7 @@ export class CookieBannerComponent {
     private readonly barHeight = signal(0);
     private readonly naturalHeight = signal(0);
     private readonly viewportHeight = signal(Number.POSITIVE_INFINITY);
-    /** Finestra larga almeno il breakpoint md di Bootstrap: decide quale quota di MAX_FIXED_VIEWPORT_SHARE vale. */
-    private readonly atLeastMd = injectIsBrowser() ? injectMediaQuery(viewportAtLeastQuery('md').media) : signal(false);
-    private readonly fixedLimit = computed(() =>
-        this.viewportHeight() * (this.atLeastMd() ? MAX_FIXED_VIEWPORT_SHARE.md : MAX_FIXED_VIEWPORT_SHARE.mobile));
+    private readonly fixedLimit = computed(() => this.viewportHeight() * MAX_FIXED_VIEWPORT_SHARE);
     /** La barra, senza tetto, coprirebbe più della quota MAX_FIXED_VIEWPORT_SHARE della finestra: sta nel flusso in cima alla pagina,
      *  senza tetto d'altezza, e non copre niente (niente spazio da riservarle in fondo). Ci resta finché non scende sotto
      *  FIXED_RETURN_RATIO della quota. */
@@ -247,8 +245,13 @@ export class CookieBannerComponent {
             frasi.push(tecnici === 0 ? t('cookieBannerAperturaSoloConsenso', elenco)
                 : t(tecnici === 1 ? 'cookieBannerAperturaTecnicoUno' : 'cookieBannerAperturaTecniciPiu', elenco));
         }
+        // Più fornitori il cui elenco supera MAX_ELENCO_TERZI caratteri non si nominano (uno solo sì, sempre): conta la lunghezza,
+        // non il numero dei nomi, perché due nomi lunghi pesano quanto cinque corti. Per esteso, su un telefono la barra superava
+        // l'altezza dello schermo e i bottoni finivano sotto la piega. Chi sono lo dice la Cookie Policy, a un link.
         const terzi = this.cookieConsent.thirdPartyProviders;
-        if (terzi.length > 0) frasi.push(t(terzi.length === 1 ? 'cookieBannerTerzoUno' : 'cookieBannerTerziPiu', joinList(lang, terzi)));
+        const elencoTerzi = joinList(lang, terzi);
+        if (terzi.length > 1 && elencoTerzi.length > MAX_ELENCO_TERZI) frasi.push(t('cookieBannerTerziMolti', String(terzi.length)));
+        else if (terzi.length > 0) frasi.push(t(terzi.length === 1 ? 'cookieBannerTerzoUno' : 'cookieBannerTerziPiu', elencoTerzi));
         frasi.push(t('cookieBannerChiusura'));
         // La pagina Cookie Policy è quella valorizzata in `cookiePolicy` (site.ts), non un PageType nominato qui: il link passa
         // dal router con [appPage], che segue la lingua da sé.
@@ -264,13 +267,12 @@ export class CookieBannerComponent {
         this.focusPending.set('bar');
     }
 
-    /** Alla chiusura della barra il focus, se era dentro, va al pulsante flottante che compare al suo posto, o sulla
-     *  Cookie Policy al pannello delle preferenze: senza, sparirebbe con la barra e ripartirebbe dall'inizio della pagina. */
+    /** Alla chiusura della barra il focus, se era dentro, va al pulsante flottante che compare al suo posto: senza,
+     *  sparirebbe con la barra e ripartirebbe dall'inizio della pagina. */
     private returnFocusAfterClose(): void {
         const bar = this.barEl()?.nativeElement;
         if (this.panelMode() || !bar?.contains(this.document.activeElement)) return;
-        if (this.onCookiePolicy()) queueMicrotask(() => this.document.getElementById(COOKIE_PANEL_ID)?.focus());
-        else this.focusPending.set('fab');
+        this.focusPending.set('fab');
     }
 
     accept(): void {

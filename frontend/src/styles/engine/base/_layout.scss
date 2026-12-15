@@ -182,3 +182,10 @@ app-root:has(.cookie-reopen-btn) app-motion-pause {
 app-root:has(.cookie-reopen-btn--standard) app-motion-pause {
     --mp-lift: calc(var(--fabSize) + var(--space-2));
 }
+
+/* Con la pausa a schermo, la sua corsia (alta quanto il pulsante) prende il posto del respiro sotto il contenuto invece
+   di sommarsi: sopra il footer restava un vuoto di quasi 110px. `!important` perché vale su ogni variante del respiro
+   (con o senza pannello, per ogni larghezza), che hanno selettori più specifici. */
+#main-content:has(~ app-motion-pause.d-block) > .main-corpo {
+    padding-bottom: var(--space-2) !important;   /* il pulsante non tocca l'ultima riga */
+}

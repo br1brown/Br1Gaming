@@ -95,17 +95,17 @@
         <span class="badge border text-bg-light">Outline</span>
       </div>
 
-      <!-- Alert: mai solo colore, sempre icona + testo -->
+      <!-- Alert: mai solo colore, sempre icona + testo. Il testo è un elemento flex: min-w-0 e text-break lo lasciano andare a capo dentro la parola, se non entra (320px col testo ingrandito). -->
       <h3 class="h6 mb-1">Alerts</h3>
       <div class="mb-4">
         <div class="alert alert-success py-2 mb-2 d-flex align-items-center gap-2">
-          <i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Saved successfully.</span>
+          <i class="fa-solid fa-circle-check" aria-hidden="true"></i><span class="min-w-0 text-break">Saved successfully.</span>
         </div>
         <div class="alert alert-warning py-2 mb-2 d-flex align-items-center gap-2">
-          <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span>Check this before continuing.</span>
+          <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span class="min-w-0 text-break">Check this before continuing.</span>
         </div>
         <div class="alert alert-danger py-2 mb-0 d-flex align-items-center gap-2">
-          <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i><span>Something went wrong. Try again.</span>
+          <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i><span class="min-w-0 text-break">Something went wrong. Try again.</span>
         </div>
       </div>
 

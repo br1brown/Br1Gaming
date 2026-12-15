@@ -79,6 +79,9 @@ function choiceVersion(choice: StoredChoice, log: Record<string, unknown> | null
     return typeof logged === 'string' ? logged : undefined;
 }
 
+/** Chiave di localStorage del token di sessione di prima del cookie HttpOnly: si cancella all'avvio. */
+const LEGACY_SESSION_STORAGE_KEY = 'bearerToken';
+
 /** FNV-1a a 32 bit in esadecimale: serve a confrontare, non a nascondere. */
 function fnv1a(text: string): string {
     let hash = 0x811c9dc5;
@@ -328,6 +331,10 @@ export class CookieConsentService {
         if (anyStored && loggedVersion !== currentVersion) this.writeConsentLog({ entriesVersion: currentVersion, fingerprints: undefined });
 
         this.clearRevokedCookies();
+
+        // Il token di sessione stava in localStorage (`bearerToken`) prima del cookie HttpOnly: nessuno lo legge più, e
+        // per chi aveva fatto l'accesso allora resterebbe sul dispositivo, fuori dall'elenco della Cookie Policy.
+        try { globalThis.localStorage?.removeItem(LEGACY_SESSION_STORAGE_KEY); } catch { /* storage non disponibile */ }
 
         // Se la PWA non deve essere attiva (isWebApp:false o consenso negato o decaduto) ma un SW è rimasto da una sessione o
         // configurazione precedente, va tolto subito: chi ha già risposto non rivede il banner e non ripassa da persistConsent, e

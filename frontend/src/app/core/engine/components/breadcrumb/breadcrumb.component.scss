@@ -33,10 +33,13 @@
     }
 
     // La pagina corrente resta sulla riga delle altre voci finché ci sta con almeno 8rem, e lì va a capo dentro di sé, col
-    // separatore accanto alla sua prima riga; con meno spazio passa intera alla riga dopo.
+    // separatore accanto alla sua prima riga; con meno spazio passa intera alla riga dopo. `max-width: max-content`: un titolo
+    // più corto di 8rem chiede solo la sua larghezza, che è quella su cui la pillola si dimensiona; senza, la base di 8rem non
+    // entra accanto alle altre voci e il titolo va a capo da solo con la riga sopra vuota.
     .breadcrumb-item.active {
         flex: 1 1 8rem;
         min-width: 0;
+        max-width: max-content;
         align-items: baseline;
     }
 

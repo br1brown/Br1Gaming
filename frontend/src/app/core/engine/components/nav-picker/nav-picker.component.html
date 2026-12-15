@@ -8,7 +8,8 @@
         <span class="nav-dropdown-label">
             @if (toggleIcon(); as icon) {
             <i class="fa-solid me-1" [class]="icon" aria-hidden="true"></i>
-            <span [attr.lang]="current()?.lang ?? null">{{ current()?.label ?? value() }}</span>
+            <span class="nav-picker-nome" [class.nav-picker-nome--codice]="codice()" [attr.lang]="current()?.lang ?? null">{{ current()?.label ?? value() }}</span>
+            @if (codice(); as codice) { <span class="nav-picker-codice" aria-hidden="true">{{ codice }}</span> }
             } @else if (current()?.icon; as icon) {
             <i class="fa-solid" [class]="icon" aria-hidden="true"></i>
             }

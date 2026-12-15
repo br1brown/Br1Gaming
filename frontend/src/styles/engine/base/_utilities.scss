@@ -124,6 +124,10 @@
 .icon-md { font-size: var(--iconSize-md); }
 .icon-lg { font-size: var(--iconSize-lg); }
 
+/* Elemento flex o di griglia che può stringersi sotto la parola più lunga che contiene: senza, un testo lungo (un nome di
+   cookie, un fornitore) allarga la riga oltre lo schermo. Bootstrap non ha una utility per min-width. */
+.min-w-0 { min-width: 0 !important; }
+
 /* Etichetta in maiuscoletto (badge di stato, occhielli): spaziatura dal token condiviso. */
 .text-label { letter-spacing: var(--ls-wide); }
 
