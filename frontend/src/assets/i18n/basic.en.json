@@ -350,6 +350,7 @@
   "cookieBannerProfilazionePiu": "profiling cookies to show you ads and content in line with your preferences",
   "cookieBannerTerzoUno": "Some belong to a third party: {0}.",
   "cookieBannerTerziPiu": "Some belong to third parties: {0}.",
+  "cookieBannerTerziAltri": "{0} others (full list in the cookie policy)",
   "cookieBannerChiusura": "Closing the banner with the X keeps non-essential cookies off.",
   "cookieBannerLink": "Read the cookie policy",
   "rifiutaTuttiBannerCookie": "Reject all",

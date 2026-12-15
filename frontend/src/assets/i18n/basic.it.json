@@ -350,6 +350,7 @@
   "cookieBannerProfilazionePiu": "cookie di profilazione per mostrarti pubblicità e contenuti in linea con le tue preferenze",
   "cookieBannerTerzoUno": "Alcuni sono di una terza parte: {0}.",
   "cookieBannerTerziPiu": "Alcuni sono di terze parti: {0}.",
+  "cookieBannerTerziAltri": "altri {0} (elenco completo nella cookie policy)",
   "cookieBannerChiusura": "Chiudendo il banner con la X prosegui senza i cookie non necessari.",
   "cookieBannerLink": "Leggi la cookie policy",
   "rifiutaTuttiBannerCookie": "Rifiuta tutto",
