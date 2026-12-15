@@ -380,7 +380,7 @@
   "vociListaCookie": "entries",
   "cookieSintesi": "**In short:** the site uses {0} cookies or similar technologies, in these categories: {1}.",
   "cookieSintesiSoloTecnici": "They are all necessary for the site to work, with no need for your consent.",
-  "cookieSintesiConsenso": "The non-technical ones only start if you accept them from the banner, and you can change your mind at any time below.",
+  "cookieSintesiConsenso": "The non-technical ones only start if you accept them: the choice is below, and you can change it whenever you like.",
   "mostraElencoListaCookie": "Show list",
   "providerListaCookie": "Provider",
   "primaParteListaCookie": "First party",

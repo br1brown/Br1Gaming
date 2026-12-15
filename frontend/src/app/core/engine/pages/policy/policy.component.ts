@@ -74,10 +74,6 @@ export class PolicyComponent extends PageBaseComponent<LegalContent> {
         this.siteConfig.cookiePolicy != null && this.pageType() === this.siteConfig.cookiePolicy
     );
 
-    /** True quando l'utente ha già risposto al consenso: solo allora mostriamo il pannello di
-     *  gestione in pagina. Pre-consenso ci pensa il banner fisso — così non ci sono due UI di
-     *  consenso insieme sulla Cookie Policy. */
-    readonly consentResponded = computed(() => this.cookieConsent.responded());
 
     /** Link alle guide browser per i cookie. Ogni vendor vuole il suo formato di locale (verificato):
      *  Microsoft/Mozilla/Opera la sola lingua; Google il parametro `hl`; Apple il locale completo

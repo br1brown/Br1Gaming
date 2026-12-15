@@ -2,6 +2,14 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Cookie Policy senza barra, pannello delle preferenze in cima; barra più ariosa da desktop
+
+- **Cookie Policy.** La barra dei cookie non compare più su questa pagina, nemmeno prima di una scelta: il pannello delle preferenze, con gli stessi controlli, sta in cima alla pagina, subito dopo la sintesi, ed è visibile sempre (prima stava in fondo e solo dopo una risposta). Chi entra dal link «Leggi la cookie policy» della barra la vede sparire e trova la scelta in pagina. Il pannello era rientrato di 24px rispetto al testo della pagina: ora è allineato.
+- **Sintesi della Cookie Policy.** «se li accetti dal banner» diventa «se li accetti: la scelta è qui sotto»: sulla pagina il banner non c'è. Il testo della Cookie Policy cambia, quindi al primo avvio ha una data nuova e la versione di prima va nell'archivio.
+- **Barra dei cookie da md in su.** Più spazio fra il testo e le categorie, fra una categoria e l'altra e prima dei bottoni (16px → 24px, righe delle categorie 42px → 58px): su un portatile 1366×768 la barra passa da 265px a 311px, il 40% dello schermo. Sul telefono resta compatta, con gli spazi di prima.
+
+**Al merge:** niente da fare.
+
 ### Breadcrumb sulla riga, barra dei cookie in fondo anche da desktop, 404 sui contenitori, menu mobile a fisarmonica
 
 - **Breadcrumb.** Una pagina corrente col titolo più corto di 8rem («Curriculum», «Social») andava a capo da sola, a qualunque larghezza, lasciando la riga sopra con la sola casa: la sua base di 8rem non entrava nella pillola, larga quanto il contenuto. Ora la base non supera la larghezza del titolo; un titolo lungo resta accanto alle altre voci e va a capo dentro di sé come prima.

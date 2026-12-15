@@ -17,6 +17,11 @@
             @if (p.summary) {
                 <div [innerHTML]="p.summary | markdown"></div>
             }
+            @if (isCookiePolicy()) {
+                <!-- In cima, dopo la sintesi: chi apre la Cookie Policy trova subito la scelta. Al posto della barra, che qui non
+                     compare (stessi controlli, prima e dopo aver risposto). -->
+                <app-cookie-banner [panelMode]="true" class="d-block my-5"></app-cookie-banner>
+            }
             <div [innerHTML]="p.intro | markdown"></div>
             @if (p.navigation) {
                 <div [innerHTML]="p.navigation | markdown"></div>
@@ -43,13 +48,6 @@
         }
 
         @if (isCookiePolicy()) {
-            <!-- Solo sulla Cookie Policy, e solo DOPO che si è risposto: pannello per ri-gestire il
-                 consenso senza riaprire il banner (riusa il cookie-banner in modalità in-flusso).
-                 Pre-consenso ci pensa il banner fisso: niente due UI di consenso insieme. -->
-            @if (consentResponded()) {
-                <app-cookie-banner [panelMode]="true" class="d-block mt-5"></app-cookie-banner>
-            }
-
             <!-- Solo sulla Cookie Policy: guida alla gestione dei cookie dal browser dell'utente. -->
             <section class="mt-5">
                 <h2 class="fw-bold mb-3 h5">{{ 'titoloGestioneCookie' | translate }}</h2>

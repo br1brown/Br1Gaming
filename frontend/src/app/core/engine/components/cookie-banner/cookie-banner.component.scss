@@ -37,7 +37,9 @@ app-cookie-banner .cookie-banner--panel.cookie-banner-modern {
     pointer-events: auto;
 }
 
-app-cookie-banner .cookie-banner--panel .cookie-banner__shell {
+/* `.cookie-banner-modern` nel selettore: pesa più del padding della barra (`.cookie-banner-modern .cookie-banner__shell`,
+   più sotto), che altrimenti rimetterebbe il rientro laterale. */
+app-cookie-banner .cookie-banner-modern.cookie-banner--panel .cookie-banner__shell {
     /* In-flusso nella pagina NON è un overlay: contenuto "organico", non una card.
        Niente sfondo/bordo/ombra/raggio, e niente padding laterale così i controlli
        si allineano al testo della policy. Toggle e bottoni tengono il loro stile. */
@@ -85,7 +87,7 @@ app-cookie-banner .cookie-banner-modern .cookie-banner__shell {
     @include lib.padding-area-sicura(var(--space-4), var(--space-4), $fondo: false);
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-3) var(--space-4);
+    gap: var(--space-4);
     border-radius: 0;
 }
 
@@ -166,6 +168,11 @@ app-cookie-banner .cookie-banner-modern .cookie-banner__shell--detailed .cookie-
     max-width: none;
 }
 
+/* Fra il testo e le categorie, e fra una categoria e l'altra, il respiro della barra da md in su: sul telefono si stringe
+   (sotto), perché lì la barra toglie spazio alla pagina. */
+app-cookie-banner .cookie-banner__categorie { margin-top: var(--space-4); }
+app-cookie-banner .cookie-banner:not(.cookie-banner--panel) .cookie-category { padding-block: var(--space-3); }
+
 /* min-width: 0 e overflow-wrap: la colonna del testo cede alla parola più lunga, così a 320px con la
    spaziatura di WCAG 1.4.12 il badge «Necessari» o lo switch accanto non escono dal contenitore. */
 app-cookie-banner .cookie-category {
@@ -235,8 +242,8 @@ app-cookie-banner .cookie-banner-modern .cookie-banner__actions .btn {
         line-height: 1.4;
     }
 
-    app-cookie-banner .cookie-banner-modern:not(.cookie-banner--panel) .cookie-banner__content > .mt-3 {
-        margin-top: var(--space-2) !important;
+    app-cookie-banner .cookie-banner-modern:not(.cookie-banner--panel) .cookie-banner__categorie {
+        margin-top: var(--space-2);
     }
 
     app-cookie-banner .cookie-banner-modern:not(.cookie-banner--panel) .cookie-category {
