@@ -1,13 +1,6 @@
-using System.Globalization;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Diagnostics;
-using Microsoft.AspNetCore.Localization;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
-using Microsoft.Net.Http.Headers;
-using Backend;
 using Backend.Diagnostics;
 using Backend.Models;
 using Backend.Models.Configuration;
@@ -17,36 +10,38 @@ namespace Backend.Security;
 /// <summary>Traduce le <see cref="ApiException"/> applicative in ProblemDetails localizzati; le eccezioni non applicative (bug veri) restano ad ASP.NET, che risponde con un 500 opaco. Inoltra anche la segnalazione a <see cref="IErrorReportingService"/> se configurato.</summary>
 public class ApiExceptionHandler : IExceptionHandler
 {
-    private readonly IProblemDetailsService _problemDetails;
-    private readonly IStringLocalizer<SharedResource> _localizer;
-    private readonly ILogger<ApiExceptionHandler> _logger;
     private readonly bool _reportingEnabled;
     private readonly ErrorReportQueue _reports;
-    private readonly string _challenge;
+    private readonly ILogger<ApiExceptionHandler> _logger;
+    // Le funzioni non implementate già scritte nel log: una voce per nota, o per endpoint se la nota manca.
+    private readonly ConcurrentDictionary<string, byte> _notImplementedLogged = new(StringComparer.Ordinal);
 
-    /// <summary>Inietta i servizi Problem Details, localizzazione, logging, le opzioni dell'error reporting e la sua coda dedicata.</summary>
-    public ApiExceptionHandler(
-        IProblemDetailsService problemDetails,
-        IStringLocalizer<SharedResource> localizer,
-        ILogger<ApiExceptionHandler> logger,
-        IOptions<ErrorReportingOptions> errorReporting,
-        IOptions<FeaturesOptions> features,
-        ErrorReportQueue reports)
+    /// <summary>Inietta l'interruttore dell'error reporting, la sua coda dedicata e il logger.</summary>
+    public ApiExceptionHandler(IOptions<FeaturesOptions> features, ErrorReportQueue reports, ILogger<ApiExceptionHandler> logger)
     {
-        _problemDetails = problemDetails;
-        _localizer = localizer;
         _logger = logger;
-        // Stessa regola di IErrorReportingService.IsEnabled, letta dalle opzioni: l'handler è singleton e il servizio un client
-        // HTTP tipizzato (transient), che qui resterebbe prigioniero. L'invio lo fa ErrorReportDispatcher, in uno scope suo.
-        _reportingEnabled = features.Value.ErrorReporting && errorReporting.Value.IsConfigured;
+        // L'handler è singleton e il servizio di segnalazione un client HTTP tipizzato (transient), che qui resterebbe
+        // prigioniero: si legge solo l'interruttore, l'invio lo fa ErrorReportDispatcher in uno scope suo.
+        _reportingEnabled = features.Value.ErrorReportingEnabled;
         _reports = reports;
-        // Challenge dei 401 applicativi: Bearer col login acceso (il client recupera con un nuovo token), altrimenti l'API key.
-        _challenge = features.Value.LoginActive ? JwtBearerDefaults.AuthenticationScheme : SecurityDefaults.ApiKeyChallenge;
     }
 
     /// <summary>Merita una segnalazione: un bug vero, o un'<see cref="ApiException"/> con status ≥500. Un 4xx applicativo è traffico normale (altrimenti ogni 404 di un bot manderebbe un alert).</summary>
     private static bool ShouldReport(Exception exception) =>
-        exception is not ApiException apiEx || apiEx.StatusCode >= 500;
+        // Il 501 dice il vero (la funzione non c'è) e non è un guasto: chiunque lo provoca con una richiesta, e non deve fare un alert.
+        exception is not ApiException apiEx || (apiEx.StatusCode >= 500 && apiEx is not NotImplementedEndpointException);
+
+    /// <summary>Scrive nel log, una volta sola per processo, che una funzione non implementata è stata chiamata: la nota per chi
+    /// sviluppa se l'eccezione la porta, altrimenti l'endpoint (non il percorso, che lo sceglie chi chiama).</summary>
+    private void LogNotImplementedOnce(HttpContext httpContext, NotImplementedEndpointException exception)
+    {
+        var hasNote = exception.Message != exception.MessageKey;
+        // L'endpoint della richiesta lo tiene la feature: UseExceptionHandler lo toglie dal contesto prima di chiamare gli handler.
+        var endpoint = httpContext.Features.Get<IExceptionHandlerFeature>()?.Endpoint?.DisplayName ?? httpContext.Request.Method;
+        if (_notImplementedLogged.TryAdd(hasNote ? exception.Message : endpoint, 0))
+            _logger.LogWarning("Funzione non implementata (501) su {Endpoint}: {Note} Le prossime richieste uguali non vengono più scritte nel log.",
+                endpoint, hasNote ? exception.Message : "nessuna nota.");
+    }
 
     /// <summary>True se l'eccezione è stata convertita in risposta HTTP; false se va lasciata ad altri handler (eccezioni non applicative).</summary>
     public async ValueTask<bool> TryHandleAsync(
@@ -80,37 +75,9 @@ public class ApiExceptionHandler : IExceptionHandler
 
         if (exception is not ApiException apiEx)
             return false;
+        if (apiEx is NotImplementedEndpointException notImplemented)
+            LogNotImplementedOnce(httpContext, notImplemented);
 
-        httpContext.Response.StatusCode = apiEx.StatusCode;
-
-        // La cultura richiesta è async-local (impostata da UseRequestLocalization), fuori scope qui
-        // perché l'eccezione è risalita oltre quel middleware: la rileggiamo da IRequestCultureFeature.
-        var requestCulture = httpContext.Features.Get<IRequestCultureFeature>()?.RequestCulture;
-        if (requestCulture is not null)
-            CultureInfo.CurrentUICulture = requestCulture.UICulture;
-
-        // Chiave mancante nei .resx: LocalizedString.Value ritorna la chiave grezza, logghiamo per
-        // renderlo visibile senza esporre dettagli al client.
-        var detail = _localizer[apiEx.MessageKey, apiEx.MessageArgs];
-        if (detail.ResourceNotFound)
-            _logger.LogWarning("Chiave resx '{Key}' non trovata: il client ricevera' la chiave grezza nel campo detail.", apiEx.MessageKey);
-
-        // Ogni 401 porta WWW-Authenticate (RFC 9110 §15.5.2); se l'ha già messo uno schema di autenticazione resta il suo.
-        if (apiEx.StatusCode == StatusCodes.Status401Unauthorized && !httpContext.Response.Headers.ContainsKey(HeaderNames.WWWAuthenticate))
-            httpContext.Response.Headers.WWWAuthenticate = _challenge;
-
-        if (apiEx.RetryAfterSeconds.HasValue)
-            httpContext.Response.Headers.RetryAfter = apiEx.RetryAfterSeconds.Value.ToString(CultureInfo.InvariantCulture);
-
-        return await _problemDetails.TryWriteAsync(new ProblemDetailsContext
-        {
-            HttpContext = httpContext,
-            ProblemDetails = new ProblemDetails
-            {
-                Status = apiEx.StatusCode,
-                Detail = detail.Value
-            },
-            Exception = exception
-        });
+        return await ProblemResponses.WriteAsync(httpContext, apiEx);
     }
 }

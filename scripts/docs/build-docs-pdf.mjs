@@ -77,7 +77,14 @@ function git(cmd) {
 // ── Conversione Markdown → HTML (un file alla volta, id con prefisso) ───────
 if (spawnSync('pandoc', ['-v']).status !== 0) fail('pandoc non trovato nel PATH (https://pandoc.org/installing.html).');
 
+// Un file assente si salta con un avviso, e un capitolo senza file sparisce: nel progetto figlio la cerimonia di
+// setup.mjs toglie README.md, .github/CONTRIBUTING.md e .github/CODE_OF_CONDUCT.md. I link verso di loro restano testo.
 const chapters = CHAPTERS
+    .map((c) => ({
+        ...c,
+        files: c.files.filter((rel) => existsSync(path.join(ROOT, rel)) || (console.warn(`[docs-pdf] AVVISO: ${rel} non c'è, lo salto.`), false)),
+    }))
+    .filter((c) => c.files.length > 0)
     .map((c, ci) => ({
         ...c,
         id: `cap${ci + 1}`,
@@ -90,7 +97,6 @@ for (const ch of chapters) for (const f of ch.files) byPath.set(f.rel, f);
 for (const ch of chapters) {
     for (const f of ch.files) {
         const abs = path.join(ROOT, f.rel);
-        if (!existsSync(abs)) fail(`file mancante: ${f.rel}`);
         log(`converto ${f.rel}`);
         const r = spawnSync('pandoc', [
             '-f', 'gfm', '-t', 'html5', '--wrap=none',

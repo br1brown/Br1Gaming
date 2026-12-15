@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, forwardRef, input, model, signal } from '@angular/core';
+import { Component, computed, forwardRef, input, model, signal } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 
@@ -29,7 +29,6 @@ export const YES_NO_UNKNOWN_OPTIONS: readonly SegmentedOption<boolean | null>[] 
 @Component({
     selector: 'app-segmented-control',
     imports: [TranslatePipe],
-    changeDetection: ChangeDetectionStrategy.OnPush,
     providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => SegmentedControlComponent), multi: true }],
     host: { class: 'd-block' },
     template: `

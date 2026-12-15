@@ -69,7 +69,14 @@ export class PdfActionComponent extends BaseActionComponent {
         });
     }
 
+    /** Il nome del file salvato: l'ultimo segmento del percorso, decodificato (`Rapporto%20annuale.pdf` → con lo spazio),
+     *  con `.pdf` se non ha estensione (`/api/documenti/scarica?id=5` → `scarica.pdf`). */
     private fileName(url: string): string {
-        return url.split('/').pop()?.split(/[?#]/)[0] || 'document.pdf';
+        const segment = url.split(/[?#]/)[0].split('/').pop() ?? '';
+        let name = segment;
+        try { name = decodeURIComponent(segment); } catch { /* una % storta: il segmento com'è */ }
+        name = name.replace(/[\\/]/g, '-').trim();
+        if (!name) return 'document.pdf';
+        return /\.[a-z0-9]{1,5}$/i.test(name) ? name : `${name}.pdf`;
     }
 }

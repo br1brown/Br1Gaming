@@ -7,7 +7,7 @@
 <app-offline-banner />
 
 @if (showSmoke()) {
-    <app-smoke-effect [config]="smoke" />
+    <app-smoke-effect [config]="smoke()" />
 }
 
 <!-- Figlio diretto di app-root: con `navbar.fissa` è l'host stesso ad agganciarsi in cima (sticky),
@@ -22,39 +22,34 @@
 <main id="main-content" tabindex="-1" class="flex-grow-1"
       [class.fit-viewport]="fitViewport()"
       [class.navbar-sopra]="navbarSopra()">
-    @if (fitViewport()) {
-        <!-- Full-bleed: niente container/pannello né apertura; .fit-viewport (base.scss) fa riempire l'altezza. -->
-        <router-outlet />
-    } @else {
+    <!-- Un solo router-outlet per ogni layout: con pannello, senza, a schermo intero (fitViewport). La chrome della rotta
+         cambia a NavigationEnd, dopo che l'outlet ha già attivato la pagina: due outlet in rami diversi la farebbero
+         costruire due volte. A schermo intero il layout lo cambia il CSS (`display: contents`, _layout.scss), non il DOM. -->
+    @if (!fitViewport() && showApertura()) {
         <!-- Apertura del sito (shell.apertura): dentro <main>, così il suo titolo è nel contenuto principale (salto,
              landmark), da bordo a bordo, prima di breadcrumb e pannello. Vuota non occupa spazio. -->
-        @if (showApertura()) {
-            @if (aperturaComponent(); as apertura) {
-                <div class="apertura">
-                    <ng-container *ngComponentOutlet="apertura" />
-                </div>
-            }
+        @if (aperturaComponent(); as apertura) {
+            <div class="apertura">
+                <ng-container *ngComponentOutlet="apertura" />
+            </div>
         }
-        <div class="main-corpo container-fluid">
-            <div class="row">
+    }
+    <div class="main-corpo container-fluid">
+        <div class="row">
+            @if (!fitViewport()) {
                 <!-- Lo spazio sotto il breadcrumb lo dà il breadcrumb stesso: nascosto (home, ruolo,
                      design system) non lascia un vuoto sopra il pannello. Stessa colonna del contenuto
                      sotto: quella del pannello (`larghezza`), o tutta la riga senza pannello. -->
                 <div [class]="showPanel() ? contentWidthClass() : 'col-12'">
                     <app-breadcrumb [show]="showBreadcrumb()" />
                 </div>
-                @if (showPanel()) {
-                    <div [class]="contentWidthClass()" class="content-panel" [attr.data-bs-theme]="theme.panelTone">
-                        <router-outlet />
-                    </div>
-                } @else {
-                    <div class="col-12">
-                        <router-outlet />
-                    </div>
-                }
+            }
+            <div class="main-colonna" [class]="fitViewport() ? '' : showPanel() ? contentWidthClass() : 'col-12'"
+                 [class.content-panel]="showPanel()" [attr.data-bs-theme]="showPanel() ? theme.panelTone : null">
+                <router-outlet />
             </div>
         </div>
-    }
+    </div>
 </main>
 
 <!-- Pausa dello smoke: sticky alto 0 fra <main> e footer, flotta in fondo e si ferma da sola dove il footer inizia. -->

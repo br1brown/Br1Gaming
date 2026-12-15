@@ -1,15 +1,15 @@
 import { ErrorHandler, Injectable, isDevMode } from '@angular/core';
-import { BaseApiService } from './base-api.service';
+import { ApiClient } from './base-api.service';
 import { injectIsBrowser } from '../utils/platform';
 
 /** `ErrorHandler` globale, registrato in app.config.ts solo con `Features.ErrorReporting` acceso.
- *  Estende `BaseApiService` invece di passare da un `ApiService` di progetto, per restare
+ *  Estende `ApiClient` invece di passare da un `ApiService` di progetto, per restare
  *  nell'Engine. App zoneless: `ErrorHandler` da solo
  *  intercetta solo gli errori nell'esecuzione che Angular traccia (template/`effect`/HttpClient) —
  *  un `setTimeout` nudo o un listener DOM a mano gli sfuggirebbe (verificato), da cui i listener
  *  `window` `error`/`unhandledrejection` sotto, in aggiunta e senza doppioni con quelli. */
 @Injectable({ providedIn: 'root' })
-export class ClientErrorReportingService extends BaseApiService implements ErrorHandler {
+export class ClientErrorReportingService extends ApiClient implements ErrorHandler {
     private readonly isBrowser = injectIsBrowser();
 
     constructor() {

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { Component, input } from '@angular/core';
 import { ContextMenuDirective } from '../../directives/context-menu.directive';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import type { ContextMenuOption } from '../context-menu/context-menu.models';
@@ -17,7 +17,6 @@ import type { ContextMenuOption } from '../context-menu/context-menu.models';
 @Component({
     selector: 'app-action-menu',
     imports: [ContextMenuDirective, TranslatePipe],
-    changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <button type="button" class="btn btn-outline-secondary btn-touch" aria-haspopup="menu"
                 #trigger [appContextMenu]="options()" #menu="appContextMenu" [disabled]="disabled()"

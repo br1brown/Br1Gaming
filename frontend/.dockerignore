@@ -10,3 +10,4 @@ Dockerfile
 .dockerignore
 src/assets/files/image-cache/
 fonts-web/
+.policy-tracking/

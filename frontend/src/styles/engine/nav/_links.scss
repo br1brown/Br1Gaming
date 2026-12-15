@@ -29,8 +29,8 @@ footer a {
 .nav-current-link.nav-link {
     font-weight: 700;
     text-decoration: underline;
-    text-decoration-thickness: 0.14rem;
-    text-underline-offset: 0.2rem;
+    text-decoration-thickness: var(--navSottolineatura);
+    text-underline-offset: var(--navSottolineaturaOffset);
 }
 
 .nav-current-link {
@@ -73,7 +73,7 @@ footer a {
     border-bottom: 2px solid currentColor;
     transform: rotate(45deg) translateY(-0.08rem);
     transform-origin: center;
-    transition: transform var(--movimentoMicro, 0.15s) ease;
+    transition: transform var(--movimentoMicro) ease;
 }
 
 .dropdown.show > .nav-dropdown-toggle .nav-dropdown-caret {

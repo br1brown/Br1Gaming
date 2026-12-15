@@ -5,7 +5,8 @@ import type { LocalizationService } from './services/localization.service';
 /** Formattazione pura dei campi `Identity`: un solo posto per "come si formatta un indirizzo/una valuta",
  *  usato da `footer-content.ts` per footer e sezione identità delle pagine legali. */
 
-export function hasText(value: string | null | undefined): value is string {
+/** Testo non vuoto (dopo il trim): un solo controllo per campi Identity, contatti e indirizzi, su qualunque valore arrivi dal backend. */
+export function hasText(value: unknown): value is string {
     return typeof value === 'string' && value.trim().length > 0;
 }
 
@@ -29,15 +30,11 @@ export function isValidOpeningInterval(it: OpeningInterval | null | undefined): 
 /** Tono Bootstrap del badge (suffisso di `text-bg-*`/`border-*`) dei `FooterField` booleani risolti in `footer-content.ts`. */
 export type BadgeTone = 'success' | 'secondary' | 'warning' | 'danger' | 'info' | 'primary';
 
-function isNonEmptyString(value: unknown): value is string {
-    return typeof value === 'string' && value.trim().length > 0;
-}
-
 /**
  * Nome del paese localizzato dal codice ISO 3166-1 alpha-2 (es. "IT"→"Italia") via `Intl.DisplayNames`.
  * Il backend garantisce il codice ISO valido: qui si formatta e basta.
  */
-function countryName(code: string | null | undefined, localization: LocalizationService): string | null {
+export function countryName(code: string | null | undefined, localization: LocalizationService): string | null {
     const c = code?.trim();
     if (!c) return null;
     return localization.formatter.regionName(c);
@@ -47,9 +44,9 @@ function countryName(code: string | null | undefined, localization: Localization
 export function formatAddress(address: Address | undefined, localization: LocalizationService): string | null {
     if (!address) return null;
 
-    const streetLine = [address.via, address.civico].filter(isNonEmptyString).join(', ');
-    const cityLine = [address.cap, address.citta, address.provincia].filter(isNonEmptyString).join(' ');
-    const parts = [streetLine, cityLine, countryName(address.nazione, localization)].filter(isNonEmptyString);
+    const streetLine = [address.via, address.civico].filter(hasText).join(', ');
+    const cityLine = [address.cap, address.citta, address.provincia].filter(hasText).join(' ');
+    const parts = [streetLine, cityLine, countryName(address.nazione, localization)].filter(hasText);
 
     return parts.length > 0 ? parts.join(' - ') : null;
 }

@@ -11,9 +11,9 @@
 // Pericoloso è invece il ciclo EAGER: un modulo che, durante l'inizializzazione,
 // legge a livello di modulo (non dentro una funzione) un binding di un altro
 // modulo del ciclo non ancora inizializzato → quel binding è `undefined`.
-// È esattamente il bug storico della mappa cookie: cookie-registry.ts costruiva
-// COOKIE_MAP usando il VALORE dell'enum CookieCategory importato da
-// cookie-consent.service.ts, che a sua volta importa COOKIE_MAP.
+// È esattamente il bug storico della mappa del consenso (oggi CONSENT_MAP in consent-registry.ts),
+// costruita usando il VALORE dell'enum CookieCategory importato da cookie-consent.service.ts, che a
+// sua volta importava la mappa.
 //
 // Come distingue eager da lazy (analisi dell'AST TypeScript):
 //   • eager  → `extends X`, chiamate/riferimenti al top-level del modulo,

@@ -1,6 +1,6 @@
 using FluentValidation;
 using Microsoft.Extensions.Localization;
-using Backend.Services;
+using Backend.Models;
 
 namespace Backend.Validation;
 

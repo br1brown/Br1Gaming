@@ -17,7 +17,7 @@
                         </a>
                     } @else if (last) {
                         <span class="app-breadcrumb__current" aria-current="page">
-                            <span class="app-breadcrumb__text" [attr.title]="item.label">{{ item.label }}</span>
+                            <span class="app-breadcrumb__text">{{ item.label }}</span>
                         </span>
                     } @else {
                         <span class="app-breadcrumb__fake-path"><span class="app-breadcrumb__text" [attr.title]="item.label">{{ item.label }}</span></span>

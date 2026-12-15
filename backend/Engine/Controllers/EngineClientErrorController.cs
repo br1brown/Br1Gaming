@@ -27,7 +27,17 @@ public sealed class EngineClientErrorController : EngineApiController
     /// <summary>Solo un pathname relativo (<c>/pagina</c>): un URL assoluto o con schema diventerebbe un link cliccabile nel canale degli alert.</summary>
     private static string? SafePath(string? path) =>
         path is not null && path.StartsWith('/') && !path.StartsWith("//", StringComparison.Ordinal) && !path.Contains("://", StringComparison.Ordinal)
-            ? Clip(path, 500) : null;
+            ? Defuse(Clip(path, 500)) : null;
+
+    /// <summary>Disinnesca un testo del browser prima che arrivi nel canale degli alert, dove chiunque abbia la API key (anche un
+    /// visitatore anonimo) scriverebbe a chi gestisce il sito: <c>://</c> non diventa un link cliccabile, <c>@</c> non diventa una
+    /// menzione (<c>@channel</c>, <c>@everyone</c>), <c>&lt;</c> e <c>&gt;</c> non aprono la sintassi dei link e delle menzioni
+    /// (<c>&lt;url|testo&gt;</c>, <c>&lt;!channel&gt;</c>). Il testo resta leggibile: cambiano solo quei caratteri, con sosia tipografici.</summary>
+    private static string? Defuse(string? value) => value?
+        .Replace("://", ":∕∕", StringComparison.Ordinal)
+        .Replace('@', '＠')
+        .Replace('<', '‹')
+        .Replace('>', '›');
 
     /// <summary>Accoda la segnalazione. Risponde 202 a ogni corpo JSON leggibile, anche incompleto o a webhook spento: chi chiama ha già
     /// avuto un errore, non deve vederne un secondo per averlo segnalato. Un corpo che non è JSON valido ha il 400 della validazione
@@ -39,17 +49,14 @@ public sealed class EngineClientErrorController : EngineApiController
     {
         if (_errorReporting.IsEnabled)
         {
-            var stackTrace = report.StackTrace;
-            if (stackTrace is { Length: > 4000 })
-                stackTrace = stackTrace[..4000] + "\n… (troncato)";
-
             var errorReport = new ErrorReport
             {
-                Message = string.IsNullOrWhiteSpace(report.Message) ? "(nessun messaggio)" : Clip(report.Message, 1000)!,
-                ExceptionType = string.IsNullOrWhiteSpace(report.ExceptionType) ? "ClientError" : Clip(report.ExceptionType, 200)!,
+                Message = string.IsNullOrWhiteSpace(report.Message) ? "(nessun messaggio)" : Defuse(Clip(report.Message, 1000))!,
+                ExceptionType = string.IsNullOrWhiteSpace(report.ExceptionType) ? "ClientError" : Defuse(Clip(report.ExceptionType, 200))!,
                 Path = SafePath(report.Path),
-                StackTrace = stackTrace,
-                Source = "client",
+                // Lo stack lo tronca il servizio di segnalazione, come per gli errori del server.
+                StackTrace = Defuse(report.StackTrace),
+                Source = ErrorSource.Client,
             };
             _reports.Enqueue(errorReport);
         }

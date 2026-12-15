@@ -1,31 +1,36 @@
-import { Component, computed, inject, resource } from '@angular/core';
-import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
+import { Component, TransferState, computed, inject, resource } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
+import { LocationStrategy, NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { catchError, firstValueFrom, of } from 'rxjs';
 import { MarkdownPipe } from '../../pipes/markdown.pipe';
 import { PageBaseComponent } from '../../pages/page-base.component';
-import { CookieConsentService, buildPhysicalCookieKey } from '../../services/cookie-consent.service';
-import { ConsentCategory, CookieConfig, EngineCookieKey, StorageMedium } from '../../services/cookie/cookie-type';
-import { COOKIE_MAP, type CookieKey } from '../../../services/cookie-registry';
+import { CookieConsentService } from '../../services/cookie-consent.service';
+import { ConsentCategory } from '../../services/cookie/cookie-type';
+import { CONSENT_MAP } from '../../../services/consent-registry';
 import { ContestoSito } from '../../../../site';
-import { resolveFooterFields } from '../../footer-content';
-import { FooterField } from '../../footer-field';
 import { IdentityService } from '../../services/identity.service';
 import { SITE_CONFIG } from '../../siteBuilder';
 import { CookieBannerComponent } from '../../components/cookie-banner/cookie-banner.component';
-import { AccessibilityStatementComponent } from '../../components/accessibility-statement/accessibility-statement.component';
 import { LocalizationService } from '../../services/localization.service';
-import { activeLegalPartials, resolveLegalLinks, type LegalContent } from '../../legal/legal-pages';
-import { environment } from '../../../../../environments/environment';
-import { joinList } from '../../utils/list-format';
+import { siteLegalPartials, type LegalContent } from '../../legal/legal-pages';
+import { LEGAL_ARCHIVE, LEGAL_ARCHIVE_ID, legalArchiveStateKey, type LegalArchiveView } from '../../legal/legal-archive';
+import { internalPathOf } from '../../services/page-prefetch';
+import { tryParseUrl } from '../../utils/url-parse';
+import { composeLegalIdentity, composeLegalPage } from '../../legal/legal-compose';
+import { buildCookieInventory } from '../../legal/cookie-inventory';
+import { InternalPaths } from '../../asset-config';
 import { languageRegion } from '../../utils/lang-tag';
-import { LEGAL_FACTS, renderInstallationDetails, renderNavigationData, renderNavigationSummary, renderHostingNote, renderRecipients, renderThirdParties, type LegalFacts } from '../../legal/hosting-info';
+import { LEGAL_FACTS, legalVersionKey, type LegalFacts } from '../../legal/hosting-info';
 import { NuovaSchedaDirective } from '../../directives/new-tab.directive';
+import { TranslatePipe } from '../../pipes/translate.pipe';
 
 @Component({
     selector: 'app-policy',
-    imports: [MarkdownPipe, NgComponentOutlet, NgTemplateOutlet, CookieBannerComponent, AccessibilityStatementComponent, NuovaSchedaDirective],
+    imports: [MarkdownPipe, TranslatePipe, NgComponentOutlet, NgTemplateOutlet, CookieBannerComponent, NuovaSchedaDirective],
     templateUrl: './policy.component.html',
+    host: { '(click)': 'onTextClick($event)' },
     // Gruppi collassabili via <details> nativo (niente JS: il progetto bundle solo il CSS di
     // Bootstrap, non il suo JS — stessa scelta del cookie-banner). Marcatore e freccia sono `.apribile`;
     // qui resta solo il suggerimento «apri» che sparisce a gruppo aperto.
@@ -43,19 +48,22 @@ export class PolicyComponent extends PageBaseComponent<LegalContent> {
     private readonly localization = inject(LocalizationService);
     private readonly http = inject(HttpClient);
 
+    /** Traduttore passato alle funzioni pure che scrivono le sezioni generate (`legal/hosting-info.ts`, `legal/cookie-inventory.ts`). */
+    private readonly tr = (key: string, ...args: unknown[]): string => this.translate.translate(key, ...args);
+
     /** Fatti passati dall'SSR in TransferState; null se la sessione non è mai passata da un render server
      *  (primo caricamento su una pagina `requiresAuth`). */
     private readonly serverFacts = inject(LEGAL_FACTS);
 
-    /** Ripiego una tantum, solo sulla Privacy (l'unica pagina che li usa) e solo senza i fatti dell'SSR:
-     *  `/internal/legal-facts`, stessa fonte lato server. Un errore di rete lascia null, cioè il testo
-     *  generico, mai un errore in pagina. */
+    /** Ripiego una tantum, solo senza i fatti dell'SSR: `/internal/legal-facts`, stessa fonte lato server (testi della Privacy e
+     *  data di ultimo aggiornamento di ogni pagina legale). Un errore di rete lascia null, cioè il testo generico e nessuna data,
+     *  mai un errore in pagina. */
     private readonly fetchedFacts = resource({
-        params: () => this.serverFacts === null && this.legalPage()?.recipe.navigationData ? true : undefined,
-        loader: () => firstValueFrom(this.http.get<LegalFacts>('/internal/legal-facts').pipe(catchError(() => of(null)))),
+        params: () => this.serverFacts === null && this.legalPage() ? true : undefined,
+        loader: () => firstValueFrom(this.http.get<LegalFacts>(InternalPaths.legalFacts).pipe(catchError(() => of(null)))),
     });
 
-    /** Fatti per la Privacy Policy: dall'SSR, altrimenti dal ripiego. */
+    /** Fatti per le pagine legali: dall'SSR, altrimenti dal ripiego. */
     private readonly legalFacts = computed(() => this.serverFacts ?? this.fetchedFacts.value() ?? null);
 
     readonly ConsentCategory = ConsentCategory;
@@ -87,159 +95,37 @@ export class PolicyComponent extends PageBaseComponent<LegalContent> {
         ];
     });
 
-    /** Etichette della sezione "come controllare i cookie". */
-    readonly manageCookiesTitle = computed(() => this.translate.translate('titoloGestioneCookie'));
-    readonly manageCookiesIntro = computed(() => this.translate.translate('introGestioneCookie'));
-    readonly manageCookiesBrowsers = computed(() => this.translate.translate('browserGestioneCookie'));
-
     /** Identità del sito (risorsa condivisa dell'Engine, già chiesta dal footer), per la sezione in coda. */
     readonly identity = this.identityService.identity;
 
-    /** Pagina legale corrente come risolta dalla sezione `legal` di site.ts (data di aggiornamento). */
+    /** Pagina legale corrente come risolta dalla sezione `legal` di site.ts (ricetta, slot, percorso). */
     private readonly legalPage = computed(() => ContestoSito.getLegalPage(this.pageType()));
 
-    /** Stato di conformità reso dall'Engine (Dichiarazione di accessibilità composta), con i contenuti non
-     *  accessibili dichiarati nello slot; null sulle altre pagine. */
-    readonly accessibilityStatus = computed(() => {
-        const page = this.legalPage();
-        return page?.recipe.accessibilityStatus ? { nonAccessibili: page.nonAccessibili ?? [] } : null;
-    });
+    /** Elenco cookie per categoria (riepilogo-first: un pannello collassabile per categoria presente, con conteggio), dalle voci attive
+     *  dell'Engine più `CONSENT_MAP`: lo compone `buildCookieInventory`. */
+    readonly cookieGroups = computed(() => buildCookieInventory({ ...this.cookieConsent.activeEngine(), ...CONSENT_MAP }, this.tr));
 
-    /** Etichetta tradotta della categoria di consenso. */
-    private categoryLabel(category: ConsentCategory): string {
-        switch (category) {
-            case ConsentCategory.Analytics: return this.translate.translate('analyticsCategoriaCookie');
-            case ConsentCategory.Profiling: return this.translate.translate('profilazioneCategoriaCookie');
-            case ConsentCategory.Technical: return this.translate.translate('tecniciCategoriaCookie');
-            case ConsentCategory.TechnicalOptional: return this.translate.translate('tecniciNonObbligatoriCategoriaCookie');
-            default: return '';
-        }
-    }
-
-    /** Descrizione tradotta della categoria, mostrata nell'intestazione del gruppo collassabile. */
-    private categoryDescription(category: ConsentCategory): string {
-        switch (category) {
-            case ConsentCategory.Analytics: return this.translate.translate('analyticsDescrizioneCategoriaCookie');
-            case ConsentCategory.Profiling: return this.translate.translate('profilazioneDescrizioneCategoriaCookie');
-            case ConsentCategory.Technical: return this.translate.translate('tecniciDescrizioneCategoriaCookie');
-            case ConsentCategory.TechnicalOptional: return this.translate.translate('tecniciNonObbligatoriDescrizioneCategoriaCookie');
-            default: return '';
-        }
-    }
-
-    /** Etichetta tradotta del mezzo di archiviazione (cookie / local / session). */
-    private mediumLabel(medium: StorageMedium): string {
-        switch (medium) {
-            case 'local': return this.translate.translate('mezzoLocalStorageListaCookie');
-            case 'session': return this.translate.translate('mezzoSessionStorageListaCookie');
-            default: return this.translate.translate('mezzoCookieListaCookie');
-        }
-    }
-
-    /** Provider della voce: il nome dichiarato in config, o "Prima parte" (questo sito) se assente. */
-    private providerLabel(config: CookieConfig): string {
-        return config.provider ?? this.translate.translate('primaParteListaCookie');
-    }
-
-    /** Durata dichiarata: "Sessione" per session storage; per local storage e cookie usa `durationKey` (default "Persistente" o "1 anno"). */
-    private durationLabel(config: CookieConfig, medium: StorageMedium): string {
-        if (medium === 'session') return this.translate.translate('durataSessioneListaCookie');
-        if (medium === 'local') return this.translate.translate(config.durationKey ?? 'durataPersistenteListaCookie');
-        return this.translate.translate(config.durationKey ?? 'durataAnnoListaCookie');
-    }
-
-    readonly cookieList = computed(() => {
-        // Mappa UNICA: built-in del motore attivi + voci del progetto. Il mezzo (cookie / local /
-        // session) lo decide `config.storage`; il nome fisico è namespaced per i cookie, raw per lo storage.
-        const all: Record<string, CookieConfig> = {
-            ...this.cookieConsent.activeEngine(),
-            ...COOKIE_MAP,
-        };
-
-        const list: { name: string; category: ConsentCategory; categoryName: string; description: string; medium: StorageMedium; mediumLabel: string; provider: string; providerUrl?: string; duration: string }[] = [];
-
-        for (const [rawKey, config] of Object.entries(all) as [string, CookieConfig][]) {
-            const medium = config.storage ?? 'cookie';
-            list.push({
-                name: medium === 'cookie'
-                    ? buildPhysicalCookieKey(rawKey as CookieKey | EngineCookieKey, config) ?? rawKey
-                    : rawKey,
-                category: config.category,
-                categoryName: this.categoryLabel(config.category),
-                description: config.descriptionKey ? this.translate.translate(config.descriptionKey) : '',
-                medium,
-                mediumLabel: this.mediumLabel(medium),
-                provider: this.providerLabel(config),
-                // Link solo per le terze parti che lo dichiarano (il nome provider diventa cliccabile).
-                providerUrl: config.provider ? config.providerUrl : undefined,
-                duration: this.durationLabel(config, medium),
-            });
-        }
-        return list;
-    });
-
-    /** Etichette dei campi standard mostrati per ogni voce (Provider / Durata). */
-    readonly providerFieldLabel = computed(() => this.translate.translate('providerListaCookie'));
-    readonly durationFieldLabel = computed(() => this.translate.translate('durataListaCookie'));
-
-    /** Voci raggruppate per categoria (riepilogo-first): un pannello collassabile per
-     *  categoria presente, con conteggio. Ordine esplicito (non quello — irrilevante — di
-     *  dichiarazione dell'enum): Technical subito seguita da TechnicalOptional, poi Analytics/Profiling. */
-    readonly cookieGroups = computed(() => {
-        const order = [ConsentCategory.Technical, ConsentCategory.TechnicalOptional, ConsentCategory.Analytics, ConsentCategory.Profiling];
-        const list = this.cookieList();
-        return order
-            .map(category => {
-                const cookies = list.filter(c => c.category === category);
-                const noun = this.translate.translate(cookies.length === 1 ? 'voceListaCookie' : 'vociListaCookie');
-                return {
-                    category,
-                    name: this.categoryLabel(category),
-                    description: this.categoryDescription(category),
-                    countLabel: `${cookies.length} ${noun}`,
-                    cookies,
-                };
-            })
-            .filter(g => g.cookies.length > 0);
-    });
-
-    /** Etichetta dell'affordance "mostra elenco" (nascosta quando il pannello è aperto). */
-    readonly showListLabel = computed(() => this.translate.translate('mostraElencoListaCookie'));
-
-    /** Data "ultimo aggiornamento" della pagina corrente (le date sono nella sezione `legal` di site.ts),
-     *  in ISO per il `datetime` del `<time>` semantico — sorgente unica anche per
-     *  og:updated_time/dateModified (PageBaseComponent), così i due non possono disallinearsi. */
+    /** Data "ultimo aggiornamento" della pagina corrente, in ISO (YYYY-MM-DD) per il `datetime` del `<time>` semantico — sorgente unica
+     *  anche per og:updated_time/dateModified (PageBaseComponent), così i due non possono disallinearsi. La calcola il server dal testo
+     *  composto (`LegalFacts.versioni`);  */
     protected override pageUpdatedOn(): string | null {
-        const updated = this.legalPage()?.updated;
-        return updated && !isNaN(updated.getTime()) ? updated.toISOString().slice(0, 10) : null;
+        const page = this.legalPage();
+        if (!page) return null;
+        const since = this.legalFacts()?.versioni?.[legalVersionKey(page.page, this.lang())];
+        return since && /^\d{4}-\d{2}-\d{2}$/.test(since) ? since : null;
     }
 
-    private policyUpdate(): { label: string; iso: string; formatted: string } | null {
+    /** Data sotto il titolo: l'ultimo aggiornamento, con la data ISO per il `<time>` e la data formattata. */
+    private policyDates(): { label: string; iso: string; formatted: string }[] {
         const iso = this.pageUpdatedOn();
-        const updated = this.legalPage()?.updated;
-        if (!iso || !updated) return null;
-        return {
-            label: this.translate.translate('ultimoAggiornamentoPolicy'),
-            iso,
-            formatted: this.localization.formatter.date(updated),
-        };
+        return iso ? [{ label: this.tr('ultimoAggiornamentoPolicy'), iso, formatted: this.localization.formatter.date(new Date(iso)) }] : [];
     }
 
-    /** Sezione dell'identità, ultima della pagina: titolo e campi dalla ricetta della policy. Senza dati da
-     *  mostrare per quei campi la sezione non compare, titolo compreso. */
-    readonly identitySection = computed(() => {
-        const spec = this.legalPage()?.recipe.identity;
-        if (!spec) return null;
-        const items = resolveFooterFields(spec.fields, this.identity(), { translate: this.translate, localization: this.localization })
-            .map(item => item.kind === 'value' ? { ...item, label: item.label ? this.translate.translate(item.label) : '' } : item);
-        if (items.length === 0) return null;
-        return { heading: this.translate.translate(spec.titleKey), items };
-    });
-
-    /** `true` se l'identità che la pagina ha in mano (qualunque ne sia la fonte: la stessa che alimenta il footer) dà almeno un'email o una PEC.
-     *  Serve a «Contatti via email», che rimanda ai recapiti della pagina: senza, non ha a cosa rimandare. */
-    private readonly hasEmailContact = computed(() =>
-        resolveFooterFields([FooterField.Email, FooterField.Pec], this.identity(), { translate: this.translate, localization: this.localization }).length > 0);
+    /** Sezione dell'identità, ultima della pagina: titolo e campi dalla ricetta della policy (`composeLegalIdentity`, la stessa da cui il
+     *  server data la pagina). La pagina esce solo con l'identità (`ContentResolver`), che ha sempre una mail del titolare: la sezione
+     *  manca solo nel browser, finché la risorsa condivisa non l'ha caricata. */
+    readonly identitySection = computed(() =>
+        composeLegalIdentity(this.legalPage(), this.identity(), { translate: this.translate, localization: this.localization }, this.tr));
 
     /** Elenco cookie subito dopo l'intro, se la ricetta lo prevede (Cookie Policy). */
     readonly showCookieList = computed(() => this.legalPage()?.recipe.cookieList === true);
@@ -247,88 +133,89 @@ export class PolicyComponent extends PageBaseComponent<LegalContent> {
     /** Pagina col Markdown sostitutivo del progetto: l'elenco cookie va dopo il suo testo, non dopo l'intro. */
     readonly isMarkdownPage = computed(() => this.legalPage()?.markdown != null);
 
-    /** Riepilogo "in sintesi" della Cookie Policy: quante voci, in quali categorie, e se serve il
-     *  consenso (tutte le categorie salvo Technical lo richiedono). Stessi fatti che l'elenco cookie
-     *  sotto mostra per esteso — nessuna informazione in più. */
-    private readonly cookieSummaryText = computed<string | null>(() => {
-        const groups = this.cookieGroups();
-        if (groups.length === 0) return null;
-        const totale = groups.reduce((n, g) => n + g.cookies.length, 0);
-        const categorie = joinList(this.lang(), groups.map(g => g.name));
-        const soloTecnici = groups.every(g => g.category === ConsentCategory.Technical);
-        return [
-            this.translate.translate('cookieSintesi', totale, categorie),
-            this.translate.translate(soloTecnici ? 'cookieSintesiSoloTecnici' : 'cookieSintesiConsenso'),
-        ].join(' ');
-    });
-
-    /** Riepilogo "in sintesi" della Dichiarazione di accessibilità: conformità piena, o parziale con
-     *  il numero di eccezioni note (le stesse che la sezione sotto elenca per esteso). */
-    private readonly accessibilitySummaryText = computed<string | null>(() => {
-        const status = this.accessibilityStatus();
-        if (!status) return null;
-        const n = status.nonAccessibili.length;
-        if (n === 0) return this.translate.translate('accessibilitaSintesiPiena');
-        return this.translate.translate(n === 1 ? 'accessibilitaSintesiParzialeUna' : 'accessibilitaSintesiParziale', n);
-    });
-
-    /** Riepilogo "in sintesi" della pagina corrente, prima dell'intro: informativa a strati sulla stessa
-     *  pagina invece che su una pagina separata. Solo per le pagine con fatti che l'Engine conosce
-     *  davvero (Privacy: installazione; Cookie: COOKIE_MAP; Accessibilità: stato di conformità). Termini
-     *  di servizio e Note legali sono testo del progetto da cima a fondo: l'Engine non vi aggiunge nulla
-     *  che non possa verificare da sé. */
-    private readonly pageSummaryText = computed<string | null>(() => {
-        const recipe = this.legalPage()?.recipe;
-        if (recipe?.navigationData) {
-            return renderNavigationSummary(this.legalFacts(), (key, ...args) => this.translate.translate(key, ...args), this.lang());
-        }
-        if (recipe?.cookieList) return this.cookieSummaryText();
-        if (recipe?.accessibilityStatus) return this.accessibilitySummaryText();
-        return null;
-    });
-
-    /** Titolo (H1 dell'intro) separato dal corpo, così la data "ultimo aggiornamento" sta tra i due e
-     *  può essere resa con un <time> semantico nel template. BOM e righe vuote iniziali non contano
-     *  (`trimStart` toglie anche U+FEFF): il build (legal-check) garantisce che, tolti quelli, l'intro apra con `# `. */
+    /** La pagina composta (`composeLegalPage`, la stessa composizione da cui il server ne calcola la data), con le date sotto il titolo.
+     *  Segue la lingua: ogni frase dell'Engine passa da `tr`, che legge il catalogo corrente. */
     readonly parts = computed(() => {
         const content = this.pageContent();
         if (!content) return null;
-        let heading: string | null = null;
-        let intro = content.intro.trimStart();
-        if (intro.startsWith('#')) {
-            const nl = intro.indexOf('\n');
-            heading = nl === -1 ? intro : intro.slice(0, nl);
-            intro = nl === -1 ? '' : intro.slice(nl + 1);
-        }
-        // `policy:<slot>` → percorso della pagina di quello slot nella lingua della pagina corrente.
         const lang = this.lang();
-        const pathOf = (slot: string) => {
-            const target = this.siteConfig.legalPages.find(spec => spec.slot === slot);
-            return target ? ContestoSito.getPath(target.page, lang) : null;
-        };
-        const links = (md: string) => resolveLegalLinks(md, pathOf);
-        // Privacy Policy: ambito e "Dati di navigazione" li scrive l'Engine da installazione e configurazione.
-        const navigation = this.legalPage()?.recipe.navigationData
-            ? renderNavigationData(this.legalFacts(), (key, ...args) => this.translate.translate(key, ...args), lang)
-            : null;
-        const tr = (key: string, ...args: unknown[]) => this.translate.translate(key, ...args);
-        const recipe = this.legalPage()?.recipe;
-        // Dopo le parti per funzione: Note legali, l'hosting dai fatti; Privacy, backup, servizi di terze parti e destinatari
-        // (posta e segnalazioni per categoria, dalle funzioni accese; gli strumenti della Cookie Policy se ne ha).
-        const attive = activeLegalPartials(environment.features, this.siteConfig.cookiePolicy != null);
-        const details = recipe?.hostingNote ? renderHostingNote(this.legalFacts(), tr, lang)
-            : recipe?.navigationData
-                ? [
-                    renderInstallationDetails(this.legalFacts(), tr),
-                    renderThirdParties(this.legalFacts(), tr, lang),
-                    renderRecipients(this.legalFacts(), tr, lang, { posta: attive.mail, segnalazioni: attive.errorReporting, strumentiCookie: attive.tracking }),
-                ].filter(Boolean).join('\n\n')
-                : null;
-        const summaryText = this.pageSummaryText();
-        return {
-            heading, update: this.policyUpdate(), summary: summaryText ? `> ${summaryText}` : null,
-            intro: links(intro), navigation, details: details ? links(details) : null,
-            sections: content.sections.filter((_, i) => !(content.sectionNames?.[i] === 'form/off' && !this.hasEmailContact())).map(links), outro: content.outro === null ? null : links(content.outro),
-        };
+        const page = this.legalPage();
+        const composed = composeLegalPage(page, content, {
+            lang,
+            tr: this.tr,
+            facts: this.legalFacts(),
+            partials: siteLegalPartials(this.siteConfig.cookiePolicy != null),
+            pathOf: slot => {
+                const target = this.siteConfig.legalPages.find(spec => spec.slot === slot);
+                return target ? ContestoSito.getPath(target.page, lang) : null;
+            },
+            pageOf: slot => this.siteConfig.legalPages.find(spec => spec.slot === slot) ?? null,
+            cookieGroups: page?.recipe.cookieList ? this.cookieGroups() : null,
+            identity: this.identity(),
+        });
+        return { ...composed, dates: this.policyDates() };
     });
+
+    // ── Versioni precedenti ─────────────────────────────────────────────────
+
+    private readonly archiveReader = inject(LEGAL_ARCHIVE);
+    private readonly transferState = inject(TransferState);
+    private readonly query = toSignal(inject(ActivatedRoute).queryParamMap, { initialValue: null });
+
+    /** Percorso della pagina nella lingua corrente, per i link dell'archivio. */
+    readonly pagePath = computed(() => ContestoSito.getPath(this.pageType(), this.lang()));
+
+    /** La pagina ha versioni archiviate: tutte le pagine legali risolte, che hanno la data calcolata dal server. */
+    readonly hasArchive = computed(() => this.legalPage() != null);
+
+    /** Vista dell'archivio, al posto del testo in vigore: `?versioni` l'elenco, `?versione=<id>` un testo. La legge il server dal disco
+     *  (`LEGAL_ARCHIVE`) durante il render e la passa al browser in TransferState: per questo i link verso l'archivio ricaricano la
+     *  pagina. Un id che non ha la forma di una versione non arriva al lettore. */
+    readonly archive = computed((): LegalArchiveView | null => {
+        const q = this.query();
+        const page = this.legalPage();
+        if (!q || !page || !this.hasArchive()) return null;
+        const id = q.get('versione');
+        if (id == null && !q.has('versioni')) return null;
+        const lang = this.lang();
+        const key = legalArchiveStateKey(page.page, lang, id ?? '');
+        if (!this.archiveReader) return this.transferState.get(key, null) ?? { kind: 'assente' };
+        let view: LegalArchiveView;
+        if (id == null) {
+            view = { kind: 'elenco', entries: this.archiveReader.list(page.page, lang) ?? [] };
+        } else {
+            const found = LEGAL_ARCHIVE_ID.test(id) ? this.archiveReader.read(page.page, lang, id) : null;
+            view = found ? { kind: 'versione', ...found } : { kind: 'assente' };
+        }
+        this.transferState.set(key, view);
+        return view;
+    });
+
+    /** Un giorno dell'archivio (`YYYY-MM-DD`) nel formato della lingua. */
+    protected formatDay(day: string): string {
+        return this.localization.formatter.date(new Date(`${day}T00:00:00Z`));
+    }
+
+    // ── Link interni del testo ──────────────────────────────────────────────
+
+    private readonly router = inject(Router);
+    private readonly locationStrategy = inject(LocationStrategy);
+
+    /** I link interni dei testi (Markdown del progetto e frasi dell'Engine, resi in `innerHTML`) passano dal router come quelli scritti
+     *  con `[appPage]`: niente ricaricamento della pagina. Un click con un tasto modificatore, un `target`, un download o un altro sito
+     *  restano al browser. */
+    protected onTextClick(event: MouseEvent): void {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null;
+        // I link dell'archivio ricaricano la pagina: l'archivio lo legge il server.
+        if (!anchor || anchor.hasAttribute('data-archivio')) return;
+        const origin = anchor.ownerDocument.location.origin;
+        const path = internalPathOf(anchor, origin, this.locationStrategy.getBaseHref());
+        const url = tryParseUrl(anchor.href, origin);
+        if (path == null || !url) return;
+        // Un'àncora sulla stessa pagina la gestisce il browser.
+        if (url.hash && url.pathname === anchor.ownerDocument.location.pathname) return;
+        event.preventDefault();
+        void this.router.navigateByUrl(path + url.search + url.hash);
+    }
 }

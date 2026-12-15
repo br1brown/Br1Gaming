@@ -14,6 +14,8 @@ export interface AppFeatures {
     mail: boolean;
     errorReporting: boolean;
     forms: boolean;
+    /** Chi usa il sito vi carica o pubblica contenuti: i Termini dicono cosa non è ammesso e come segnalarlo. */
+    userContent: boolean;
 }
 
 export interface AppEnvironment {
@@ -29,6 +31,9 @@ export interface AppEnvironment {
     configFingerprint: string;
     /** File presenti per pagina legale (cartella → nomi senza lingua): il resolver carica solo questi. */
     legalFiles: Record<string, string[]>;
+    /** Estensioni agli header di sicurezza del template, composte al build da security-headers.override.json e dagli host di CONSENT_MAP:
+     *  il server SSR le aggiunge alla CSP e alla Permissions-Policy di security-headers.json. */
+    securityExtensions: { csp: Record<string, string[]>; permissionsPolicy: Record<string, string[]> };
 }
 
 export const environment: AppEnvironment = {
@@ -41,8 +46,9 @@ export const environment: AppEnvironment = {
                     "it": "Generatori demenziali, avventure interattive, universo Br1."
             }
     },
-    features: {"login":false,"publicLogin":false,"mail":false,"errorReporting":false,"forms":false},
+    features: {"login":false,"publicLogin":false,"mail":false,"errorReporting":false,"forms":false,"userContent":false},
     apiPrefix: "/api",
     configFingerprint: "f6a4d72ac04d",
-    legalFiles: {"privacy":["analytics","cookiePolicy","cookiePolicy/off","errorReporting","form","form/off","intro","login","mail","outro","profiling"],"cookie":["intro","tracking"]}
+    legalFiles: {"privacy":["form","intro","login","userContent"]},
+    securityExtensions: {"csp":{},"permissionsPolicy":{"camera":["self"]}}
 };

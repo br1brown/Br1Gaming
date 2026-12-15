@@ -1,15 +1,14 @@
 import { readdir, rename, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { availableParallelism } from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { cacheDir } from './server-paths';
+import { serverEnv } from './server-env';
+import { cacheDir, ensureCacheDir } from './server-paths';
 import { fileExists } from './fs-utils';
 import { recordCacheHit, recordCacheMiss } from './image-cache-metrics';
 
-/** Cap massimo della cache immagini su disco (MB → byte). Oltre questa soglia lo sweep
- *  LRU elimina i file meno recenti. Configurabile via IMAGE_CACHE_MAX_MB (default 500). */
-const _cacheMaxMb = Number(process.env['IMAGE_CACHE_MAX_MB']);
-export const CACHE_MAX_BYTES = (Number.isFinite(_cacheMaxMb) && _cacheMaxMb > 0 ? _cacheMaxMb : 500) * 1024 * 1024;
+/** Cap massimo della cache immagini su disco: oltre questa soglia lo sweep LRU elimina i file meno recenti
+ *  (`serverEnv.cache.imageCacheMaxBytes`, IMAGE_CACHE_MAX_MB). */
+const CACHE_MAX_BYTES = serverEnv.cache.imageCacheMaxBytes;
 
 /** Intervallo dello sweep periodico della cache (6 ore). */
 export const CACHE_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -21,11 +20,8 @@ const inProgress = new Map<string, Promise<void>>();
 /** Tetto di job sharp eseguiti contemporaneamente. La dedup (inProgress) evita il lavoro
  *  duplicato sulla STESSA chiave; questo semaforo limita invece il numero di chiavi DIVERSE
  *  elaborate insieme, così una raffica di richieste con id/width differenti non fa esplodere
- *  CPU e RAM (ogni decode/resize alloca il bitmap in memoria). Configurabile via IMAGE_JOBS_MAX. */
-const _maxJobs = Number(process.env['IMAGE_JOBS_MAX']);
-const IMAGE_JOBS_MAX = Number.isFinite(_maxJobs) && _maxJobs > 0
-    ? Math.floor(_maxJobs)
-    : Math.max(2, availableParallelism());
+ *  CPU e RAM (ogni decode/resize alloca il bitmap in memoria). `serverEnv.cache.imageJobsMax`, IMAGE_JOBS_MAX. */
+const IMAGE_JOBS_MAX = serverEnv.cache.imageJobsMax;
 
 let _activeJobs = 0;
 const _jobQueue: Array<() => void> = [];
@@ -70,6 +66,7 @@ async function runImageJob<T>(task: () => Promise<T>): Promise<T> {
  * Lancia se il job fallisce.
  */
 export async function ensureCachedImage(cacheFile: string, cacheKey: string, write: (tmpFile: string) => Promise<unknown>): Promise<void> {
+    ensureCacheDir();
     let job = inProgress.get(cacheKey);
     if (!job) {
         if (await fileExists(cacheFile)) { recordCacheHit(); return; }
@@ -100,6 +97,7 @@ export async function ensureCachedImage(cacheFile: string, cacheKey: string, wri
  *  chiede più nessuno e sono le prime a uscire. Interamente asincrono (fs/promises): non blocca l'event loop. */
 export async function pruneImageCache(): Promise<void> {
     try {
+        ensureCacheDir();
         // Il segno di versione `.build` resta; i temporanei `.tmp-*` rimasti da un crash contano e si eliminano come gli altri.
         const names = (await readdir(cacheDir)).filter(name => name !== '.build');
         const stats = await Promise.all(names.map(async (name) => {
@@ -126,11 +124,13 @@ export async function pruneImageCache(): Promise<void> {
     }
 }
 
-/** Toglie dalla cache le copie i cui nomi iniziano con `prefix` (le miniature di un blob cancellato):
- *  un contenuto tolto dal backend non resta sul disco del Node fino allo sweep. */
-export async function dropCachedImages(prefix: string): Promise<void> {
+/** Toglie dalla cache le copie il cui nome soddisfa `matches` (le miniature di un blob cancellato):
+ *  un contenuto tolto dal backend non resta sul disco del Node fino allo sweep. Un predicato e non un prefisso: le chiavi
+ *  hanno parti separate da `_`, che può stare anche dentro un id, e un prefisso toglierebbe le copie di un altro id. */
+export async function dropCachedImages(matches: (name: string) => boolean): Promise<void> {
     try {
-        const names = (await readdir(cacheDir)).filter(name => name.startsWith(prefix));
+        ensureCacheDir();
+        const names = (await readdir(cacheDir)).filter(matches);
         await Promise.all(names.map(name => unlink(join(cacheDir, name)).catch(() => { /* già tolto */ })));
     } catch (err) {
         console.error('[cache-drop]', err);

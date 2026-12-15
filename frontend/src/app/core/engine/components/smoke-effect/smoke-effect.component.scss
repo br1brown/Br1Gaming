@@ -4,12 +4,26 @@
   top: 0;
   left: 0;
   width: 100%;
-  height: 100%;
+  // La vista più grande: su un telefono la barra dell'indirizzo che compare e sparisce non cambia l'altezza (niente
+  // canvas riallocato mentre si scorre). Senza `lvh`, l'altezza della finestra.
+  height: 100vh;
+  height: 100lvh;
   z-index: -100;
   pointer-events: none;
+  overflow: hidden;
 }
 
 canvas {
+  display: block;
   width: 100%;
   height: 100%;
+}
+
+// Chi chiede contrasto elevato, colori forzati o meno trasparenze non ha lo smoke: un velo colorato e semitrasparente dietro
+// il testo è proprio quello che quelle preferenze tolgono. Il componente si ferma anche nel JS: è la stessa query di
+// `SMOKE_SPENTO_QUERY` (`smoke.ts`), scritta qui a mano; si cambiano insieme.
+@media (forced-colors: active), (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  :host {
+    display: none;
+  }
 }

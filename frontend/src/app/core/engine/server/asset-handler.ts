@@ -2,13 +2,26 @@ import type { Response } from 'express';
 import { utimes } from 'node:fs';
 import { basename, extname } from 'node:path';
 import { lookup as mimeLookup } from 'mime-types';
+import { CacheControl } from './http-cache';
+import { sendProblem } from './problem';
 
 /** Pattern per identificare asset con hash nel nome (`outputHashing: "all"` in angular.json) e
  *  abilitarne la cache immutabile. Il builder Angular/esbuild produce `nome-HASH.ext` (trattino,
  *  MAI la notazione a punto di webpack), hash di 8 caratteri SOLO MAIUSCOLO [0-9A-Z] — es.
  *  `chunk-3FVXKXES.js`. Il case-sensitive su maiuscolo è anche ciò che esclude gli statici non
- *  hashati (`ngsw-worker.js`, `theme-init.js`): sono minuscoli, non combaciano. */
-export const immutableAssetPattern = /-[0-9A-Z]{6,10}\.(?:js|css|woff2?|ttf|eot|svg|png|jpe?g|gif|webp|avif|ico)$/;
+ *  hashati (`ngsw-worker.js`, `theme-init.js`): sono minuscoli, non combaciano. Almeno una lettera: un nome con una data
+ *  (`evento-20260310.jpg`) non è un hash. Da solo non basta: vedi {@link isImmutableBuildAsset}. */
+const immutableAssetPattern = /-(?=[0-9A-Z]*[A-Z])[0-9A-Z]{6,10}\.(?:js|css|woff2?|ttf|eot|svg|png|jpe?g|gif|webp|avif|ico)$/;
+
+/** Il file `relativePath` (relativo alla cartella `browser` del build, separatori `/`) è un output con hash di Angular,
+ *  da servire `immutable`? Solo dove il builder li scrive: la radice (`main-…`, `chunk-…`, `styles-…`) e `media/` (i file
+ *  citati dai CSS, es. i font di Font Awesome). Mai sotto `assets/` né in altre cartelle copiate da `public/`: lì i nomi
+ *  li sceglie il progetto, e un file sostituito sotto lo stesso nome resterebbe un anno nella cache del browser. */
+export function isImmutableBuildAsset(relativePath: string): boolean {
+    const parts = relativePath.split('/');
+    const inBuildFolder = parts.length === 1 || (parts.length === 2 && parts[0] === 'media');
+    return inBuildFolder && immutableAssetPattern.test(parts[parts.length - 1]);
+}
 
 /** Caratteri che restano tali nella forma ASCII di Content-Disposition: ASCII stampabili, tranne `"` e `\`. */
 const ASCII_FILENAME_CHAR = /^[\x20\x21\x23-\x5b\x5d-\x7e]$/;
@@ -47,7 +60,7 @@ export class AssetHandler {
      *  304 finché l'ETag resta. Mai `immutable`, nemmeno per lo slug di un blob: un blob cancellato deve
      *  smettere di vedersi anche dove era già stato scaricato. */
     private static setCacheHeaders(res: Response, etag: string): void {
-        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Cache-Control', CacheControl.revalidate);
         res.setHeader('ETag', `"${etag}"`);
     }
 
@@ -67,14 +80,14 @@ export class AssetHandler {
         res.sendFile(path, { lastModified: false }, err => AssetHandler.erroreInvio(res, err));
     }
 
-    /** Un invio fallito (Range fuori dal file, copia sparita dalla cache) risponde col suo stato e un testo nudo, senza gli
-     *  header dell'immagine e senza la pagina d'errore di Express. */
+    /** Un invio fallito (Range fuori dal file, copia sparita dalla cache) risponde col suo stato, senza gli header
+     *  dell'immagine e senza la pagina d'errore di Express. */
     private static erroreInvio(res: Response, err: Error | undefined): void {
         if (!err || res.headersSent) return;
         for (const h of ['ETag', 'Content-Disposition', 'Content-Type', 'Cache-Control']) res.removeHeader(h);
         const stato = (err as { status?: number }).status;
-        res.setHeader('Cache-Control', 'no-store');
-        res.status(stato && stato >= 400 && stato < 600 ? stato : 500).type('text/plain').send(stato === 416 ? 'Range Not Satisfiable' : 'Not available');
+        sendProblem(res, stato && stato >= 400 && stato < 600 ? stato : 500,
+            stato === 416 ? 'Intervallo richiesto fuori dal file.' : 'File non disponibile.', { noStore: true });
     }
 
     /** Spedisce un file non-immagine (PDF, ecc) mantenendo il formato originale, col nome `fileName` (`inline`). */

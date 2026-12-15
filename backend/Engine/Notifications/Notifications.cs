@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.Http;
@@ -38,13 +39,52 @@ public readonly record struct NotificationTarget(NotificationTargetKind Kind, st
         new(NotificationTargetKind.Group, groupKey);
 }
 
+/// <summary>Tipi di notifica che il client dell'Engine sa già mostrare.</summary>
+public static class NotificationTypes
+{
+    /// <summary>Il toast di serie: payload <c>{ messageKey, messageParams?, icon? }</c> o <c>{ message, icon? }</c>.</summary>
+    public const string Toast = "toast";
+}
+
+/// <summary>Icona di un toast, gemella di <c>ToastIcon</c> del frontend. Un valore, non un enum: chi passava
+/// già una stringa (<c>Icon = "success"</c>) continua a compilare, e nel JSON resta la stringa.</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(ToastIconJsonConverter))]
+public readonly record struct ToastIcon(string Value)
+{
+    /// <summary>Esito riuscito.</summary>
+    public static ToastIcon Success { get; } = new("success");
+    /// <summary>Errore.</summary>
+    public static ToastIcon Error { get; } = new("error");
+    /// <summary>Informazione (il default).</summary>
+    public static ToastIcon Info { get; } = new("info");
+    /// <summary>Avviso.</summary>
+    public static ToastIcon Warning { get; } = new("warning");
+
+    /// <summary>Accetta la stringa di prima (<c>"success"</c>, <c>"info"</c>…).</summary>
+    public static implicit operator ToastIcon(string value) => new(value);
+    /// <summary>Il valore che arriva al client.</summary>
+    public static implicit operator string(ToastIcon icon) => icon.Value;
+    /// <inheritdoc />
+    public override string ToString() => Value;
+}
+
+/// <summary>Scrive <see cref="ToastIcon"/> come la sua stringa.</summary>
+internal sealed class ToastIconJsonConverter : System.Text.Json.Serialization.JsonConverter<ToastIcon>
+{
+    public override ToastIcon Read(ref System.Text.Json.Utf8JsonReader reader, Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
+        => new(reader.GetString() ?? "info");
+
+    public override void Write(System.Text.Json.Utf8JsonWriter writer, ToastIcon value, System.Text.Json.JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Value);
+}
+
 /// <summary>Messaggio realtime spinto dal server: l'engine fornisce solo il contenitore, la forma del <see cref="Payload"/> la decide il chiamante.</summary>
 public sealed record NotificationMessage
 {
-    /// <summary>Tipo logico che guida il dispatch lato client (default "toast", o un tipo custom con handler registrato).</summary>
-    public string Type { get; init; } = "toast";
+    /// <summary>Tipo logico che guida il dispatch lato client (default <see cref="NotificationTypes.Toast"/>, o un tipo custom con handler registrato).</summary>
+    public string Type { get; init; } = NotificationTypes.Toast;
 
-    /// <summary>Dati applicativi serializzati come JSON; per il toast di default il client si aspetta <c>{ message, icon? }</c>.</summary>
+    /// <summary>Dati applicativi serializzati come JSON; per il toast di default il client si aspetta <c>{ messageKey, messageParams?, icon? }</c> o <c>{ message, icon? }</c>.</summary>
     public object? Payload { get; init; }
 
     /// <summary>Identificativo univoco del messaggio (utile per dedup/lista lato client).</summary>
@@ -205,11 +245,23 @@ public sealed class NotificationStream : INotificationStream
     };
 }
 
-/// <summary>Punto di estensione: decide a quale gruppo appartiene una connessione SSE, senza che l'engine conosca la forma della sessione del progetto (es. legge l'id utente dal claim JWT).</summary>
+/// <summary>Punto di estensione: decide a quale gruppo appartiene una connessione SSE, senza che l'engine conosca la forma della sessione del progetto (es. l'id utente della sessione).</summary>
+/// <remarks>
+/// Gli endpoint delle notifiche chiedono solo la chiave API: in <see cref="Resolve"/> <c>context.User</c> è anonimo e il cookie
+/// del token non è stato validato. Un gruppo per utente NON si ricava decodificando lì il cookie o il JWT a mano (chiunque
+/// potrebbe scriverne uno col payload di un altro e leggerne le notifiche): si sovrascrive <see cref="ResolveAsync"/>, che riceve
+/// l'utente del token già validato (firma, scadenza, revoca), e da <see cref="Resolve"/> si restituisce <c>null</c>.
+/// </remarks>
 public interface INotificationGroupResolver
 {
-    /// <summary>Chiave di gruppo per la connessione, o <c>null</c> se non raggruppata.</summary>
+    /// <summary>Chiave di gruppo per la connessione, o <c>null</c> se non raggruppata. Solo per gruppi che non dipendono da chi è
+    /// loggato (una lingua, un header): qui il token non è validato.</summary>
     string? Resolve(HttpContext context);
+
+    /// <summary>Quella che l'Engine chiama. <paramref name="user"/> è l'utente del token valido (come <c>OptionalSessionAsync</c> dei
+    /// controller: <c>user.GetSession&lt;SessionInfo&gt;()</c>), o <c>null</c> per un visitatore, un token scaduto o revocato, o il
+    /// login spento. Di serie delega a <see cref="Resolve"/>.</summary>
+    ValueTask<string?> ResolveAsync(HttpContext context, ClaimsPrincipal? user) => ValueTask.FromResult(Resolve(context));
 }
 
 /// <summary>Default dell'engine: nessun raggruppamento (anonimo-safe), finché un progetto non registra il proprio resolver.</summary>

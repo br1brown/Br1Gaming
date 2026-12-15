@@ -1,163 +1,198 @@
 import {
     Component,
+    DOCUMENT,
     DestroyRef,
     ElementRef,
-    afterNextRender,
+    afterRenderEffect,
     computed,
     effect,
     inject,
     input,
     viewChild,
 } from '@angular/core';
-import { SmokeSettings } from '../../../../site';
+import { SMOKE_SPENTO_QUERY, chiaveSmoke, chiaveVelo, type SmokeSettings } from '../../smoke';
 import { AppearanceService } from '../../services/appearance.service';
 import { CookieConsentService } from '../../services/cookie-consent.service';
-import { injectPrefersReducedMotion } from '../../utils/breakpoints';
+import { injectMediaQuery, injectPrefersReducedMotion } from '../../utils/breakpoints';
+import { injectIsBrowser } from '../../utils/platform';
+import { observeHeight } from '../../utils/element-height';
+import { DISSOLVENZA_S, SmokeEngine, parseColoreCss, type ColoreRgba } from './smoke-engine';
 
-/** Effetto decorativo a particelle di fumo su `<canvas>`, parametri dal design system attivo.
- *  Anima via `requestAnimationFrame`. Fermo (canvas vuoto) con `prefers-reduced-motion`, anche cambiata a pagina aperta, o in
- *  pausa (`AppearanceService.setSmokePaused`, WCAG 2.2.2); alla ripresa le particelle ripartono da dove erano. Immobile
- *  (un fotogramma, senza loop) col banner dei cookie aperto, che copre il pulsante di pausa. */
+/** Come si comporta lo smoke adesso: niente (pausa, riduzione del movimento, preferenze di contrasto), un fotogramma
+ *  immobile (banner dei cookie aperto, `movimento: 'fermo'`), o in movimento. */
+type Mode = 'off' | 'still' | 'live';
+
+/** L'effetto smoke dietro il contenuto, dall'atmosfera del design system (`config`, quella del ruolo della pagina se la
+ *  cambia). Il disegno è di `SmokeEngine`; qui si collegano i segnali: il colore nel tono corrente, la pausa
+ *  (`AppearanceService.setSmokePaused`, WCAG 2.2.2) e `prefers-reduced-motion` (canvas vuoto, alla ripresa si continua da
+ *  dove si era), il banner dei cookie aperto (un fotogramma fermo: copre il pulsante di pausa), il cambio d'atmosfera fra
+ *  una pagina e l'altra (dissolvenza), le preferenze che lo tolgono (`SMOKE_SPENTO_QUERY`). Finché si vede, scrive la chiave
+ *  del velo (`chiaveVelo`) in `data-smoke` su `<html>`: `.velo-sfondo` prende la copertura calcolata per questo smoke (e,
+ *  finché l'atmosfera di prima non è svanita, `data-smoke-prima`). */
 @Component({
     selector: 'app-smoke-effect',
-    templateUrl: './smoke-effect.component.html',
+    template: '<canvas #canvas></canvas>',
     styleUrl: './smoke-effect.component.scss',
-    // Decorazione di sfondo: fuori dall'albero di accessibilità (niente regione "orfana" fuori dai landmark).
-    host: { 'aria-hidden': 'true' },
+    host: {
+        // Decorazione di sfondo: fuori dall'albero di accessibilità (niente regione "orfana" fuori dai landmark).
+        'aria-hidden': 'true',
+        // Il colore dell'atmosfera come proprietà CSS dell'host: il tema lo risolve nel tono corrente, il componente lo legge.
+        '[style.color]': 'colorCss()',
+    },
 })
 export class SmokeEffectComponent {
     readonly config = input.required<SmokeSettings>();
 
+    private readonly host: HTMLElement = inject(ElementRef<HTMLElement>).nativeElement;
     private readonly canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
-    private readonly destroyRef = inject(DestroyRef);
-    private readonly paused = inject(AppearanceService).smokePaused;
+    private readonly appearance = inject(AppearanceService);
     private readonly reducedMotion = injectPrefersReducedMotion();
+    private readonly smokeOffByPreference = injectMediaQuery(SMOKE_SPENTO_QUERY);
     private readonly cookie = inject(CookieConsentService);
     /** Banner dei cookie aperto: il pulsante di pausa (`app-motion-pause`) è nascosto, quindi niente movimento (WCAG 2.2.2). */
     private readonly held = computed(() => this.cookie.isNeeded() && !this.cookie.responded());
-    private ctx: CanvasRenderingContext2D | null = null;
 
-    private animationId = 0;
-    private particles: Particle[] = [];
-    private rgb: { r: number; g: number; b: number } = { r: 0, g: 0, b: 0 };
+    /** Il colore dell'atmosfera nel tono corrente, già reso visibile sul fondo della pagina dal motore colore in build
+     *  (`--tone-smoke-<chiave>`, `coloreSmoke` in `color-system.ts`): il browser lo legge e basta. Il ripiego (il colore
+     *  com'è) vale solo se il tema compilato non ha la variabile, cioè un build fuori passo col design system. */
+    protected readonly colorCss = computed(() => {
+        const colore = this.config().colore;
+        const fallback = colore.startsWith('#') ? colore : `var(--bs-${chiaveSmoke(colore === 'brand' ? 'primary' : colore)})`;
+        return `var(--tone-smoke-${chiaveSmoke(colore)}, ${fallback})`;
+    });
+
+    private readonly mode = computed<Mode>(() => {
+        if (this.appearance.smokePaused() || this.reducedMotion() || this.smokeOffByPreference()) return 'off';
+        if (this.held() || !this.config().animato) return 'still';
+        return 'live';
+    });
+
+    private engine: SmokeEngine | null = null;
+    private lastConfig: SmokeSettings | null = null;
+    private lastColor = '';
+    private frame = 0;
+    private lastTime = 0;
+    /** Toglie `data-smoke-prima` (il velo dell'atmosfera di prima), se c'è. */
+    private clearPrevious: () => void = () => undefined;
+    private previousPending = false;
 
     constructor() {
-        // afterNextRender gira solo nel browser, mai in SSR — isBrowser check non necessario
-        afterNextRender(() => {
+        const destroyRef = inject(DestroyRef);
+        // Un fotogramma c'è solo nel browser: nel server (che non ha cancelAnimationFrame) `frame` resta 0 e non c'è niente da fermare.
+        destroyRef.onDestroy(() => { if (this.frame !== 0) cancelAnimationFrame(this.frame); });
 
-            const canvas = this.canvasRef().nativeElement;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) return;
-
-            this.resizeCanvas(canvas);
-
-            // rgb calcolato una sola volta: animate() gira a 60fps,
-            // non vogliamo riparsare la stringa hex ad ogni frame
-            this.rgb = SmokeEffectComponent.parseHexColor(this.config().color);
-
-            this.initParticles(canvas);
-            this.ctx = ctx;
-            this.destroyRef.onDestroy(() => cancelAnimationFrame(this.animationId));
-            // Listener passivo fuori dai template: un resize ridimensiona il canvas senza far girare la change detection.
-            // Ridimensionare svuota il canvas: fermo (pausa o banner) si ridisegna lo stato giusto, in movimento ci pensa il loop.
-            const onResize = (): void => {
-                this.resizeCanvas(canvas);
-                if (this.animationId === 0) this.syncPause();
-            };
-            window.addEventListener('resize', onResize, { passive: true });
-            this.destroyRef.onDestroy(() => window.removeEventListener('resize', onResize));
-            // Avvio e pausa li decide l'effect qui sotto: nasce col canvas pronto.
-            this.syncPause();
+        // Il velo segue lo smoke che si vede: la sua chiave su `<html>` finché c'è, tolta quando si spegne o se ne va.
+        // Anche in SSR, così la prima pagina ha già la copertura giusta. Cambiando atmosfera le particelle vecchie svaniscono:
+        // finché non sono andate resta anche la chiave di prima (`data-smoke-prima`), e il velo copre quanto la più alta delle
+        // due. La toglie il loop quando il motore è assestato (non un timer: in una scheda in sottofondo il tempo passa e le
+        // particelle no), o subito se lo smoke non si muove.
+        const root = inject(DOCUMENT).documentElement;
+        const isBrowser = injectIsBrowser();
+        let currentKey: string | null = null;
+        let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+        this.clearPrevious = (): void => {
+            clearTimeout(fallbackTimer);
+            this.previousPending = false;
+            root.removeAttribute('data-smoke-prima');
+        };
+        effect(() => {
+            const key = this.mode() === 'off' ? null : chiaveVelo(this.config());
+            if (key === currentKey) return;
+            this.clearPrevious();
+            if (isBrowser && key && currentKey) {
+                root.setAttribute('data-smoke-prima', currentKey);
+                this.previousPending = true;
+                // Senza motore (nessun contesto 2D) nessuno la toglierebbe: lì basta la durata della dissolvenza.
+                if (!this.engine) fallbackTimer = setTimeout(this.clearPrevious, DISSOLVENZA_S * 1000);
+            }
+            if (key) root.setAttribute('data-smoke', key);
+            else root.removeAttribute('data-smoke');
+            currentKey = key;
         });
-        // Niente `@if` su reduced-motion (mismatch di idratazione con l'SSR): il canvas resta, il loop no.
-        effect(() => { this.paused(); this.reducedMotion(); this.held(); this.syncPause(); });
+        destroyRef.onDestroy(() => {
+            this.clearPrevious();
+            root.removeAttribute('data-smoke');
+        });
+
+        // Gira solo nel browser, dopo il disegno: lo stile dell'host è già applicato, il colore si legge risolto. Riparte a
+        // ogni cambio d'atmosfera, di tono o di modo.
+        afterRenderEffect(() => {
+            const config = this.config();
+            this.appearance.themeTone();
+            this.colorCss();
+            const mode = this.mode();
+            const engine = this.engine ?? this.start(destroyRef);
+            if (!engine) return;
+            const color = this.readColor();
+            const colorKey = `${color.r},${color.g},${color.b},${color.a}`;
+            if (config !== this.lastConfig || colorKey !== this.lastColor) {
+                // La prima atmosfera compare piano, come le altre; da ferma si vede subito com'è.
+                engine.configura(config, color, mode === 'live');
+                this.lastConfig = config;
+                this.lastColor = colorKey;
+            }
+            this.apply(mode);
+            // Fermo o spento non c'è dissolvenza da aspettare: il fotogramma è già quello nuovo.
+            if (mode !== 'live' && this.previousPending) this.clearPrevious();
+        });
     }
 
-    /** Allinea il loop a pausa, reduced-motion e banner dei cookie: ferma e svuota, ferma su un fotogramma, o (ri)parte una
-     *  volta sola. Prima del setup non fa niente. */
-    private syncPause(): void {
-        if (!this.ctx) return;
+    /** Crea il motore sul canvas e segue la misura dell'host. `null` se il browser non dà un contesto 2D. */
+    private start(destroyRef: DestroyRef): SmokeEngine | null {
         const canvas = this.canvasRef().nativeElement;
-        cancelAnimationFrame(this.animationId);
-        this.animationId = 0;
-        if (this.paused() || this.reducedMotion()) {
-            this.ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        const engine = new SmokeEngine(canvas, ctx);
+        this.engine = engine;
+        // L'host è alto quanto la vista più grande (`100lvh`): la barra dell'indirizzo che va e viene su un telefono non lo
+        // cambia, e il canvas non si rialloca mentre si scorre. Si osserva l'host, non la finestra: quando una preferenza
+        // lo nasconde e poi lo rimostra la finestra non cambia, l'host sì. La finestra resta per il devicePixelRatio
+        // (lo zoom). Un ridimensionamento vero svuota il canvas: fermo si ridisegna.
+        const onResize = (): void => {
+            if (this.measure() && this.frame === 0) this.apply(this.mode());
+        };
+        const stopObserving = observeHeight(this.host, onResize);
+        window.addEventListener('resize', onResize, { passive: true });
+        destroyRef.onDestroy(() => {
+            stopObserving();
+            window.removeEventListener('resize', onResize);
+        });
+        return engine;
+    }
+
+    private measure(): boolean {
+        const rect = this.host.getBoundingClientRect();
+        return this.engine?.ridimensiona(Math.round(rect.width), Math.round(rect.height), window.devicePixelRatio || 1) ?? false;
+    }
+
+    /** Il colore dell'host come lo calcola il browser (la variabile del tema nel tono di `<html>`). */
+    private readColor(): ColoreRgba {
+        return parseColoreCss(getComputedStyle(this.host).color) ?? { r: 128, g: 128, b: 128, a: 1 };
+    }
+
+    /** Allinea il loop al modo: svuota, un fotogramma fermo, o (ri)parte una volta sola. */
+    private apply(mode: Mode): void {
+        const engine = this.engine;
+        if (!engine) return;
+        if (mode !== 'live') {
+            cancelAnimationFrame(this.frame);
+            this.frame = 0;
+            if (mode === 'off') engine.svuota();
+            else engine.disegna(true);
             return;
         }
-        if (this.held()) {
-            this.animate(canvas, this.ctx, false);
-            return;
-        }
-        // Zoneless: requestAnimationFrame non innesca change detection, quindi il loop
-        // di animazione non tiene mai l'app "instabile". Nessun wrapping NgZone necessario.
-        this.animate(canvas, this.ctx);
+        if (this.frame !== 0) return;
+        // Zoneless: requestAnimationFrame non innesca change detection, e il loop non tiene l'app "instabile".
+        const loop = (time: number): void => {
+            engine.passo((time - this.lastTime) / 1000);
+            this.lastTime = time;
+            engine.disegna();
+            if (this.previousPending && engine.assestato()) this.clearPrevious();
+            this.frame = requestAnimationFrame(loop);
+        };
+        this.frame = requestAnimationFrame(time => {
+            this.lastTime = time;
+            loop(time);
+        });
     }
-
-    private resizeCanvas(canvas: HTMLCanvasElement): void {
-        canvas.width = window.innerWidth;
-        canvas.height = window.innerHeight;
-    }
-
-    private initParticles(canvas: HTMLCanvasElement): void {
-        const cfg = this.config();
-        this.particles = [];
-        for (let i = 0; i < cfg.density; i++) {
-            this.particles.push({
-                x: Math.random() * canvas.width,
-                y: Math.random() * canvas.height,
-                vx: (Math.random() - 0.5) * cfg.maximumVelocity * 0.02,
-                vy: (Math.random() - 0.5) * cfg.maximumVelocity * 0.02,
-                radius: 1 + Math.random() * Math.max(0, cfg.particleRadius - 1),
-            });
-        }
-    }
-
-    /** Disegna un fotogramma; con `loop` prenota il successivo. */
-    private animate(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, loop = true): void {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-        const { r, g, b } = this.rgb;
-        const opacity = this.config().opacity;
-
-        for (const p of this.particles) {
-            p.x += p.vx;
-            p.y += p.vy;
-
-            if (p.x < -p.radius) p.x = canvas.width + p.radius;
-            if (p.x > canvas.width + p.radius) p.x = -p.radius;
-            if (p.y < -p.radius) p.y = canvas.height + p.radius;
-            if (p.y > canvas.height + p.radius) p.y = -p.radius;
-
-            const gradient = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.radius);
-            gradient.addColorStop(0, `rgba(${r},${g},${b},${opacity})`);
-            gradient.addColorStop(1, `rgba(${r},${g},${b},0)`);
-
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-            ctx.fillStyle = gradient;
-            ctx.fill();
-        }
-
-        if (loop) this.animationId = requestAnimationFrame(() => this.animate(canvas, ctx));
-    }
-
-    /** Estrae r/g/b da una stringa hex ('#abc' o '#aabbcc'); corte/malformate: pad con '0', mai NaN. */
-    private static parseHexColor(input: string): { r: number; g: number; b: number } {
-        const hex = (input ?? '').replace('#', '').trim();
-        const expanded = hex.length === 3
-            ? hex.split('').map(c => c + c).join('')
-            : hex.padEnd(6, '0').slice(0, 6);
-        const r = parseInt(expanded.substring(0, 2), 16) || 0;
-        const g = parseInt(expanded.substring(2, 4), 16) || 0;
-        const b = parseInt(expanded.substring(4, 6), 16) || 0;
-        return { r, g, b };
-    }
-}
-
-interface Particle {
-    x: number;
-    y: number;
-    vx: number;
-    vy: number;
-    radius: number;
 }

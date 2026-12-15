@@ -1,0 +1,12 @@
+{
+  "_nota": "Estensioni dichiarative alla Content-Security-Policy e alla Permissions-Policy del template, di competenza del progetto figlio: committabile (non contiene segreti). NON editare security-headers.json nella radice: quel file è del template, condiviso e protetto da un controllo di integrità (il server si rifiuta di avviarsi se viene modificato a mano). Ogni chiave sotto 'csp' è una direttiva CSP e ogni chiave sotto 'permissionsPolicy' è una feature (es. 'geolocation', 'camera', 'microphone'): i valori vengono AGGIUNTI a quelli del template (mai in sostituzione, mai rimozione). In 'csp' vanno solo sorgenti che non nominano un sito: parole chiave fra apici (es. \"'wasm-unsafe-eval'\") e schemi locali (data:, blob:). Gli host di terzi (un player YouTube o Spreaker, una mappa, Google Analytics, un'API esterna) NON vanno qui: si dichiarano in CONSENT_MAP (frontend/src/app/core/services/consent-registry.ts), nel campo csp della voce del servizio, insieme al fornitore, al paese dei server e alla categoria di consenso; da lì entrano nella CSP, nel banner e nella Privacy. Un host scritto qui ferma il build. Il file lo legge il build (npm run build, anche dentro Docker), non il server: dopo averlo cambiato serve un nuovo build e deploy. Esempio Permissions-Policy: per una pagina che usa navigator.geolocation, scrivi \"geolocation\": [\"self\"] (self senza apici; un'altra origine come \"https://host\", senza percorso). Le direttive/feature assenti da questo file restano quelle del template, invariate.",
+  "csp": {
+    "script-src": [],
+    "style-src-elem": []
+  },
+  "permissionsPolicy": {
+    "geolocation": [],
+    "camera": ["self"],
+    "microphone": []
+  }
+}

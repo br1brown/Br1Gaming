@@ -1,6 +1,6 @@
 import { computed, inject, Injectable } from '@angular/core';
 import { LanguageOption } from '../dto/localization.dto';
-import { DAY_ORDER } from '../dto/identity.dto';
+import { DAY_ORDER, type DayName } from '../dto/identity.dto';
 import { LocaleFormatter } from './formatter';
 import { TranslateService } from './translate.service';
 
@@ -23,13 +23,13 @@ export class LocalizationService {
 
     /** Nomi giorno abbreviati per `DayName` (Monday..Sunday) nella lingua corrente, derivati da Intl.
      *  Chiavi allineate a `DAY_ORDER` così `dayNames[giorno]` funziona nei consumer (orari footer). */
-    readonly dayNames = computed<Record<string, string>>(() => this.weekdayNames('short'));
+    readonly dayNames = computed<Record<DayName, string>>(() => this.weekdayNames('short'));
 
     /** Come `dayNames` ma in forma estesa ("lunedì"/"Monday"): per liste giorno per esteso (tabella orari). */
-    readonly dayNamesLong = computed<Record<string, string>>(() => this.weekdayNames('long'));
+    readonly dayNamesLong = computed<Record<DayName, string>>(() => this.weekdayNames('long'));
 
     /** Nomi giorno per `DayName` nella lingua corrente, nello stile richiesto. Base: 1 gen 2024 = lunedì. */
-    private weekdayNames(style: 'short' | 'long'): Record<string, string> {
+    private weekdayNames(style: 'short' | 'long'): Record<DayName, string> {
         let fmt: Intl.DateTimeFormat;
         try {
             fmt = new Intl.DateTimeFormat(this.locale(), { weekday: style, timeZone: 'UTC' });
@@ -39,9 +39,7 @@ export class LocalizationService {
             fmt = new Intl.DateTimeFormat(undefined, { weekday: style, timeZone: 'UTC' });
         }
         const monday = Date.UTC(2024, 0, 1);
-        const out: Record<string, string> = {};
-        DAY_ORDER.forEach((day, i) => { out[day] = fmt.format(new Date(monday + i * 86_400_000)); });
-        return out;
+        return Object.fromEntries(DAY_ORDER.map((day, i) => [day, fmt.format(new Date(monday + i * 86_400_000))])) as Record<DayName, string>;
     }
 
     /** Lingue disponibili (codici da `availableLangs`, config) col nome nativo derivato da Intl. */

@@ -36,11 +36,19 @@ public sealed record DeliveryMessage
     /// <summary>Titolo logico: oggetto dell'email.</summary>
     public string Title { get; init; } = "";
 
-    /// <summary>Corpo testuale: corpo dell'email e testo del toast realtime.</summary>
+    /// <summary>Corpo testuale: corpo dell'email, e testo del toast realtime quando manca <see cref="MessageKey"/>.</summary>
     public string Body { get; init; } = "";
 
-    /// <summary>Icona del toast realtime (<c>success</c> | <c>error</c> | <c>info</c> | <c>warning</c>).</summary>
-    public string Icon { get; init; } = "info";
+    /// <summary>Chiave di traduzione del toast realtime, tradotta dal client nella lingua di chi legge: con la chiave,
+    /// il toast non porta <see cref="Body"/>, che resta il testo dell'email (il server non ha le traduzioni del frontend).</summary>
+    public string? MessageKey { get; init; }
+
+    /// <summary>Parametri posizionali della chiave (<c>{0}</c>, <c>{1}</c>…), ignorati senza <see cref="MessageKey"/>.</summary>
+    public IReadOnlyList<object>? MessageParams { get; init; }
+
+    /// <summary>Icona del toast realtime: <see cref="ToastIcon.Success"/>, <see cref="ToastIcon.Error"/>,
+    /// <see cref="ToastIcon.Info"/> o <see cref="ToastIcon.Warning"/> (una stringa resta accettata).</summary>
+    public ToastIcon Icon { get; init; } = ToastIcon.Info;
 }
 
 /// <summary>Consegna l'esito via notifica realtime o email, con switch interno. <c>TryAddSingleton</c>: un progetto può sostituirlo per governare lo switch da fuori.</summary>
@@ -101,8 +109,11 @@ internal sealed class DeliveryService : IDeliveryService
     private bool PublishRealtime(DeliveryMessage message) =>
         _stream.Publish(message.Target, new NotificationMessage
         {
-            Type = "toast",
-            Payload = new { message = message.Body, icon = message.Icon }
+            Type = NotificationTypes.Toast,
+            // Un contratto solo col client (ToastPayload): la chiave quando c'è, il testo letterale altrimenti.
+            Payload = message.MessageKey is { } key
+                ? new { messageKey = key, messageParams = message.MessageParams, icon = message.Icon.Value }
+                : (object)new { message = message.Body, icon = message.Icon.Value }
         });
 
     /// <summary>Accoda l'email; senza indirizzo, col mailer spento o a coda piena l'esito andrebbe perso in silenzio, quindi lo si registra.</summary>

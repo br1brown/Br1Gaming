@@ -64,9 +64,6 @@
   <data name="pwd_required" xml:space="preserve">
     <value>Password is required.</value>
   </data>
-  <data name="pwd_length" xml:space="preserve">
-    <value>Password must be at least 8 characters long.</value>
-  </data>
   <data name="error_not_found" xml:space="preserve">
     <value>Resource not found.</value>
   </data>
@@ -141,6 +138,9 @@
   </data>
   <data name="play_stats_too_many" xml:space="preserve">
     <value>Too many game stats entries</value>
+  </data>
+  <data name="error_identity_contact_missing" xml:space="preserve">
+    <value>The site owner's name or contact details are not available.</value>
   </data>
   <data name="error_mail_disabled" xml:space="preserve">
     <value>Email sending is not configured.</value>

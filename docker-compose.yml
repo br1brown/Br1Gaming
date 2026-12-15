@@ -28,7 +28,6 @@ services:
       BR1_SETTINGS_FINGERPRINT: "${BR1_SETTINGS_FINGERPRINT:-}"
       BR1_FRONTEND_FINGERPRINT: "${BR1_FRONTEND_FINGERPRINT:-}"
       SECURITY_HEADERS_PATH: /app/security-headers.json
-      SECURITY_HEADERS_OVERRIDE_PATH: /app/security-headers.override.json
       # Letta a runtime da canonical/hreflang/sitemap.xml (server-env.ts), non dal bundle. Senza
       # impostarla, ricade da sola su `https://<frontend.hostname>`.
       FRONTEND_BASE_URL: "${FRONTEND_BASE_URL:-}"
@@ -48,10 +47,16 @@ services:
       IMAGE_JOBS_MAX:
       # Fatti dell'installazione per la Privacy Policy (frontend.hostingInfo nel .local, risolto dal deploy).
       HOSTING_INFO_PATH: /app/hosting-info.json
+      # Storico delle policy che resta fra i deploy, sul volume policy-tracking (solo il frontend lo monta).
+      POLICY_TRACKING_DIR: /app/policy-tracking
     ports:
       # Indirizzo host della porta (scripts/lib/br1-config.sh): 0.0.0.0 di default, frontend.bind per sceglierlo
       # (127.0.0.1 per un proxy nativo sulla stessa macchina). Docker apre le porte pubblicate anche oltre il firewall dell'host.
       - "${FRONTEND_BIND:-0.0.0.0}:${FRONTEND_PORT:?ERRORE: impostare frontend.port in global-settings.json}:3000"
+    # Il file effettivo montato qui sotto è 0640 (ha i segreti): l'utente del container lo legge come gruppo
+    # BR1_CONFIG_GID, quello che gli script danno al file (br1_protect_config_files in scripts/lib/br1-config.sh).
+    group_add:
+      - "${BR1_CONFIG_GID:-10001}"
     volumes:
       # Il file effettivo dell'ultimo deploy (base + .local), anche per un `up` lanciato a mano; se manca,
       # Docker si ferma invece di creare una cartella al suo posto.
@@ -62,15 +67,6 @@ services:
         bind:
           create_host_path: false
       - ./security-headers.json:/app/security-headers.json:ro
-      # Estensioni CSP del progetto figlio (committabile, non un segreto) — vedi frontend/README.md
-      # §"Estendere la CSP". Solo il frontend la legge: il backend ignora Content-Security-Policy.
-      # Se manca, Docker si ferma invece di creare una cartella al suo posto (il deploy lo crea vuoto, {}).
-      - type: bind
-        source: ./security-headers.override.json
-        target: /app/security-headers.override.json
-        read_only: true
-        bind:
-          create_host_path: false
       # File dei font del progetto (woff2/woff/ttf/otf), usati dai font che il design system dichiara
       # per nome di file; cartella assente = nessun font di progetto (Docker la crea vuota da sola
       # se BR1_FONTS_DIR non esiste sull'host).
@@ -79,6 +75,8 @@ services:
       # /dev/null, letto come vuoto (Privacy Policy col testo generico).
       - ${BR1_HOSTING_INFO:-/dev/null}:/app/hosting-info.json:ro
       - image-cache:/app/cache
+      # Storico delle policy che deve sopravvivere ai deploy (POLICY_TRACKING_DIR): volume suo, separato dai dati del progetto.
+      - policy-tracking:/app/policy-tracking
     depends_on:
       backend:
         condition: service_healthy
@@ -93,6 +91,8 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # Rotazione per dimensione, non per età (nessun driver su file ne ha una): per un limite in giorni,
+    # cron in DOCKER_README.md «Conservazione dei log dei container».
     logging:
       driver: json-file
       options:
@@ -118,6 +118,10 @@ services:
       # variabile non è impostata non viene passata e resta il valore del JSON. Esempio per tenere
       # la password SMTP fuori dal file su disco:  export Mail__Password='...'; ./scripts/deploy.sh
       - Mail__Password
+    # Il file effettivo montato qui sotto è 0640 (ha i segreti): l'utente del container lo legge come gruppo
+    # BR1_CONFIG_GID, quello che gli script danno al file (br1_protect_config_files in scripts/lib/br1-config.sh).
+    group_add:
+      - "${BR1_CONFIG_GID:-10001}"
     volumes:
       # Il file effettivo dell'ultimo deploy (base + .local), anche per un `up` lanciato a mano; se manca,
       # Docker si ferma invece di creare una cartella al suo posto.
@@ -129,6 +133,7 @@ services:
           create_host_path: false
       - ./security-headers.json:/app/security-headers.json:ro
       - uploads-data:/app/uploads
+      # Database del progetto (es. SQLite in /app/db): il template non ne usa, il volume resta per chi lo aggiunge.
       - db-data:/app/db
     # Hardening: nessun nuovo privilegio + zero capability Linux. Sicuro qui perché il
     # container gira già come utente non-root (vedi Dockerfile) e ascolta su porta > 1024.
@@ -140,6 +145,8 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # Rotazione per dimensione, non per età (nessun driver su file ne ha una): per un limite in giorni,
+    # cron in DOCKER_README.md «Conservazione dei log dei container».
     logging:
       driver: json-file
       options:
@@ -159,4 +166,7 @@ volumes:
   db-data:
     driver: local
   image-cache:
+    driver: local
+  # Dell'Engine, non del progetto: scripts/backup.sh lo salva in un archivio a parte.
+  policy-tracking:
     driver: local

@@ -1,9 +1,10 @@
-import { afterNextRender, booleanAttribute, Component, computed, inject, input, signal } from '@angular/core';
+import { booleanAttribute, Component, computed, inject, input } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { DayName, DAY_ORDER, OpeningHours } from '../../dto/identity.dto';
 import { LocalizationService } from '../../services/localization.service';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { isValidOpeningInterval } from '../../identity-format';
+import { injectHydrated } from '../../utils/platform';
 
 /** Una riga della tabella orari: giorno + fasce del giorno (vuoto = chiuso) + se è oggi. */
 interface DayRow {
@@ -14,7 +15,7 @@ interface DayRow {
 }
 
 /** Rende gli orari come tabella "alla Google": riga per giorno, oggi in grassetto. "Oggi" risolto
- *  solo lato browser (afterNextRender): il fuso server ≠ visitatore sporcherebbe l'SSR. */
+ *  solo lato browser, dopo l'idratazione: il fuso server ≠ visitatore sporcherebbe l'SSR. */
 @Component({
     selector: 'app-opening-hours',
     imports: [TranslatePipe, NgTemplateOutlet],
@@ -39,13 +40,10 @@ export class OpeningHoursComponent {
 
     // "Oggi" risolto solo nel browser: su SSR resta null (nessuna riga in grassetto), il client lo
     // imposta dopo l'idratazione → nessun mismatch server/client anche con fusi orari diversi.
-    private readonly today = signal<DayName | null>(null);
+    private readonly hydrated = injectHydrated();
+    private readonly today = computed<DayName | null>(() => this.hydrated() ? DAY_BY_JS_INDEX[new Date().getDay()] : null);
 
-    constructor() {
-        afterNextRender(() => this.today.set(DAY_BY_JS_INDEX[new Date().getDay()]));
-    }
-
-    /** True se c'è almeno una fascia valida da mostrare (predice la visibilità per il consumer). */
+    /** True se c'è almeno una fascia valida da mostrare (predice la visibilità per il consumer). Non dice se l'attività è aperta adesso. */
     readonly open = computed<boolean>(() => hasOpeningHours(this.hours()));
 
     /** Le 7 righe (Lun→Dom): nome giorno localizzato, fasce valide del giorno (in ordine di
@@ -82,6 +80,6 @@ const DAY_BY_JS_INDEX: readonly DayName[] = ['Sunday', 'Monday', 'Tuesday', 'Wed
 
 /** True se la lista ha almeno una fascia valida → il componente renderà qualcosa. Predice la
  *  visibilità per il consumer (che decide il proprio wrapper) senza rieseguire il raggruppamento. */
-export function hasOpeningHours(list: OpeningHours | null | undefined): boolean {
+export function hasOpeningHours(list: OpeningHours | null | undefined): list is OpeningHours {
     return Array.isArray(list) && list.some(isValidOpeningInterval);
 }

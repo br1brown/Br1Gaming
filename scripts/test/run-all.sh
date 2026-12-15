@@ -29,11 +29,8 @@
 
 set -euo pipefail
 
-if [[ -t 1 ]]; then
-    BOLD='\033[1m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; RED='\033[0;31m'; RESET='\033[0m'
-else
-    BOLD=''; GREEN=''; YELLOW=''; RED=''; RESET=''
-fi
+# shellcheck source=scripts/lib/log.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/log.sh"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE_URL="${1:-http://localhost:3000}"
@@ -68,7 +65,7 @@ run_test() {
             ;;
         2)
             if $required; then
-                echo -e "  ${RED}ERR${RESET} Test obbligatorio saltato — strumenti non disponibili" >&2
+                fail "Test obbligatorio saltato — strumenti non disponibili"
                 FAILURES=$((FAILURES + 1))
             fi
             ;;
@@ -90,11 +87,14 @@ run_test "Completezza i18n"     "${SCRIPT_DIR}/i18n-check.sh"
 run_test "TypeScript"           "${SCRIPT_DIR}/tsc-check.sh"
 run_test "Dipendenze cicliche"  "${SCRIPT_DIR}/circular-deps-check.sh"
 run_test "Ruoli backend/frontend" "${SCRIPT_DIR}/ruoli-check.sh"
+run_test "Larghezze webopt backend/frontend" "${SCRIPT_DIR}/webopt-sizes-check.sh"
 run_test "Invarianti SiteBuilder" "${SCRIPT_DIR}/site-builder-check.sh"
+run_test "Motore colore su ogni preset" "${SCRIPT_DIR}/color-check.sh"
 run_test "og:image su ogni preset" "${SCRIPT_DIR}/og-check.sh"
 run_test "Endpoint system-font (Vitest)" "${SCRIPT_DIR}/system-font-check.sh"
 run_test "Audit live (Pa11y + Lighthouse)" "${SCRIPT_DIR}/live-test.sh" "${BASE_URL}"
 run_test "Accessibilità live (temi, focus, dialoghi)" "${SCRIPT_DIR}/a11y-check.sh" "${BASE_URL}"
+run_test "Prima visita senza consenso (rete)" "${SCRIPT_DIR}/consent-network-check.sh" "${BASE_URL}"
 
 echo
 
@@ -103,5 +103,5 @@ if [[ $FAILURES -gt 0 ]]; then
     exit 1
 fi
 
-echo -e "  ${GREEN}OK${RESET} Tutti i test superati"
+ok "Tutti i test superati"
 exit 0

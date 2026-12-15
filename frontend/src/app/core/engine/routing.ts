@@ -1,4 +1,4 @@
-import { CanActivateFn, Route, Router, RouterStateSnapshot, Routes } from '@angular/router';
+import { ActivatedRouteSnapshot, CanActivateFn, Route, Router, RouterStateSnapshot, Routes } from '@angular/router';
 import { computed, inject, Signal, untracked, type Type } from '@angular/core';
 import { ContestoSito } from '../../site';
 import { environment } from '../../../environments/environment';
@@ -19,6 +19,13 @@ export function onNavigationEnd<T>(project: (router: Router) => T, initial: T): 
     const router = inject(Router);
     // `project` legge lo stato del router, non signal: si ricalcola solo quando cambia la navigazione.
     return computed(() => router.lastSuccessfulNavigation() ? untracked(() => project(router)) : initial);
+}
+
+/** La rotta foglia attiva (l'ultima figlia) di uno stato del router o di una sua rotta. */
+export function leafRoute(route: ActivatedRouteSnapshot | RouterStateSnapshot): ActivatedRouteSnapshot {
+    let leaf = route instanceof RouterStateSnapshot ? route.root : route;
+    while (leaf.firstChild) leaf = leaf.firstChild;
+    return leaf;
 }
 
 /** Merge dei param di rotta lungo tutta la catena attiva (root → foglia) di uno snapshot del
@@ -87,9 +94,8 @@ function toAngularRoute(page: InternalSitePage, lang: string): Route {
             requiresRole: page.requiresRole, // letto da roleGuard.
             lang,                // lingua della rotta: letta da authGuard e dall'input `lang` di PageBaseComponent.
             ...(isParentPage(page) ? {} : {
-                // pageFade: acceso solo con le transizioni del design system (config.aspetto.transizioni);
-                // il ruolo (page.pageFade, da ruoloPagina.<ruolo>.pageFade) può solo spegnerlo.
-                pageFade: ContestoSito.config.aspetto.transizioni && (page.pageFade ?? true),
+                // pageFade: già risolto dal builder col ruolo (le transizioni del design system, che il ruolo può solo spegnere).
+                pageFade: page.pageFade,
                 // Letto da EngineRouteReuseStrategy (route-reuse.ts).
                 [KEEP_OLD_INSTANCE_DATA_KEY]: page.keepOldInstance ?? false,
                 // CHROME_DATA_KEY: i flag di layout (showNav/showFooter/fitViewport...) letti SOLO dalla
@@ -147,7 +153,7 @@ function buildErrorRoutes(): Routes {
             // Rotta di errore: resta nell'Engine (non passa dalla DSL delle pagine), ma la sua chrome
             // è comunque il ruolo 'error' risolto dal design system attivo — non un valore hardcoded
             // qui (vedi ERROR_CHROME_DEFAULT/ruoloPagina.error in design-system-presets.ts).
-            data: { pageFade: errorPageFade(), [CHROME_DATA_KEY]: { ...ContestoSito.config.errorChrome, ruolo: 'error' } satisfies RouteChrome }
+            data: errorRouteData()
         },
         {
             path: 'error',
@@ -159,9 +165,11 @@ function buildErrorRoutes(): Routes {
     return routes;
 }
 
-/** pageFade delle rotte di errore: stessa regola di ogni altra pagina, col ruolo 'error' (errorChrome) al posto di page.pageFade. */
-function errorPageFade(): boolean {
-    return ContestoSito.config.aspetto.transizioni && (ContestoSito.config.errorChrome.pageFade ?? true);
+/** `data` delle rotte d'errore (`error/:errorCode` e il 404 di ogni lingua): il ruolo 'error' già risolto (`errorChrome`), con
+ *  `pageFade` a parte come per ogni altra pagina. */
+function errorRouteData(): Route['data'] {
+    const { pageFade, ...chrome } = ContestoSito.config.errorChrome;
+    return { pageFade, [CHROME_DATA_KEY]: chrome satisfies RouteChrome };
 }
 
 /** La pagina d'errore: quella del progetto (`errore.pagina` in site.ts) o quella di serie dell'Engine. */
@@ -177,6 +185,6 @@ function notFoundRoute(): Route {
         // vedendo 404, ignorerebbe il Location lasciando la pagina bianca.
         path: '**',
         loadComponent: loadErrorPage,
-        data: { pageFade: errorPageFade(), [CHROME_DATA_KEY]: { ...ContestoSito.config.errorChrome, ruolo: 'error' } satisfies RouteChrome },
+        data: errorRouteData(),
     };
 }

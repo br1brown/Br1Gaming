@@ -6,11 +6,14 @@ namespace Backend.Diagnostics;
 
 /// <summary>Coda dedicata alle segnalazioni d'errore, separata da <c>IBackgroundTaskQueue</c>: un webhook lento (5 s di
 /// timeout) non deve mettere in fila import, consegne ed email di dominio, e chi chiama <c>/diagnostics/ui-fault</c>
-/// (API key, nessun login) non deve poter riempire la coda dei task veri. Limitata a 256 voci, la più vecchia cade
+/// (API key, nessun login) non deve poter riempire la coda dei task veri. Limitata a <see cref="Capacity"/> voci, la più vecchia cade
 /// quando è piena: perdere un alert sotto tempesta è meglio che fermare il sito. Non blocca mai il chiamante.</summary>
 public sealed class ErrorReportQueue
 {
-    private readonly Channel<ErrorReport> _channel = Channel.CreateBounded<ErrorReport>(new BoundedChannelOptions(256)
+    /// <summary>Segnalazioni in attesa al massimo, in coda e fra deduplica e invio.</summary>
+    internal const int Capacity = 256;
+
+    private readonly Channel<ErrorReport> _channel = Channel.CreateBounded<ErrorReport>(new BoundedChannelOptions(Capacity)
     {
         FullMode = BoundedChannelFullMode.DropOldest,
         SingleReader = true,
@@ -54,7 +57,7 @@ internal sealed class ErrorReportDispatcher : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Fra la deduplica (un lettore solo) e gli invii in parallelo: stessa capienza e stessa regola della coda in ingresso.
-        var outgoing = Channel.CreateBounded<ErrorReport>(new BoundedChannelOptions(256)
+        var outgoing = Channel.CreateBounded<ErrorReport>(new BoundedChannelOptions(ErrorReportQueue.Capacity)
         {
             FullMode = BoundedChannelFullMode.DropOldest,
             SingleWriter = true,
@@ -82,7 +85,7 @@ internal sealed class ErrorReportDispatcher : BackgroundService
     private async Task DeduplicateAsync(ChannelWriter<ErrorReport> outgoing, CancellationToken stoppingToken)
     {
         var reader = _queue.Reader;
-        var windows = new Dictionary<(string Source, string Type, string? Path, string Message), DedupWindowState>();
+        var windows = new Dictionary<(ErrorSource Source, string Type, string? Path, string Message), DedupWindowState>();
         Task<bool>? waiting = null;
 
         while (!stoppingToken.IsCancellationRequested)
@@ -123,7 +126,7 @@ internal sealed class ErrorReportDispatcher : BackgroundService
     }
 
     /// <summary>Chiude le finestre scadute: chi si è ripetuto parte un'altra volta, con il conteggio nel messaggio.</summary>
-    private static void Flush(Dictionary<(string, string, string?, string), DedupWindowState> windows, ChannelWriter<ErrorReport> outgoing)
+    private static void Flush(Dictionary<(ErrorSource, string, string?, string), DedupWindowState> windows, ChannelWriter<ErrorReport> outgoing)
     {
         var now = Environment.TickCount64;
         foreach (var (key, window) in windows.Where(w => w.Value.EndsAtMs <= now).ToList())
@@ -168,5 +171,21 @@ internal sealed class ErrorReportDispatcher : BackgroundService
         {
             // Shutdown a coda vuota.
         }
+    }
+}
+
+/// <summary>Registrazione DI della segnalazione errori del template.</summary>
+public static class ErrorReportingExtensions
+{
+    /// <summary>Registra il client del webhook (<see cref="IErrorReportingService"/>, <c>HttpClient</c> tipizzato, nessun pacchetto in più),
+    /// la coda e il worker propri delle segnalazioni: un webhook lento non ferma i task di dominio, e un visitatore che chiama
+    /// <c>/diagnostics/ui-fault</c> non riempie la coda dei lavori veri. Lo accende <c>Features.ErrorReporting</c>: a flag spento
+    /// nessuna chiamata HTTP uscente.</summary>
+    public static IServiceCollection AddTemplateErrorReporting(this IServiceCollection services)
+    {
+        services.AddHttpClient<IErrorReportingService, EngineErrorReporting>(client => client.Timeout = TimeSpan.FromSeconds(5));
+        services.AddSingleton<ErrorReportQueue>();
+        services.AddHostedService<ErrorReportDispatcher>();
+        return services;
     }
 }

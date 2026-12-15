@@ -23,15 +23,8 @@
 
 set -euo pipefail
 
-if [[ -t 1 ]]; then
-    BOLD='\033[1m'; YELLOW='\033[1;33m'; RED='\033[0;31m'; RESET='\033[0m'
-else
-    BOLD=''; YELLOW=''; RED=''; RESET=''
-fi
-
-info() { echo -e "  ${BOLD}[info]${RESET} $*"; }
-warn() { echo -e "  ${YELLOW}WARN${RESET} $*"; }
-fail() { echo -e "  ${RED}ERR${RESET} $*" >&2; }
+# shellcheck source=scripts/lib/log.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/log.sh"
 
 if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
     sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'

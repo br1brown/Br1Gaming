@@ -21,7 +21,7 @@ export class StoryPlayerFacade {
     /** maxAge cookie: 1 anno. */
     private static readonly MAX_AGE = 60 * 60 * 24 * 365;
     /** Chiave Web Storage delle timeline (parte voluminosa del salvataggio, fuori dai 4KB del cookie).
-     *  Censita in COOKIE_MAP con `storage:'local'` + `valueType:'json'` → in policy, gated dal
+     *  Censita in CONSENT_MAP con `storage:'local'` + `valueType:'json'` → in policy, gated dal
      *  consenso e pulita alla revoca. Letta/scritta SOLO via l'API unificata del CookieConsentService
      *  (set/get/remove), mai localStorage diretto (lo vieta anche la regola ESLint no-restricted-globals). */
     private static readonly TIMELINE_KEY = 'storyPlayerTimeline';
@@ -228,7 +228,7 @@ export class StoryPlayerFacade {
 
     // ── Timeline via API unificata del consenso (gated GDPR + in policy, SSR-safe) ──
     // Niente più localStorage diretto: lettura/scrittura passano da CookieConsentService.get/set/
-    // remove, che instradano sul Web Storage (storage:'local' in COOKIE_MAP), gate-ano sul consenso
+    // remove, che instradano sul Web Storage (storage:'local' in CONSENT_MAP), gate-ano sul consenso
     // tecnico e serializzano via valueType:'json'. Quota/Safari privato: degradano in silenzio dentro.
 
     private readTimeline(slug: string): StoryTimelineItem[] | null {

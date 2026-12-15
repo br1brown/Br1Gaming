@@ -3,25 +3,36 @@
  *  template con le origini dichiarate dal progetto figlio (mai in sostituzione, solo aggiunta). */
 
 /** Estensioni dichiarative per direttiva Permissions-Policy: nome feature (es. "geolocation") →
- *  origini extra da autorizzare (es. "self"). Letto da security-headers.override.json (vedi server-env.ts). */
+ *  origini extra da autorizzare (es. "self"). Letto al build da frontend/security-headers.override.json (scripts/config/security-extensions.ts). */
 export type PermissionsPolicyOverride = Readonly<Record<string, readonly string[]>>;
 
-function parsePermissionsPolicy(policy: string): Map<string, string[]> {
-    const map = new Map<string, string[]>();
+/** Una direttiva della policy: `values` se è nella forma che si sa estendere (`nome=(a b)` o `nome=a`), altrimenti
+ *  `null` (parametri come `;report-to=…`, forme che non riconosciamo). Una direttiva che l'override non tocca esce tale e
+ *  quale (`raw`); una estesa si riscrive dai `values`, con `raw` vuoto. */
+interface PolicyEntry {
+    raw: string;
+    values: string[] | null;
+}
+
+function parsePermissionsPolicy(policy: string): Map<string, PolicyEntry> {
+    const map = new Map<string, PolicyEntry>();
     for (const part of policy.split(',')) {
         const trimmed = part.trim();
         if (!trimmed) continue;
-        const match = /^([\w-]+)=\(([^)]*)\)$/.exec(trimmed);
-        if (!match) continue;
-        const [, name, valuesRaw] = match;
-        map.set(name.toLowerCase(), valuesRaw.split(/\s+/).filter(Boolean));
+        const list = /^([\w-]+)=\(([^)]*)\)$/.exec(trimmed);
+        const item = list ? null : /^([\w-]+)=([^\s();]+)$/.exec(trimmed);
+        const name = (list ?? item)?.[1] ?? /^([\w-]+)/.exec(trimmed)?.[1];
+        // Una direttiva che non si legge nemmeno nel nome si tiene com'è, sotto una chiave che non combacia con nessuna feature.
+        const key = name ? name.toLowerCase() : `\0${map.size}`;
+        const values = list ? list[2].split(/\s+/).filter(Boolean) : item ? [item[2]] : null;
+        map.set(key, { raw: trimmed, values });
     }
     return map;
 }
 
-function serializePermissionsPolicy(map: Map<string, string[]>): string {
+function serializePermissionsPolicy(map: Map<string, PolicyEntry>): string {
     return [...map.entries()]
-        .map(([name, values]) => `${name}=(${values.join(' ')})`)
+        .map(([name, { raw, values }]) => raw || `${name}=(${(values ?? []).join(' ')})`)
         .join(', ');
 }
 
@@ -36,7 +47,7 @@ function normalizePermissionsPolicyValue(feature: string, raw: string): string {
     if (PERMISSIONS_POLICY_TOKENS.has(value.toLowerCase())) return value.toLowerCase();
     const fail = (why: string): never => {
         throw new Error(
-            `[security-headers] security-headers.override.json, permissionsPolicy.${feature}: "${raw}" ${why}. ` +
+            `[security-headers] frontend/security-headers.override.json, permissionsPolicy.${feature}: "${raw}" ${why}. ` +
             "Valori ammessi: self, *, src o un'origine come https://mappe.esempio.it."
         );
     };
@@ -68,12 +79,17 @@ export function extendPermissionsPolicy(basePolicy: string, override: Permission
     for (const [feature, origins] of Object.entries(override)) {
         if (!origins || origins.length === 0) continue;
         const key = feature.toLowerCase();
-        const existing = map.get(key) ?? ['self'];
+        const entry = map.get(key);
+        if (entry && !entry.values) {
+            throw new Error(`[security-headers] Permissions-Policy: la direttiva "${entry.raw}" non è in una forma che ` +
+                `security-headers.override.json sa estendere (permissionsPolicy.${feature}).`);
+        }
+        const existing = entry?.values ?? ['self'];
         for (const origin of origins) {
             const value = normalizePermissionsPolicyValue(key, origin);
             if (!existing.includes(value)) existing.push(value);
         }
-        map.set(key, existing);
+        map.set(key, { raw: '', values: existing });
     }
     return serializePermissionsPolicy(map);
 }

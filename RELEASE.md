@@ -22,9 +22,8 @@ Il resto di questo documento riguarda il primo: fai una release, la produzione l
    disponibili in due forme sulla stessa Release: pubblicate su GHCR
    (`ghcr.io/<owner>/<repo>-frontend|-backend`) e allegate come file `.tar.gz`
    (`<svc>-image-<tag>.tar.gz`). Alla Release è allegato anche un piccolo deploy bundle: i file
-   compose, `global-settings.json` e l'esempio del `.local`, `security-headers.json` e
-   `security-headers.override.json` se c'è, `RELEASE.md`, `deploy-release.sh` e `backup.sh` alla radice con
-   `scripts/lib/br1-config.sh`, `hosting-info.example.json`, `release.env` col tag, e la cartella
+   compose, `global-settings.json` e l'esempio del `.local`, `security-headers.json`, `RELEASE.md`, `deploy-release.sh` e `backup.sh` alla radice con
+   `scripts/lib/br1-config.sh`, `scripts/lib/br1-config.mjs` e `scripts/lib/log.sh`, `hosting-info.example.json`, `release.env` col tag, e la cartella
    `fonts/` del progetto se c'è.
 2. Sulla VPS lanci `./deploy-release.sh`: prende le immagini (da GHCR con `pull`, oppure dai
    `.tar.gz` con `docker load` se li trova accanto a sé), le prova in isolamento (preflight con
@@ -118,7 +117,7 @@ autenticato (niente `docker login`); col Modo A serve anche `docker login ghcr.i
 
 Aggiornamento a una versione nuova: riscarichi il bundle della nuova release (contiene il
 `release.env` con il tag giusto) e rilanci `./deploy-release.sh`. Il tuo `global-settings.local.json`
-resta dov'è. Se i file di orchestrazione non sono cambiati ti basta forzare il tag:
+resta dov'è. Un `data-policy.json` o `data-policy.local.json` rimasto nella cartella da un bundle precedente ferma il deploy: sposta il suo blocco `Backup` in `global-settings.local.json` e cancellalo. Se i file di orchestrazione non sono cambiati ti basta forzare il tag:
 
 ```bash
 ./deploy-release.sh --tag 1.3.0

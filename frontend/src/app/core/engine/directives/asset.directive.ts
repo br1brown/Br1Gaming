@@ -5,8 +5,11 @@ import { LightboxActivatable } from './lightbox-activatable';
 import type { LightboxSource } from '../components/image-lightbox/image-lightbox-overlay.component';
 import { BROKEN_IMAGE_PLACEHOLDER } from './img-fallback.directive';
 
-/** Su un `<img>` rotto (asset cancellato, blob scaduto) mostra un segnaposto neutro invece dell'icona
- *  rotta del browser, o nulla se l'immagine è decorativa (`alt=""`). */
+/** Collega un elemento multimediale (`img`, `video`, `audio`, `source`, `iframe`, `embed`) a un asset del sito per id
+ *  (`[appAsset]="'logo'"`): l'URL lo risolve `AssetService`. Su `<img>` aggiunge `srcset`/`sizes` responsive
+ *  (`appAssetSizes`) o una larghezza fissa (`appAssetWidth`), `loading` pigro o prioritario (`appAssetPriority`),
+ *  `decoding="async"` e il lightbox opt-in (`appAssetLightbox`). Se il file non si carica (asset cancellato, blob scaduto)
+ *  mostra un segnaposto neutro invece dell'icona rotta del browser, o nulla se l'immagine è decorativa (`alt=""`). */
 @Directive({
     selector: 'img[appAsset], video[appAsset], audio[appAsset], source[appAsset], iframe[appAsset], embed[appAsset]',
     host: {

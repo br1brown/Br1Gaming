@@ -6,6 +6,8 @@
  *  sul server, il suo motore di testo non compone bandiere ed emoji composte. Nessun import da Angular né dal server:
  *  lo usano entrambi i lati. */
 
+import { hexToRgb, isHexColor } from '../utils/color';
+
 /** Peso del testo: le immagini usano soltanto regular e grassetto, come i font del catalogo. */
 export type DrawWeight = 400 | 700;
 
@@ -72,11 +74,9 @@ export function measureWith(ctx: DrawContext, font: DrawFont): MeasureFn {
 
 /** `#rrggbb` (o `#rgb`) con opacità → `rgba()`, per le tappe di una sfumatura. Un colore in altra forma resta com'è. */
 function withAlpha(color: string, alpha: number): string {
-    const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim())?.[1];
-    if (!hex) return color;
-    const full = hex.length === 3 ? hex.split('').map(c => c + c).join('') : hex;
-    const n = parseInt(full, 16);
-    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+    if (!color.trim().startsWith('#') || !isHexColor(color)) return color;
+    const { r, g, b } = hexToRgb(color);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 /** Disegna `ops` in ordine su `ctx`, nel font dato da `font` (`fontTitoli` per i testi `titoli`). Lascia il contesto com'era. */
@@ -131,4 +131,9 @@ export function paintOps(ctx: DrawContext, ops: readonly DrawOp[], font: DrawFon
         }
         ctx.restore();
     }
+}
+
+/** Il contenuto di un canvas del DOM come `Blob` (PNG di serie), o null se il browser non lo produce: `toBlob` in forma di Promise. */
+export function canvasToBlob(canvas: HTMLCanvasElement, type = 'image/png', quality?: number): Promise<Blob | null> {
+    return new Promise(resolve => canvas.toBlob(resolve, type, quality));
 }

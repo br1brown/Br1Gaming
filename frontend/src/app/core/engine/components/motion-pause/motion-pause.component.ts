@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, afterNextRender, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { AppearanceService } from '../../services/appearance.service';
 import { CookieConsentService } from '../../services/cookie-consent.service';
 import { TranslatePipe } from '../../pipes/translate.pipe';
-import { injectPrefersReducedMotion } from '../../utils/breakpoints';
+import { injectHydrated } from '../../utils/platform';
+import { injectSmokeControllable } from '../motion-toggle/smoke-control';
 import { ContestoSito } from '../../../../site';
 
 /** Pulsante che ferma o riprende lo smoke (WCAG 2.2.2). Host `sticky-bottom` fra `<main>` e footer, alto quanto la sua corsia:
@@ -11,7 +12,6 @@ import { ContestoSito } from '../../../../site';
 @Component({
     selector: 'app-motion-pause',
     imports: [TranslatePipe],
-    changeDetection: ChangeDetectionStrategy.OnPush,
     styleUrl: './motion-pause.component.scss',
     host: {
         class: 'sticky-bottom d-print-none',
@@ -35,18 +35,14 @@ import { ContestoSito } from '../../../../site';
 export class MotionPauseComponent {
     protected readonly appearance = inject(AppearanceService);
     private readonly cookie = inject(CookieConsentService);
-    private readonly reducedMotion = injectPrefersReducedMotion();
+    /** Lo smoke c'è e chi legge non ha preferenze che lo tolgono: la stessa regola di `app-motion-toggle`. */
+    private readonly controllable = injectSmokeControllable();
     // Solo dopo l'idratazione: in SSR non si sa né lo stato dei cookie né la preferenza di movimento.
-    private readonly hydrated = signal(false);
+    private readonly hydrated = injectHydrated();
 
     /** Stessa misura del pulsante dei cookie (`fab.cookie` del design system). */
     protected readonly standard = ContestoSito.config.aspetto.fab.cookie === 'standard';
 
     protected readonly visible = computed(() =>
-        this.hydrated() && this.appearance.smokeAvailable && !this.reducedMotion()
-        && !(this.cookie.isNeeded() && !this.cookie.responded()));
-
-    constructor() {
-        afterNextRender(() => this.hydrated.set(true));
-    }
+        this.hydrated() && this.controllable() && !(this.cookie.isNeeded() && !this.cookie.responded()));
 }

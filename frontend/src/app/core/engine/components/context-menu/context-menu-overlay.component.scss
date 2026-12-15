@@ -7,14 +7,14 @@
 /* Raggio/durata decisi dal design system attivo (`DesignSystemPreset.elevazione`/`movimento`,
    default 'sospesa'/'svelto' — i valori qui sotto restano il fallback). */
 .context-menu {
-    border-radius: var(--bs-border-radius-xl, 0.85rem);
+    border-radius: var(--bs-border-radius-xl);
     min-width: 10rem;
     max-width: min(22rem, calc(100vw - 1rem));
     max-height: min(28rem, calc(100vh - 1rem));
     padding: var(--space-1) 0;
     overflow: auto;
     /* Animazione apertura */
-    animation: ctx-fade-in var(--movimentoPannello, 0.15s) ease;
+    animation: ctx-fade-in var(--movimentoPannello) ease;
 }
 
 .context-menu a,
@@ -44,7 +44,7 @@
     color: inherit;
     white-space: nowrap;
     gap: var(--space-2);
-    transition: background-color var(--movimentoMicro, 0.15s) ease, color var(--movimentoMicro, 0.15s) ease;
+    transition: background-color var(--movimentoMicro) ease, color var(--movimentoMicro) ease;
     // Target touch minimo (WCAG 2.5.5), sempre — non solo sotto md: si apre anche da long-press
     // touch (equivalente del click destro), non solo da mouse. Stesso token di ogni voce di menu.
     min-height: var(--touchTarget);
@@ -91,7 +91,7 @@
     min-width: 0;
     border-radius: var(--radiusSheet);
     padding: var(--space-2) 0;
-    animation: ctx-sheet-in var(--movimentoPannello, 0.15s) ease;
+    animation: ctx-sheet-in var(--movimentoPannello) ease;
 }
 
 @keyframes ctx-sheet-in {
@@ -99,7 +99,7 @@
     to   { opacity: 1; transform: translateY(0); }
 }
 
-@media (max-width: #{lib.$bp-md - 0.02px}) {
+@include lib.sotto(lib.$bp-md) {
     .context-menu {
         max-width: calc(100vw - 1.5rem);
         max-height: min(28rem, calc(100vh - 1.5rem));

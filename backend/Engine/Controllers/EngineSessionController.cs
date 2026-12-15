@@ -7,7 +7,8 @@ namespace Backend.Controllers;
 
 /// <summary>Sessione corrente, dietro login e solo col login acceso. <c>GET /session</c>: lo stato della sessione del cookie, senza rinnovarla.
 /// <c>POST /session/refresh</c>: token nuovo nel cookie con gli stessi claim e una
-/// nuova scadenza; passati <c>ExpirationSeconds × 9,5</c> dal login risponde 403, non 401, così il client tiene la sessione ancora valida.
+/// nuova scadenza; passato il tetto (<c>MaxSessionSeconds</c>) dal login risponde 403, non 401, così il client tiene la sessione ancora valida;
+/// una revoca arrivata mentre il rinnovo era in corso risponde 401, senza cookie nuovo.
 /// <c>POST /session/logout</c>: il login di questo dispositivo smette di valere anche sul server, e il cookie sparisce.</summary>
 [Route("session")]
 public sealed class EngineSessionController : EngineProtectedController
@@ -29,9 +30,10 @@ public sealed class EngineSessionController : EngineProtectedController
     [HttpGet]
     public ActionResult<SessionState> Current() => Ok(AuthService.Describe(User));
 
-    /// <summary>Token nuovo nel cookie per la sessione corrente, o 403 se il tetto di durata è raggiunto.</summary>
+    /// <summary>Token nuovo nel cookie per la sessione corrente, 403 se il tetto di durata è raggiunto, 401 se la sessione è stata revocata nel frattempo.</summary>
     [HttpPost("refresh")]
-    public ActionResult<SessionState> Refresh() => Ok(_auth.Refresh(User, Response) ?? throw new ForbiddenException());
+    public async Task<ActionResult<SessionState>> Refresh(CancellationToken ct) =>
+        Ok(await _auth.RefreshAsync(User, Response, ct) ?? throw new ForbiddenException());
 
     /// <summary>Respinge da ora i token di questo login; gli altri dispositivi restano collegati.</summary>
     [HttpPost("logout")]

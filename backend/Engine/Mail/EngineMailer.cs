@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using DnsClient;
 using MailKit;
 using MailKit.Net.Smtp;
@@ -56,7 +57,7 @@ internal sealed class EngineMailer : IEngineMailer
     public EngineMailer(IOptions<MailOptions> options, IOptions<FeaturesOptions> features, ILookupClient dns, ILogger<EngineMailer> logger)
     {
         _options = options.Value;
-        _enabled = features.Value.Mail && _options.IsConfigured;
+        _enabled = features.Value.MailEnabled;
         _dns = dns;
         _logger = logger;
     }
@@ -204,8 +205,9 @@ internal sealed class EngineMailer : IEngineMailer
         return parsed;
     }
 
-    /// <summary>Vero se parsabile e con dominio: MimeKit di default accetterebbe anche un local-part nudo come "nope".</summary>
-    private static bool TryParseStrict(string? address, out MailboxAddress parsed)
+    /// <summary>Vero se parsabile e con dominio: MimeKit di default accetterebbe anche un local-part nudo come "nope".
+    /// La stessa regola controlla <c>Mail.FromAddress</c> all'avvio (<see cref="FeaturesOptions.EnsureRequirements"/>).</summary>
+    internal static bool TryParseStrict(string? address, [NotNullWhen(true)] out MailboxAddress? parsed)
     {
         if (!string.IsNullOrWhiteSpace(address)
             && MailboxAddress.TryParse(address, out var p)
@@ -216,7 +218,7 @@ internal sealed class EngineMailer : IEngineMailer
             return true;
         }
 
-        parsed = null!;
+        parsed = null;
         return false;
     }
 

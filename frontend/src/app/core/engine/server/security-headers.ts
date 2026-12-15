@@ -1,63 +1,43 @@
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { serverEnv } from './server-env';
+import { LOCAL_HOSTS, serverEnv } from './server-env';
 import { extendCsp } from './csp';
 import { extendPermissionsPolicy } from './permissions-policy';
 
-/** Header di sicurezza di fallback se security-headers.json non è presente. */
-export const FALLBACK_SECURITY_HEADERS: Record<string, string> = {
-    'X-Frame-Options': 'SAMEORIGIN',
-    'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
-    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
-    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), browsing-topics=()',
-    'Content-Security-Policy':
-        "default-src 'self'; script-src 'self' {NONCE_PLACEHOLDER}; style-src 'self'; style-src-elem 'self' {NONCE_PLACEHOLDER}; style-src-attr 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'",
-};
-
 /** Hash atteso di security-headers.json per la verifica di integrità del template. */
-const EXPECTED_TEMPLATE_SHA256 = '20408ada77067048ad5954412bf1d89de2915f45a78f86c3f6436a8201ed843c';
+const EXPECTED_TEMPLATE_SHA256 = '8f8ab711c9f1eb362b3daf014a64054650aaded970ad12b0c679c0977e4c1e7d';
 
 if (serverEnv.security.templateHash !== null && serverEnv.security.templateHash !== EXPECTED_TEMPLATE_SHA256) {
     throw new Error(
         '[security-headers] security-headers.json risulta modificato rispetto al file del template ' +
         `(atteso sha256 ${EXPECTED_TEMPLATE_SHA256}, trovato ${serverEnv.security.templateHash}). ` +
         'Questo file è condiviso tra progetti e si aggiorna SOLO dal merge del template: non va editato ' +
-        'a mano. Per estendere la Content-Security-Policy (nuovi domini in script-src/img-src/connect-src/' +
-        'frame-src/...) o la Permissions-Policy (es. geolocation per una pagina che usa il GPS) crea o ' +
-        'modifica security-headers.override.json nella root del progetto.'
+        'a mano. Un host di terzi nella Content-Security-Policy si dichiara in CONSENT_MAP ' +
+        '(frontend/src/app/core/services/consent-registry.ts, campo csp della voce); le altre estensioni alla CSP e la ' +
+        'Permissions-Policy (es. geolocation per una pagina che usa il GPS) in frontend/security-headers.override.json, composte dal build.'
     );
 }
 
-const configuredHeaders = Object.keys(serverEnv.security.headers).length > 0
-    ? serverEnv.security.headers
-    : FALLBACK_SECURITY_HEADERS;
+/** Gli header del template, senza badare alle maiuscole del nome (come HTTP). Il file assente lascia l'elenco vuoto:
+ *  l'avvio lo ferma `assertSecurityHeadersLoaded` (server-env.ts), non l'import, che avviene anche nel build. */
+const configuredHeaders = Object.entries(serverEnv.security.headers);
 
-/** CSP completa con placeholder del nonce, estesa con security-headers.override.json (se
- *  presente) e usata dal catch-all SSR per-request. */
-export const defaultCsp = extendCsp(
-    configuredHeaders['Content-Security-Policy'] ?? FALLBACK_SECURITY_HEADERS['Content-Security-Policy'],
-    serverEnv.security.cspOverride
-);
+function header(name: string): string | null {
+    const lower = name.toLowerCase();
+    return configuredHeaders.find(([key]) => key.toLowerCase() === lower)?.[1] ?? null;
+}
 
-/** CSP per le risposte non SSR (statici, /cdn-cgi/*, font, sitemap, index.csr.html chiesto come file):
- *  nessuna porta script inline (l'index.csr.html carica solo script esterni), quindi il placeholder
- *  sparisce dalle direttive degli script, e un SVG servito come asset non esegue script inline. Le
- *  `style-src*` tengono 'unsafe-inline' per gli stili che Angular crea all'avvio da index.csr.html. */
-const staticCsp = defaultCsp.split(';')
-    .map(part => part.trim().startsWith('style-src')
-        ? part.replace('{NONCE_PLACEHOLDER}', "'unsafe-inline'")
-        : part.replace(/\s*\{NONCE_PLACEHOLDER\}/, ''))
-    .join(';');
+const NONCE_PLACEHOLDER = '{NONCE_PLACEHOLDER}';
 
-/** Permissions-Policy completa, estesa con security-headers.override.json (se presente) e usata
- *  su tutte le risposte non-API. */
-const defaultPermissionsPolicy = extendPermissionsPolicy(
-    configuredHeaders['Permissions-Policy'] ?? FALLBACK_SECURITY_HEADERS['Permissions-Policy'],
-    serverEnv.security.permissionsPolicyOverride
-);
+/** La CSP del template estesa con le aggiunte composte al build (security-headers.override.json e gli host di terzi di CONSENT_MAP,
+ *  `environment.securityExtensions`), spezzata una volta in direttive: `cspFor` vi mette
+ *  per ogni risposta la sorgente al posto del segnaposto del nonce. Le `style-src*` prendono la variante degli stili,
+ *  le altre (script-src e le direttive che l'override crea ereditandone le sorgenti, es. script-src-elem) quella degli
+ *  script. */
+const cspDirectives = extendCsp(header('Content-Security-Policy') ?? '', serverEnv.security.cspExtensions)
+    .split(';')
+    .map(part => ({ text: part, styles: part.trim().startsWith('style-src') }));
 
 /** Hash sha256 dello script event-dispatch di Angular per abilitarlo in CSP con nonce (SSR). */
 function computeEventDispatchScriptHash(): string | null {
@@ -73,27 +53,51 @@ function computeEventDispatchScriptHash(): string | null {
 }
 
 /** Token extra per lo script-src della variante nonce (stringa con spazio iniziale, o '' se non calcolabile). */
-export const eventReplayScriptSrc = ((): string => {
+const eventReplayScriptSrc = ((): string => {
     const hash = computeEventDispatchScriptHash();
     return hash ? ` ${hash}` : '';
 })();
 
-/** Header di sicurezza standard applicati a tutte le risposte non-API (HSTS escluso: vedi `strictTransportSecurity`). */
+/** La CSP di una risposta. Con `nonce` (render SSR in produzione) lo stesso nonce copre script e stili: riuso
+ *  legittimo, un nonce vale per l'intera risposta, non per singola direttiva. Con `null` gli stili tengono
+ *  'unsafe-inline' (quelli che Angular crea all'avvio da index.csr.html, o in sviluppo) e gli script nessuna porta
+ *  inline: `scriptsInline` la apre solo per il render in sviluppo, mai per statici e `/cdn-cgi/*` (un SVG servito come
+ *  asset non esegue script inline). */
+export function cspFor(nonce: string | null, scriptsInline = false): string {
+    const styleSrc = nonce ? `'nonce-${nonce}'` : "'unsafe-inline'";
+    const scriptSrc = nonce ? `'nonce-${nonce}'${eventReplayScriptSrc}` : scriptsInline ? "'unsafe-inline'" : null;
+    return cspDirectives
+        .map(({ text, styles }) => {
+            const source = styles ? styleSrc : scriptSrc;
+            return source ? text.replace(NONCE_PLACEHOLDER, source) : text.replace(/\s*\{NONCE_PLACEHOLDER\}/, '');
+        })
+        .join(';');
+}
+
+/** Permissions-Policy completa, estesa con le aggiunte composte al build da security-headers.override.json, usata
+ *  su tutte le risposte non-API. */
+const defaultPermissionsPolicy = extendPermissionsPolicy(
+    header('Permissions-Policy') ?? '',
+    serverEnv.security.permissionsPolicyExtensions
+);
+
+/** Header di sicurezza standard applicati a tutte le risposte non-API (HSTS escluso: vedi `hstsFor`). La CSP è
+ *  quella senza nonce: il render SSR la sostituisce con `cspFor`. */
 export const htmlSecurityHeaders: [string, string][] = [
-    ...Object.entries(configuredHeaders)
+    ...configuredHeaders
         .filter(([name]) => !['content-security-policy', 'permissions-policy', 'strict-transport-security'].includes(name.toLowerCase())),
-    ['Permissions-Policy', defaultPermissionsPolicy],
-    ['Content-Security-Policy', staticCsp],
+    ...(defaultPermissionsPolicy ? [['Permissions-Policy', defaultPermissionsPolicy] as [string, string]] : []),
+    ...(cspDirectives.some(d => d.text.trim()) ? [['Content-Security-Policy', cspFor(null)] as [string, string]] : []),
 ];
 
-/** Valore di Strict-Transport-Security dal file del template (null se assente): server.ts lo emette solo
- *  su HTTPS e mai per un host locale, come il backend (RFC 6797 §7.2: mai su una risposta HTTP). */
-export const strictTransportSecurity: string | null =
-    Object.entries(configuredHeaders).find(([name]) => name.toLowerCase() === 'strict-transport-security')?.[1] ?? null;
+/** Valore di Strict-Transport-Security dal file del template (null se assente): si emette solo su HTTPS e mai per un
+ *  host locale, come il backend (RFC 6797 §7.2: mai su una risposta HTTP). */
+const strictTransportSecurity: string | null = header('Strict-Transport-Security');
 
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+const LOCAL_HOST_SET = new Set(LOCAL_HOSTS);
 
-/** Se una risposta può portare HSTS: richiesta HTTPS (protocollo già risolto da `trust proxy`) verso un host non locale. */
-export function shouldSendHsts(protocol: string, hostname: string): boolean {
-    return strictTransportSecurity !== null && protocol === 'https' && !LOOPBACK_HOSTS.has(hostname.toLowerCase());
+/** Il valore di Strict-Transport-Security per una risposta, o `null` se non va mandato: manca nel file, la richiesta non
+ *  è HTTPS (protocollo già risolto da `trust proxy`) o l'host è locale. */
+export function hstsFor(protocol: string, hostname: string): string | null {
+    return protocol === 'https' && !LOCAL_HOST_SET.has(hostname.toLowerCase()) ? strictTransportSecurity : null;
 }

@@ -17,7 +17,7 @@ main#main-content {
     padding-inline: var(--densitaRespiro);
 }
 
-@media (min-width: #{lib.$bp-md}) {
+@include lib.da(lib.$bp-md) {
     #main-content > .main-corpo {
         padding-block: calc(2 * var(--densitaRespiroLargo));
         padding-inline: calc(2 * var(--densitaRespiroLargo));
@@ -29,7 +29,7 @@ main#main-content {
     padding-inline: 0;
 }
 
-@media (min-width: #{lib.$bp-md}) {
+@include lib.da(lib.$bp-md) {
     #main-content > .main-corpo:has(> .row > .content-panel) {
         padding-block: var(--densitaRespiroLargo);
         padding-inline: var(--densitaRespiroLargo);
@@ -45,7 +45,7 @@ main#main-content {
 
 /* Breadcrumb sopra un foglio a filo schermo: rientra come il testo del foglio, invece di toccare il
    bordo. Da md in su, sopra la card, resta allineato al bordo della card. */
-@media (max-width: #{lib.$bp-md - 0.02px}) {
+@include lib.sotto(lib.$bp-md) {
     #main-content > .main-corpo:has(> .row > .content-panel) > .row > :not(.content-panel) {
         padding-inline: var(--densitaRespiro);
     }
@@ -61,13 +61,13 @@ main#main-content {
     padding-inline: max(var(--shellInline), env(safe-area-inset-left, 0px)) max(var(--shellInline), env(safe-area-inset-right, 0px));
 }
 
-@media (min-width: #{lib.$bp-md}) {
+@include lib.da(lib.$bp-md) {
     .shell-line {
         --shellInline: calc((2 - var(--superficiPannello, 1)) * var(--densitaRespiroLargo));
     }
 }
 
-@media (min-width: #{lib.$bp-lg}) {
+@include lib.da(lib.$bp-lg) {
     .shell-line {
         padding-inline: calc(var(--shellInline) + (min(100%, var(--larghezzaShell)) - 2 * var(--densitaRespiroLargo)) * var(--larghezzaColonne, 0) / 12);
     }
@@ -83,10 +83,18 @@ main#main-content {
     margin: 0;         /* niente centratura: full-bleed */
     padding: 0;        /* niente gutter laterale né spazio cookie-banner: vista immersiva edge-to-edge */
 }
-#main-content.fit-viewport > router-outlet {
+/* Corpo, riga e colonna restano nel DOM anche a schermo intero (un solo router-outlet, app.component.html): qui
+   spariscono dal layout, e la pagina diventa figlia flex di <main> come se fossero assenti. Sono <div> senza ruolo,
+   quindi `display: contents` non toglie niente all'albero di accessibilità. */
+#main-content.fit-viewport > .main-corpo,
+#main-content.fit-viewport > .main-corpo > .row,
+#main-content.fit-viewport > .main-corpo > .row > .main-colonna {
+    display: contents;
+}
+#main-content.fit-viewport .main-colonna > router-outlet {
     display: none;   /* anchor del router-outlet: non deve occupare spazio nel flusso flex */
 }
-#main-content.fit-viewport > router-outlet + * {
+#main-content.fit-viewport .main-colonna > router-outlet + * {
     display: flex !important;
     flex-direction: column !important;
     flex: 1 1 auto !important;
@@ -145,13 +153,13 @@ app-root:has(> #main-content.navbar-sopra > .apertura .sotto-navbar) .navbar.nav
 .content-panel {
     background-color: var(--tone-surface-bg);
     border: 1px solid var(--bs-border-color-translucent);
-    border-radius: var(--bs-border-radius-xl, 0.85rem);
-    box-shadow: var(--bs-box-shadow, 0 10px 24px rgba(0, 0, 0, 0.18));
+    border-radius: var(--bs-border-radius-xl);
+    box-shadow: var(--bs-box-shadow);
     padding: var(--densitaRespiro);
     color: var(--bs-body-color);
 }
 
-@media (min-width: #{lib.$bp-md}) {
+@include lib.da(lib.$bp-md) {
     .content-panel {
         padding: var(--densitaRespiroLargo);
     }
@@ -159,7 +167,7 @@ app-root:has(> #main-content.navbar-sopra > .apertura .sotto-navbar) .navbar.nav
 
 /* Sotto md il pannello occupa tutta la larghezza dello schermo (<main> non ha padding laterale, vedi
    sopra): a filo, come un foglio, senza angoli arrotondati né bordi laterali contro il bordo del telefono. */
-@media (max-width: #{lib.$bp-md - 0.02px}) {
+@include lib.sotto(lib.$bp-md) {
     .content-panel {
         border-radius: 0;
         border-inline: 0;

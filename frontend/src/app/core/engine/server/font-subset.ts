@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { inflateSync } from 'node:zlib';
 import { fontSubsetRanges, type FontSubset } from '../font-system';
+import { readWoffTables } from './sfnt-tables';
 
 /** Il taglio di un font in un sottoinsieme di caratteri (`FONT_SUBSETS` in `font-system.ts`), con HarfBuzz (`hb-subset`,
  *  lo stesso motore di Google Fonts) in WebAssembly: nessun binario nativo. Lo usano il build per i `SystemFont`
@@ -57,17 +57,11 @@ function hb(): HarfBuzz {
     return harfbuzz;
 }
 
-/** Un WOFF (1.0) riportato a TTF/OTF: ogni tabella decompressa con zlib, la directory riscritta. */
+/** Un WOFF (1.0) riportato a TTF/OTF: le tabelle decompresse (`readWoffTables`, con i suoi controlli di lunghezza e il
+ *  tetto ai byte), la directory riscritta. */
 function woffToSfnt(b: Buffer): Buffer {
-    const numTables = b.readUInt16BE(12);
-    const tables: { tag: string; data: Buffer; checksum: number }[] = [];
-    for (let i = 0; i < numTables; i++) {
-        const entry = 44 + i * 20;
-        const offset = b.readUInt32BE(entry + 4), compLength = b.readUInt32BE(entry + 8), origLength = b.readUInt32BE(entry + 12);
-        const raw = b.subarray(offset, offset + compLength);
-        tables.push({ tag: b.toString('latin1', entry, entry + 4), checksum: b.readUInt32BE(entry + 16),
-            data: compLength < origLength ? inflateSync(raw) : Buffer.from(raw) });
-    }
+    const tables = readWoffTables(b);
+    const numTables = tables.length;
     const headerSize = 12 + numTables * 16;
     const size = tables.reduce((sum, t) => sum + Math.ceil(t.data.length / 4) * 4, headerSize);
     const out = Buffer.alloc(size);

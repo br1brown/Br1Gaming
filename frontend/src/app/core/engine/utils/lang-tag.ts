@@ -21,3 +21,13 @@ export function toOpenGraphLocale(lang: string): string {
         return `${base}_${base.toUpperCase()}`;
     }
 }
+
+// Lingue scritte da destra a sinistra: arabo, ebraico, persiano, urdu, pashto, sindhi, yiddish, divehi, uiguro, curdo sorani.
+// Lista statica invece di `Intl.Locale.prototype.getTextInfo()`: quell'API non è ancora baseline (Firefox non la supporta).
+const RTL_LANGUAGES: ReadonlySet<string> = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'sd', 'yi', 'dv', 'ug', 'ckb']);
+
+/** `true` se la lingua del tag (`ar`, `ar-EG`) si scrive da destra a sinistra. Una sola lista per `dir` della pagina, index.html e og:image. */
+export function isRtlLang(tag: unknown): boolean {
+    const lang = normalizeLangTag(tag);
+    return lang !== null && RTL_LANGUAGES.has(lang);
+}

@@ -4,7 +4,7 @@
     cursor: pointer;
     border: 2px dashed var(--bs-border-color);
     border-radius: var(--bs-border-radius-lg);
-    transition: border-color var(--movimentoMicro, 0.15s) ease, background-color var(--movimentoMicro, 0.15s) ease;
+    transition: border-color var(--movimentoMicro) ease, background-color var(--movimentoMicro) ease;
 
     &:hover {
         border-color: var(--bs-primary);

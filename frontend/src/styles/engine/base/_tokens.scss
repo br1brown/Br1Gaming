@@ -62,6 +62,11 @@
        Bootstrap (--bs-border-radius-*, pill compresa): il bottom-sheet mobile, convenzione di piattaforma. */
     --radiusSheet: 1.25rem;
 
+    /* Sottolineatura della voce corrente nei menu (navbar, sottomenu, dropdown, menu utente del progetto): un solo spessore
+       e una sola distanza, così un menu di Dominio resta uguale a quelli dell'Engine anche quando questi cambiano. */
+    --navSottolineatura: 0.14rem;
+    --navSottolineaturaOffset: 0.2rem;
+
     /* Scala z-index del template, incastrata nei vuoti di quella Bootstrap: i livelli che coincidono
        con un $zindex-* di Bootstrap sono derivati in bootstrap.scss, qui solo quelli nostri. */
     --z-fab: 1035;

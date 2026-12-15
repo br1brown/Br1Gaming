@@ -6,7 +6,7 @@ import { NotificationService } from './services/notification.service';
 import { SessionStateService } from './services/session-state.service';
 import { TranslateService } from './services/translate.service';
 import { LeaveGuardService } from './services/leave-guard.service';
-import { returnUrlParam } from './login-return';
+import { loginQueryParams } from './login-return';
 import { requiredRoles, sessionRoles } from './utils/session-roles';
 
 /** Prima di lasciare una pagina foglia (link navbar, [appPage], back del browser): chiede a
@@ -16,7 +16,8 @@ export const leaveGuard: CanDeactivateFn<unknown> = () => inject(LeaveGuardServi
 
 /**
  * GUARD DI AUTENTICAZIONE — protegge le route con `requiresAuth: true`.
- * Se l'utente non è loggato: rediregere al login (se configurato) o mostrare una modale di errore.
+ * Se l'utente non è loggato: al login (se configurato); senza login, alla pagina d'errore 401 al primo ingresso,
+ * una modale di errore navigando dentro il sito.
  */
 export const authGuard: CanActivateFn = (route, state) => {
     const sessionState = inject(SessionStateService);
@@ -37,19 +38,18 @@ export const authGuard: CanActivateFn = (route, state) => {
         const path = ContestoSito.getPath(redirectPage, lang); // path del login NELLA lingua della pagina target.
         if (path) {
             return router.createUrlTree([path], {
-                // returnUrl: l'indirizzo esatto richiesto (parametri compresi) in base64url, letto da loginReturnTarget().
-                // returnPageType: ripiego per chi non legge returnUrl. reason: 'auth' fa mostrare a
-                // LoginComponent l'avviso inline "richiesto login".
-                queryParams: {
-                    returnUrl: returnUrlParam(state.url, lang),
-                    returnPageType: route.data['pageType'],
-                    reason: 'auth',
-                }
+                // Il ritorno (letto da loginReturnTarget()), il PageType come ripiego e il motivo, che fa mostrare alla
+                // pagina di login l'avviso inline "richiesto login".
+                queryParams: loginQueryParams(state.url, lang, route.data['pageType']),
             });
         }
     }
 
-    // Nessuna pagina di login: si resta sulla pagina di partenza, e il messaggio esce nella sua lingua.
+    // Nessuna pagina di login. Al primo ingresso (indirizzo aperto a mano, link da fuori, ricarica) non c'è una
+    // pagina di partenza su cui restare: bloccare lascerebbe la pagina vuota, quindi si va alla pagina d'errore 401.
+    if (!router.navigated) return router.createUrlTree(['/error/401']);
+
+    // Navigando dentro il sito si resta sulla pagina di partenza, e il messaggio esce nella sua lingua.
     // Cambiarla qui lascerebbe la lingua cambiata dopo una navigazione respinta.
     notification.error(
         translate.translate('errore401Titolo'),

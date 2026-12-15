@@ -53,12 +53,8 @@ export const br1gamingDesignSystem: DesignSystemFactory = extendDesignSystem(not
         testo: ({ title, subtitle }) => ({ title, subtitle, font: SystemFont.Noto }),
     },
     fab: { tornaSuSoglia: 'tardiva' },
-    smoke: {
-        enable: true,
-        color: c.ghiaccio,
-        opacity: 0.7,
-        intensita: 'nebbia',
-    },
+    // Il colore di serie dello smoke è il brand (il ghiaccio), risolto per tono.
+    smoke: (s) => s.atmosfera('nebbia').presenza(0.7),
     ruoloPagina: {
         // La home espone già tutto come sezioni.
         home: { navbar: { show: false } },

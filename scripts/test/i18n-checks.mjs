@@ -1,5 +1,6 @@
 // Controllo i18n, tutto qui: le lingue di global-settings.json, i file dei cataloghi, le chiavi
-// allineate fra le lingue, e le chiavi scritte nel codice che i cataloghi non hanno.
+// allineate fra le lingue, le chiavi scritte nel codice che i cataloghi non hanno e (solo un avviso) le chiavi
+// del progetto (addon.*.json) che nessun file nomina.
 //
 // Le chiavi usate si cercano dove si vedono: `'chiave' | translate` nei template (file .html e
 // `template:` inline) e `translate.translate('chiave')` / `.instant('chiave')` nel TypeScript. Una
@@ -94,8 +95,29 @@ for (const f of walk(appDir)) {
         }
     }
 }
+// Un testo senza chiave è ammesso: translate() lo restituisce così com'è. Con una lingua sola è il modo normale di
+// scrivere (il testo pronto a diventare una chiave quando arriva la seconda lingua), quindi solo un avviso; con più
+// lingue chi legge nelle altre vedrebbe il testo della prima, e il controllo si ferma.
 for (const [k, files] of assenti) {
-    errore(`chiave usata ma assente da basic/addon.${langs[0]}.json: ${k} (${files.join(', ')})`);
+    const riga = `chiave usata ma assente da basic/addon.${langs[0]}.json: ${k} (${files.join(', ')})`;
+    if (langs.length > 1) errore(riga);
+    else process.stdout.write(`    avviso (una lingua sola, il testo resta com'è): ${riga}\n`);
 }
+
+// ─── Chiavi del progetto che nessun file nomina ───────────────────────────────
+// Solo un avviso, e solo per addon.*.json: una chiave di progetto inutilizzata non rompe niente, ma resta da tradurre
+// in ogni lingua nuova e confonde chi cerca il testo giusto. basic.*.json è dell'Engine, una cassetta degli attrezzi
+// per i figli: una chiave che il template non usa può servire a un progetto, e non si segnala. Conta come uso il nome
+// intero in qualunque punto di un .ts/.html (anche una mappa `{ titleKey: 'x' }` o una costante), così l'avviso
+// sbaglia al più per difetto; una chiave composta a runtime non si vede.
+// Anche il backend: le notifiche realtime portano una `messageKey` che il browser traduce (es. BaseController.cs).
+const backendDir = join(appDir, '..', '..', '..', 'backend');
+const sorgenti = [
+    ...walk(appDir).filter(f => /\.(html|ts)$/.test(f) && !f.endsWith('.spec.ts')),
+    ...(existsSync(backendDir) ? walk(backendDir).filter(f => f.endsWith('.cs') && !/[\\/](bin|obj)[\\/]/.test(f)) : []),
+].map(f => readFileSync(f, 'utf8')).join('\n');
+const parole = new Set(sorgenti.match(/[A-Za-z][A-Za-z0-9_]*/g) ?? []);
+const inutili = [...(chiavi.get('addon').get(langs[0]) ?? [])].filter(k => !parole.has(k));
+if (inutili.length > 0) process.stdout.write(`    avviso: addon.${langs[0]}.json — chiavi che nessun file nomina: ${inutili.join(', ')}\n`);
 
 process.exit(problemi > 0 ? 1 : 0);

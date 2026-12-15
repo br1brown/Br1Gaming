@@ -33,11 +33,14 @@
  *   9. Fa un commit locale "init <Nome>".
  *
  * Lo script RESTA nel repo dopo la cerimonia: cancellarlo produrrebbe un conflitto modify/delete a
- * ogni merge dal template che lo tocca. Un secondo lancio riconosce l'eject fatto (README.md
- * assente) e si limita a impostare nel clone il driver merge=ours di .gitattributes.
+ * ogni merge dal template che lo tocca. Ogni lancio imposta nel clone il driver merge=ours di
+ * .gitattributes e crea global-settings.local.json se manca. A battesimo fatto (project.name diverso
+ * da "App") rilanciarlo serve a RINOMINARE: nome, slug npm/SW e .sln cambiano, Features no (si spengono
+ * solo al primo battesimo), e se cambia il nome Docker lo dice e chiede conferma. Invio vuoto = nome
+ * invariato. A cerimonia fatta (README.md assente) non la ripete; rifiutata, la ripropone.
  */
 
-import { readFileSync, writeFileSync, existsSync, renameSync, rmSync } from 'fs';
+import { readFileSync, writeFileSync, existsSync, renameSync, rmSync, readdirSync } from 'fs';
 import { randomBytes } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { join, dirname } from 'path';
@@ -61,10 +64,11 @@ function ask(question) {
  * "MyCoolSite"    → "mycoolsite"
  */
 function toSlug(s) {
+    // Un nome senza lettere latine né cifre dà uno slug vuoto: 'app', come br1_compose_project_name (scripts/lib/br1-config.sh).
     return s.trim()
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '');
+        .replace(/^-+|-+$/g, '') || 'app';
 }
 
 /**
@@ -73,10 +77,11 @@ function toSlug(s) {
  */
 function toPascal(s) {
     return s.trim()
-        .split(/[\s\-_]+/)
+        // Solo lettere e cifre: un nome file .sln senza simboli (`$`, `/`, `:`) che un sistema rifiuterebbe.
+        .split(/[^\p{L}\p{N}]+/u)
         .filter(Boolean)
         .map(w => w.charAt(0).toUpperCase() + w.slice(1))
-        .join('');
+        .join('') || 'App';
 }
 
 function editFile(filePath, transform) {
@@ -174,13 +179,9 @@ function pruneAddonI18n(fe) {
 
 // ── Contenuti minimi del "progetto vuoto" (scritti dall'eject) ───────────────
 
-const MINIMAL_SITE_TS = `import { inject } from '@angular/core';
-import { buildSite } from './core/engine/siteBuilder';
-import { extendDesignSystem, emptyDesignSystem } from './core/engine/design-system-presets';
-import { ApiService } from './core/services/api.service';
-// "export type { X } from" sotto RI-esporta X ma non lo mette in scope in QUESTO file: per
-// usarlo nella firma di withApi (sotto) serve anche l'import esplicito.
-import type { ContentLoader, ContentLoaderContext, ContentLoaderResult } from './core/engine/siteBuilder';
+const MINIMAL_SITE_TS = `import { buildSite } from './core/engine/siteBuilder';
+import { extendDesignSystem } from './core/engine/design-system-presets';
+import { ariaDesignSystem } from './components/shared/design-systems/engine/aria.design-system';
 
 export type {
     SiteConfig,
@@ -191,10 +192,8 @@ export type {
     ContentLoaderResult
 } from './core/engine/siteBuilder';
 
-/** Helper opzionale per le rotte: inietta l'ApiService e tipizza il contentLoader. */
-export function withApi(loaderFn: (ctx: ContentLoaderContext, api: ApiService) => Promise<ContentLoaderResult>): ContentLoader {
-    return (ctx) => loaderFn(ctx, inject(ApiService));
-}
+/** Helper opzionale per le rotte: inietta l'ApiService e tipizza il contentLoader (dell'Engine, qui solo ri-esportato). */
+export { withApi } from './core/engine/pages/with-api';
 
 // ═══════════════════════════════════════════════════════════════════════
 // PageType — identità di ogni pagina
@@ -213,7 +212,7 @@ export const PageType = {
 } as const;
 export type PageType = (typeof PageType)[keyof typeof PageType];
 
-// Struttura del sito: pagine e slot. Identità ed estetica stanno in global-settings.json.
+// Struttura del sito: pagine e slot. L'identità sta in backend/data/identity.json (GET /identity), l'aspetto nel design system (sotto).
 //
 // LOGIN spento (Features in global-settings.json). Per accenderlo: Features.Login (riservato) o
 // PublicLogin (in navbar), poi PageType.Login + la sua pagina in pages e slot: { login: PageType.Login }.
@@ -221,9 +220,9 @@ export type PageType = (typeof PageType)[keyof typeof PageType];
 // PAGINE LEGALI (\`legal\`): uno slot per pagina, valorizzato con un PageType qui sopra. Privacy
 // obbligatoria; \`cookie\` obbligatorio con cookie o PWA; termsOfService/legalNotice/accessibility a scelta.
 //
-// Aspetto di navbar/footer/pannello: design system attivo. \`emptyDesignSystem\` è il più neutro,
-// estendilo con \`extendDesignSystem\`.
-const designSystem = extendDesignSystem(emptyDesignSystem, {
+// Aspetto di navbar/footer/pannello: design system attivo. Qui si estende \`ariaDesignSystem\` (i default dell'Engine più il font,
+// \`font.principale\`, che ogni design system deve scegliere); un altro preset da components/shared/design-systems/engine/ va bene uguale.
+const designSystem = extendDesignSystem(ariaDesignSystem, {
     colori: { brand: '#131e55' }, // il colore del brand: da qui nasce la palette del sito
     navbar: { fissa: true }, // default: false — qui la navbar resta fissa in alto allo scroll
     // Ruolo custom \`senzaNavbar\`: si registra scrivendo la sua chiave qui, nessuna dichiarazione
@@ -320,8 +319,8 @@ public class BaseController : EngineApiController
 }
 `;
 
-// identity.json azzerato a scheletro, salvo titolare ed email chiesti alla cerimonia: la Privacy Policy
-// composta dall'Engine li mostra, e senza la sezione identità non compare (non è un controllo di build). Il resto il figlio lo riempie o lo lascia vuoto
+// identity.json azzerato a scheletro, salvo titolare ed email chiesti alla cerimonia: le pagine legali li mostrano, e senza una mail
+// del titolare GET /identity risponde 503 e il frontend non parte. Il resto il figlio lo riempie o lo lascia vuoto
 // (footer e JSON-LD nascondono i campi assenti). Lo schema (engine, in Engine/Models/Identity/) dà
 // validazione e autocomplete su questo file.
 const minimalIdentityJson = (titolare, email) => `{
@@ -473,23 +472,66 @@ async function main() {
         console.log('  ✓  git config merge.ours.driver true (i file merge=ours restano del progetto ai merge dal template)');
     } catch { /* repo non ancora inizializzato o git assente: lo dice QUICKSTART */ }
 
-    // Eject già fatto (il README vetrina è l'unico file che la cerimonia toglie e nessun merge riporta):
-    // niente da rifare, e soprattutto niente cerimonia distruttiva ripetuta.
-    if (!existsSync(join(ROOT, 'README.md'))) {
-        console.log('  =  Progetto già inizializzato (cerimonia fatta): niente da fare.\n');
-        return;
-    }
+    // Il .local è del clone (gitignored): manca su ogni clone nuovo, anche di un figlio già battezzato.
+    ensureLocalSettings();
 
-    const rawName = process.argv.slice(2).join(' ').trim() || await ask('Nome del progetto (es. MercatinoApp): ');
+    const settingsPath = join(ROOT, 'global-settings.json');
+    const currentName = String(JSON.parse(readFileSync(settingsPath, 'utf-8')).project?.name ?? '').trim();
+    // Battesimo già fatto: project.name non è più il default del template.
+    const battezzato = currentName !== '' && currentName !== 'App';
+    // Cerimonia già fatta: il README vetrina è l'unico file che la cerimonia toglie e nessun merge riporta.
+    const cerimoniaFatta = !existsSync(join(ROOT, 'README.md'));
 
-    if (!rawName) {
+    // Il nome: dalla riga di comando, o chiesto. A battesimo fatto l'invio vuoto tiene quello attuale.
+    const rawName = process.argv.slice(2).join(' ').trim() || await ask(battezzato
+        ? `Nome del progetto (invio per tenere "${currentName}"): `
+        : 'Nome del progetto (es. MercatinoApp): ');
+    if (!rawName && !battezzato) {
         console.error('Errore: nome non fornito.');
         process.exit(1);
     }
 
-    const displayName = rawName.trim();        // "Mercatino App"  → mostrato all'utente
-    const pascalName  = toPascal(rawName);     // "MercatinoApp"   → per il file .sln
-    const slugName    = toSlug(rawName);       // "mercatino-app"  → COMPOSE_PROJECT_NAME
+    let nome = battezzato ? currentName : '';
+    const richiesto = rawName ? rawName.trim() : currentName;
+    if (richiesto !== currentName) {
+        if (battezzato && !(await confermaRinomina(currentName, richiesto))) {
+            console.log('  =  Nome non cambiato.');
+        } else {
+            rinomina(richiesto, { primoBattesimo: !battezzato });
+            nome = richiesto;
+        }
+    } else if (battezzato) {
+        console.log(`  =  Nome invariato ("${currentName}").`);
+    }
+
+    if (cerimoniaFatta) {
+        console.log('  =  Cerimonia già fatta: niente da rifare.\n');
+        return;
+    }
+    await ceremony(nome);
+}
+
+/** Un progetto già battezzato che cambia nome cambia anche il nome Docker (container, volumi, rete): su
+ *  un'installazione già in produzione il prossimo deploy partirebbe con volumi nuovi e vuoti, e il vecchio
+ *  progetto resterebbe acceso sulle sue porte. Si rinomina, ma sapendolo. */
+async function confermaRinomina(vecchio, nuovo) {
+    const slugVecchio = toSlug(vecchio);
+    const slugNuovo = toSlug(nuovo);
+    console.log(`\n  Rinomina: "${vecchio}" → "${nuovo}"`);
+    if (slugVecchio !== slugNuovo) {
+        console.log(`  ⚠  Il nome Docker cambia: ${slugVecchio} → ${slugNuovo}. Su un server già in produzione il prossimo`);
+        console.log('     deploy crea container e volumi NUOVI (database e file caricati partono vuoti) e il vecchio');
+        console.log('     progetto resta acceso. Prima: backup, `docker compose -p ' + slugVecchio + ' down`, poi copia dei volumi.');
+    }
+    const answer = (await ask('  Rinomino? [s/N]: ')).toLowerCase();
+    return answer === 's' || answer === 'si' || answer === 'sì';
+}
+
+/** Nome visualizzato, slug npm/service worker e .sln. Features si spengono solo al primo battesimo: a un
+ *  progetto avviato si cambia il nome, non la configurazione. */
+function rinomina(displayName, { primoBattesimo }) {
+    const pascalName  = toPascal(displayName);   // "MercatinoApp"   → per il file .sln
+    const slugName    = toSlug(displayName);     // "mercatino-app"  → COMPOSE_PROJECT_NAME
 
     console.log(`\n  Nome visualizzato : ${displayName}`);
     console.log(`  Nome file .sln    : ${pascalName}.sln`);
@@ -497,68 +539,65 @@ async function main() {
     console.log('');
 
     // ── 1. Nome del progetto in global-settings.json (file committabile) ──
-    // L'identità (nome, versione, lingue, config di sito) vive qui ed è versionabile dal figlio.
-    editFile(
-        join(ROOT, 'global-settings.json'),
-        // Primo "name" del file = project.name. Features tutto spento: il figlio accende a mano ciò che
-        // usa (il backend non parte se una funzione accesa non ha la sua configurazione).
-        src => src
-            .replace(/("name"\s*:\s*)"[^"]*"/, `$1${JSON.stringify(displayName)}`)
-            .replace(/("Features"\s*:\s*)\{[^}]*\}/, '$1{ "Login": false, "PublicLogin": false, "Mail": false, "ErrorReporting": false, "Forms": false }')
-    );
+    // Primo "name" del file = project.name. Al primo battesimo Features tutto spento: il figlio accende a mano
+    // ciò che usa (il backend non parte se una funzione accesa non ha la sua configurazione).
+    editFile(join(ROOT, 'global-settings.json'), src => {
+        // Sostituzione come funzione: un nome con `$&` o `$'` in una stringa di sostituzione corromperebbe il JSON.
+        const out = src.replace(/("name"\s*:\s*)"[^"]*"/, (_, key) => key + JSON.stringify(displayName));
+        return primoBattesimo
+            ? out.replace(/("Features"\s*:\s*)\{[^}]*\}/, '$1{ "Login": false, "PublicLogin": false, "Mail": false, "ErrorReporting": false, "Forms": false, "UserContent": false }')
+            : out;
+    });
 
-    // ── 2. global-settings.local.json: pubblicazione + chiavi generate (gitignored) ──
-    // Tutte le chiavi si generano SEMPRE: la SecretKey è il requisito del login, non l'interruttore
-    // (Features, spento di default).
+    // ── 3. Nomi npm e service worker → slug del prodotto ─────────────────
+    // Il primo "name" di ciascun file, qualunque sia (all'inizio "app", poi lo slug di un nome precedente).
+    // Non tocco i path di build interni (dist/app): non sono il nome del prodotto.
+    for (const file of ['frontend/package.json', 'frontend/ngsw-config.json']) {
+        editFile(join(ROOT, file), src => src.replace(/("name"\s*:\s*)"[^"]*"/, (_, key) => `${key}"${slugName}"`));
+    }
+
+    // ── 4. Rinomina la .sln (App.sln, o quella di un nome precedente) ────
+    const slns = readdirSync(ROOT).filter(f => f.endsWith('.sln'));
+    const slnNew = `${pascalName}.sln`;
+    if (slns.length !== 1) {
+        console.warn(`  ⚠  ${slns.length === 0 ? 'nessuna .sln' : 'più .sln'} nella root: non rinominata`);
+    } else if (slns[0] === slnNew) {
+        console.log(`  =  .sln già ${slnNew}`);
+    } else {
+        renameSync(join(ROOT, slns[0]), join(ROOT, slnNew));
+        console.log(`  ✓  rinominato: ${slns[0]} → ${slnNew}`);
+    }
+}
+
+// ── 2. global-settings.local.json: pubblicazione + chiavi generate (gitignored) ──
+// Tutte le chiavi si generano SEMPRE: la SecretKey è il requisito del login, non l'interruttore
+// (Features, spento di default). Mai sovrascritto: un .local che c'è è quello vero del clone.
+function ensureLocalSettings() {
     const localPath = join(ROOT, 'global-settings.local.json');
     if (existsSync(localPath)) {
         console.log('  =  global-settings.local.json già presente — non sovrascritto');
-    } else {
-        const local = {
-            $schema: './global-settings.schema.json',
-            frontend: { hostname: '', port: 3000 },
-            backend: { public: false, publicPort: null },
-            Security: {
-                ApiConfig: {
-                    Keys: [randomBytes(32).toString('base64')],
-                },
-                CorsOrigins: [],
-                BehindProxy: true,
-                Token: { SecretKey: randomBytes(48).toString('base64') },
+        return;
+    }
+    const local = {
+        $schema: './global-settings.schema.json',
+        frontend: { hostname: '', port: 3000 },
+        backend: { public: false, publicPort: null },
+        Security: {
+            ApiConfig: {
+                Keys: [randomBytes(32).toString('base64')],
             },
-        };
-        writeFileSync(localPath, JSON.stringify(local, null, 2) + '\n', 'utf-8');
-        console.log('  ✓  creato global-settings.local.json (porte/deploy + chiavi generate; login spento finché non lo accendi in Features)');
-    }
+            CorsOrigins: [],
+            BehindProxy: true,
+            Token: { SecretKey: randomBytes(48).toString('base64') },
+        },
+    };
+    // 0600: contiene i segreti, leggibile solo da chi l'ha creato (su Windows il modo è ignorato).
+    writeFileSync(localPath, JSON.stringify(local, null, 2) + '\n', { encoding: 'utf-8', mode: 0o600 });
+    console.log('  ✓  creato global-settings.local.json (porte/deploy + chiavi generate; login spento finché non lo accendi in Features)');
+}
 
-    // ── 3. Nomi npm "app" → slug del prodotto ────────────────────────────
-    // Identificatori npm/SW generici: rinominati così non resta "app" in giro.
-    // Non tocco i path di build interni (dist/app, DIST_PATH): non sono il nome del prodotto.
-    editFile(
-        join(ROOT, 'frontend/package.json'),
-        src => src.replace(/("name"\s*:\s*)"app"/, `$1"${slugName}"`)
-    );
-    editFile(
-        join(ROOT, 'frontend/ngsw-config.json'),
-        src => src.replace(/("name"\s*:\s*)"app"/, `$1"${slugName}"`)
-    );
-
-    // ── 4. Rinomina App.sln ──────────────────────────────────────────────
-    const slnOld = join(ROOT, 'App.sln');
-    const slnNew = join(ROOT, `${pascalName}.sln`);
-
-    if (!existsSync(slnOld) && existsSync(slnNew)) {
-        console.log(`  =  .sln già rinominato: ${pascalName}.sln`);
-    } else if (!existsSync(slnOld)) {
-        console.warn(`  ⚠  non trovato: App.sln`);
-    } else if (existsSync(slnNew)) {
-        console.warn(`  ⚠  esiste già ${pascalName}.sln — App.sln non rinominato`);
-    } else {
-        renameSync(slnOld, slnNew);
-        console.log(`  ✓  rinominato: App.sln → ${pascalName}.sln`);
-    }
-
-    // ── 5. Cerimonia "da template a progetto" (DISTRUTTIVA, su conferma) ──
+// ── 5. Cerimonia "da template a progetto" (DISTRUTTIVA, su conferma) ──
+async function ceremony(displayName) {
     console.log('\n──────────────────────────────────────────');
     console.log(' Cerimonia: da TEMPLATE a PROGETTO');
     console.log('──────────────────────────────────────────');
@@ -574,12 +613,17 @@ async function main() {
         return;
     }
 
-    // Titolare del trattamento: la Privacy Policy di serie lo mostra; senza nome e recapito la sezione identità non compare (il build non si ferma).
-    console.log('\n  La Privacy Policy vuole il titolare del trattamento (finisce in backend/data/identity.json).');
+    // Titolare del trattamento: le pagine legali lo mostrano coi recapiti. Senza una mail del titolare GET /identity risponde 503 e il
+    // frontend non parte: qui la si chiede finché non è un indirizzo plausibile (lo stesso controllo, in breve, di IdentityContacts.IsEmail).
+    console.log('\n  Le pagine legali vogliono il titolare del trattamento e una sua mail (finiscono in backend/data/identity.json).');
     const titolare = (await ask('  Ragione sociale, o nome e cognome: ')).trim();
-    const email = (await ask('  Email di contatto del titolare: ')).trim();
-    if (!titolare || !email) {
-        console.warn('  ⚠  Titolare o email vuoti: la Privacy Policy resterà senza titolare finché non li scrivi in backend/data/identity.json.');
+    if (!titolare) {
+        console.warn('  ⚠  Titolare vuoto: le pagine legali resteranno senza nome finché non lo scrivi in backend/data/identity.json.');
+    }
+    let email = '';
+    while (!/^[^\s@<>]+@[^\s@<>.]+(\.[^\s@<>.]+)+$/.test(email)) {
+        if (email) console.warn('  ⚠  Non sembra un indirizzo email (nome@dominio.tld).');
+        email = (await ask('  Email di contatto del titolare (obbligatoria: senza, il sito non parte): ')).trim() || ' ';
     }
     ejectDemo(titolare, email);
 

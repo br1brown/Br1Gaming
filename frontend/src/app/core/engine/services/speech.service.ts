@@ -1,19 +1,17 @@
-import { inject, Injectable, signal, computed } from '@angular/core';
+import { inject, Injectable, signal, computed, type Signal } from '@angular/core';
 import { TranslateService } from './translate.service';
 import { injectIsBrowser } from '../utils/platform';
+import { normalizeLangTag } from '../utils/lang-tag';
 
-/**
- * SPEECH SERVICE
- * Gestisce la sintesi vocale (Text-to-Speech) integrando il supporto multilingua.
- * Utilizza le API native del browser per leggere testi ad alta voce.
- */
+/** Sintesi vocale del browser (Web Speech API), con la voce della lingua del testo. In SSR non fa niente. */
 @Injectable({ providedIn: 'root' })
 export class SpeechService {
     private readonly translate = inject(TranslateService);
     private readonly isBrowser = injectIsBrowser();
 
-    /** Signal: indica se il browser sta riproducendo audio in questo momento */
-    readonly isSpeaking = signal(false);
+    private readonly _isSpeaking = signal(false);
+    /** Il browser sta leggendo ad alta voce. In sola lettura: lo cambiano `speak`/`stop` e gli eventi della lettura. */
+    readonly isSpeaking: Signal<boolean> = this._isSpeaking.asReadonly();
 
     /** Voci di sistema disponibili: si popolano in modo asincrono (evento `voiceschanged`),
      *  quindi sono un signal e non una lettura una-tantum. Vuoto in SSR. */
@@ -43,29 +41,18 @@ export class SpeechService {
     speak(text: string, options?: { rate?: number; pitch?: number; lang?: string }): void {
         if (!this.isBrowser || !window.speechSynthesis) return;
 
-        // Interrompe eventuali letture precedenti per evitare sovrapposizioni
-        this.stop();
+        this.stop();   // una lettura alla volta: le frasi non si sovrappongono
 
-        // Crea l'oggetto "frase" (Utterance)
         const utterance = new SpeechSynthesisUtterance(text);
-
         // Lingua dell'app, salvo richiesta esplicita (`lang`): un testo straniero ha la sua voce.
         utterance.lang = options?.lang ?? this.translate.currentLang();
-
-        // Tenta di assegnare la voce migliore disponibile per quella lingua
         const voice = this.findBestVoice(utterance.lang, this.voices());
         if (voice) utterance.voice = voice;
-
-        // Configura parametri opzionali (default: 1)
-        utterance.rate = options?.rate ?? 1;   // Velocità (0.1 a 10)
-        utterance.pitch = options?.pitch ?? 1; // Tono (0 a 2)
-
-        // Gestione dello Stato tramite Signal
-        utterance.onstart = () => this.isSpeaking.set(true);
-        utterance.onend = () => this.isSpeaking.set(false);
-        utterance.onerror = () => this.isSpeaking.set(false);
-
-        // Avvia la riproduzione
+        utterance.rate = options?.rate ?? 1;   // 0.1–10
+        utterance.pitch = options?.pitch ?? 1; // 0–2
+        utterance.onstart = () => this._isSpeaking.set(true);
+        utterance.onend = () => this._isSpeaking.set(false);
+        utterance.onerror = () => this._isSpeaking.set(false);
         window.speechSynthesis.speak(utterance);
     }
 
@@ -73,7 +60,7 @@ export class SpeechService {
     stop(): void {
         if (this.isBrowser && window.speechSynthesis) {
             window.speechSynthesis.cancel();
-            this.isSpeaking.set(false);
+            this._isSpeaking.set(false);
         }
     }
 
@@ -84,8 +71,10 @@ export class SpeechService {
      */
     private findBestVoice(lang: string, voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
         if (!voices.length) return null;
+        const base = normalizeLangTag(lang);
+        // Alcuni sistemi (Android) scrivono la lingua della voce con `_` (`it_IT`): per Intl non è un tag valido.
         return voices.find(v => v.lang === lang)
-            ?? voices.find(v => v.lang.startsWith(lang.split('-')[0]))
+            ?? (base ? voices.find(v => normalizeLangTag(v.lang.replace('_', '-')) === base) : undefined)
             ?? null;
     }
 }

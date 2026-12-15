@@ -497,6 +497,7 @@ code {
     --lh-tight: #{$line-height-sm};
     // Livelli z dei nostri overlay che coincidono con la scala di Bootstrap.
     --z-navbar: #{$zindex-sticky};                    // navbar agganciata e suoi dropdown
+    --z-barra-fondo: #{$zindex-fixed};                // barra fissa del progetto (appBarraFondo): sotto la fascia offline e i FAB
     --z-cookie-banner: #{$zindex-offcanvas-backdrop};
     --z-mobile-nav-overlay: #{$zindex-offcanvas};     // pannello mobile: sopra il cookie banner
 }
@@ -550,6 +551,9 @@ code {
     @include engine-tone-tokens($_lt);
     @include tone-browser-ui;
     @include tone-form-images($_lt);
+    @each $chiave, $toni in $theme-smoke {
+        --tone-smoke-#{$chiave}: #{map.get($toni, 'light')};
+    }
     @each $name, $tones in $_tone-colors {
         @include tone-color-vars($name, list.nth(lib.required($tones, 'light'), 1), list.nth(lib.required($tones, 'light'), 2));
     }
@@ -562,8 +566,29 @@ code {
     @include engine-tone-tokens($_dk);
     @include tone-browser-ui;
     @include tone-form-images($_dk);
+    @each $chiave, $toni in $theme-smoke {
+        --tone-smoke-#{$chiave}: #{map.get($toni, 'dark')};
+    }
     @each $name, $tones in $_tone-colors {
         @include tone-color-vars($name, list.nth(lib.required($tones, 'dark'), 1), list.nth(lib.required($tones, 'dark'), 2));
+    }
+}
+
+// Il velo (`.velo-sfondo`) dove c'è uno smoke: lo smoke scrive la sua chiave in `data-smoke` su `<html>` (`chiaveVelo`), e
+// ogni tono prende la copertura calcolata in build (`veloSmoke`) perché il testo regga sul fondo peggiore che quello smoke
+// dà. Su `<html>` e su ogni blocco col suo `data-bs-theme`, come gli altri token di tono; senza smoke resta il 75% di serie.
+// Mentre un'atmosfera svanisce per lasciare il posto a un'altra, la sua chiave sta in `data-smoke-prima` (`--tone-velo-prima`):
+// il velo copre quanto la più alta delle due.
+@each $attributo, $variabile in ("data-smoke": "--tone-velo", "data-smoke-prima": "--tone-velo-prima") {
+    @each $chiave, $toni in $theme-velo {
+        [#{$attributo}="#{$chiave}"]:root,
+        [#{$attributo}="#{$chiave}"] [data-bs-theme="light"] {
+            #{$variabile}: #{map.get($toni, 'light')};
+        }
+        [#{$attributo}="#{$chiave}"][data-bs-theme="dark"],
+        [#{$attributo}="#{$chiave}"] [data-bs-theme="dark"] {
+            #{$variabile}: #{map.get($toni, 'dark')};
+        }
     }
 }
 

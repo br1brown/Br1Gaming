@@ -12,9 +12,38 @@ export interface FontTables {
     table: Record<string, number>;
 }
 
-/** Tetto ai byte decompressi di un WOFF/WOFF2: un font reale sta ben sotto, un file anomalo non
- *  può gonfiare la memoria del processo. */
-const MAX_DECOMPRESSED_BYTES = 32 * 1024 * 1024;
+/** Tetto ai byte decompressi di un WOFF/WOFF2, per tutto il font: i font più grandi (CJK) stanno sotto i 30 MB, e un file
+ *  costruito per esplodere in memoria (una tabella che si gonfia oltre la lunghezza dichiarata) si ferma qui. Uno solo
+ *  per la lettura delle tabelle e per la conversione in TTF/OTF (`font-subset.ts`): un font passa entrambe o nessuna. */
+const MAX_DECOMPRESSED_BYTES = 64 * 1024 * 1024;
+
+/** Una tabella di un WOFF (1.0), decompressa. */
+export interface WoffTable {
+    tag: string;
+    data: Buffer;
+    checksum: number;
+}
+
+/** Le tabelle di un WOFF (1.0), ognuna decompressa con zlib. Ogni tabella deve avere la lunghezza che dichiara
+ *  (`origLength`) e stare dentro il file, e il totale sotto {@link MAX_DECOMPRESSED_BYTES}. */
+export function readWoffTables(b: Buffer): WoffTable[] {
+    const numTables = b.readUInt16BE(12);
+    const tables: WoffTable[] = [];
+    let total = 0;
+    for (let i = 0; i < numTables; i++) {
+        const entry = 44 + i * 20;
+        const tag = b.toString('latin1', entry, entry + 4);
+        const offset = b.readUInt32BE(entry + 4), compLength = b.readUInt32BE(entry + 8), origLength = b.readUInt32BE(entry + 12);
+        total += origLength;
+        if (total > MAX_DECOMPRESSED_BYTES) throw new Error(`WOFF: oltre ${MAX_DECOMPRESSED_BYTES} byte decompresso`);
+        if (offset + compLength > b.length) throw new Error(`WOFF: tabella ${tag} fuori dal file`);
+        const raw = b.subarray(offset, offset + compLength);
+        const data = compLength < origLength ? inflateSync(raw, { maxOutputLength: origLength }) : Buffer.from(raw);
+        if (data.length !== origLength) throw new Error(`WOFF: tabella ${tag} di ${data.length} byte invece di ${origLength}`);
+        tables.push({ tag, data, checksum: b.readUInt32BE(entry + 16) });
+    }
+    return tables;
+}
 
 /** Tag delle tabelle note di WOFF2, per indice (spec W3C, "Known Table Tags"). */
 const WOFF2_TAGS = ['cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name', 'OS/2', 'post', 'cvt ', 'fpgm', 'glyf',
@@ -27,18 +56,14 @@ const WOFF2_TAGS = ['cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name', 'OS/2', 'pos
 export function readTables(b: Buffer): FontTables {
     const signature = b.toString('latin1', 0, 4);
     if (signature === 'wOFF') {
-        const parts: Buffer[] = [];
         const table: Record<string, number> = {};
         let offset = 0;
-        for (let i = 0; i < b.readUInt16BE(12); i++) {
-            const rec = 44 + i * 20;
-            const start = b.readUInt32BE(rec + 4), compLength = b.readUInt32BE(rec + 8), origLength = b.readUInt32BE(rec + 12);
-            const raw = b.subarray(start, start + compLength);
-            parts.push(compLength < origLength ? inflateSync(raw, { maxOutputLength: MAX_DECOMPRESSED_BYTES }) : raw);
-            table[b.toString('latin1', rec, rec + 4)] = offset;
-            offset += origLength;
+        const tables = readWoffTables(b);
+        for (const t of tables) {
+            table[t.tag] = offset;
+            offset += t.data.length;
         }
-        return { b: Buffer.concat(parts), table };
+        return { b: Buffer.concat(tables.map(t => t.data)), table };
     }
     if (signature === 'wOF2') {
         if (b.toString('latin1', 4, 8) === 'ttcf') throw new Error('WOFF2: collezioni non gestite');

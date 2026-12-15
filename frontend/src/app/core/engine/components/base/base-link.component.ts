@@ -1,17 +1,13 @@
 import { Directive, Signal, computed, input } from '@angular/core';
 
-/** Base condivisa dalle famiglie "contatti" e "navigazione": semplici link (`<a href>`) con
+/** Base condivisa dai contatti e da `app-social-link`: semplici link (`<a href>`) con
  *  icona-badge e label opzionale, nessun servizio da iniettare. Il concreto fornisce
  *  href/glyph/color/displayLabel; il template, comune a tutti, è `base-link.component.html` (un `LinkBadgeComponent`). */
 @Directive({
     host: {
-        // Allineati al centro, non alla linea di base: un glifo grande (disco) o un logo immagine
-        // non deve spostare il link di qualche pixel rispetto ai vicini.
-        class: 'align-middle',
-        '[class.d-inline-flex]': '!fullWidth()',
-        '[class.d-flex]': 'fullWidth()',
-        '[class.mw-100]': 'truncate()',
-        '[style.min-width]': 'truncate() ? 0 : null',
+        // Nessun box suo: la scatola è l'host di `app-link-badge`, che già sa disporsi (allineamento, `fullWidth`, `truncate`).
+        // Un secondo box attorno ripeterebbe le stesse regole, e da elemento flessibile terrebbe il testo dal tagliarsi.
+        style: 'display: contents',
     },
 })
 export abstract class BaseLinkComponent {
@@ -27,6 +23,13 @@ export abstract class BaseLinkComponent {
     /** Testo su una riga sola, tagliato con «…» se non ci sta (il testo intero resta nel `title`), allineato a
      *  sinistra anche con `fullWidth`. Di serie va a capo. */
     readonly truncate = input(false);
+    /** Stile del link, come in `app-link-badge`: `badge` (pastiglia tonda e testo a fianco) o `button` (un'unica pillola). */
+    readonly variant = input<'badge' | 'button'>('badge');
+    /** Disposizione di icona e testo, come in `app-link-badge`: `row` (sempre in riga) o `responsive` (in colonna sotto sm). */
+    readonly layout = input<'responsive' | 'row'>('row');
+    /** Classi in più sul box del link (l'host di `app-link-badge`), come `cssClass` di `app-nav-link`. L'host di questo componente
+     *  non ha un box suo (`display: contents`): una classe con proprietà di box (margini, bordo, padding) messa lì non avrebbe effetto. */
+    readonly cssClass = input<string>('');
 
     /** Override opzionale: se fornita, al click esegue questa funzione invece di navigare (es. modale
      *  mail); `href` resta come fallback per no-JS, click destro e "copia indirizzo link". */

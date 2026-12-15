@@ -24,7 +24,8 @@ export abstract class BaseToggleActionComponent extends BaseActionComponent {
     readonly tabbable = input(true);
 
     /** Non letto (le label vengono da `labelKeys`): dichiarato qui perché la base lo chiede, chi estende non deve più farlo.
-     *  Proprietà e non getter su `labelKeys.off`: chi lo dichiara ancora nella propria sottoclasse continua a compilare. */
+     *  Proprietà e non getter su `labelKeys.off`: chi lo dichiara ancora nella propria sottoclasse continua a compilare. Resta
+     *  astratto nella base, e non facoltativo: con `noImplicitOverride` ogni azione di progetto che lo dichiara vorrebbe `override`. */
     protected readonly defaultLabelKey: string = '';
     protected abstract readonly defaultVariant: 'icon' | 'button';
     /** Lo stato che arriva da fuori (`[liked]` o `[favorite]`). */
@@ -37,15 +38,19 @@ export abstract class BaseToggleActionComponent extends BaseActionComponent {
     protected readonly state = linkedSignal(() => this.externalState());
     protected readonly shape = computed(() => this.variant() ?? this.defaultVariant);
 
-    override readonly displayLabel = computed(() => {
+    /** Il nome da acceso, qualunque sia lo stato adesso: `app-toggle-icon` decide da lui se il ruolo è un interruttore
+     *  (`aria-pressed`) o un nome che cambia, e la scelta non deve cambiare al click. */
+    protected readonly onLabel = computed(() => {
         const k = this.labelKeys;
-        if (!this.state()) return this.translate.translate(this.label() ?? k.off);
         if (this.toggle() && this.activeLabel()) return this.translate.translate(this.activeLabel() as string);
         return this.translate.translate(this.toggle() ? k.onToggle : k.onPermanent);
     });
 
     /** La label da spento, per chi mostra anche il nome dell'azione che si sta per fare. */
     protected readonly offLabel = computed(() => this.translate.translate(this.label() ?? this.labelKeys.off));
+
+    /** La label dello stato attuale: una delle due sopra, nessuna terza regola. */
+    override readonly displayLabel = computed(() => this.state() ? this.onLabel() : this.offLabel());
 
     protected onToggle(): void {
         // Permanente e già acceso: il click non fa più niente (resta acceso, come registrato).

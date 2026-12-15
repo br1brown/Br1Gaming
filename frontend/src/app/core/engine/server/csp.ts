@@ -1,11 +1,11 @@
 /** Parsing/serializzazione della CSP come stringa a direttive (`nome valore1 valore2; nome2 ...`).
  *  Usata da security-headers.ts per estendere la CSP del template con le sorgenti dichiarate dal
- *  progetto figlio in security-headers.override.json (mai in sostituzione, solo aggiunta). */
+ *  progetto figlio in frontend/security-headers.override.json e dagli host di CONSENT_MAP, composti al build (mai in sostituzione, solo aggiunta). */
 
 import { Transform } from 'node:stream';
 
 /** Estensioni dichiarative per direttiva CSP: nome direttiva (es. "connect-src") → sorgenti
- *  extra da aggiungere. Letto da security-headers.override.json (vedi server-env.ts). */
+ *  extra da aggiungere. Letto al build da frontend/security-headers.override.json (scripts/config/security-extensions.ts). */
 export type CspOverride = Readonly<Record<string, readonly string[]>>;
 
 function parseCsp(csp: string): Map<string, string[]> {

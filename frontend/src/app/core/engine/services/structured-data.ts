@@ -1,3 +1,6 @@
+import type { Address, DayName, Identity } from '../dto/identity.dto';
+import { hasText, isValidOpeningInterval } from '../identity-format';
+
 /** DSL tipizzato + adapter verso schema.org: lo sviluppatore dichiara campi dal nome parlante senza
  *  conoscere il vocabolario schema.org, `buildStructuredData` sotto è l'unico punto che traduce in
  *  JSON-LD. Non copre l'intero schema.org, solo i `kind` utili al 90% dei siti (per i casi rari
@@ -282,7 +285,9 @@ export function buildStructuredData(data: StructuredData, ctx: SdContext): SdRes
             // passa page-meta.service.ts a ogni chiamata) — mai un riferimento a un @id inventato.
             return { type: 'ProfilePage', ...(ctx.publisherId && { props: { mainEntity: { '@id': ctx.publisherId } } }) };
         case 'raw':
-            return { nodes: Array.isArray(data.jsonLd) ? data.jsonLd : [data.jsonLd] };
+            // Ogni nodo finisce in uno <script type="application/ld+json"> a sé (page-meta.service.ts): senza `@context` non è schema.org.
+            // Un `@context` scritto dal progetto vince.
+            return { nodes: (Array.isArray(data.jsonLd) ? data.jsonLd : [data.jsonLd]).map(node => ({ '@context': 'https://schema.org', ...node })) };
         default:
             // kind non riconosciuto (input malformato): nessun arricchimento, la pagina resta WebPage.
             return {};
@@ -325,6 +330,155 @@ export function buildStructuredDataGraph(input: StructuredDataInput | null | und
             out.nodes.push({ '@context': 'https://schema.org', ...(r.type && { '@type': r.type }), ...(r.props ?? {}) });
         }
         if (r.nodes) out.nodes.push(...r.nodes);
+    }
+    return out;
+}
+
+/** Quali dati dell'identità escono nel JSON-LD (`configSEO.jsonld` risolto): pubblicarli resta una scelta del titolare. */
+export interface SiteGraphExposure {
+    indirizzo?: boolean;
+    telefono?: boolean;
+    email?: boolean;
+    partitaIva?: boolean;
+    codiceFiscale?: boolean;
+}
+
+/** Ingresso di {@link buildSiteGraph}: tutto ciò che serve, già risolto, senza Angular né DOM (testabile da solo). */
+export interface SiteGraphInput {
+    identity: Identity | null;
+    appName: string;
+    siteDescription?: string | null;
+    lang: string;
+    /** Lingue del sito, per `availableLanguage` del `ContactPoint`. */
+    langs: readonly string[];
+    /** Radice del sito con la barra finale (`https://esempio.it/`). */
+    siteUrl: string;
+    canonicalUrl: string;
+    title: string;
+    description?: string | null;
+    imageUrl?: string | null;
+    dateModified?: string | null;
+    structuredData?: StructuredDataInput | null;
+    exposure: SiteGraphExposure;
+}
+
+/** Il grafo JSON-LD di una pagina: editore (Organization, Person o il `businessType`), WebSite, WebPage e i nodi della pagina
+ *  (`structuredData`). Il breadcrumb no: dipende da ciò che la pagina mostra, lo aggiunge chi la disegna. `ogMeta` sono i meta
+ *  Open Graph che i `kind` della pagina portano con sé (es. `article:published_time`). */
+export function buildSiteGraph(i: SiteGraphInput): { graph: object[]; ogMeta: { property: string; content: string }[] } {
+    const { identity, siteUrl, canonicalUrl } = i;
+    const businessType = typeof identity?.businessType === 'string' && identity.businessType.trim()
+        ? identity.businessType.trim() : null;
+    const isPerson = (identity?.personal ?? false) && !businessType;
+    const publisherId = `${siteUrl}#${isPerson ? 'person' : 'organization'}`;
+    const websiteId = `${siteUrl}#website`;
+    const pageId = `${canonicalUrl}#webpage`;
+
+    const social = Array.isArray(identity?.social)
+        ? identity.social.map(s => s?.url).filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+        : [];
+    const brandImage = `${siteUrl}icons/icon-512x512.png`;
+    // L'indirizzo esce solo con `configSEO.jsonld.indirizzo`, anche per un `businessType` (Google lo chiede per il
+    // rich result LocalBusiness, ma pubblicarlo resta una scelta del titolare: il deploy avvisa se manca).
+    const address = i.exposure.indirizzo
+        ? buildPostalAddress((businessType && identity?.sedeOperativa) ? identity.sedeOperativa : identity?.sedeLegale)
+        : null;
+    const openingHours = businessType ? buildOpeningHours(identity) : [];
+    const contactPoint = buildContactPoint(identity, i.exposure, i.langs, !businessType);
+    const publisher = {
+        '@type': businessType ?? (isPerson ? 'Person' : 'Organization'),
+        name: identity?.ragioneSociale || i.appName,
+        url: siteUrl,
+        ...(isPerson ? { image: brandImage } : { logo: brandImage }),
+        ...(!isPerson && identity?.ragioneSociale && { legalName: identity.ragioneSociale }),
+        ...(!isPerson && i.exposure.partitaIva && identity?.partitaIva && { vatID: identity.partitaIva }),
+        ...(!isPerson && i.exposure.codiceFiscale && identity?.codiceFiscale && { taxID: identity.codiceFiscale }),
+        ...(social.length > 0 && { sameAs: social }),
+        ...(address && { address }),
+        ...(openingHours.length > 0 && { openingHoursSpecification: openingHours }),
+        ...(contactPoint && { contactPoint }),
+        ...(identity?.extra && typeof identity.extra === 'object' ? identity.extra : {}),
+        '@context': 'https://schema.org',
+        '@id': publisherId,
+    };
+
+    const website = {
+        '@context': 'https://schema.org',
+        '@type': 'WebSite',
+        '@id': websiteId,
+        url: siteUrl,
+        name: i.appName,
+        ...(i.siteDescription && { description: i.siteDescription }),
+        inLanguage: i.lang,
+        publisher: { '@id': publisherId },
+    };
+
+    const sd = buildStructuredDataGraph(i.structuredData, {
+        pageName: i.title, imageUrl: i.imageUrl, dateModified: i.dateModified ?? undefined, publisherId, pageUrl: canonicalUrl, pageId,
+    });
+
+    const webPage = {
+        '@context': 'https://schema.org',
+        '@type': sd.pageType ?? 'WebPage',
+        '@id': pageId,
+        name: i.title,
+        ...(i.description && { description: i.description }),
+        url: canonicalUrl,
+        inLanguage: i.lang,
+        ...(i.dateModified && { dateModified: i.dateModified }),
+        isPartOf: { '@id': websiteId },
+        publisher: { '@id': publisherId },
+        ...(i.imageUrl && { image: { '@type': 'ImageObject', url: i.imageUrl } }),
+        ...sd.pageProps,
+    };
+
+    return { graph: [publisher, website, webPage, ...sd.nodes], ogMeta: sd.ogMeta };
+}
+
+/** `PostalAddress` da un indirizzo dell'identità (sede legale o operativa). Null se nessun campo utile. */
+function buildPostalAddress(a: Address | null | undefined): Record<string, unknown> | null {
+    if (!a) return null;
+    const street = [a.via, a.civico].filter(hasText).join(' ').trim();
+    const addr: Record<string, unknown> = { '@type': 'PostalAddress' };
+    if (hasText(street)) addr['streetAddress'] = street;
+    if (hasText(a.cap)) addr['postalCode'] = a.cap.trim();
+    if (hasText(a.citta)) addr['addressLocality'] = a.citta.trim();
+    if (hasText(a.provincia)) addr['addressRegion'] = a.provincia.trim();
+    // Codice ISO 3166-1 alpha-2
+    if (hasText(a.nazione)) addr['addressCountry'] = a.nazione.trim();
+    return Object.keys(addr).length > 1 ? addr : null;
+}
+
+/** Il nodo schema.org `ContactPoint` con contatti, orari e lingue. */
+function buildContactPoint(identity: Identity | null, exposure: SiteGraphExposure, langs: readonly string[], includeHours: boolean): Record<string, unknown> | null {
+    const telefono = identity?.contatti?.telefono;
+    const email = identity?.contatti?.email;
+    const hours = includeHours ? buildOpeningHours(identity) : [];
+    const cp: Record<string, unknown> = { '@type': 'ContactPoint', contactType: 'customer service' };
+    if (exposure.telefono && hasText(telefono)) cp['telephone'] = telefono.trim();
+    if (exposure.email && hasText(email)) cp['email'] = email.trim();
+    if (hours.length) cp['hoursAvailable'] = hours;
+    if (!cp['telephone'] && !cp['email'] && !hours.length) return null;
+    if (langs.length) cp['availableLanguage'] = langs;
+    return cp;
+}
+
+/** Gli orari di apertura in `OpeningHoursSpecification[]`, un nodo per fascia oraria con i suoi giorni. */
+function buildOpeningHours(identity: Identity | null): Record<string, unknown>[] {
+    const list = identity?.openingHours;
+    if (!Array.isArray(list)) return [];
+
+    const byRange = new Map<string, { opens: string; closes: string; days: DayName[] }>();
+    for (const it of list) {
+        if (!isValidOpeningInterval(it)) continue;
+        const group = byRange.get(`${it.opens}-${it.closes}`);
+        if (group) { if (!group.days.includes(it.day)) group.days.push(it.day); }
+        else byRange.set(`${it.opens}-${it.closes}`, { opens: it.opens, closes: it.closes, days: [it.day] });
+    }
+
+    const out: Record<string, unknown>[] = [];
+    for (const { opens, closes, days } of byRange.values()) {
+        out.push({ '@type': 'OpeningHoursSpecification', dayOfWeek: days.map(d => `https://schema.org/${d}`), opens, closes });
     }
     return out;
 }

@@ -6,7 +6,7 @@ import { SpeechService } from '../../services/speech.service';
 @Component({
     selector: 'app-speech-action',
     imports: [BusyIconComponent],
-    templateUrl: './speech-action.component.html',
+    templateUrl: '../base/base-action.component.html',
 })
 export class SpeechActionComponent extends BaseActionComponent implements OnDestroy {
     private readonly speech = inject(SpeechService);
@@ -29,6 +29,9 @@ export class SpeechActionComponent extends BaseActionComponent implements OnDest
     /** Lettura in corso avviata da questo bottone (un altro bottone che parte la interrompe e la fa sua). */
     readonly isSpeaking = computed(() => this.speech.isSpeaking() && SpeechActionComponent.owner() === this);
 
+    protected override readonly pressed = this.isSpeaking;
+    protected readonly glyph = computed(() => this.isSpeaking() ? 'fa-solid fa-stop' : 'fa-solid fa-volume-high');
+
     override readonly displayLabel = computed(() =>
         this.isSpeaking()
             ? this.translate.translate(this.labelStop() ?? 'speechStop')
@@ -43,7 +46,8 @@ export class SpeechActionComponent extends BaseActionComponent implements OnDest
         void this.run(async () => {
             const text = await this.action()();
             SpeechActionComponent.owner.set(this);
-            this.speech.speak(text, this.lang() ? { lang: this.lang()! } : undefined);
+            const lang = this.lang();
+            this.speech.speak(text, lang ? { lang } : undefined);
         });
     }
 

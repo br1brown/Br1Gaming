@@ -1,6 +1,6 @@
 /** Funzioni opzionali di global-settings.json (§ Features): lettura unica per build e server SSR. */
 
-const FEATURE_KEYS = ['Login', 'PublicLogin', 'Mail', 'ErrorReporting', 'Forms'] as const;
+const FEATURE_KEYS = ['Login', 'PublicLogin', 'Mail', 'ErrorReporting', 'Forms', 'UserContent'] as const;
 type FeatureKey = (typeof FEATURE_KEYS)[number];
 
 /** Forma scritta in environment.ts (`environment.features`). */
@@ -10,6 +10,7 @@ interface ResolvedFeatures {
     mail: boolean;
     errorReporting: boolean;
     forms: boolean;
+    userContent: boolean;
 }
 
 function resolve(flags: Partial<Record<FeatureKey, boolean>>): ResolvedFeatures {
@@ -20,6 +21,7 @@ function resolve(flags: Partial<Record<FeatureKey, boolean>>): ResolvedFeatures 
         mail: flags.Mail === true,
         errorReporting: flags.ErrorReporting === true,
         forms: flags.Forms === true,
+        userContent: flags.UserContent === true,
     };
 }
 

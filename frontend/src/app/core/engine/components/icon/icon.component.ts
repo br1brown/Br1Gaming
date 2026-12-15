@@ -1,5 +1,5 @@
-import { Component, ChangeDetectionStrategy, computed, input } from '@angular/core';
-import { getFillTextColor } from '../../utils/color';
+import { Component, computed, input } from '@angular/core';
+import { getFillTextColor, isHexColor } from '../../utils/color';
 
 /** Icona "badge" (glifo dentro una pastiglia): forma ed effetto hover in un unico posto riusabile.
  *  `shape`/`animation` validati contro un set chiuso — valore fuori lista ricade sul default. */
@@ -18,15 +18,13 @@ export const ICON_ANIMATIONS = ['lift', 'shake', 'none'] as const;
 export type IconAnimation = (typeof ICON_ANIMATIONS)[number];
 const DEFAULT_ANIMATION: IconAnimation = 'none';
 
-/** Colore esadecimale (#rgb o #rrggbb): l'unico formato su cui il contrasto si può calcolare. */
-const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
-
 /** Testo leggibile su uno sfondo: il colore di brand se dichiarato, altrimenti nero o bianco (il più
  *  contrastato); `null` senza un hex valido, per lasciare decidere al CSS del tema. Condivisa con
  *  `LinkBadgeComponent` (variante 'button'): stesso calcolo, stessa sorgente. */
 export function readableForegroundColor(bg: string | null, fg: string | null): string | null {
     if (fg) return fg;
-    return bg && HEX_COLOR.test(bg) ? getFillTextColor(expandHex(bg)) : null;
+    // Solo un hex con `#` (#rgb o #rrggbb), l'unico formato su cui il contrasto si può calcolare; la forma corta la espande getFillTextColor.
+    return bg?.startsWith('#') && isHexColor(bg) ? getFillTextColor(bg) : null;
 }
 
 /** Coerce di una stringa libera verso un valore ammesso, con fallback. */
@@ -38,7 +36,6 @@ function coerce<T extends string>(allowed: readonly T[], fallback: T, value: str
 @Component({
     selector: 'app-icon',
     imports: [],
-    changeDetection: ChangeDetectionStrategy.OnPush,
     templateUrl: './icon.component.html',
     styleUrl: './icon.component.scss',
     // inline-flex: la pastiglia è un elemento flessibile, non una riga di testo — nessuna linea di
@@ -97,9 +94,4 @@ export class IconComponent {
 /** `url("…")` per lo stile, o `null`: le virgolette e i ritorni a capo non escono dalla stringa CSS. */
 function cssUrl(src: string | null): string | null {
     return src ? `url("${src.replace(/["\\\n\r]/g, encodeURIComponent)}")` : null;
-}
-
-/** `#abc` → `#aabbcc`: i calcoli di contrasto lavorano sulla forma lunga. */
-function expandHex(hex: string): string {
-    return hex.length === 4 ? '#' + [...hex.slice(1)].map(c => c + c).join('') : hex;
 }

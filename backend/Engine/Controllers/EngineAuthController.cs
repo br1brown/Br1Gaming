@@ -19,4 +19,8 @@ public abstract class EngineAuthController : EngineApiController
 
     /// <summary>Login riuscito: il token va nel cookie HttpOnly della risposta, e al browser torna lo stato della sessione.</summary>
     protected SessionState SignIn(IEnumerable<Claim> claims) => Auth.SignIn(Response, claims);
+
+    /// <summary>Login riuscito dal payload di sessione e dai ruoli di dominio: l'Engine scrive il claim di sessione e un
+    /// <see cref="ClaimTypes.Role"/> per ruolo, il contratto su cui contano <c>[Authorize(Roles = …)]</c> e il rinnovo del token.</summary>
+    protected SessionState SignIn<TSession>(TSession session, IEnumerable<string> roles) => Auth.SignIn(Response, session, roles);
 }

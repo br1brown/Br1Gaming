@@ -58,9 +58,14 @@ export function registerCanvasFonts(
     if (report) return report;
     const failures: string[] = [];
     let registered = 0;
-    const register = (file: string, family: string, weight: number, style: 'normal' | 'italic', label: string): void => {
-        if (registerFace(file, family, weight, style)) registered++;
-        else failures.push(`${label} (${weight} ${style}): ${file} non registrato`);
+    /** Registra una faccia e conta l'esito: `false`, con la riga dell'errore, se Skia non la apre. */
+    const register = (file: string, family: string, weight: number, style: 'normal' | 'italic', label: string): boolean => {
+        if (!registerFace(file, family, weight, style)) {
+            failures.push(`${label} (${weight} ${style}): ${file} non registrato`);
+            return false;
+        }
+        registered++;
+        return true;
     };
 
     for (const key of new Set(systemFonts)) {
@@ -71,11 +76,7 @@ export function registerCanvasFonts(
         for (const face of font.faces) {
             const file = facePath(face.file);
             const label = `font "${font.key}"`;
-            if (!registerFace(file, familyOf(font.key), face.weight, face.style)) {
-                failures.push(`${label} (${face.weight} ${face.style}): ${file} non registrato`);
-                continue;
-            }
-            registered++;
+            if (!register(file, familyOf(font.key), face.weight, face.style, label)) continue;
             // Il file è la faccia dichiarata? Un grassetto scritto come regular (o un corsivo come dritto) si registra senza
             // errori, e browser e og:image lo userebbero al posto sbagliato: lo si legge dalle tabelle del file.
             try {

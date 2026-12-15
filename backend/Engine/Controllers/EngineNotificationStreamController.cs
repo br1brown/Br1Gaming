@@ -13,8 +13,8 @@ namespace Backend.Controllers;
 [Route("notifications")]
 public sealed class EngineNotificationStreamController : EngineApiController
 {
-    // Opzioni "web" (camelCase): i nomi dei campi combaciano con le interfacce TypeScript lato client.
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    // Le regole JSON di ogni risposta (camelCase, enum come stringa): i nomi dei campi combaciano con le interfacce TypeScript lato client.
+    private static readonly JsonSerializerOptions Json = Backend.Engine.EngineJson.Web;
 
     // Heartbeat e delay di riconnessione: da NotificationsOptions, default 25s/5s se assente.
     private readonly TimeSpan _heartbeat;
@@ -22,17 +22,20 @@ public sealed class EngineNotificationStreamController : EngineApiController
 
     private readonly INotificationStream _stream;
     private readonly INotificationGroupResolver _groupResolver;
+    private readonly IHostApplicationLifetime _lifetime;
 
-    /// <summary>Inietta lo stream, il resolver di gruppo, le opzioni di timing e il logger.</summary>
+    /// <summary>Inietta lo stream, il resolver di gruppo, il ciclo di vita dell'host, le opzioni di timing e il logger.</summary>
     public EngineNotificationStreamController(
         INotificationStream stream,
         INotificationGroupResolver groupResolver,
+        IHostApplicationLifetime lifetime,
         IOptions<NotificationsOptions> options,
         ILogger<EngineNotificationStreamController> logger)
         : base(logger)
     {
         _stream = stream;
         _groupResolver = groupResolver;
+        _lifetime = lifetime;
         _heartbeat = TimeSpan.FromSeconds(options.Value.HeartbeatSeconds);
         _reconnectDelay = TimeSpan.FromSeconds(options.Value.ReconnectDelaySeconds);
     }
@@ -40,9 +43,14 @@ public sealed class EngineNotificationStreamController : EngineApiController
     /// <summary>Apre lo stream SSE. Il primo frame comunica al client il suo connectionId, così può allegarlo alle richieste che avviano un job e ricevere la notifica mirata a fine elaborazione.</summary>
     [HttpGet("stream")]
     [EnableRateLimiting(SecurityDefaults.NotificationStreamRateLimitPolicy)]
-    public async Task Stream(CancellationToken cancellationToken)
+    public async Task Stream(CancellationToken requestAborted)
     {
-        var groupKey = _groupResolver.Resolve(HttpContext);
+        // Lo stream si chiude anche quando l'host si ferma: con il solo RequestAborted lo spegnimento aspetterebbe
+        // la chiusura di ogni browser collegato, fino allo scadere del timeout e al SIGKILL del container.
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(requestAborted, _lifetime.ApplicationStopping);
+        var cancellationToken = stopping.Token;
+
+        var groupKey = await _groupResolver.ResolveAsync(HttpContext, await OptionalUserAsync());
         var subscriber = _stream.Subscribe(groupKey);
 
         Response.Headers.ContentType = "text/event-stream";
@@ -109,9 +117,9 @@ public sealed class EngineNotificationStreamController : EngineApiController
 
     /// <summary>Storico recente (broadcast + eventuale gruppo, mai le notifiche per-connessione) per popolare il campanellino al primo caricamento.</summary>
     [HttpGet("history")]
-    public IActionResult History()
+    public async Task<IActionResult> History()
     {
-        var groupKey = _groupResolver.Resolve(HttpContext);
+        var groupKey = await _groupResolver.ResolveAsync(HttpContext, await OptionalUserAsync());
         return Ok(_stream.GetHistory(groupKey));
     }
 

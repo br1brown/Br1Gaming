@@ -47,7 +47,8 @@ export class BreadcrumbComponent {
     readonly displayedItems = computed<DisplayedBreadcrumbItem[]>(() => {
         const all = this.items();
         const maxItems = ContestoSito.config.aspetto.breadcrumb.maxVoci;
-        if (maxItems !== 'none' && all.length > maxItems) {
+        // Troncare dà sempre quattro voci (Home, «…», penultimo, ultimo): sotto le cinque non accorcia niente e toglierebbe solo un link.
+        if (maxItems !== 'none' && all.length > Math.max(maxItems, 4)) {
             return [
                 all[0],
                 { label: '', ellipsis: true },

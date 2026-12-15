@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { ContestoSito, type PageType } from '../../../../site';
 import { PageDirective } from '../../directives/page.directive';
@@ -18,7 +18,6 @@ interface MapNode {
 @Component({
     selector: 'app-site-map',
     imports: [PageDirective, TranslatePipe, NgTemplateOutlet],
-    changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <ng-template #nodes let-list let-depth="depth">
             @for (node of list; track node.key) {
@@ -59,7 +58,7 @@ export class SiteMapComponent {
             for (const section of entry.trail ?? []) {
                 const last = level.children.at(-1);
                 if (last && !last.page && last.title === section) level = last;
-                else { const node: MapNode = { key: `${level.key}/${section}`, title: section, children: [] }; level.children.push(node); level = node; }
+                else { const node: MapNode = { key: `${level.key}/${level.children.length}:${section}`, title: section, children: [] }; level.children.push(node); level = node; }
             }
             level.children.push({ key: entry.path, title, page: { pageType: entry.pageType, description: entry.description }, children: [] });
         }

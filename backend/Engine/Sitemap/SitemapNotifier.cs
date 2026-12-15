@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using Backend.Models.Configuration;
+using Backend.Security;
 
 namespace Backend.Sitemap;
 
@@ -36,8 +37,8 @@ public sealed class SitemapNotifier
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"{_options.Origin.TrimEnd('/')}/internal/revalidate-sitemap");
-            request.Headers.Add("x-api-key", _apiKey);
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{_options.Origin.TrimEnd('/')}{SecurityDefaults.RevalidateSitemapPath}");
+            request.Headers.Add(SecurityDefaults.ApiKeyHeaderName, _apiKey);
             using var response = await _http.SendAsync(request, cancellationToken);
             if (!response.IsSuccessStatusCode)
                 _logger.LogWarning("Invalidazione della cache sitemap sul frontend ha risposto {StatusCode}.", (int)response.StatusCode);
@@ -52,5 +53,17 @@ public sealed class SitemapNotifier
             // per evitare di far fallire la scrittura a monte o il task in background.
             _logger.LogWarning(ex, "Invalidazione della cache sitemap sul frontend fallita.");
         }
+    }
+}
+
+/// <summary>Registrazione DI dell'invalidazione della sitemap sul frontend.</summary>
+public static class SitemapExtensions
+{
+    /// <summary>Registra <see cref="SitemapNotifier"/> (<c>HttpClient</c> tipizzato). Spento finché <c>Frontend.Origin</c> è vuoto: nessuna
+    /// chiamata HTTP uscente finché non lo configuri.</summary>
+    public static IServiceCollection AddTemplateSitemap(this IServiceCollection services)
+    {
+        services.AddHttpClient<SitemapNotifier>(client => client.Timeout = TimeSpan.FromSeconds(5));
+        return services;
     }
 }

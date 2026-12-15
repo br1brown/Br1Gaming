@@ -44,7 +44,7 @@ Risponde `[s/N]`: `N` tiene la demo (comoda per esplorare), `s` parte puliti (ej
 | `global-settings.json` | Nome, lingue, interruttori `Features` (login, mail, segnalazione errori, form) |
 | `global-settings.local.json` | Dominio, porte e segreti (già generato da `setup.mjs`, `Security.Token.SecretKey` compresa). `frontend.hostname` nasce vuoto e il deploy si ferma finché non ci scrivi il tuo dominio (`localhost` per una prova in locale). Il login si accende in `Features` di `global-settings.json` (`PublicLogin` o `Login`). `Security.BehindProxy` nasce `true` (il Node si fida degli `X-Forwarded-*` del reverse proxy); senza proxy davanti, `false`. La porta esce su `0.0.0.0`, che va bene anche per un proxy in un container; con un proxy nativo sulla stessa macchina `frontend.bind: "127.0.0.1"` la chiude a chi lo scavalca |
 | `frontend/src/app/pages/*.pages.ts` + `site.ts` | Le tue pagine (path, titolo, componente) nei file di area; slot globali e design system (tono, colore del brand, font) in `site.ts`, menu in `nav.ts` |
-| `backend/data/identity.json` | Dati legali e social del sito (servito su `GET /identity`) |
+| `backend/data/identity.json` | Dati legali e social del sito (servito su `GET /identity`). Il nome del titolare (`ragioneSociale`) e la sua email (`contatti.email` o `contatti.pec`) sono obbligatori: senza uno dei due, `GET /identity` risponde 503 e il frontend in produzione non parte. `setup.mjs` la chiede |
 
 ## 4. Su
 
@@ -55,6 +55,8 @@ Risponde `[s/N]`: `N` tiene la demo (comoda per esplorare), `s` parte puliti (ej
 Valida la configurazione, fonde `global-settings.json` col `.local` in un file effettivo, builda e prova le immagini su porte effimere, poi lo monta nei container e fa `docker compose up` con gli health check. Un `docker compose up` lanciato a mano non ha nulla di tutto ciò (porta, nome del progetto, file effettivo con le chiavi, configurazione per il build): si ferma, o parte col solo file base, senza chiavi. Il deploy è lo script, non il compose.
 
 > In produzione, invece di buildare sulla VPS, il modello consigliato è la release artifact-based: la CI builda le immagini e la VPS le scarica. Vedi [RELEASE.md](RELEASE.md). `./scripts/deploy.sh` qui sopra resta perfetto per provare in locale.
+
+> Senza Docker né questi script: `cd frontend && npm ci && npm run build`, poi `node dist/app/server/server.mjs` (con `PORT`, `BACKEND_ORIGIN`, `FRONTEND_BASE_URL`) accanto al backend. CSP e Permissions-Policy le compone il build da `CONSENT_MAP` e `frontend/security-headers.override.json`: sono le stesse senza niente in più. Al server restano i file di configurazione della radice e una cartella scrivibile e **persistente** per lo storico delle pagine legali (`POLICY_TRACKING_DIR`, fuori dalla cartella del deploy e nelle copie di sicurezza: perderla azzera le date e l'archivio delle versioni). Dettagli in [frontend/README.md](frontend/README.md) «Build e avvio senza Docker».
 
 ## Fatto
 

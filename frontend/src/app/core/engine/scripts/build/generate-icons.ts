@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import sharp from 'sharp';
 import { ContestoSito } from '../../../../site';
+import { hexToRgb } from '../../utils/color';
 
 const ROOT = join(__dirname, '../../../../../../');
 const ASSETS_DIR = join(ROOT, 'src', 'assets', 'files');
@@ -44,23 +45,10 @@ function resolveFaviconPath(): string {
     return join(ASSETS_DIR, filename);
 }
 
-/** '#rgb' o '#rrggbb' → {r,g,b}, pad con '0' se corta/malformata invece di NaN (stesso
- *  pattern di SmokeEffectComponent.parseHexColor, duplicato qui: script Node standalone). */
-function parseHexColor(input: string | undefined): { r: number; g: number; b: number } {
-    const hex = (input ?? 'ffffff').replace('#', '').trim();
-    const expanded = hex.length === 3
-        ? hex.split('').map(c => c + c).join('')
-        : hex.padEnd(6, 'f').slice(0, 6);
-    const r = parseInt(expanded.substring(0, 2), 16);
-    const g = parseInt(expanded.substring(2, 4), 16);
-    const b = parseInt(expanded.substring(4, 6), 16);
-    return { r: Number.isNaN(r) ? 255 : r, g: Number.isNaN(g) ? 255 : g, b: Number.isNaN(b) ? 255 : b };
-}
-
-/** Colore brand per lo sfondo delle icone a safe-zone: `colori.brand` del design system attivo, che
- *  `ContestoSito.config.colorTema` espone già risolto — la stessa fonte di `generate-statics.ts` e `og-preview.ts`. */
+/** Colore brand per lo sfondo delle icone a safe-zone: `colori.brand` del design system attivo, già validato come hex
+ *  (#RGB o #RRGGBB) — la stessa fonte di `generate-statics.ts` e `og-preview.ts`. */
 function resolveBrandColor(): { r: number; g: number; b: number } {
-    return parseHexColor(ContestoSito.config.colorTema);
+    return hexToRgb(ContestoSito.config.aspetto.colori.brand);
 }
 
 async function main(): Promise<void> {
@@ -81,7 +69,8 @@ async function main(): Promise<void> {
     for (const { file, size, treatment } of ICONS) {
         const dest = join(ICONS_DIR, file);
         if (treatment === 'transparent') {
-            await sharp(faviconPath).resize(size, size).toFile(dest);
+            // `contain`, come le altre: il ritaglio di serie (`cover`) taglierebbe i lati di una favicon non quadrata.
+            await sharp(faviconPath).resize(size, size, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).toFile(dest);
             console.log(`[icons] Generata ${file} (${size}x${size}): ${dest}`);
             continue;
         }

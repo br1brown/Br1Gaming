@@ -1,6 +1,7 @@
-import type { CookieKey } from '../../../services/cookie-registry';
+import type { ConsentKey } from '../../../services/consent-registry';
 import { tryParseUrl } from '../../utils/url-parse';
 import { ConsentCategory } from '../../services/cookie/cookie-type';
+import { EMBED_FORNITORI } from '../../legal/embed-consent';
 
 /** Embed di terze parti, parte pura: un provider valida l'id e costruisce l'indirizzo dell'iframe, `resolveEmbed` lo accetta solo `https:`
  *  e con l'host nella lista `hosts` del provider, altrimenti dà `null`. */
@@ -18,7 +19,8 @@ export interface EmbedProvider {
     category: ConsentCategory;
     /** Informativa privacy del provider, linkata nell'avviso della facade. */
     privacyUrl: string;
-    /** Gli host da cui il provider serve l'iframe: l'unica fonte, per la verifica e per `frame-src`. Solo nomi host esatti, senza schema né percorso. */
+    /** Gli host da cui il provider serve l'iframe, per la verifica dell'indirizzo. Solo nomi host esatti, senza schema né percorso. Non aprono la CSP: l'host
+     *  lo dichiara una voce di `CONSENT_MAP` (`csp['frame-src']`, col fornitore e il paese dei server), che l'embed cita. */
     hosts: readonly string[];
     /** Gli id validi. Un id che non lo soddisfa non produce mai un indirizzo. */
     idPattern: RegExp;
@@ -78,8 +80,8 @@ const hostIs = (url: URL, ...names: string[]): boolean => names.includes(url.hos
 
 const youtube = defineEmbedProvider({
     key: 'youtube', label: 'YouTube', glyph: 'fa-brands fa-youtube', category: ConsentCategory.Profiling,
-    privacyUrl: 'https://policies.google.com/privacy',
-    // youtube-nocookie.com: lo stesso player senza cookie finché non si preme play; l'host va in `frame-src` (security-headers.override.json).
+    privacyUrl: EMBED_FORNITORI.youtube.providerUrl,
+    // youtube-nocookie.com: lo stesso player senza cookie finché non si preme play; l'host va in `csp['frame-src']` della voce di CONSENT_MAP che l'embed cita.
     hosts: ['www.youtube-nocookie.com'],
     idPattern: /^[A-Za-z0-9_-]{11}$/,
     embedUrl: id => `https://www.youtube-nocookie.com/embed/${id}`,
@@ -96,7 +98,7 @@ const youtube = defineEmbedProvider({
 
 const vimeo = defineEmbedProvider({
     key: 'vimeo', label: 'Vimeo', glyph: 'fa-brands fa-vimeo-v', category: ConsentCategory.Profiling,
-    privacyUrl: 'https://vimeo.com/privacy',
+    privacyUrl: EMBED_FORNITORI.vimeo.providerUrl,
     hosts: ['player.vimeo.com'],
     // `12345` oppure `12345/hash` (video non in elenco: l'hash è nell'indirizzo pubblico e va nell'embed come `?h=`).
     idPattern: /^\d{1,12}(\/[A-Fa-f0-9]{6,20})?$/,
@@ -114,7 +116,7 @@ const vimeo = defineEmbedProvider({
 
 const spotify = defineEmbedProvider({
     key: 'spotify', label: 'Spotify', glyph: 'fa-brands fa-spotify', category: ConsentCategory.Profiling,
-    privacyUrl: 'https://www.spotify.com/legal/privacy-policy/',
+    privacyUrl: EMBED_FORNITORI.spotify.providerUrl,
     hosts: ['open.spotify.com'],
     idPattern: /^(episode|show|track|album|playlist|artist)\/[A-Za-z0-9]{22}$/,
     embedUrl: id => `https://open.spotify.com/embed/${id}`,
@@ -154,7 +156,7 @@ const INSTAGRAM_RISERVATI = new Set(['explore', 'accounts', 'about', 'developer'
 
 const instagram = defineEmbedProvider({
     key: 'instagram', label: 'Instagram', glyph: 'fa-brands fa-instagram', category: ConsentCategory.Profiling,
-    privacyUrl: 'https://privacycenter.instagram.com/policy',
+    privacyUrl: EMBED_FORNITORI.instagram.providerUrl,
     hosts: ['www.instagram.com'],
     // Un post (`p/CODICE`), un reel (`reel/CODICE`) o il riquadro di un profilo (il nome utente).
     idPattern: /^(?:(?:p|reel)\/[A-Za-z0-9_-]{5,40}|[A-Za-z0-9._]{1,30})$/,
@@ -194,13 +196,13 @@ export function withEmbedParams(provider: EmbedProvider, params: Readonly<Record
 export interface EmbedPresentation {
     /** Il nome del contenuto, già tradotto: titolo della facade e `title` dell'iframe. */
     title: string;
-    /** Da quali voci di `COOKIE_MAP` dipende il frame, **sempre da dichiarare**: le chiavi dei cookie e dello storage che quel contenuto scrive o legge.
-     *  La categoria si ricava dalla voce, quindi se una voce cambia categoria ogni embed che la cita la segue; il frame parte da solo quando **tutte** le categorie
-     *  delle sue voci sono accettate, altrimenti c'è la facade fino al clic su «Carica». `null` = il frame non scrive né legge cookie o storage: iframe diretto,
-     *  subito, senza facade (il browser contatta comunque il terzo e gli dà IP e intestazioni: base giuridica e informativa sono di chi lo dichiara).
-     *  Un valore assente, un elenco vuoto o con una voce che `COOKIE_MAP` non ha (un contenuto da un file o dal backend) vale la categoria tipica del provider,
-     *  o `Profiling` senza provider, mai `null`. */
-    consent: readonly CookieKey[] | null;
+    /** Da quali voci di `CONSENT_MAP` dipende il frame, **sempre da dichiarare**: le chiavi dei cookie e dello storage che quel contenuto scrive o legge, e almeno
+     *  una voce che dichiari l'host del frame in `csp['frame-src']` (con fornitore e paese dei server): senza, l'embed non si disegna. Per un frame che non scrive
+     *  niente sul dispositivo basta una voce `storage: 'none'`. La categoria si ricava dalle voci, quindi se una voce cambia categoria ogni embed che la cita la
+     *  segue; il frame parte da solo quando **tutte** le categorie delle sue voci sono accettate, altrimenti c'è la facade fino al clic su «Carica». Con sole voci
+     *  `Technical` il frame si carica subito, senza facade (il browser contatta comunque il terzo e gli dà IP e intestazioni: la Privacy lo dice legittimo interesse).
+     *  Un elenco con una voce che `CONSENT_MAP` non ha (un contenuto da un file o dal backend) vale la categoria tipica del provider, o `Profiling` senza provider. */
+    consent: readonly ConsentKey[];
     subtitle?: string;
     /** Id di un asset (`mapping.json`) per la copertina della facade, al posto del glifo. */
     cover?: string;
@@ -215,7 +217,7 @@ export interface EmbedPresentation {
 }
 
 /** Un embed: un indirizzo (`url`, pagina pubblica o embed: il provider si riconosce da sé), un provider con il suo id, oppure un indirizzo qualunque (`frame`, senza provider),
- *  più la presentazione. Può arrivare tale e quale da un file di contenuti o dal backend. Per `frame` la porta vera è la CSP (`frame-src`): l'host va in `security-headers.override.json`. */
+ *  più la presentazione. Può arrivare tale e quale da un file di contenuti o dal backend. La porta vera è la CSP (`frame-src`): l'host lo dichiara una voce di `CONSENT_MAP`. */
 export type EmbedSource = EmbedPresentation & ({ url: string } | { provider: string | EmbedProvider; id: string } | { frame: string });
 
 /** Un embed verificato: tutto ciò che serve a disegnarlo, e niente che non sia passato dai controlli. */
@@ -236,7 +238,8 @@ export interface ResolvedEmbed {
     /** L'altezza in px, o `null` se il player ha un rapporto fisso. */
     height: number | null;
     ratio: string | null;
-    /** Le chiavi di `COOKIE_MAP` da cui dipende il frame (la forma è controllata, l'esistenza della voce la verifica il componente), o `null` (iframe diretto). */
+    /** Le chiavi di `CONSENT_MAP` da cui dipende il frame (la forma è controllata, l'esistenza della voce e la copertura dell'host le verifica il componente), o
+     *  `null` se `consent` mancava o non era valido. */
     consent: readonly string[] | null;
     /** `true` se `consent` dell'embed mancava o non era valido: vale {@link ResolvedEmbed.fallbackCategory}. */
     consentFallback: boolean;
@@ -288,10 +291,10 @@ export function detectEmbed(url: string, providers: Readonly<Record<string, Embe
 /** Quante voci al massimo; oltre, il dato non è credibile. */
 const MAX_CONSENT_KEYS = 64;
 
-/** Le voci da cui dipende un frame: `null` vale `null`, un elenco non vuoto di stringhe vale se stesso (senza doppioni); qualunque altra cosa (`undefined`, una stringa, un elenco vuoto,
- *  un elemento che non è una stringa, un numero) cade sul ripiego, mai su `null`: un dato sbagliato chiude verso la facade, non apre. Che le voci esistano in `COOKIE_MAP` lo verifica il componente. */
+/** Le voci da cui dipende un frame: un elenco non vuoto di stringhe vale se stesso (senza doppioni); qualunque altra cosa (`null`, `undefined`, una stringa, un elenco
+ *  vuoto, un elemento che non è una stringa, un numero) cade sul ripiego: un dato sbagliato chiude, non apre. Che le voci esistano in `CONSENT_MAP` e coprano l'host lo
+ *  verifica il componente. */
 export function normalizeConsent(value: unknown): { keys: readonly string[] | null; fallback: boolean } {
-    if (value === null) return { keys: null, fallback: false };
     // `Array.from`: `every` salterebbe i buchi di un elenco sparso, che poi entrerebbero come `undefined`.
     if (Array.isArray(value) && value.length > 0 && value.length <= MAX_CONSENT_KEYS && Array.from(value).every(k => typeof k === 'string' && k !== '')) {
         return { keys: [...new Set<string>(value)], fallback: false };

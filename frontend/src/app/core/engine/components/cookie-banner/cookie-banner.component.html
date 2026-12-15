@@ -22,21 +22,23 @@
         </div>
     </section>
 } @else if (!cookieConsent.responded()) {
-    <div #barEl class="cookie-banner cookie-banner-modern" tabindex="-1"
+    <div #barEl class="cookie-banner cookie-banner-modern" tabindex="-1" [class.cookie-banner--in-flusso]="inFlow()"
          role="region"
          [attr.aria-label]="'titoloPannelloCookie' | translate"
          aria-live="polite">
-        <div class="cookie-banner__shell cookie-banner__shell--detailed surface-elevated align-items-center mx-auto position-relative">
+        <div class="cookie-banner__shell cookie-banner__shell--detailed surface-elevated align-items-center mx-auto">
             <!-- X di chiusura (Linee guida cookie Garante 10/06/2021): chiude mantenendo i default,
-                 cioè equivale a Rifiuta tutto. -->
-            <button class="btn btn-link btn-touch text-reset position-absolute top-0 end-0 m-1 p-0"
+                 cioè equivale a Rifiuta tutto. Una colonna sua accanto al testo, non sopra: nessuno switch le scorre sotto. -->
+            <button class="cookie-banner__close btn btn-link btn-touch text-reset p-0"
                     type="button"
                     (click)="reject()"
                     [attr.aria-label]="'chiudiAzione' | translate">
                 <i class="fa-solid fa-xmark icon-md" aria-hidden="true"></i>
             </button>
             <div class="cookie-banner__content">
-                <div class="ultimo-a-filo pe-5" [innerHTML]="bannerText() | markdownLite"></div>
+                <!-- Testo calcolato dalle voci attive (bannerText): apertura con le finalità, terzi, X e scelta, link alla policy. -->
+                @let testo = bannerText();
+                <p class="mb-0">{{ testo.text }}@if (testo.policyPage; as policyPage) {&ngsp;<a [appPage]="policyPage">{{ 'cookieBannerLink' | translate }}</a>}</p>
                 <div class="mt-3">
                     <ng-container [ngTemplateOutlet]="categoryToggles"></ng-container>
                 </div>
@@ -65,86 +67,37 @@
             <i class="fa-solid fa-shield-halved me-1" aria-hidden="true"></i>{{ gpcKey | translate }}
         </p>
     }
-    <!-- Technical: esente da consenso (art. 122 Codice Privacy / 5.3 ePrivacy), solo dichiarata con un
-         badge fisso. Uno switch mentirebbe o romperebbe il sito; un tecnico facoltativo va in TechnicalOptional. -->
-    @if (cookieConsent.hasTechnicalCategory()) {
-        <hr class="mt-0 mb-0">
-        <div class="d-flex align-items-center gap-3">
-            @if (panelMode()) {
-                <span class="fw-semibold flex-grow-1">{{ 'tecniciCategoriaCookie' | translate }}</span>
-            } @else {
-                <details class="cookie-category apribile flex-grow-1">
-                    <summary class="fw-semibold d-flex align-items-center gap-2 user-select-none">{{ 'tecniciCategoriaCookie' | translate }}<i class="freccia-apri fa-solid fa-chevron-right fa-xs" aria-hidden="true"></i></summary>
-                    <p class="small text-body-secondary mb-0 mt-1">{{ 'tecniciDescrizioneCategoriaCookie' | translate }}</p>
-                </details>
-            }
-            <span class="badge text-label rounded-pill text-uppercase bg-secondary-subtle text-secondary-emphasis flex-shrink-0">{{ 'obbligatorioBannerCookie' | translate }}</span>
-        </div>
-    }
-    <!-- TechnicalOptional: Service Worker/PWA più i cookie di progetto della stessa categoria, un solo
-         switch. Non indispensabile al servizio richiesto, quindi a consenso esplicito. -->
-    @if (cookieConsent.isTechnicalOptionalNeeded()) {
-        <hr class="mt-0 mb-0">
-        <div class="d-flex align-items-center gap-3">
-            @if (panelMode()) {
-                <span class="fw-semibold flex-grow-1">{{ 'tecniciNonObbligatoriCategoriaCookie' | translate }}</span>
-            } @else {
-                <details class="cookie-category apribile flex-grow-1">
-                    <summary class="fw-semibold d-flex align-items-center gap-2 user-select-none">{{ 'tecniciNonObbligatoriCategoriaCookie' | translate }}<i class="freccia-apri fa-solid fa-chevron-right fa-xs" aria-hidden="true"></i></summary>
-                    <p class="small text-body-secondary mb-0 mt-1">{{ 'tecniciNonObbligatoriDescrizioneCategoriaCookie' | translate }}</p>
-                </details>
-            }
-            <div class="form-check form-switch mb-0 ps-0 flex-shrink-0">
-                <label class="cookie-switch-hit" for="cookieSwitchTechnicalOptional">
-                    <input id="cookieSwitchTechnicalOptional" class="form-check-input ms-0 float-none" type="checkbox" role="switch"
-                           [attr.aria-label]="'tecniciNonObbligatoriCategoriaCookie' | translate"
-                           [checked]="pendingTechnicalOptional()"
-                           (change)="setPending('technicalOptional', $any($event.target).checked)">
-                </label>
+    <!-- Una riga per categoria in uso: la tecnica col badge (esente, solo dichiarata), le altre con lo switch. -->
+    @for (categoria of categories; track categoria.titleKey) {
+        @if (categoria.needed()) {
+            <hr class="mt-0 mb-0">
+            <div class="d-flex align-items-center gap-3">
+                @if (panelMode()) {
+                    <div class="cookie-category flex-grow-1">
+                        <p class="fw-semibold mb-0">{{ categoria.titleKey | translate }}</p>
+                        <p class="small text-body-secondary mb-0">{{ categoria.descriptionKey | translate }}</p>
+                    </div>
+                } @else {
+                    <!-- Nella barra la finalità sta dentro la tendina, chiusa: la barra resta bassa, e chi vuole sapere per cosa apre. -->
+                    <details class="cookie-category apribile flex-grow-1">
+                        <summary class="fw-semibold d-flex align-items-center gap-2 user-select-none">{{ categoria.titleKey | translate }}<i class="freccia-apri fa-solid fa-chevron-right fa-xs" aria-hidden="true"></i></summary>
+                        <p class="small text-body-secondary mb-0 mt-1">{{ categoria.descriptionKey | translate }}</p>
+                    </details>
+                }
+                @if (categoria.key; as key) {
+                    <div class="form-check form-switch mb-0 ps-0 flex-shrink-0">
+                        <label class="cookie-switch-hit">
+                            <input class="form-check-input ms-0 float-none" type="checkbox" role="switch"
+                                   [attr.aria-label]="categoria.titleKey | translate"
+                                   [checked]="pending[key]()"
+                                   (change)="setPending(key, $event)">
+                        </label>
+                    </div>
+                } @else {
+                    <span class="badge text-label rounded-pill text-uppercase bg-secondary-subtle text-secondary-emphasis flex-shrink-0">{{ 'obbligatorioBannerCookie' | translate }}</span>
+                }
             </div>
-        </div>
-    }
-    @if (cookieConsent.isAnalyticsNeeded()) {
-        <hr class="mt-0 mb-0">
-        <div class="d-flex align-items-center gap-3">
-            @if (panelMode()) {
-                <span class="fw-semibold flex-grow-1">{{ 'analyticsCategoriaCookie' | translate }}</span>
-            } @else {
-                <details class="cookie-category apribile flex-grow-1">
-                    <summary class="fw-semibold d-flex align-items-center gap-2 user-select-none">{{ 'analyticsCategoriaCookie' | translate }}<i class="freccia-apri fa-solid fa-chevron-right fa-xs" aria-hidden="true"></i></summary>
-                    <p class="small text-body-secondary mb-0 mt-1">{{ 'analyticsDescrizioneCategoriaCookie' | translate }}</p>
-                </details>
-            }
-            <div class="form-check form-switch mb-0 ps-0 flex-shrink-0">
-                <label class="cookie-switch-hit" for="cookieSwitchAnalytics">
-                    <input id="cookieSwitchAnalytics" class="form-check-input ms-0 float-none" type="checkbox" role="switch"
-                           [attr.aria-label]="'analyticsCategoriaCookie' | translate"
-                           [checked]="pendingAnalytics()"
-                           (change)="setPending('analytics', $any($event.target).checked)">
-                </label>
-            </div>
-        </div>
-    }
-    @if (cookieConsent.isProfilingNeeded()) {
-        <hr class="mt-0 mb-0">
-        <div class="d-flex align-items-center gap-3">
-            @if (panelMode()) {
-                <span class="fw-semibold flex-grow-1">{{ 'profilazioneCategoriaCookie' | translate }}</span>
-            } @else {
-                <details class="cookie-category apribile flex-grow-1">
-                    <summary class="fw-semibold d-flex align-items-center gap-2 user-select-none">{{ 'profilazioneCategoriaCookie' | translate }}<i class="freccia-apri fa-solid fa-chevron-right fa-xs" aria-hidden="true"></i></summary>
-                    <p class="small text-body-secondary mb-0 mt-1">{{ 'profilazioneDescrizioneCategoriaCookie' | translate }}</p>
-                </details>
-            }
-            <div class="form-check form-switch mb-0 ps-0 flex-shrink-0">
-                <label class="cookie-switch-hit" for="cookieSwitchProfiling">
-                    <input id="cookieSwitchProfiling" class="form-check-input ms-0 float-none" type="checkbox" role="switch"
-                           [attr.aria-label]="'profilazioneCategoriaCookie' | translate"
-                           [checked]="pendingProfiling()"
-                           (change)="setPending('profiling', $any($event.target).checked)">
-                </label>
-            </div>
-        </div>
+        }
     }
 </ng-template>
 

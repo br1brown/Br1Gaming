@@ -1,193 +1,116 @@
-using Microsoft.AspNetCore.Http.Features;
-using Microsoft.AspNetCore.Mvc.Filters;
+using System.Security.Claims;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Backend.Models;
+using Microsoft.Extensions.Options;
+using Backend.Engine;
+using Backend.Models.Configuration;
 
 namespace Backend.Blob;
 
-/// <summary>Metadati di un blob persistito: bastano a servirlo e gestirne la cache HTTP (ETag/Last-Modified) senza riaprire il file.</summary>
-public readonly record struct BlobInfo(
-    string Slug,
-    string ContentType,
-    long Length,
-    DateTimeOffset LastModified);
+/// <summary>Un file caricato che ha già passato l'involucro di sicurezza dell'Engine (<see cref="Backend.Controllers.EngineBlobController{TDetails}"/>):
+/// dimensione entro il limite, estensione ammessa, firma d'immagine verificata e posizione tolta da JPEG, PNG e WebP. Il Dominio lo
+/// salva come vuole, senza ricontrollarlo.</summary>
+/// <typeparam name="TDetails">Le informazioni che il Dominio chiede insieme al file (una sezione, una descrizione…), già lette e validate.</typeparam>
+/// <param name="Content">Il contenuto da salvare, già ripulito: uno stream all'inizio, da leggere una volta fino in fondo
+/// (<c>CopyToAsync</c> verso il file o l'archivio). Vale fino al ritorno del metodo dello store, poi lo chiude l'Engine: lo store non
+/// lo tiene e non lo chiude.</param>
+/// <param name="Length">Quanti byte dà <paramref name="Content"/>.</param>
+/// <param name="Extension">L'estensione, minuscola e senza punto (<c>jpg</c>, <c>pdf</c>): una di quelle ammesse dal controller.</param>
+/// <param name="Details">Le informazioni del Dominio arrivate con il file.</param>
+/// <param name="User">Chi carica: sempre loggato, con la sessione ancora valida dopo l'arrivo dell'ultimo byte.</param>
+public sealed record BlobUpload<TDetails>(Stream Content, long Length, string Extension, TDetails Details, ClaimsPrincipal User);
 
-/// <summary>Storage dei file caricati su filesystem locale (<c>uploads/</c>): classe concreta, non interfaccia (YAGNI). Solo storage, nessuna nozione HTTP (quella è di <see cref="Backend.Controllers.EngineBlobController"/>).</summary>
-public class FileBlobStore
+/// <summary>Un file salvato, come il Dominio lo apre perché l'Engine lo serva.</summary>
+/// <param name="Content">Il contenuto, uguale per sempre sotto lo stesso slug: uno stream aperto e non ancora letto (un
+/// <c>FileStream</c>, la risposta di un object storage). L'Engine lo legge solo quando serve il corpo, non per una rivalidazione (304)
+/// né per una variante <c>webopt</c> già in cache, e lo chiude a fine richiesta. Se si può riposizionare (<see cref="Stream.CanSeek"/>)
+/// la risposta porta <c>Content-Length</c> e accetta le richieste <c>Range</c>; altrimenti il file va sempre intero.</param>
+/// <param name="Length">La dimensione in byte, nota senza leggere il contenuto: entra nell'ETag.</param>
+/// <param name="Extension">L'estensione con cui è stato salvato, senza punto: decide il content-type della risposta.</param>
+/// <param name="LastModified">Quando è stato salvato (<c>Last-Modified</c> della risposta).</param>
+public sealed record StoredBlob(Stream Content, long Length, string Extension, DateTimeOffset LastModified);
+
+/// <summary>
+/// Dove il Dominio tiene i file caricati, per un tipo di informazioni <typeparamref name="TDetails"/>: lo chiama
+/// <see cref="Backend.Controllers.EngineBlobController{TDetails}"/>, e l'Engine non sa altro (disco, database, object storage, chi
+/// è il proprietario). Lo slug lo conia il Dominio e non cambia mai contenuto: una sostituzione dà uno slug nuovo. Per l'og:image da
+/// <c>blobGuid</c> lo slug ha la forma che il frontend si aspetta di serie, 32 cifre esadecimali e un'estensione facoltativa
+/// (<c>Guid.NewGuid():N</c> più <c>.jpg</c>); un'altra forma vuole <c>backend.blobUrl</c> in <c>site.ts</c>.
+/// </summary>
+/// <remarks>Lo <c>slug</c> che arriva a <see cref="OpenAsync"/>, <see cref="ReplaceAsync"/> e <see cref="DeleteAsync"/> è testo scritto
+/// da chi chiama, preso dall'indirizzo: <see cref="OpenAsync"/> lo riceve anche da un visitatore anonimo. L'Engine scarta solo ciò che
+/// nessuno slug può essere (<see cref="BlobSlug.IsPlausible"/>: vuoto, troppo lungo, con separatori di percorso, <c>..</c> o caratteri
+/// di controllo) e non ne conosce la forma: lo store lo confronta con gli slug che ha coniato (una chiave cercata nel suo registro, o
+/// la forma esatta verificata) prima di farne un percorso o una chiave d'archivio.</remarks>
+/// <typeparam name="TDetails">Il DTO del Dominio che arriva con ogni caricamento.</typeparam>
+public interface IBlobStore<TDetails> where TDetails : class
 {
-    private static readonly FileExtensionContentTypeProvider _contentTypeProvider = CreateContentTypeProvider();
+    /// <summary>Salva un file nuovo e ne restituisce lo slug.</summary>
+    Task<string> SaveAsync(BlobUpload<TDetails> upload, CancellationToken cancellationToken = default);
 
-    /// <summary><see cref="FileExtensionContentTypeProvider"/> non conosce ".avif" di default.</summary>
-    private static FileExtensionContentTypeProvider CreateContentTypeProvider()
+    /// <summary>Apre il file dello <paramref name="slug"/>, o <c>null</c> se non c'è (risposta 404). Chiamato a ogni <c>GET</c>, anche
+    /// per una rivalidazione che finisce in 304, e all'inizio di un <c>PUT</c> per sapere se il file esiste prima di ricevere il corpo:
+    /// apre senza leggere il contenuto.</summary>
+    Task<StoredBlob?> OpenAsync(string slug, CancellationToken cancellationToken = default);
+
+    /// <summary>Sostituisce il file di <paramref name="slug"/> con <paramref name="upload"/>: salva il nuovo, toglie il vecchio e
+    /// restituisce il nuovo slug; <c>null</c> se <paramref name="slug"/> non c'è (risposta 404). Chi può farlo lo decide il Dominio
+    /// (<c>ForbiddenException</c> per un 403), prima di salvare.</summary>
+    Task<string?> ReplaceAsync(string slug, BlobUpload<TDetails> upload, CancellationToken cancellationToken = default);
+
+    /// <summary>Cancella il file di <paramref name="slug"/> per conto di <paramref name="user"/> (sempre loggato): <c>false</c> se non
+    /// c'è (risposta 404). Chi può farlo lo decide il Dominio (<c>ForbiddenException</c> per un 403).</summary>
+    Task<bool> DeleteAsync(string slug, ClaimsPrincipal user, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Il controllo che l'Engine fa su uno slug arrivato dall'indirizzo, prima di passarlo allo store.</summary>
+public static class BlobSlug
+{
+    /// <summary>Lunghezza massima di uno slug: quella di un nome di file.</summary>
+    public const int MaxLength = 255;
+
+    /// <summary>False per ciò che nessuno store può aver coniato come slug: vuoto, oltre <see cref="MaxLength"/>, con <c>/</c>,
+    /// <c>\</c>, <c>..</c> o un carattere di controllo. Non dice che lo slug esiste né che ha la forma di quelli dello store.</summary>
+    public static bool IsPlausible(string? slug)
     {
-        var provider = new FileExtensionContentTypeProvider();
-        provider.Mappings[".avif"] = "image/avif";
-        return provider;
-    }
-
-    /// <summary>Cartella uploads/ assoluta con separatore finale, richiesto dal check <c>StartsWith</c> di <see cref="TryResolve"/>.</summary>
-    protected readonly string UploadsPath;
-
-    /// <summary>Inizializza lo store ricavando <c>uploads/</c> dalla content root dell'host.</summary>
-    public FileBlobStore(IWebHostEnvironment env)
-    {
-        UploadsPath = Path.Combine(env.ContentRootPath, "uploads") + Path.DirectorySeparatorChar;
-    }
-
-    /// <summary>Dimensione massima di un upload in byte. Non è config: è codice apposta, così un progetto può sovrascrivere anche la logica di calcolo (per ruolo, spazio residuo…), non solo il numero. Default 10 MB.</summary>
-    public virtual long MaxUploadSizeBytes => 10 * 1024 * 1024;
-
-    /// <summary>Estensioni ammesse all'upload, minuscole e senza punto. Di serie immagini raster, documenti, archivi zip e
-    /// audio/video: niente che il browser esegua o interpreti come pagina (html, svg, xml, js). Fra le immagini solo i formati
-    /// a cui <see cref="ImageLocationScrubber"/> toglie la posizione (o che non la portano: gif, bmp); HEIC, AVIF e TIFF
-    /// restano fuori, la foto di un telefono arriverebbe col GPS. Virtual come
-    /// <see cref="MaxUploadSizeBytes"/>: un progetto la allarga o la stringe sovrascrivendola.</summary>
-    public virtual IReadOnlySet<string> AllowedExtensions => DefaultAllowedExtensions;
-
-    private static readonly IReadOnlySet<string> DefaultAllowedExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-    {
-        "jpg", "jpeg", "png", "gif", "webp", "bmp",
-        "pdf", "txt", "csv", "md",
-        "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf",
-        "zip", "7z", "rar",
-        "mp3", "mp4", "webm", "ogg", "wav", "m4a", "mov", "flac", "aac", "mkv", "avi",
-    };
-
-    /// <summary>Salva un nuovo blob dallo stream (<paramref name="extension"/> con o senza punto,
-    /// guida il content-type alla lettura) e restituisce lo slug con cui recuperarlo.</summary>
-    public virtual async Task<string> SaveAsync(Stream content, string extension, CancellationToken cancellationToken = default)
-    {
-        if (content is null || string.IsNullOrEmpty(extension))
-            throw new InvalidParametersException();
-        // L'estensione arriva dal nome file del client: solo lettere e cifre, corta. Altrimenti finisce
-        // nel nome su disco e nello slug (backslash, virgolette) o fa saltare il filesystem
-        // (PathTooLongException → 500 col path assoluto nel report d'errore).
-        if (!ExtensionPattern.IsMatch(extension))
-            throw new InvalidParametersException();
-        if (!AllowedExtensions.Contains(extension.TrimStart('.')))
-            throw new FileTypeNotAllowedException();
-
-        Directory.CreateDirectory(UploadsPath);
-
-        var dot = extension.StartsWith('.') ? string.Empty : ".";
-        var slug = $"{Guid.NewGuid():N}{dot}{extension}";
-
-        // Stessa guardia anti path-traversal di TryResolve: un'estensione con "../" farebbe comunque
-        // risolvere filePath fuori da UploadsPath, nonostante il prefisso GUID.
-        var filePath = Path.GetFullPath(Path.Combine(UploadsPath, slug));
-        if (!filePath.StartsWith(UploadsPath, StringComparison.Ordinal))
-            throw new InvalidParametersException();
-
-        try
-        {
-            await using var destination = File.Create(filePath);
-            await content.CopyToAsync(destination, cancellationToken);
-        }
-        catch
-        {
-            // Copia interrotta (client che abortisce, disco pieno): senza riga nel registro lo sweep
-            // non lo toccherebbe mai. Via subito, poi l'errore risale.
-            try { File.Delete(filePath); } catch { /* best effort */ }
-            throw;
-        }
-
-        return slug;
-    }
-
-    /// <summary>Estensione ammessa in <see cref="SaveAsync"/>: punto facoltativo, 1–16 alfanumerici.</summary>
-    private static readonly System.Text.RegularExpressions.Regex ExtensionPattern =
-        new(@"^\.?[A-Za-z0-9]{1,16}$", System.Text.RegularExpressions.RegexOptions.Compiled);
-
-    /// <summary>Metadati del blob (per servirlo / costruire l'ETag), o <c>null</c> se non valido/assente.</summary>
-    public virtual Task<BlobInfo?> GetInfoAsync(string slug, CancellationToken cancellationToken = default)
-    {
-        if (!TryResolve(slug, out var path) || !File.Exists(path))
-            return Task.FromResult<BlobInfo?>(null);
-
-        var fileInfo = new FileInfo(path);
-        if (!_contentTypeProvider.TryGetContentType(path, out var contentType))
-            contentType = "application/octet-stream";
-
-        return Task.FromResult<BlobInfo?>(new BlobInfo(slug, contentType, fileInfo.Length, fileInfo.LastWriteTimeUtc));
-    }
-
-    /// <summary>Apre il blob in lettura, o <c>null</c> se lo slug non è valido/assente. Il chiamante dispone lo stream.</summary>
-    public virtual Task<Stream?> OpenReadAsync(string slug, CancellationToken cancellationToken = default)
-        => Task.FromResult(TryResolve(slug, out var path) && File.Exists(path) ? (Stream)File.OpenRead(path) : null);
-
-    /// <summary>Cancella il blob. <c>true</c> se esisteva ed è stato rimosso.</summary>
-    public virtual Task<bool> DeleteAsync(string slug, CancellationToken cancellationToken = default)
-    {
-        if (!TryResolve(slug, out var path) || !File.Exists(path))
-            return Task.FromResult(false);
-
-        File.Delete(path);
-        return Task.FromResult(true);
-    }
-
-    /// <summary>"Modifica" di un blob: lo slug resta immutabile, quindi salva il contenuto come nuovo blob e cancella <paramref name="oldSlug"/> DOPO — se <see cref="SaveAsync"/> fallisce il vecchio resta intatto. Ritorna il nuovo slug.</summary>
-    public virtual async Task<string> ReplaceAsync(string oldSlug, Stream content, string extension, CancellationToken cancellationToken = default)
-    {
-        var newSlug = await SaveAsync(content, extension, cancellationToken);
-        await DeleteAsync(oldSlug, cancellationToken);
-        return newSlug;
-    }
-
-    /// <summary>Risolve lo slug nel percorso assoluto con la guardia anti path-traversal; false se vuoto o fuori da uploads/. Protected: <c>AppBlobStore.CleanupOrphanedFilesAsync</c> riusa la stessa guardia su un valore letto dal database.</summary>
-    protected bool TryResolve(string slug, out string absolutePath)
-    {
-        absolutePath = string.Empty;
-        if (string.IsNullOrEmpty(slug))
+        if (slug is not { Length: > 0 and <= MaxLength } || slug.Contains("..", StringComparison.Ordinal))
             return false;
-
-        var full = Path.GetFullPath(Path.Combine(UploadsPath, slug));
-        if (!full.StartsWith(UploadsPath, StringComparison.Ordinal))
-            return false;
-
-        absolutePath = full;
+        foreach (var c in slug)
+            if (c is '/' or '\\' || char.IsControl(c))
+                return false;
         return true;
     }
 }
 
-/// <summary>Alza il tetto di dimensione della request PRIMA del model binding, allineandolo a <see cref="FileBlobStore.MaxUploadSizeBytes"/> (virtual, non esprimibile da un <c>[RequestSizeLimit]</c> fisso a compile-time) — senza, il default Kestrel/IIS (~28-30 MB) rifiuterebbe prima ancora del controllo applicativo.</summary>
-public sealed class DynamicUploadSizeLimitFilter : IResourceFilter
+/// <summary>Il content-type di un file dalla sua estensione: le immagini di <see cref="ImageFormats"/> (che
+/// <see cref="FileExtensionContentTypeProvider"/> di serie non conosce tutte, come <c>.avif</c>), poi l'elenco di ASP.NET.</summary>
+internal static class BlobContentTypes
 {
-    /// <summary>Margine oltre il limite per boundary/header multipart: senza, un file esattamente al limite verrebbe rifiutato dal server invece che dal controllo applicativo.</summary>
-    private const long MultipartOverheadMargin = 64 * 1024;
+    private static readonly FileExtensionContentTypeProvider Provider = Create();
 
-    private readonly FileBlobStore _blobs;
-
-    /// <summary>Inizializza il filtro con lo store da cui leggere il limite corrente.</summary>
-    public DynamicUploadSizeLimitFilter(FileBlobStore blobs) => _blobs = blobs;
-
-    /// <summary>Applicato prima del model binding: qui il body non è ancora stato letto/bufferizzato.</summary>
-    public void OnResourceExecuting(ResourceExecutingContext context)
+    private static FileExtensionContentTypeProvider Create()
     {
-        var limit = _blobs.MaxUploadSizeBytes;
-
-        // Se il Content-Length dichiarato supera già il limite, 413 nostro subito invece di aspettare
-        // che Kestrel tagli la request a metà con un errore generico dopo aver trasferito dei byte.
-        if (context.HttpContext.Request.ContentLength is { } declaredLength && declaredLength > limit + MultipartOverheadMargin)
-            throw new PayloadTooLargeException();
-
-        var feature = context.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
-        if (feature is not null && !feature.IsReadOnly)
-            feature.MaxRequestBodySize = limit + MultipartOverheadMargin;
+        var provider = new FileExtensionContentTypeProvider();
+        foreach (var format in ImageFormats.All)
+            foreach (var extension in format.Extensions)
+                provider.Mappings["." + extension] = format.ContentType;
+        return provider;
     }
 
-    /// <inheritdoc />
-    public void OnResourceExecuted(ResourceExecutedContext context) { }
+    /// <summary>Content-type dell'estensione (con o senza punto), <c>application/octet-stream</c> se sconosciuta.</summary>
+    public static string For(string extension) =>
+        Provider.TryGetContentType("f." + extension.TrimStart('.'), out var contentType) ? contentType : "application/octet-stream";
 }
 
 /// <summary>Registrazione DI del sottosistema blob del template.</summary>
 public static class BlobExtensions
 {
-    /// <summary>Registra lo storage file-based con <c>TryAddSingleton</c>: via di fuga, non obbligo — il caso comune resta <c>AppBlobStore</c>, registrato dopo in Program.cs e quindi vincente.</summary>
+    /// <summary>Registra la cache dei blob ridimensionati al volo (<c>GET /blob/{slug}?webopt=true</c>): dedicata, con un tetto in MB
+    /// (<see cref="MediaOptions.WebOptCacheMaxMb"/>) che la <c>IMemoryCache</c> condivisa non ha. Dove stanno i file lo decide il
+    /// Dominio, registrando il proprio <see cref="IBlobStore{TDetails}"/> per ogni controller dei caricamenti.</summary>
     public static IServiceCollection AddTemplateBlob(this IServiceCollection services)
     {
-        services.TryAddSingleton<FileBlobStore, FileBlobStore>();
-        services.AddScoped<DynamicUploadSizeLimitFilter>();
+        services.TryAddSingleton(sp => new BoundedByteCache(sp.GetRequiredService<IOptions<MediaOptions>>().Value.WebOptCacheMaxMb));
         return services;
     }
 }

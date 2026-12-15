@@ -14,7 +14,7 @@ const JSONLD = /<script\s+type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>\s
  *  `og:updated_time`, vedi {@link DATA_BUILD}), link canonico e
  *  hreflang, JSON-LD; `robots` a `noindex, nofollow` e `twitter:card` a `summary`. Titolo e `og:title` restano quelli
  *  del sito: il titolo dell'errore lo scrive `PageMetaService.setErrorMeta` nel browser. */
-export function headPaginaErrore(head: string): string {
+function headPaginaErrore(head: string): string {
     return head
         .replace(META_DA_TOGLIERE, '')
         .replace(DATA_BUILD, '<meta property="og:updated_time" content="" data-build="$1">')

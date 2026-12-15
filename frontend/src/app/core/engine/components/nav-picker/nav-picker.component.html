@@ -1,0 +1,37 @@
+<div class="dropdown nav-picker" [class.show]="open()">
+    <button #toggleEl type="button"
+            class="nav-link nav-dropdown-toggle nav-picker-toggle"
+            [attr.aria-label]="label() + ', ' + (current()?.label ?? value())"
+            [attr.aria-controls]="open() ? menuId : null"
+            [attr.aria-expanded]="open()"
+            (click)="toggle.emit()">
+        <span class="nav-dropdown-label">
+            @if (toggleIcon(); as icon) {
+            <i class="fa-solid me-1" [class]="icon" aria-hidden="true"></i>
+            <span [attr.lang]="current()?.lang ?? null">{{ current()?.label ?? value() }}</span>
+            } @else if (current()?.icon; as icon) {
+            <i class="fa-solid" [class]="icon" aria-hidden="true"></i>
+            }
+        </span>
+        <span class="nav-dropdown-caret" aria-hidden="true"></span>
+    </button>
+    <ul [id]="menuId" class="dropdown-menu nav-picker-menu list-unstyled" [attr.aria-label]="label()" [class.show]="open()">
+        @for (opzione of options(); track opzione.value) {
+        <li>
+            @if (opzione.value === value()) {
+            <span class="dropdown-item nav-picker-link nav-current-link active d-flex align-items-center gap-2" aria-current="true">
+                @if (opzione.icon) { <i class="fa-solid fa-fw" [class]="opzione.icon" aria-hidden="true"></i> }
+                <span class="flex-grow-1" [attr.lang]="opzione.lang ?? null">{{ opzione.label }}</span>
+                <i class="fa-solid fa-check ms-2" aria-hidden="true"></i>
+            </span>
+            } @else {
+            <button type="button" class="dropdown-item nav-picker-link d-flex align-items-center gap-2" [attr.lang]="opzione.lang ?? null"
+                    (click)="selected.emit(opzione.value)">
+                @if (opzione.icon) { <i class="fa-solid fa-fw" [class]="opzione.icon" aria-hidden="true"></i> }
+                <span>{{ opzione.label }}</span>
+            </button>
+            }
+        </li>
+        }
+    </ul>
+</div>

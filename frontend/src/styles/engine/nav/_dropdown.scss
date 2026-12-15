@@ -14,15 +14,22 @@
    'sospesa' — i valori qui sotto restano il fallback). */
 .navbar .dropdown-menu {
     margin-top: var(--space-1);
-    border-radius: var(--bs-border-radius-xl, 0.85rem);
+    border-radius: var(--bs-border-radius-xl);
     background-color: var(--tone-nav-bg);
     color: var(--tone-nav-color);
     border-color: var(--tone-nav-border-color);
-    box-shadow: var(--bs-box-shadow, 0 10px 24px rgba(0, 0, 0, 0.18)), 0 0 0 1px var(--tone-nav-border-color);
+    box-shadow: var(--bs-box-shadow), 0 0 0 1px var(--tone-nav-border-color);
 }
 
-/* .dropdown-item-text (testo statico non cliccabile, es. lo stato vuoto del notification-bell)
-   condivide con .dropdown-item lo stesso --bs-dropdown-link-color di Bootstrap: senza la stessa copertura resta scura anche su dropdown scuri. */
+/* Anello di focus nel pannello: il pannello ha il fondo della navbar, e `--tone-focus-color` è scelto contro la superficie di pagina
+   (sul brand scuro può scendere sotto i 3:1 di WCAG 1.4.11). Il colore del testo della navbar, garantito su quel fondo, come nel footer. */
+.navbar .dropdown-menu :focus-visible {
+    outline-color: var(--tone-nav-color);
+}
+
+/* .dropdown-item-text: nessun template dell'Engine la usa, resta per i menu del progetto (il menu utente, un dropdown
+   aggiunto alla navbar) che vogliono una riga di testo non cliccabile (un nome, una nota). Bootstrap le dà lo stesso
+   --bs-dropdown-link-color di .dropdown-item: senza la stessa copertura resterebbe scura anche su dropdown scuri. */
 .navbar .dropdown-item,
 .navbar .dropdown-item-text {
     position: relative;
@@ -83,8 +90,8 @@
 .navbar .dropdown.show > .nav-dropdown-toggle {
     font-weight: 700;
     text-decoration: underline;
-    text-decoration-thickness: 0.14rem;
-    text-underline-offset: 0.2rem;
+    text-decoration-thickness: var(--navSottolineatura);
+    text-underline-offset: var(--navSottolineaturaOffset);
     color: inherit;
 }
 
@@ -116,9 +123,9 @@
     to   { opacity: 1; transform: translateY(0); }
 }
 
-@media (min-width: #{lib.$bp-md}) {
+@include lib.da(lib.$bp-md) {
     .navbar .dropdown-menu.show {
-        animation: navDropdownEnter var(--movimentoPannello, 0.15s) ease both;
+        animation: navDropdownEnter var(--movimentoPannello) ease both;
     }
 
     /* Tetto d'altezza da NavDropdownComponent.updateMaxHeight() (spazio libero reale, non un vh
@@ -150,7 +157,7 @@
 
 /* ── Responsive ───────────────────────────────────────────────────── */
 
-@media (max-width: #{lib.$bp-md - 0.02px}) {
+@include lib.sotto(lib.$bp-md) {
     /* Scoped a #navbar-menu: il selettore lingua standalone (fuori da #navbar-menu quando non c'è
        altro da collassare) deve restare overlay assoluto, altrimenti da static diventerebbe un blocco che spinge giù la pagina invece di aprirsi sopra il contenuto. */
     #navbar-menu .dropdown {

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { Component, input } from '@angular/core';
 import { BaseToggleActionComponent } from '../base/base-toggle-action.component';
 import { ToggleIconComponent, type ToggleIconTone } from '../toggle-icon/toggle-icon.component';
 
@@ -16,7 +16,6 @@ import { ToggleIconComponent, type ToggleIconTone } from '../toggle-icon/toggle-
 @Component({
     selector: 'app-like-action',
     imports: [ToggleIconComponent],
-    changeDetection: ChangeDetectionStrategy.OnPush,
     templateUrl: '../base/base-toggle-action.component.html',
 })
 export class LikeActionComponent extends BaseToggleActionComponent {

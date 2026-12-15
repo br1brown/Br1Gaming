@@ -1,5 +1,5 @@
 import { createCanvas, loadImage } from '@napi-rs/canvas';
-import { ImgBuilderService } from '../services/img-builder.service';
+import { normalizeWhitespace, wrapText } from '../services/img-layout';
 import { paintOps, type DrawContext, type DrawOp, type MeasureFn } from '../services/img-draw';
 import { canvasFontFor, canvasMeasureFor, registerCanvasFonts } from './canvas-fonts';
 import { systemFontSource } from './system-font-paths';
@@ -85,7 +85,7 @@ export class PreviewBuilder {
     static readonly MIN_NOME = 30;
 
     /** Versione dell'impaginazione: entra nella chiave della cache, così un cambio di layout non resta nascosto dietro le
-     *  immagini già generate (5: impaginazioni ricavate dal design system, icona sopra il fondo). */
+     *  immagini già generate (6: impaginazioni ricavate dal design system, icona sopra il fondo). */
     static readonly LAYOUT_VERSION = 6;
 
     /** Il font del sito (`font.principale`, obbligatorio nel design system): anche il ripiego di ogni og:image per i
@@ -143,7 +143,7 @@ export class PreviewBuilder {
     /** Il testo come lo scrive la riga: maiuscolo di `font.stile.titoli` e trattini spaziati legati alla parola prima. */
     private static prepara(text: string, trasforma: OgStile['stileTitoli']['trasforma'] = null, lingua?: string): string {
         const lang = lingua || undefined;   // '' fa lanciare toLocaleUpperCase: senza lingua valgono le regole generiche
-        const t = ImgBuilderService.normalizeWhitespace(text);
+        const t = normalizeWhitespace(text);
         const trasformato = trasforma === 'uppercase' ? t.toLocaleUpperCase(lang)
             : trasforma === 'lowercase' ? t.toLocaleLowerCase(lang)
             : trasforma === 'capitalize' ? t.replace(/(^|[\s«“"'(\[¿¡-])(\p{L})/gu, (_, s: string, l: string) => s + l.toLocaleUpperCase(lang))
@@ -152,7 +152,7 @@ export class PreviewBuilder {
     }
 
     private static righe(text: string, maxW: number, size: number, measure: MeasureFn, bold: boolean, maxLines?: number): string[] {
-        return ImgBuilderService.wrapText(text, maxW, size, t => measure(t, size, bold), maxLines).map(r => r.replaceAll(LEGA, ' '));
+        return wrapText(text, maxW, size, t => measure(t, size, bold), maxLines).map(r => r.replaceAll(LEGA, ' '));
     }
 
     /** Il titolo più grande che sta in `maxW`×`maxH` entro `maxLines` righe, con una penalità per riga: a parità quasi di

@@ -1,7 +1,8 @@
 import { isDevMode, type Type } from '@angular/core';
 import type { PageType } from '../../site';
 import type { BreadcrumbContext, BreadcrumbItem } from './services/breadcrumb';
-import { applyPathParams } from './siteBuilder';
+import type { PageInfo } from './siteBuilder';
+import { applyPathParams } from './dynamic-params';
 import type { Identity } from './dto/identity.dto';
 import { FooterField, FooterFieldDeps, FooterEntry, FooterGroupChild, FooterItemKind, resolveFooterField } from './footer-content';
 import { hasText } from './identity-format';
@@ -27,6 +28,9 @@ export type NavLink = {
     authOnly?: boolean;
     /** Mostrata solo a chi ha almeno uno di questi ruoli (implica il login). Vale da sé per una pagina con `requiresRole`. */
     requiresRole?: readonly string[];
+    /** Elenchi di ruoli in più, uno per contenitore riservato sopra la pagina: serve almeno un ruolo di ciascuno
+     *  (`PageInfo.inheritedRoles`). Vale da sé per una pagina, anche con un `requiresRole` scelto nel menu. */
+    inheritedRoles?: readonly (readonly string[])[];
     /** Si aggiunge allo stile di default del contenitore, non lo sostituisce. */
     itemClass?: string;
 };
@@ -47,27 +51,39 @@ function roleList(value: string | readonly string[] | undefined): readonly strin
 }
 
 /** Vero se una voce può comparire a questa sessione: `authOnly` o `requiresRole` chiedono il login, `requiresRole`
- *  almeno uno dei ruoli (stessa regola di `roleGuard`, `utils/session-roles.ts`). Un `requiresRole` malformato non apre. */
-export function navItemVisible(item: { authOnly?: boolean; requiresRole?: readonly string[] }, loggedIn: boolean, roles: readonly string[]): boolean {
-    if ((item.authOnly || item.requiresRole !== undefined) && !loggedIn) return false;
-    if (item.requiresRole === undefined) return true;
-    const wanted = requiredRoles(item.requiresRole);
-    return wanted !== null && wanted.some(r => roles.includes(r));
+ *  almeno uno dei ruoli (stessa regola di `roleGuard`, `utils/session-roles.ts`), e così ogni elenco di `inheritedRoles`
+ *  (i contenitori sopra la pagina, che il router controlla a loro volta). Un elenco malformato non apre. */
+export function navItemVisible(
+    item: { authOnly?: boolean; requiresRole?: readonly string[]; inheritedRoles?: readonly (readonly string[])[] },
+    loggedIn: boolean,
+    roles: readonly string[],
+): boolean {
+    const levels = [...(item.inheritedRoles ?? []), ...(item.requiresRole === undefined ? [] : [item.requiresRole])];
+    if ((item.authOnly || levels.length > 0) && !loggedIn) return false;
+    return levels.every(level => {
+        const wanted = requiredRoles(level);
+        return wanted !== null && wanted.some(r => roles.includes(r));
+    });
 }
 
 /** Filtra ricorsivamente un albero `NavLink` per la sessione: spariscono le voci che chi legge non può aprire
  *  (login, ruoli: vedi `navItemVisible`), e un gruppo rimasto senza figli sparisce a sua volta. */
 export function filterNavByAuth(items: NavLink[], loggedIn: boolean, roles: readonly string[] = []): NavLink[] {
-    return items.reduce<NavLink[]>((visible, item) => {
-        if (!navItemVisible(item, loggedIn, roles)) return visible;
-        if (isNavGroup(item)) {
-            const children = filterNavByAuth(item.children, loggedIn, roles);
-            if (children.length === 0) return visible;
-            visible.push({ ...item, children });
+    return filterTree(items, isNavGroup, item => navItemVisible(item, loggedIn, roles));
+}
+
+/** Filtra ricorsivamente un albero (header o footer): spariscono i nodi che `visible` rifiuta, e un gruppo rimasto senza figli
+ *  sparisce a sua volta. Una regola sola per le due forme di albero. */
+function filterTree<T, G extends T & { children: T[] }>(items: readonly T[], isGroup: (item: T) => item is G, visible: (item: T) => boolean): T[] {
+    return items.reduce<T[]>((kept, item) => {
+        if (!visible(item)) return kept;
+        if (isGroup(item)) {
+            const children = filterTree(item.children, isGroup, visible);
+            if (children.length > 0) kept.push({ ...item, children });
         } else {
-            visible.push(item);
+            kept.push(item);
         }
-        return visible;
+        return kept;
     }, []);
 }
 
@@ -110,10 +126,7 @@ export type RawNavItem =
     | { kind: 'link'; label: string; path: string; authOnly?: boolean; requiresRole?: readonly string[]; params?: Record<string, string>; queryParams?: Record<string, string>; itemClass?: string }
     | { kind: 'group'; label: string; children: RawNavItem[]; authOnly?: boolean; requiresRole?: readonly string[]; itemClass?: string };
 
-const isRawGroup = (
-    item: RawNavItem
-): item is { kind: 'group'; label: string; children: RawNavItem[]; authOnly?: boolean; requiresRole?: readonly string[] } =>
-    item.kind === 'group';
+const isRawGroup = (item: RawNavItem): item is Extract<RawNavItem, { kind: 'group' }> => item.kind === 'group';
 
 /** Strumenti per popolare una sezione di navigazione (header/footer): addPage / addLink / addGroup. */
 export function createNavSectionBuilder(target: RawNavItem[]): NavSectionBuilder {
@@ -131,7 +144,25 @@ export function createNavSectionBuilder(target: RawNavItem[]): NavSectionBuilder
 /** Risolve un `PageType` in path/titolo/isExternal per una lingua — iniettata da chi chiama
  *  `resolveNavItems` (tipicamente `ContestoSito.getPageInfo`), per non legare questo modulo
  *  a `siteBuilder.ts`/`ContestoSito` più di quanto serva. */
-export type PageInfoLookup = (type: PageType, lang: string) => { title: string; titoloTesto?: boolean; path: string; isExternal: boolean; requiresAuth?: boolean; requiresRole?: readonly string[] } | null;
+export type PageInfoLookup = (type: PageType, lang: string) =>
+    (Pick<PageInfo, 'title' | 'path' | 'isExternal' | 'requiresAuth' | 'requiresRole' | 'inheritedRoles'> & { titoloTesto?: boolean }) | null;
+
+/** La voce di un `addPage` già trovata da `lookupPage`: header e footer la scrivono uguale. */
+function pageLink(item: Extract<RawNavItem, { kind: 'page' }>, entry: NonNullable<ReturnType<PageInfoLookup>>): NavLink {
+    const path = applyPathParams(entry.path, item.params, `addPage("${String(item.type)}")`);
+    return { label: item.label ?? entry.title, testo: !item.label && entry.titoloTesto, path, isExternal: entry.isExternal, queryParams: item.queryParams, authOnly: item.authOnly ?? entry.requiresAuth, requiresRole: item.requiresRole ?? entry.requiresRole, inheritedRoles: entry.inheritedRoles, itemClass: item.itemClass };
+}
+
+/** La voce di un `addLink`, per URL esterni: avvisa (dev) se il path non lo è — per una pagina interna, anche con etichetta
+ *  custom, si usa `addPage`. */
+function linkItem(item: Extract<RawNavItem, { kind: 'link' }>): NavLink {
+    const path = applyPathParams(item.path, item.params, `addLink("${item.label}")`);
+    const isExternal = path.startsWith('http://') || path.startsWith('https://');
+    if (!isExternal && isDevMode()) {
+        console.warn(`[ShellNav] addLink("${item.label}", "${item.path}") non è un URL esterno: usa addPage per una pagina interna del sito.`);
+    }
+    return { label: item.label, path, isExternal, queryParams: item.queryParams, authOnly: item.authOnly, requiresRole: item.requiresRole, itemClass: item.itemClass };
+}
 
 /**
  * Risolve gli item grezzi di navigazione in `NavLink` finali per una data lingua: i riferimenti
@@ -145,9 +176,7 @@ export function resolveNavItems(items: RawNavItem[], lookupPage: PageInfoLookup,
                 if (!entry && isDevMode()) {
                     console.warn(`[ShellNav] addPage("${String(item.type)}") non risolve a nessuna pagina registrata (disabilitata o mai dichiarata in pages): voce di navigazione esclusa.`);
                 }
-                if (!entry) return null;
-                const path = applyPathParams(entry.path, item.params, `addPage("${String(item.type)}")`);
-                return { label: item.label ?? entry.title, testo: !item.label && entry.titoloTesto, path, isExternal: entry.isExternal, queryParams: item.queryParams, authOnly: item.authOnly ?? entry.requiresAuth, requiresRole: item.requiresRole ?? entry.requiresRole, itemClass: item.itemClass };
+                return entry ? pageLink(item, entry) : null;
             }
             if (isRawGroup(item)) {
                 const children = resolveNavItems(item.children, lookupPage, lang);
@@ -156,14 +185,7 @@ export function resolveNavItems(items: RawNavItem[], lookupPage: PageInfoLookup,
                     ? { label: item.label, path: `#group:${item.label}`, isExternal: false, children, authOnly: item.authOnly, requiresRole: item.requiresRole, itemClass: item.itemClass }
                     : null;
             }
-            // addLink è per URL esterni: avvisa (dev) se il path non lo è — per una pagina interna,
-            // anche con etichetta custom, usa addPage.
-            const path = applyPathParams(item.path, item.params, `addLink("${item.label}")`);
-            const isExternal = path.startsWith('http://') || path.startsWith('https://');
-            if (!isExternal && isDevMode()) {
-                console.warn(`[ShellNav] addLink("${item.label}", "${item.path}") non è un URL esterno: usa addPage per una pagina interna del sito.`);
-            }
-            return { label: item.label, path, isExternal, queryParams: item.queryParams, authOnly: item.authOnly, requiresRole: item.requiresRole, itemClass: item.itemClass };
+            return linkItem(item);
         })
         .filter((item): item is NavLink => item !== null);
 }
@@ -177,26 +199,29 @@ const NAV_DEPTH_MAX = 5;  // livelli oltre questo: errore bloccante
 
 /** Valida la profondità di una sezione risolta: lancia oltre `NAV_DEPTH_MAX` livelli, avvisa (solo dev) da `NAV_DEPTH_WARN`. */
 export function validateNavDepth(items: NavLink[], section: 'header' | 'footer'): void {
+    validateDepth(items, item => (isNavGroup(item) ? item.children : null), item => item.label, section);
+}
+
+/** La regola di profondità per un albero qualunque (header o footer): `childrenOf` dà i figli di un gruppo, `null` per una foglia. */
+function validateDepth<T>(items: readonly T[], childrenOf: (node: T) => readonly T[] | null, labelOf: (node: T) => string, section: 'header' | 'footer'): void {
     // Profondità massima effettivamente raggiunta, per decidere l'avviso una sola volta.
     let maxDepth = 0;
-
-    const walk = (nodes: NavLink[], depth: number): void => {
+    const walk = (nodes: readonly T[], depth: number): void => {
         if (depth > maxDepth) maxDepth = depth;
         for (const node of nodes) {
-            if (isNavGroup(node)) {
-                // I figli di questo gruppo stanno a depth+1: oltre il quinto livello è bloccante.
-                if (depth + 1 > NAV_DEPTH_MAX) {
-                    throw new Error(
-                        `[ShellNav] Navigazione ${section}: superato il limite di ${NAV_DEPTH_MAX} livelli di ` +
-                        `profondità sul gruppo "${node.label}". Annidare oltre il quinto livello non è consentito: ` +
-                        `riduci la gerarchia.`
-                    );
-                }
-                walk(node.children, depth + 1);
+            const children = childrenOf(node);
+            if (!children) continue;
+            // I figli di questo gruppo stanno a depth+1: oltre il quinto livello è bloccante.
+            if (depth + 1 > NAV_DEPTH_MAX) {
+                throw new Error(
+                    `[ShellNav] Navigazione ${section}: superato il limite di ${NAV_DEPTH_MAX} livelli di ` +
+                    `profondità sul gruppo "${labelOf(node)}". Annidare oltre il quinto livello non è consentito: ` +
+                    `riduci la gerarchia.`
+                );
             }
+            walk(children, depth + 1);
         }
     };
-
     walk(items, 1);
 
     if (isDevMode() && maxDepth >= NAV_DEPTH_WARN) {
@@ -421,17 +446,10 @@ function resolveFooterLeaf(item: RawFooterLeaf, lookupPage: PageInfoLookup, iden
                 if (isDevMode()) console.warn(`[ShellNav] addPage("${String(item.type)}") non risolve a nessuna pagina registrata: voce di footer esclusa.`);
                 return [];
             }
-            const path = applyPathParams(entry.path, item.params, `addPage("${String(item.type)}")`);
-            return [{ kind: 'link', label: item.label ?? entry.title, testo: !item.label && entry.titoloTesto, path, isExternal: entry.isExternal, queryParams: item.queryParams, authOnly: item.authOnly ?? entry.requiresAuth, requiresRole: item.requiresRole ?? entry.requiresRole, itemClass: item.itemClass }];
+            return [{ kind: 'link', ...pageLink(item, entry) }];
         }
-        case 'link': {
-            const path = applyPathParams(item.path, item.params, `addLink("${item.label}")`);
-            const isExternal = path.startsWith('http://') || path.startsWith('https://');
-            if (!isExternal && isDevMode()) {
-                console.warn(`[ShellNav] addLink("${item.label}", "${item.path}") non è un URL esterno: usa addPage per una pagina interna del sito.`);
-            }
-            return [{ kind: 'link', label: item.label, path, isExternal, queryParams: item.queryParams, authOnly: item.authOnly, requiresRole: item.requiresRole, itemClass: item.itemClass }];
-        }
+        case 'link':
+            return [{ kind: 'link', ...linkItem(item) }];
     }
 }
 
@@ -467,22 +485,12 @@ export function footerLeafKey(entry: FooterGroupChild): string {
  *  segue la stessa sorte del gruppo che lo contiene. I campi Identity in sé non hanno `authOnly`
  *  (sono dati pubblici del sito, non contenuto riservato) e non vengono mai filtrati qui. */
 export function filterFooterByAuth(entries: FooterEntry[], loggedIn: boolean, roles: readonly string[] = []): FooterEntry[] {
-    return filterFooterChildrenByAuth(entries, loggedIn, roles) as FooterEntry[];
+    // I campi Identity non hanno `authOnly`/`requiresRole`: per `navItemVisible` sono sempre visibili.
+    const visible = (child: FooterGroupChild): boolean => navItemVisible('authOnly' in child || 'requiresRole' in child ? child : {}, loggedIn, roles);
+    return filterTree<FooterGroupChild, Extract<FooterGroupChild, { kind: 'group' }>>(entries, isFooterGroup, visible) as FooterEntry[];
 }
 
-function filterFooterChildrenByAuth(children: FooterGroupChild[], loggedIn: boolean, roles: readonly string[]): FooterGroupChild[] {
-    return children.reduce<FooterGroupChild[]>((visible, child) => {
-        if (!navItemVisible(child as { authOnly?: boolean; requiresRole?: readonly string[] }, loggedIn, roles)) return visible;
-        if (child.kind === 'group') {
-            const filteredChildren = filterFooterChildrenByAuth(child.children, loggedIn, roles);
-            if (filteredChildren.length === 0) return visible;
-            visible.push({ ...child, children: filteredChildren });
-        } else {
-            visible.push(child);
-        }
-        return visible;
-    }, []);
-}
+const isFooterGroup = (child: FooterGroupChild): child is Extract<FooterGroupChild, { kind: 'group' }> => child.kind === 'group';
 
 /** Soglie di larghezza/densità del footer, dalle linee guida UXPin su footer design (4-6 colonne,
  *  ~40-50 link prima di valutare un accordion/una sitemap dedicata): solo un promemoria dev-mode
@@ -508,25 +516,8 @@ function countFooterLeaves(children: readonly FooterGroupChild[]): number {
     return children.reduce((total, child) => total + (child.kind === 'group' ? countFooterLeaves(child.children) : 1), 0);
 }
 
-/** Stesso limite di profondità di `validateNavDepth` (`NAV_DEPTH_WARN`/`NAV_DEPTH_MAX`), applicato
- *  all'albero del footer: duplicato apposta invece di generalizzare `validateNavDepth`, per non
- *  costringere l'header (che non conosce `FooterGroupChild`) a dipendere dai tipi del footer. Il tipo
- *  `FooterGroupBuilder` ferma già a `tsc` un gruppo oltre il limite; qui resta per chi lo forza. */
+/** Stesso limite di profondità di `validateNavDepth` (`validateDepth`), sull'albero del footer. Il tipo `FooterGroupBuilder`
+ *  ferma già a `tsc` un gruppo oltre il limite; qui resta per chi lo forza. */
 export function validateFooterDepth(entries: FooterEntry[]): void {
-    let maxDepth = 0;
-    const walk = (nodes: readonly FooterGroupChild[], depth: number): void => {
-        if (depth > maxDepth) maxDepth = depth;
-        for (const node of nodes) {
-            if (node.kind === 'group') {
-                if (depth + 1 > NAV_DEPTH_MAX) {
-                    throw new Error(`[ShellNav] Navigazione footer: superato il limite di ${NAV_DEPTH_MAX} livelli di profondità sul gruppo "${node.label}". Annidare oltre il quinto livello non è consentito: riduci la gerarchia.`);
-                }
-                walk(node.children, depth + 1);
-            }
-        }
-    };
-    walk(entries, 1);
-    if (isDevMode() && maxDepth >= NAV_DEPTH_WARN) {
-        console.warn(`[ShellNav] Navigazione footer: profondità ${maxDepth} livelli (max consigliato: ${NAV_DEPTH_WARN - 1}). Aumentare la profondità della navigazione peggiora usabilità, accessibilità, facilità di navigazione e comprensione della struttura informativa. Valuta di appiattire la gerarchia.`);
-    }
+    validateDepth<FooterGroupChild>(entries, node => (node.kind === 'group' ? node.children : null), node => (node.kind === 'group' ? node.label : ''), 'footer');
 }

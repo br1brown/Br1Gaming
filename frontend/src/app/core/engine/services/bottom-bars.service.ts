@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { DOCUMENT, Injectable, inject } from '@angular/core';
 import { injectIsBrowser } from '../utils/platform';
 
 /**
@@ -10,6 +10,7 @@ import { injectIsBrowser } from '../utils/platform';
 @Injectable({ providedIn: 'root' })
 export class BottomBarsService {
     private readonly isBrowser = injectIsBrowser();
+    private readonly document = inject(DOCUMENT);
     private readonly heights = new Map<object, number>();
 
     /** Altezza attuale di una barra (0 se nascosta); `owner` è una chiave qualunque, la stessa per `remove`. */
@@ -26,7 +27,7 @@ export class BottomBarsService {
     private write(): void {
         if (!this.isBrowser) return;
         const total = [...this.heights.values()].reduce((sum, h) => sum + h, 0);
-        const style = document.documentElement.style;
+        const style = this.document.documentElement.style;
         if (total > 0) style.setProperty('--bottomBarOffset', `${total}px`);
         else style.removeProperty('--bottomBarOffset');
     }

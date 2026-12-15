@@ -1,12 +1,19 @@
 import type { ParamMap } from '@angular/router';
 import { ContestoSito, PageType } from '../../site';
 import { environment } from '../../../environments/environment';
+import { hasUnresolvedPathParam } from './dynamic-params';
 
 /** Il parametro della pagina di login con l'indirizzo a cui tornare dopo l'accesso. */
 export const PARAM_RETURN_URL = 'returnUrl';
 
 /** Il parametro con il `PageType` della pagina riservata che ha rimandato al login (messo da `authGuard`). */
 export const PARAM_RETURN_PAGE_TYPE = 'returnPageType';
+
+/** Il parametro col motivo per cui si è arrivati al login: con {@link REASON_AUTH} la pagina di login mostra l'avviso «serve l'accesso». */
+export const PARAM_REASON = 'reason';
+
+/** Valore di {@link PARAM_REASON}: una pagina riservata (o una sessione scaduta su una pagina riservata) ha rimandato al login. */
+export const REASON_AUTH = 'auth';
 
 /** Lunghezza massima del ritorno decodificato: codificato in base64url sono circa 5,4 kB, sotto gli 8 kB della riga di richiesta di nginx. */
 const MAX_RETURN_URL = 4000;
@@ -60,6 +67,16 @@ export function returnUrlParam(url: string, lang: string): string | undefined {
     return back ? encodeReturnUrl(back) : undefined;
 }
 
+/** La query del login per chi lascia `url` (una pagina riservata di tipo `pageType`): il ritorno, il `PageType` come ripiego e il
+ *  motivo. Una sola forma per `authGuard` e per la sessione scaduta. */
+export function loginQueryParams(url: string, lang: string, pageType: unknown): Record<string, string | undefined> {
+    return {
+        [PARAM_RETURN_URL]: returnUrlParam(url, lang),
+        [PARAM_RETURN_PAGE_TYPE]: typeof pageType === 'string' ? pageType : undefined,
+        [PARAM_REASON]: REASON_AUTH,
+    };
+}
+
 /** L'indirizzo del login nella lingua data per chi è su `here`: con `?returnUrl=` se `here` è un ritorno valido, senza se non lo è.
  *  Già sul login rende `here` com'è, col suo ritorno. `null` senza pagina di login. */
 export function loginUrlFrom(lang: string, here: string): string | null {
@@ -89,7 +106,7 @@ export function loginReturnTarget(params: ParamMap, lang: string, fallback: stri
     const raw = params.get(PARAM_RETURN_PAGE_TYPE);
     if (raw != null && (Object.values(PageType) as string[]).includes(raw)) {
         const path = ContestoSito.getPath(raw as PageType, lang);
-        if (path && !path.includes(':')) return path;
+        if (path && !hasUnresolvedPathParam(path)) return path;
     }
     return fallback;
 }

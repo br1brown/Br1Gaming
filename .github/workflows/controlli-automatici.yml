@@ -47,6 +47,7 @@ jobs:
       frontend: ${{ inputs.all && 'true' || steps.filter.outputs.frontend }}
       i18n: ${{ inputs.all && 'true' || steps.filter.outputs.i18n }}
       infra: ${{ inputs.all && 'true' || steps.filter.outputs.infra }}
+      scripts: ${{ inputs.all && 'true' || steps.filter.outputs.scripts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ !inputs.all }}
@@ -71,6 +72,8 @@ jobs:
               - "backend/data/identity.json"
               # i nomi dei ruoli, specchio di core/dto/session.dto.ts (ruoli-check.sh)
               - "backend/Models/Ruoli.cs"
+              # le larghezze di ?webopt, specchio di ALLOWED_WIDTHS in asset-config.ts (webopt-sizes-check.sh)
+              - "backend/Engine/Controllers/EngineBlobController.cs"
               - "scripts/test/**"
               - ".github/workflows/controlli-automatici.yml"
             i18n:
@@ -85,6 +88,12 @@ jobs:
               - "scripts/lib/**"
               - "scripts/test/**"
               - ".github/workflows/controlli-automatici.yml"
+            # ogni script di deploy, backup, test e setup: nessun altro job li esegue tutti
+            scripts:
+              - "scripts/**"
+              - "setup.mjs"
+              - "start-frontend-dev.sh"
+              - ".github/workflows/controlli-automatici.yml"
 
   backend:
     name: Backend — build e audit pacchetti
@@ -97,10 +106,11 @@ jobs:
           persist-credentials: false
           ref: ${{ inputs.ref }}
 
-      - name: Configura .NET 9
+      - name: Configura .NET (versione da global.json)
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "9.0.x"
+          # Come Node da .nvmrc: la versione la fissa global.json (Scaffold), un cambio di SDK si fa lì e basta.
+          global-json-file: global.json
 
       - name: Build (Release)
         run: dotnet build backend/backend.csproj --configuration Release
@@ -187,11 +197,17 @@ jobs:
       - name: Ruoli allineati fra backend e frontend
         run: bash scripts/test/ruoli-check.sh
 
+      - name: Larghezze webopt allineate fra backend e frontend
+        run: bash scripts/test/webopt-sizes-check.sh
+
       - name: Endpoint system-font (Vitest)
         run: bash scripts/test/system-font-check.sh
 
       - name: Invarianti SiteBuilder
         run: bash scripts/test/site-builder-check.sh
+
+      - name: Motore colore su ogni preset
+        run: bash scripts/test/color-check.sh
 
       - name: og:image su ogni preset
         run: bash scripts/test/og-check.sh
@@ -255,6 +271,35 @@ jobs:
       - name: Controlla simmetria chiavi di tutte le lingue
         run: bash scripts/test/i18n-check.sh
 
+  scripts:
+    name: Script — sintassi di bash e Node
+    runs-on: ubuntu-latest
+    needs: [changes]
+    if: needs.changes.outputs.scripts == 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
+
+      - name: Configura Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: ".nvmrc"
+
+      # Solo il parsing, nessuno script viene eseguito: un errore di sintassi in deploy.sh o backup.sh si vedrebbe
+      # altrimenti sul server, al primo deploy.
+      - name: Sintassi di ogni script (bash -n, node --check)
+        run: |
+          status=0
+          while IFS= read -r -d '' f; do
+            bash -n "$f" || status=1
+          done < <(find scripts start-frontend-dev.sh -name '*.sh' -print0)
+          while IFS= read -r -d '' f; do
+            node --check "$f" || status=1
+          done < <(find scripts setup.mjs \( -name '*.mjs' -o -name '*.cjs' \) -print0)
+          exit "$status"
+
   security-scan:
     name: Sicurezza — secret scanning (gitleaks)
     runs-on: ubuntu-latest
@@ -271,6 +316,9 @@ jobs:
           ref: ${{ inputs.ref }}
 
       - name: Secret scanning (gitleaks)
+        # `shell: bash` = `bash -eo pipefail`: senza pipefail l'esito della pipe è quello di `tee` (0)
+        # e un segreto trovato passerebbe per «nessun segreto».
+        shell: bash
         run: |
           source scripts/lib/gh-summary.sh
           GITLEAKS_LOG="$(mktemp)"
@@ -359,6 +407,9 @@ jobs:
 
       - name: Accessibilità live (temi chiaro/scuro, focus da tastiera, dialoghi)
         run: bash scripts/test/a11y-check.sh http://localhost:8088
+
+      - name: Prima visita senza consenso (nessuna richiesta a host dichiarati a consenso)
+        run: bash scripts/test/consent-network-check.sh http://localhost:8088
 
       - name: Butta giù
         if: always()

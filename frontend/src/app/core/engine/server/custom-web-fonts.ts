@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -6,6 +5,7 @@ import { Worker } from 'node:worker_threads';
 import { FONT_SUBSETS, type CustomFont, type FontSubset } from '../font-system';
 import { subsetSfnt, toSfnt } from './font-subset';
 import { faceMismatch, fontIdentity, readTables } from './sfnt-tables';
+import { contentFingerprint } from './asset-fingerprint';
 
 /** I font del progetto (`fonts/`) al browser in WOFF2, come i `SystemFont`.
  *
@@ -83,7 +83,7 @@ async function convert(path: string, face: CustomFont['faces'][number], label: s
     try { original = readFileSync(path); } catch { return null; }
 
     // L'impronta comprende le funzioni in più: cambiarle nel design system ritaglia, invece di servire la copia vecchia.
-    const hash = createHash('sha256').update(original).update(extraFeatures.join(',')).digest('hex').slice(0, 32);
+    const hash = contentFingerprint(Buffer.concat([original, Buffer.from(extraFeatures.join(','))]), 32);
     const cachedFile = (subset: FontSubset) => cacheDir ? join(cacheDir, `font-${hash}-${subset}.woff2`) : null;
     const out = new Map<FontSubset, Buffer>();
     try {

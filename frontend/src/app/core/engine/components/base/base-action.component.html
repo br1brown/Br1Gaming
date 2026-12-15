@@ -1,14 +1,18 @@
 <!-- Stesso schema per ogni bottone azione: .btn-touch (target di tocco, contenuto centrato),
-     glifo che diventa spinner durante il lavoro (BusyIconComponent), disabled + aria-busy nel mentre. -->
+     glifo che diventa spinner durante il lavoro (BusyIconComponent), aria-disabled + aria-busy nel mentre (mai
+     `disabled`: toglierebbe il focus da tastiera a chi ha appena premuto; il doppio click lo ferma `run()`). -->
 <button class="btn btn-outline-secondary btn-touch"
         type="button"
         [class.w-100]="fullWidth()"
-        [disabled]="loading()"
+        [class.active]="pressed()"
+        [class.pulse-live]="pressed()"
+        [class.disabled]="loading()"
+        [attr.aria-disabled]="loading() || null"
         [attr.aria-busy]="loading() || null"
         [attr.title]="showLabel() ? null : displayLabel()"
         [attr.aria-label]="showLabel() ? null : displayLabel()"
         (click)="onClick()">
-    <app-busy-icon [glyph]="glyph" [busy]="loading()" />
+    <app-busy-icon [glyph]="currentGlyph()" [busy]="loading()" />
     @if (showLabel()) {
         <span>{{ displayLabel() }}</span>
     }

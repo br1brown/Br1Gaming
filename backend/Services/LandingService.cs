@@ -3,7 +3,6 @@ using System.Text.RegularExpressions;
 using Backend.Engine;
 using Backend.Models;
 using Backend.Models.Configuration;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 
 namespace Backend.Services;
@@ -11,7 +10,7 @@ namespace Backend.Services;
 /// <summary>
 /// Pagina landing "EteroInAffitto": il contenuto vive in <c>data/landing-etero-in-affitto.json</c>,
 /// con le stringhe che diventano <c>{ "it": "…", "en": "…" }</c> quando si aggiunge una lingua. La
-/// risoluzione della lingua è quella dell'Engine (<see cref="FileUtils.LocalizedJsonDeserializer"/>, la
+/// risoluzione della lingua è quella dell'Engine (<see cref="LocalizedJson.Resolve{T}"/>, la
 /// stessa di <c>identity.json</c>): qui si legge, si deserializza nelle sezioni tipizzate e si controlla
 /// che il file sia coerente, così un errore di contenuto ferma subito invece di rompere la pagina.
 /// </summary>
@@ -24,17 +23,15 @@ public sealed partial class LandingService
     private static partial Regex FontAwesomeIcon();
 
     private readonly AcquirentiFeed _feed;
-    private readonly string _dataPath;
-    private readonly IMemoryCache _cache;
+    private readonly DataFileReader _files;
     private readonly HashSet<string> _supportedLanguages;
     private readonly string _defaultLanguage;
 
-    /// <summary>Inizializza il servizio con la cartella dati, la cache e le lingue configurate.</summary>
-    public LandingService(IWebHostEnvironment env, IOptions<LocalizationOptions> localizationOptions, IMemoryCache cache, AcquirentiFeed feed)
+    /// <summary>Inizializza il servizio con il lettore dei file di <c>data/</c> dell'Engine e le lingue configurate.</summary>
+    public LandingService(DataFileReader files, IOptions<LocalizationOptions> localizationOptions, AcquirentiFeed feed)
     {
         _feed = feed;
-        _cache = cache;
-        _dataPath = Path.Combine(env.ContentRootPath, "data");
+        _files = files;
         var loc = localizationOptions.Value;
         _supportedLanguages = new HashSet<string>(
             loc.SupportedLanguages.Select(l => CultureInfo.GetCultureInfo(l).TwoLetterISOLanguageName),
@@ -45,9 +42,8 @@ public sealed partial class LandingService
     /// <summary>La landing di EteroInAffitto nella lingua richiesta (ripiego sul default se manca).</summary>
     public async Task<LandingPageDto> GetEteroInAffittoAsync(string language, CancellationToken ct = default)
     {
-        var json = await FileUtils.ReadStaticFileAsync(EteroInAffittoFile, _dataPath, _cache, cancellationToken: ct);
-        var page = new FileUtils.LocalizedJsonDeserializer(_defaultLanguage)
-            .Deserialize<LandingPageDto>(json, language, _supportedLanguages);
+        var json = await _files.ReadAsync(EteroInAffittoFile, ct);
+        var page = LocalizedJson.Resolve<LandingPageDto>(json, language, _defaultLanguage, _supportedLanguages);
         Validate(page);
         return Expand(page);
     }

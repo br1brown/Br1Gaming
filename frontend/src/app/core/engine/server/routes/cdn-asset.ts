@@ -1,16 +1,14 @@
 import type { Request, Response } from 'express';
 import { extname, join, resolve, sep } from 'node:path';
-import { createHash } from 'node:crypto';
 import sharp from 'sharp';
-import { ContestoSito } from '../../../../site';
 import { ALLOWED_WIDTHS } from '../../asset-config';
-import { cacheDir } from '../server-paths';
+import { ensureCacheDir } from '../server-paths';
 import { resolveAssetPath } from '../asset-mapping';
 import { AssetHandler, cleanFileName, withExtension } from '../asset-handler';
-import { backendBlobStillPresent, blobIdValido, defaultBlobUrl, defaultBlobUrlRaw, fetchBackendImage } from '../backend-blob';
+import { BlobNotFound, fetchBlob, loadBlob, rememberMissingBlob, resolveBlobSource } from '../backend-blob';
 import { dropCachedImages, ensureCachedImage } from '../image-cache';
 import { contentFingerprint, fileFingerprint } from '../asset-fingerprint';
-import { fileExists } from '../fs-utils';
+import { sendBackendUnreachable, sendProblem } from '../problem';
 
 /** Tetto al tempo di decode/resize per singola richiesta: blinda contro file patologici/decode lenti
  *  (il cap sui pixel d'ingresso lo dà già `limitInputPixels` di default di Sharp, ~268MP). */
@@ -21,42 +19,9 @@ const SHARP_TIMEOUT = { seconds: 15 };
 const DERIVATIVE_VERSION = 2;
 
 
-/** Id di blob a cui il backend ha appena risposto «non c'è»: per un minuto non glieli si richiede.
- *  Limitata (le voci più vecchie escono per prime), così una raffica di id inventati non la gonfia. */
-const MISSING_TTL_MS = 60_000;
-const MISSING_MAX = 1000;
-const missingBlobs = new Map<string, number>();
-
-function isKnownMissing(id: string): boolean {
-    const expiresAt = missingBlobs.get(id);
-    if (expiresAt === undefined) return false;
-    if (expiresAt > Date.now()) return true;
-    missingBlobs.delete(id);
-    return false;
-}
-
-function rememberMissing(id: string): void {
-    missingBlobs.delete(id);
-    missingBlobs.set(id, Date.now() + MISSING_TTL_MS);
-    if (missingBlobs.size > MISSING_MAX) missingBlobs.delete(missingBlobs.keys().next().value!);
-}
-
-/** Indirizzo backend del blob `id`, se ha la forma giusta e non è già noto come assente. */
-function blobUrl(id: string): string | null {
-    const override = ContestoSito.config.blobUrl;
-    if (!blobIdValido(id, !!override) || isKnownMissing(id)) return null;
-    return override?.(id) ?? defaultBlobUrl(id);
-}
-
-/** Recupera dal backend il blob `id` all'indirizzo `url` (da {@link blobUrl}). */
-async function fetchBlobSource(id: string, url: string, clientIp: string | undefined): Promise<Buffer | null> {
-    const optimized = await fetchBackendImage(url, clientIp);
-    if (optimized.buffer) return optimized.buffer;
-    // Variante originale solo con la convenzione di serie (es. formato che `webopt` non ricodifica).
-    const raw = ContestoSito.config.blobUrl ? null : await fetchBackendImage(defaultBlobUrlRaw(id), clientIp);
-    if (raw?.buffer) return raw.buffer;
-    if (optimized.missing && (raw === null || raw.missing)) rememberMissing(id);
-    return null;
+/** Asset inesistente (né nel mapping né fra i blob del backend). */
+function notFound(res: Response): void {
+    sendProblem(res, 404, 'Immagine non trovata.');
 }
 
 /** Nome di file della risposta (`Content-Disposition: inline`): l'id chiesto, non il nome del file su disco. */
@@ -64,8 +29,16 @@ function assetFileName(id: string): string {
     return cleanFileName(id) || 'asset';
 }
 
-/** Blob sparito fra il controllo della copia in cache e la sua generazione. */
-class BlobNotFound extends Error { }
+/** Blob scaricato che Sharp non sa decodificare. */
+class UnreadableBlob extends Error { }
+
+/** `name` è una copia in cache dell'id `safeId`, di qualunque versione, larghezza e formato (forma di `cacheKey` sotto).
+ *  Confronto della forma intera: l'impronta non contiene `_`, quindi un id che ne contiene (`foo_v2_w1`) non si
+ *  scambia con le copie di un altro (`foo`). */
+function isCopyOf(name: string, safeId: string): boolean {
+    if (!name.startsWith(`${safeId}_v`)) return false;
+    return /^\d+_w\d+_[0-9a-f]+\.(?:avif|webp)$/.test(name.slice(safeId.length + 2));
+}
 
 /** Endpoint CDN Asset: risolve l'ID nel file sorgente, valida la larghezza contro la whitelist,
  *  serve (o genera al volo) una miniatura in cache — richieste concorrenti per la stessa chiave
@@ -80,22 +53,24 @@ class BlobNotFound extends Error { }
 export async function cdnAssetHandler(req: Request, res: Response): Promise<void> {
     try {
         const id = req.query['id'];
-        if (typeof id !== 'string' || !id) { res.status(400).send('Missing id'); return; }
+        if (typeof id !== 'string' || !id) { sendProblem(res, 400, 'Parametro id mancante.'); return; }
 
-        // Larghezza: il massimo consentito se omessa; un valore fuori whitelist si rifiuta prima di
+        // Larghezza: il massimo consentito se omessa, perché qui un URL senza `w` è quello che l'Engine scrive per l'immagine
+        // intera (`AssetService.getUrl` senza larghezza: il `src` di ripiego, un link all'immagine). Il backend, che risponde a
+        // client qualunque, ripiega invece sulla mediana (`DefaultWebOptSize`). Un valore fuori whitelist si rifiuta prima di
         // cercare la sorgente (nessuna chiamata al backend per una richiesta già sbagliata).
         let requestedWidth = parseInt(req.query['w'] as string);
         if (isNaN(requestedWidth)) {
             requestedWidth = Math.max(...ALLOWED_WIDTHS);
         } else if (!(ALLOWED_WIDTHS as readonly number[]).includes(requestedWidth)) {
-            res.status(400).send(`Invalid width. Allowed: ${ALLOWED_WIDTHS.join(', ')}`);
+            sendProblem(res, 400, `Larghezza non ammessa: ${ALLOWED_WIDTHS.join(', ')}.`);
             return;
         }
 
         // Mapping prima (fonte reale), blob del backend come ripiego (es. icona di brand dinamica).
         const absolutePath = await resolveAssetPath(id);
-        const url = absolutePath ? null : blobUrl(id);
-        if (!absolutePath && !url) { res.status(404).send('Asset not found'); return; }
+        const blob = absolutePath ? null : resolveBlobSource(id);
+        if (!absolutePath && !blob) { notFound(res); return; }
 
         // File locale non-immagine: serve diretto senza elaborazione, con la sua estensione. Un blob del backend
         // non ha un path fisico da servire tal quale — si tenta sempre la rasterizzazione sharp.
@@ -123,31 +98,29 @@ export async function cdnAssetHandler(req: Request, res: Response): Promise<void
         // per un blob (EngineBlobController dà uno slug nuovo a ogni sostituzione, lo slug non cambia mai
         // contenuto). Il browser rivalida comunque a ogni vista (`no-cache`): un blob cancellato non resta
         // nella sua cache.
-        const fingerprint = absolutePath ? await fileFingerprint(absolutePath) : contentFingerprint(Buffer.from(url!));
+        const fingerprint = absolutePath ? await fileFingerprint(absolutePath) : contentFingerprint(blob!.url);
 
         /** Chiave cache basata su ID, dimensione e impronta del sorgente: identifica univocamente la
          *  miniatura generata, e un sorgente cambiato non ritrova la copia di prima. L'id è del client (anche un
          *  GUID di blob, o ciò che `backend.blobUrl` accetta): nel nome del file entra solo se innocuo,
          *  altrimenti il suo hash, come fa og-preview. Un `../` nell'id non deve poter scrivere fuori da cacheDir. */
-        const safeId = /^[A-Za-z0-9._-]{1,128}$/.test(id) && !id.startsWith('.') ? id : createHash('sha1').update(id).digest('hex');
+        const safeId = /^[A-Za-z0-9._-]{1,128}$/.test(id) && !id.startsWith('.') ? id : contentFingerprint(id, 40);
         const cacheKey = `${safeId}_v${DERIVATIVE_VERSION}_w${finalWidth}_${fingerprint}.${format}`;
+        const cacheDir = ensureCacheDir();
         const cacheFile = join(cacheDir, cacheKey);
-        if (!resolve(cacheFile).startsWith(resolve(cacheDir) + sep)) { res.status(400).send('Invalid id'); return; }
+        if (!resolve(cacheFile).startsWith(resolve(cacheDir) + sep)) { sendProblem(res, 400, 'Id non valido.'); return; }
 
-        // Blob senza copia in cache: si scarica qui, fuori dagli slot dei job sharp, e un blob assente è un 404.
-        // Con la copia in cache si chiede al backend se il blob c'è ancora: uno cancellato smette di uscire
-        // (404) e le sue copie lasciano il disco.
+        // Un blob cancellato smette di uscire (404) e le sue copie, di ogni larghezza e formato, lasciano il disco.
         let source: string | Buffer | null = absolutePath;
-        if (url && await fileExists(cacheFile)) {
-            if (!(await backendBlobStillPresent(url, req.ip))) {
-                rememberMissing(id);
-                await dropCachedImages(`${safeId}_v`);
-                res.status(404).send('Asset not found');
+        if (blob) {
+            const loaded = await loadBlob(blob, cacheFile, req.ip);
+            if (loaded === 'unreachable') { sendBackendUnreachable(res); return; }
+            if (loaded === 'missing') {
+                await dropCachedImages(name => isCopyOf(name, safeId));
+                notFound(res);
                 return;
             }
-        } else if (url) {
-            source = await fetchBlobSource(id, url, req.ip);
-            if (!source) { res.status(404).send('Asset not found'); return; }
+            source = loaded.buffer;
         }
 
         /** Miniatura già in cache o in generazione: la si aspetta; altrimenti la si genera, ruotata
@@ -156,16 +129,35 @@ export async function cdnAssetHandler(req: Request, res: Response): Promise<void
         try {
             await ensureCachedImage(cacheFile, cacheKey, async (tmpFile) => {
                 // La copia può essere sparita dopo il controllo sopra (sweep): il blob si scarica ora.
-                source ??= await fetchBlobSource(id, url!, req.ip);
-                if (!source) throw new BlobNotFound();
-                await sharp(source, { autoOrient: true })
-                    .timeout(SHARP_TIMEOUT)
-                    .resize(finalWidth, null, { withoutEnlargement: true, fastShrinkOnLoad: true })
-                    .toFormat(format, { quality: format === 'avif' ? 55 : 80 })
-                    .toFile(tmpFile);
+                if (!source) {
+                    const loaded = await fetchBlob(blob!, req.ip);
+                    if (typeof loaded !== 'object') throw new BlobNotFound();
+                    source = loaded.buffer;
+                }
+                try {
+                    await sharp(source, { autoOrient: true })
+                        .timeout(SHARP_TIMEOUT)
+                        .resize(finalWidth, null, { withoutEnlargement: true, fastShrinkOnLoad: true })
+                        .toFormat(format, { quality: format === 'avif' ? 55 : 80 })
+                        .toFile(tmpFile);
+                } catch (err) {
+                    // Solo i byte di un blob, e non per un timeout (può essere solo il carico del momento).
+                    if (Buffer.isBuffer(source) && !/timeout/i.test(err instanceof Error ? err.message : String(err))) {
+                        console.warn('[Asset] blob %s non leggibile come immagine:', id, err);
+                        throw new UnreadableBlob();
+                    }
+                    throw err;
+                }
             });
         } catch (err) {
-            if (err instanceof BlobNotFound) { res.status(404).send('Asset not found'); return; }
+            if (err instanceof BlobNotFound) { notFound(res); return; }
+            if (err instanceof UnreadableBlob) {
+                // Un blob che Sharp non sa leggere (un file che non è un'immagine, servito come octet-stream) resta tale:
+                // per un minuto non lo si riscarica, e intanto è un 404 come un blob assente.
+                rememberMissingBlob(id);
+                notFound(res);
+                return;
+            }
             throw err;
         }
 
@@ -174,6 +166,6 @@ export async function cdnAssetHandler(req: Request, res: Response): Promise<void
         AssetHandler.serveImage(res, cacheFile, cacheKey, name);
     } catch (err) {
         console.error('[Asset Error]:', err);
-        res.status(500).send('Error processing asset');
+        if (!res.headersSent) sendProblem(res, 500, 'Elaborazione dell\'immagine non riuscita.', { noStore: true });
     }
 }

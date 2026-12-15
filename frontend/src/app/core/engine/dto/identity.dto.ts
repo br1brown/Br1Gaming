@@ -27,6 +27,16 @@ export interface CompanyDetails {
     albo?: string;
     capitaleSociale?: number;
     capitaleInteramenteVersato?: boolean;
+    /** Capitale effettivamente versato, quando non è interamente versato (art. 2250 c.c.). */
+    capitaleVersato?: number;
+    /** Autorità di vigilanza, per un'attività soggetta ad autorizzazione (D.Lgs. 70/2003 art. 7, lett. e). */
+    autoritaVigilanza?: string;
+    /** Titolo professionale, per una professione regolamentata (D.Lgs. 70/2003 art. 7, lett. f). */
+    titoloProfessionale?: string;
+    /** Stato che ha conferito il titolo professionale, codice ISO 3166-1 alpha-2. */
+    statoRilascio?: string;
+    /** Norme professionali e codici di condotta applicabili, e dove consultarli. */
+    normeProfessionali?: string;
     isSocioUnico?: boolean;
     inLiquidazione?: boolean;
     codiceSdi?: string;
@@ -102,3 +112,8 @@ export interface Identity {
      *  `@type`); l'Engine si tiene solo `@context` e `@id`. Validità a carico del progetto. */
     extra?: Record<string, unknown>;
 }
+
+/** `type` del ProblemDetails con cui `GET /identity` risponde 503 quando l'identità composta non ha una mail del titolare
+ *  (`contatti.email` o `contatti.pec`): lo stesso URI di `IdentityContactMissingException.TypeUri` nel backend. Lo riconoscono il server
+ *  SSR (non parte) e le pagine legali (503), distinguendolo da un backend semplicemente giù. */
+export const IDENTITY_CONTACT_MISSING_TYPE = 'urn:br1:identity-contact-missing';

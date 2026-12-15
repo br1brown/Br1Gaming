@@ -1,18 +1,13 @@
-using System.Globalization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.HttpOverrides;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Localization;
-using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
-using Backend;
+using Backend.Models;
 using Backend.Models.Configuration;
+using Backend.Services;
 
 namespace Backend.Security;
 
@@ -89,8 +84,8 @@ public static class SecurityExtensions
                     {
                         var services = context.HttpContext.RequestServices;
                         if (context.Principal is not null
-                            && (services.GetRequiredService<LoginRevocation>().IsRevoked(context.Principal)
-                                || await services.GetRequiredService<ISessionRevocation>().IsRevokedAsync(context.Principal, context.HttpContext.RequestAborted)))
+                            && await SessionRevocation.IsRevokedAsync(services.GetRequiredService<LoginRevocation>(),
+                                services.GetRequiredService<ISessionRevocation>(), context.Principal, context.HttpContext.RequestAborted))
                             context.Fail("Sessione revocata dopo l'emissione del token.");
                     }
                 };
@@ -105,6 +100,8 @@ public static class SecurityExtensions
             services.TryAddSingleton<ISessionRevocation, MemorySessionRevocation>();
             // Logout da un dispositivo: un login solo, sempre in memoria.
             services.TryAddSingleton<LoginRevocation>();
+            // Infrastruttura JWT: emissione, rinnovo e revoca dei token di login.
+            services.TryAddSingleton<AuthService>();
         }
 
         // ── AUTORIZZAZIONE ── Policy "RequireLogin", usata via [Authorize(Policy = "RequireLogin")].
@@ -112,8 +109,8 @@ public static class SecurityExtensions
         {
             var policyBuilder = new AuthorizationPolicyBuilder(
                 // Schema di partenza: API key (serve sempre).
-                // BaseController e AuthController usano [Authorize] senza policy,
-                // quindi si fermano qui: basta X-Api-Key valido.
+                // I controller con [Authorize] senza policy (la base EngineApiController)
+                // si fermano qui: basta X-Api-Key valido.
                 SecurityDefaults.ApiKeyAuthenticationScheme);
 
             if (security.LoginEnabled)
@@ -126,7 +123,7 @@ public static class SecurityExtensions
             policyBuilder.RequireClaim(SecurityDefaults.ApiKeyValidatedClaimType, "true");
             // Il token JWT deve avere il ruolo "Authenticated" (emesso da AuthService).
             // Se LoginEnabled e' false, nessun JWT handler esiste e questo requisito
-            // non puo' mai essere soddisfatto: ProtectedController resta inaccessibile.
+            // non puo' mai essere soddisfatto: ogni EngineProtectedController resta inaccessibile.
             policyBuilder.RequireRole(SecurityDefaults.AuthenticatedRole);
 
             options.AddPolicy(SecurityDefaults.RequireLoginPolicy, policyBuilder.Build());
@@ -150,11 +147,11 @@ public static class SecurityExtensions
                 else
                     policy.WithOrigins(security.CorsOrigins);
 
-				// Gli header consentiti sono quelli usati dal frontend.
-				// Retry-After e' esposto esplicitamente perche' il browser non puo' leggerlo
-				// senza WithExposedHeaders, anche se e' gia' presente nella risposta.
-				policy.AllowAnyMethod()
-                    .WithHeaders("Content-Type", "Authorization", SecurityDefaults.ApiKeyHeaderName, "Accept-Language", "X-Connection-Id")
+                // Gli header consentiti sono quelli usati dal frontend.
+                // Retry-After e' esposto esplicitamente perche' il browser non puo' leggerlo
+                // senza WithExposedHeaders, anche se e' gia' presente nella risposta.
+                policy.AllowAnyMethod()
+                    .WithHeaders("Content-Type", "Authorization", SecurityDefaults.ApiKeyHeaderName, "Accept-Language", SecurityDefaults.ConnectionIdHeaderName)
                     .WithExposedHeaders("Retry-After");
             });
         });
@@ -164,103 +161,41 @@ public static class SecurityExtensions
         var apiRateLimiting = security.ApiConfig.RateLimiting;
         services.AddRateLimiter(options =>
         {
-            // OnRejected scrive un ProblemDetails 429 con Retry-After. UseRequestLocalization non ha
-            // ancora eseguito qui, quindi la cultura si ricava da Accept-Language con RejectionCulture.
+            // OnRejected scrive lo stesso ProblemDetails 429 di TooManyRequestsException, con Retry-After. UseRequestLocalization non ha
+            // ancora eseguito qui: la lingua la ricava ProblemResponses da Accept-Language.
             options.OnRejected = async (context, _) =>
             {
-                var http = context.HttpContext;
-                http.Response.StatusCode = 429;
-
-                var hasRetryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfterSpan);
                 // Arrotondato per eccesso: richiedere prima della fine della finestra prenderebbe un altro 429.
-                var retryAfterSeconds = (int)Math.Ceiling(retryAfterSpan.TotalSeconds);
-                if (hasRetryAfter)
-                    http.Response.Headers.RetryAfter = retryAfterSeconds.ToString(CultureInfo.InvariantCulture);
-
-                CultureInfo.CurrentUICulture = RejectionCulture(http);
-
-                var localizer = http.RequestServices.GetRequiredService<IStringLocalizer<SharedResource>>();
-                var detail = hasRetryAfter
-                    ? localizer["error_too_many_requests_timed", retryAfterSeconds].Value
-                    : localizer["error_too_many_requests"].Value;
-
-                var problemDetailsSvc = http.RequestServices.GetRequiredService<IProblemDetailsService>();
-                await problemDetailsSvc.TryWriteAsync(new ProblemDetailsContext
-                {
-                    HttpContext = http,
-                    ProblemDetails = new ProblemDetails { Status = 429, Detail = detail }
-                });
+                int? retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfterSpan)
+                    ? (int)Math.Ceiling(retryAfterSpan.TotalSeconds)
+                    : null;
+                await ProblemResponses.WriteAsync(context.HttpContext, new TooManyRequestsException(retryAfter));
             };
 
             // Globale, partizionato per IP. Alto abbastanza per una SPA con prefetch, basso
             // abbastanza per bloccare script automatici e crawler — soglia in ApiConfig.RateLimiting.Global.
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-            {
-                // RemoteIpAddress e' gia' l'IP del visitatore: UseForwardedHeaders lo ha preso da
-                // X-Forwarded-For quando la richiesta arriva dal Node SSR o da un proxy locale.
-                var partitionKey = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-
-                // ApiConfig.RateLimiting.Enabled = false: nessun conteggio, la richiesta passa sempre.
-                // Le policy restano registrate ([EnableRateLimiting("login")] risolve comunque),
-                // solo senza effetto pratico — un WAF/reverse proxy a monte può già occuparsene.
-                if (!apiRateLimiting.Enabled)
-                    return RateLimitPartition.GetNoLimiter(partitionKey);
-
-                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = apiRateLimiting.Global.PermitLimit,
-                    Window = TimeSpan.FromSeconds(apiRateLimiting.Global.WindowSeconds),
-                    QueueLimit = 0  // Rifiuta subito, non accodare.
-                });
-            });
+                FixedWindowByIp(context, apiRateLimiting, apiRateLimiting.Global));
 
             // Dedicata a POST /auth/login, applicata via [EnableRateLimiting("login")] su
             // AuthController.Login: soglia più stretta (ApiConfig.RateLimiting.Login) per rendere
             // impraticabile il brute force sulle credenziali.
             options.AddPolicy(SecurityDefaults.LoginRateLimitPolicy, context =>
-            {
-                var partitionKey = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-                if (!apiRateLimiting.Enabled)
-                    return RateLimitPartition.GetNoLimiter(partitionKey);
-
-                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = apiRateLimiting.Login.PermitLimit,
-                    Window = TimeSpan.FromSeconds(apiRateLimiting.Login.WindowSeconds),
-                    QueueLimit = 0
-                });
-            });
+                FixedWindowByIp(context, apiRateLimiting, apiRateLimiting.Login));
 
             // Dedicata a GET /notifications/stream: ogni stream tiene la connessione aperta per ore, quindi
             // conta quanti ne sono aperti insieme per IP (ApiConfig.RateLimiting.StreamConnections), non quanti al minuto.
             options.AddPolicy(SecurityDefaults.NotificationStreamRateLimitPolicy, context =>
-            {
-                var partitionKey = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-                if (!apiRateLimiting.Enabled)
-                    return RateLimitPartition.GetNoLimiter(partitionKey);
-
-                return RateLimitPartition.GetConcurrencyLimiter(partitionKey, _ => new ConcurrencyLimiterOptions
+                ByIp(context, apiRateLimiting, ip => RateLimitPartition.GetConcurrencyLimiter(ip, _ => new ConcurrencyLimiterOptions
                 {
                     PermitLimit = apiRateLimiting.StreamConnections,
                     QueueLimit = 0
-                });
-            });
+                })));
 
             // Dedicata a POST /diagnostics/ui-fault: anonima e raggiungibile da chiunque passi dal proxy, e ogni
-            // segnalazione diventa un messaggio nel canale degli alert. 10 al minuto per IP bastano a un browser con un bug vero.
+            // segnalazione diventa un messaggio nel canale degli alert (ApiConfig.RateLimiting.ClientErrors, 10 al minuto di serie).
             options.AddPolicy(SecurityDefaults.ClientErrorRateLimitPolicy, context =>
-            {
-                var partitionKey = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-                if (!apiRateLimiting.Enabled)
-                    return RateLimitPartition.GetNoLimiter(partitionKey);
-
-                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = 10,
-                    Window = TimeSpan.FromMinutes(1),
-                    QueueLimit = 0
-                });
-            });
+                FixedWindowByIp(context, apiRateLimiting, apiRateLimiting.ClientErrors));
 
             // Punto di estensione: un progetto che vuole andare oltre le soglie sopra (partizionare
             // per utente, un algoritmo diverso, policy proprie) riceve le stesse options e può
@@ -279,58 +214,24 @@ public static class SecurityExtensions
         return services;
     }
 
-    /// <summary>Reti private (RFC 1918, ULA) che possono contenere una rete Docker: una rete di un'interfaccia fuori da
-    /// queste (un IP pubblico, es. un container in rete host) non è mai fidata.</summary>
-    private static readonly IPNetwork[] PrivateRanges =
-    [
-        new(System.Net.IPAddress.Parse("10.0.0.0"), 8),
-        new(System.Net.IPAddress.Parse("172.16.0.0"), 12),
-        new(System.Net.IPAddress.Parse("192.168.0.0"), 16),
-        new(System.Net.IPAddress.Parse("fc00::"), 7),
-    ];
-
-    /// <summary>Reti private delle interfacce del container (senza loopback) da cui accettare X-Forwarded-*, e i loro
-    /// gateway. Un gateway che il sistema non riporta si deduce come primo indirizzo della rete IPv4, la convenzione di
-    /// Docker: meglio escludere un indirizzo in più che fidarsi di un gateway non visto.</summary>
-    private static (List<IPNetwork> Networks, List<System.Net.IPAddress> Gateways) ContainerNetworks()
+    /// <summary>Partizione per IP del client: <c>RemoteIpAddress</c> è già l'IP del visitatore (UseForwardedHeaders lo ha preso da
+    /// X-Forwarded-For quando la richiesta arriva dal Node SSR o da un proxy locale). Con <c>RateLimiting.Enabled = false</c> nessun
+    /// conteggio: le policy restano registrate (<c>[EnableRateLimiting("login")]</c> risolve comunque), solo senza effetto — un
+    /// WAF/reverse proxy a monte può già occuparsene.</summary>
+    private static RateLimitPartition<string> ByIp(HttpContext context, RateLimitingOptions limits, Func<string, RateLimitPartition<string>> limiter)
     {
-        var networks = new List<IPNetwork>();
-        var gateways = new List<System.Net.IPAddress>();
-        foreach (var nic in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
-        {
-            if (nic.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up
-                || nic.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
-                continue;
-            var props = nic.GetIPProperties();
-            foreach (var addr in props.UnicastAddresses)
-            {
-                if (addr.Address.IsIPv6LinkLocal) continue;
-                var prefix = addr.PrefixLength;
-                var bytes = addr.Address.GetAddressBytes();
-                for (var i = 0; i < bytes.Length; i++)
-                {
-                    var bits = Math.Clamp(prefix - i * 8, 0, 8);
-                    bytes[i] &= (byte)(0xFF << (8 - bits));
-                }
-                var network = new IPNetwork(new System.Net.IPAddress(bytes), prefix);
-                if (!PrivateRanges.Any(r => r.Contains(network.Prefix) && r.PrefixLength <= prefix)) continue;
-                networks.Add(network);
-                if (addr.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && prefix < 31)
-                {
-                    var first = (byte[])bytes.Clone();
-                    first[^1] |= 1;
-                    gateways.Add(new System.Net.IPAddress(first));
-                }
-            }
-            gateways.AddRange(props.GatewayAddresses.Select(g => g.Address)
-                .Where(a => !a.Equals(System.Net.IPAddress.Any) && !a.Equals(System.Net.IPAddress.IPv6Any)));
-        }
-        return (networks, gateways.Select(Normalize).Distinct().ToList());
+        var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return limits.Enabled ? limiter(ip) : RateLimitPartition.GetNoLimiter(ip);
     }
 
-    /// <summary>Indirizzo confrontabile: IPv4 mappato in IPv6 riportato a IPv4, scope IPv6 tolto.</summary>
-    private static System.Net.IPAddress Normalize(System.Net.IPAddress address) =>
-        address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : new System.Net.IPAddress(address.GetAddressBytes());
+    /// <summary>Finestra fissa per IP con la soglia <paramref name="window"/>; oltre si rifiuta subito, senza accodare.</summary>
+    private static RateLimitPartition<string> FixedWindowByIp(HttpContext context, RateLimitingOptions limits, FixedWindowLimitOptions window) =>
+        ByIp(context, limits, ip => RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = window.PermitLimit,
+            Window = TimeSpan.FromSeconds(window.WindowSeconds),
+            QueueLimit = 0
+        }));
 
     /// <summary>Aggiunge alla pipeline HTTP i middleware di sicurezza del template, nell'ordine fisso.</summary>
     public static WebApplication UseTemplateSecurity(
@@ -341,54 +242,21 @@ public static class SecurityExtensions
         // Correlazione end-to-end con l'SSR Node.
         app.Use(async (context, next) =>
         {
-            var incoming = context.Request.Headers["X-Request-Id"].ToString();
+            var incoming = context.Request.Headers[SecurityDefaults.RequestIdHeaderName].ToString();
             if (!string.IsNullOrEmpty(incoming) && IsValidRequestId(incoming))
                 context.TraceIdentifier = incoming;
 
             // In OnStarting: UseExceptionHandler svuota gli header prima di scrivere l'errore, e l'id serve proprio lì.
             context.Response.OnStarting(() =>
             {
-                context.Response.Headers["X-Request-Id"] = context.TraceIdentifier;
+                context.Response.Headers[SecurityDefaults.RequestIdHeaderName] = context.TraceIdentifier;
                 return Task.CompletedTask;
             });
             await next();
         });
 
-        // X-Forwarded-For/Proto letti sempre, ma solo dalla rete del container: il browser passa dal Node SSR dello
-        // stesso progetto, che li riscrive con un solo IP già risolto (il visitatore), e senza leggerli il rate limiter
-        // metterebbe tutti in un bucket solo, quello del container frontend. Un altro progetto sulla stessa macchina sta
-        // su un'altra rete Docker e non è fidato. Il gateway della rete (da cui arriva chi passa per una porta pubblicata
-        // con il proxy userland, es. un nginx dell'host verso 127.0.0.1) è fidato solo con BehindProxy: senza un proxy
-        // davanti, da lì arriverebbe anche un client esterno del backend pubblico, che potrebbe falsificare l'header.
-        var fwdOptions = new ForwardedHeadersOptions
-        {
-            ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
-            ForwardLimit = 1
-        };
-        fwdOptions.KnownNetworks.Clear();
-        fwdOptions.KnownProxies.Clear();
-        fwdOptions.KnownProxies.Add(System.Net.IPAddress.Loopback);
-        fwdOptions.KnownProxies.Add(System.Net.IPAddress.IPv6Loopback);
-        var (networks, gateways) = ContainerNetworks();
-        foreach (var network in networks) fwdOptions.KnownNetworks.Add(network);
-        app.Logger.LogInformation("Forwarded headers fidati dalle reti {Reti}; gateway {Gateway}",
-            string.Join(", ", networks.Select(n => $"{n.Prefix}/{n.PrefixLength}")),
-            (security.BehindProxy ? "fidati (BehindProxy): " : "esclusi: ") + string.Join(", ", gateways));
-        if (!security.BehindProxy && gateways.Count > 0)
-        {
-            // Il gateway sta dentro la rete fidata: senza un proxy davanti i suoi X-Forwarded-* si tolgono prima di leggerli.
-            app.Use(async (context, next) =>
-            {
-                var remote = context.Connection.RemoteIpAddress;
-                if (remote is not null && gateways.Contains(Normalize(remote)))
-                {
-                    context.Request.Headers.Remove("X-Forwarded-For");
-                    context.Request.Headers.Remove("X-Forwarded-Proto");
-                }
-                await next();
-            });
-        }
-        app.UseForwardedHeaders(fwdOptions);
+        // X-Forwarded-For/Proto: solo dalla rete del container (il Node SSR), dal gateway solo con BehindProxy. Vedi ForwardedHeadersSetup.
+        app.UseTemplateForwardedHeaders(security);
 
         // CORS prima del rate limiter: i preflight OPTIONS che il browser
         // manda automaticamente prima di ogni richiesta cross-origin vengono
@@ -442,29 +310,6 @@ public static class SecurityExtensions
             app.UseHsts();
 
         return app;
-    }
-
-    /// <summary>Lingua del messaggio 429: la prima di Accept-Language, in ordine di <c>q</c>, fra le culture supportate
-    /// (anche per prefisso, <c>en-GB</c> → <c>en</c>), altrimenti la default. Mai una cultura costruita dall'header.</summary>
-    private static CultureInfo RejectionCulture(HttpContext http)
-    {
-        var localization = http.RequestServices.GetRequiredService<IOptions<RequestLocalizationOptions>>().Value;
-        var supported = localization.SupportedUICultures ?? [];
-        var requested = http.Request.GetTypedHeaders().AcceptLanguage
-            .Where(v => v.Quality is null or > 0)
-            .OrderByDescending(v => v.Quality ?? 1);
-        foreach (var tag in requested)
-        {
-            var value = tag.Value.Value;
-            if (string.IsNullOrEmpty(value))
-                continue;
-            var match = supported.FirstOrDefault(c =>
-                string.Equals(c.Name, value, StringComparison.OrdinalIgnoreCase)
-                || value.StartsWith(c.Name + "-", StringComparison.OrdinalIgnoreCase));
-            if (match is not null)
-                return match;
-        }
-        return localization.DefaultRequestCulture.UICulture;
     }
 
     /// <summary>Gli host per cui HSTS non si emette, come le esclusioni di serie di <c>UseHsts</c>.</summary>

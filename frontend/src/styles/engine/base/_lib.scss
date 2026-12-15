@@ -13,6 +13,21 @@ $bp-lg: 992px;
 $bp-xl: 1200px;
 $bp-xxl: 1400px;
 
+/// Media query sotto un breakpoint (`@include lib.sotto(lib.$bp-md) { … }`), come `media-breakpoint-down` di Bootstrap:
+/// lo 0.02px tolto evita che a esattamente $bp valgano insieme `sotto` e `da` (zoom e schermi a densità frazionaria).
+@mixin sotto($bp) {
+    @media (max-width: #{$bp - 0.02px}) {
+        @content;
+    }
+}
+
+/// Media query da un breakpoint in su (`@include lib.da(lib.$bp-md) { … }`), come `media-breakpoint-up` di Bootstrap.
+@mixin da($bp) {
+    @media (min-width: $bp) {
+        @content;
+    }
+}
+
 /// `map.get` per le chiavi di generated/_theme.scss (scritte da theme-scss.ts): una chiave assente
 /// ferma la compilazione invece di tornare null e lasciar ricadere in silenzio il default di Bootstrap.
 @function required($map, $key) {

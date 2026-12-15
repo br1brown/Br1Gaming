@@ -28,7 +28,7 @@ public static class OptionsValidationExtensions
     }
 
     /// <summary>Valida subito le opzioni registrate da <see cref="AddEngineOptionsValidation"/>, prima del lavoro di avvio
-    /// (migrazioni, sweep): <c>ValidateOnStart</c> arriverebbe solo all'avvio dell'host, dopo quel lavoro.</summary>
+    /// del progetto (es. le sue migrazioni): <c>ValidateOnStart</c> arriverebbe solo all'avvio dell'host, dopo quel lavoro.</summary>
     public static void ValidateEngineOptions(this IServiceProvider services)
     {
         // Leggere Value esegue i validatori registrati: un valore fuori limite lancia OptionsValidationException.

@@ -9,7 +9,9 @@
                 <span class="ms-auto d-flex align-items-center gap-2 fw-normal">
                     @if (todayRow(); as t) {
                         <!-- Stato del GIORNO (non "aperto adesso": l'ora reale dipenderebbe dal fuso del
-                             visitatore, insensata da confrontare). "Oggi aperto/chiuso"; le fasce nel corpo. -->
+                             visitatore, insensata da confrontare). "Oggi aperto/chiuso"; le fasce nel corpo.
+                             Anche il giorno è quello del visitatore: l'identità non dichiara un fuso dell'attività,
+                             quindi da un altro continente, a cavallo della mezzanotte, può essere il giorno dopo o prima. -->
                         <span class="text-nowrap">
                             @if (t.ranges.length) {
                                 <i class="fa-solid fa-door-open me-1" aria-hidden="true"></i>{{ 'oggiApertoOrariAzienda' | translate }}

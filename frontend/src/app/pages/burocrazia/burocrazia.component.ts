@@ -136,7 +136,7 @@ export class BurocraziaComponent extends PageBaseComponent<void> implements OnDe
         this.resizeObs?.disconnect();
         this.game?.dispose();
         this.game = createBurocraziaGame(canvas, stage, {
-            t: (k, ...a) => this.translate.t(k, ...a),
+            t: (k, ...a) => this.translate.translate(k, ...a),
             assetUrl: id => this.asset.getUrl(id),
             onClock: (text, tone, hourDeg, minDeg) => { this.clockText.set(text); this.clockTone.set(tone); this.hourDeg.set(hourDeg); this.minDeg.set(minDeg); },
             onFlash: () => { this.clockFlash.set(true); clearTimeout(this.flashTimer); this.flashTimer = setTimeout(() => this.clockFlash.set(false), 520); },

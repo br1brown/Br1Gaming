@@ -34,14 +34,14 @@ export const ContestoSito = buildSite({
     // Br1Gaming non ha un'identità societaria registrata, quindi ToS/Note Legali/Accessibility restano
     // commentate, non cancellate — pronte se in futuro cambia lo status del progetto. Cookie serve
     // comunque (cookie tecnici di salvataggio partite, vedi
-    // cookie-registry.ts); Privacy per lo stesso motivo (dati trattati anche senza un'entità registrata
+    // consent-registry.ts); Privacy per lo stesso motivo (dati trattati anche senza un'entità registrata
     // dietro). ToS rivendicherebbe la proprietà dei contenuti per un'entità che non esiste; Note Legali
     // è l'identificazione di un prestatore di servizi commerciale (D.Lgs 70/2003) che qui non si
     // applica; Accessibility riguarda PA/e-commerce/soglie di fatturato, fuori scope per un progetto
-    // personale.
+    // personale. La data di ultimo aggiornamento la calcola il server dal testo composto.
     legal: {
-        privacy: { page: PageType.PrivacyPolicy, updated: new Date('2026-09-24') },
-        cookie: { page: PageType.CookiePolicy, updated: new Date('2026-08-20') },
+        privacy: PageType.PrivacyPolicy,
+        cookie: PageType.CookiePolicy,
         // termsOfService: { page: PageType.TermsOfService },
         // legalNotice: { page: PageType.LegalNotice },
         // accessibility: { page: PageType.AccessibilityStatement },

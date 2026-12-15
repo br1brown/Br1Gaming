@@ -1,30 +1,33 @@
-import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { ContestoSito } from '../../../site';
-import { computePaletteCached, siteOverrides, type PaletteTokens } from '../color-system';
+import { paletteDi, type PaletteTokens } from '../color-system';
 import { derivaOg, type OgStile } from '../og-derivato';
 import type { Aspetto } from '../design-system-presets';
 import { calcContrastRatio, rgbToHex } from '../utils/color';
 import { resolveAssetPath } from './asset-mapping';
-import { fileFingerprint } from './asset-fingerprint';
+import { contentFingerprint, fileFingerprint } from './asset-fingerprint';
 import { customFontFacePath } from './font-paths';
 import { PreviewBuilder } from './preview-builder';
 
 /** La palette del sito: deterministica dal design system, calcolata una volta al caricamento del modulo. */
-export const sitePalette: PaletteTokens = computePaletteCached(
-    ContestoSito.config.colorTema, siteOverrides(), ContestoSito.config.aspetto.tono.visibili);
+const sitePalette: PaletteTokens = paletteDi();
 
 const stili = new Map<string, OgStile>();
 
-/** L'aspetto di un ruolo per l'og:image (`ogRuoli` di `site.ts`); un ruolo sconosciuto (un URL vecchio) vale `default`. */
+/** La chiave di `ogRuoli` (`site.ts`) per il ruolo di una pagina: un ruolo sconosciuto (un URL vecchio) vale `default`.
+ *  Chiave unica per aspetto, stile e hash: un ruolo dà sempre lo stesso aspetto in tutti e tre. */
+function chiaveRuolo(ruolo?: string): string {
+    return ruolo && Object.hasOwn(ContestoSito.config.ogRuoli, ruolo) ? ruolo : 'default';
+}
+
+/** L'aspetto di un ruolo per l'og:image; senza `default` in `ogRuoli`, quello del sito. */
 export function aspettoOg(ruolo: string | undefined): Aspetto {
-    const { ogRuoli } = ContestoSito.config;
-    return (ruolo && Object.hasOwn(ogRuoli, ruolo) ? ogRuoli[ruolo] : ogRuoli['default']) ?? ContestoSito.config.aspetto;
+    return ContestoSito.config.ogRuoli[chiaveRuolo(ruolo)] ?? ContestoSito.config.aspetto;
 }
 
 /** L'aspetto dell'og:image ricavato dal design system, per il ruolo della pagina. */
 export function stileOg(ruolo?: string): OgStile {
-    const chiave = ruolo && Object.hasOwn(ContestoSito.config.ogRuoli, ruolo) ? ruolo : 'default';
+    const chiave = chiaveRuolo(ruolo);
     let stile = stili.get(chiave);
     if (!stile) stili.set(chiave, stile = derivaOg(aspettoOg(chiave), sitePalette));
     return stile;
@@ -36,6 +39,9 @@ export const IMAGE_PREVIEW_VERSION = 5;
 
 /** Impronte dei file che cambiano l'aspetto senza un nuovo build: l'icona del sito e i file dei font del progetto. */
 let impronte: Record<string, string | null> = {};
+
+/** Stato delle impronte: l'hash si tiene in memoria solo quando ci sono, così un `d` calcolato prima non resta per sempre. */
+let impronteDa: 'mai' | 'in-corso' | 'pronte' = 'mai';
 
 /** Calcola le impronte: un'icona o un font sostituiti cambiano `d`, quindi l'URL dell'og:image. Il server di produzione
  *  la attende prima di ascoltare, così nessuna pagina riceve un `d` calcolato senza impronte. Non rilancia: se fallisce
@@ -60,16 +66,13 @@ export async function preparaOgDesign(): Promise<void> {
     }
 }
 
-/** Stato delle impronte: l'hash si tiene in memoria solo quando ci sono, così un `d` calcolato prima non resta per sempre. */
-let impronteDa: 'mai' | 'in-corso' | 'pronte' = 'mai';
-
 const hashCache = new Map<string, string>();
 
 /** `d` del payload: l'impronta di ciò che decide l'aspetto delle og:image di un ruolo (l'uscita di `derivaOg`, i tipi, il nome
  *  del sito, le versioni delle impaginazioni, le impronte dei file). Si hashano le uscite e non gli ingressi del design system,
  *  così cambia anche quando cambiano le regole o il motore colore. */
 export function ogDesignHash(ruolo?: string): string {
-    const chiave = ruolo && Object.hasOwn(ContestoSito.config.ogRuoli, ruolo) ? ruolo : 'default';
+    const chiave = chiaveRuolo(ruolo);
     const pronto = hashCache.get(chiave);
     if (pronto) return pronto;
     // Fuori dal server di produzione (`ng serve`) nessuno le ha avviate: si calcolano alla prima richiesta, e le pagine
@@ -81,7 +84,7 @@ export function ogDesignHash(ruolo?: string): string {
         stile: stileOg(chiave), tipo: aspetto.og.tipo, fondo: aspetto.og.fondo, appName,
         layout: PreviewBuilder.LAYOUT_VERSION, foto: IMAGE_PREVIEW_VERSION, impronte,
     };
-    const hash = createHash('sha1').update(stabile(dati)).digest('hex').slice(0, 10);
+    const hash = contentFingerprint(stabile(dati), 10);
     if (impronteDa === 'pronte') hashCache.set(chiave, hash);
     return hash;
 }

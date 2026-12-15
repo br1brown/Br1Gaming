@@ -2,9 +2,10 @@ import { DestroyRef, Injectable, effect, inject, untracked } from '@angular/core
 import { Router } from '@angular/router';
 import { ContestoSito, type PageType } from '../../../site';
 import { environment } from '../../../../environments/environment';
-import { SessionStateService } from './session-state.service';
+import { MAX_TIMEOUT_MS, SessionStateService } from './session-state.service';
 import { SessionRefreshService } from './session-refresh.service';
-import { returnUrlParam } from '../login-return';
+import { loginQueryParams } from '../login-return';
+import { leafRoute } from '../routing';
 import { NotificationService } from './notification.service';
 import { TranslateService } from './translate.service';
 import { injectIsBrowser } from '../utils/platform';
@@ -19,7 +20,7 @@ const AVVISO_PRIMA_MS = 2 * 60 * 1000;
 @Injectable({ providedIn: 'root' })
 export class SessionExpiryNoticeService {
     private readonly isBrowser = injectIsBrowser();
-    private readonly token = inject(SessionStateService);
+    private readonly sessionState = inject(SessionStateService);
     private readonly notify = inject(NotificationService);
     private readonly translate = inject(TranslateService);
     private readonly router = inject(Router);
@@ -27,11 +28,13 @@ export class SessionExpiryNoticeService {
     private avvisoTimer: ReturnType<typeof setTimeout> | null = null;
     /** Ultima scadenza vista: distingue "scaduto" (arrivata) da "logout" (tolto prima). */
     private ultimaScadenza: number | null = null;
+    /** Chiude l'avviso «Resta connesso» ancora aperto quando la sessione finisce (logout, scadenza, revoca). */
+    private avvisoAperto: AbortController | null = null;
 
     constructor() {
         if (!this.isBrowser) return;
         effect(() => {
-            const expiresAt = this.token.expiresAt();
+            const expiresAt = this.sessionState.expiresAt();
             untracked(() => this.onScadenzaCambiata(expiresAt));
         });
         inject(DestroyRef).onDestroy(() => this.clearTimer());
@@ -40,9 +43,11 @@ export class SessionExpiryNoticeService {
     private onScadenzaCambiata(expiresAt: number | null): void {
         this.clearTimer();
         if (expiresAt === null) {
+            this.avvisoAperto?.abort();
+            this.avvisoAperto = null;
             // Finita per scadenza, o perché il server ha respinto il token: per l'utente è lo stesso caso.
             const finita = this.ultimaScadenza !== null
-                && (Date.now() >= this.ultimaScadenza - 1000 || this.token.rejected);
+                && (Date.now() >= this.ultimaScadenza - 1000 || this.sessionState.rejected);
             this.ultimaScadenza = null;
             if (finita) this.onScaduta();
             return;
@@ -52,12 +57,17 @@ export class SessionExpiryNoticeService {
         // Vita residua troppo corta per un avviso sensato: niente, si va diretti alla scadenza.
         if (traQuanto < 5000) return;
         this.avvisoTimer = setTimeout(() => {
-            if (this.token.expiresAt() !== expiresAt) return;   // sessione cambiata nel frattempo
+            if (this.sessionState.expiresAt() !== expiresAt) return;   // sessione cambiata nel frattempo
+            this.avvisoAperto?.abort();
+            this.avvisoAperto = new AbortController();
             this.notify.toast(this.translate.translate('sessioneScadeTraAvviso', Math.round(AVVISO_PRIMA_MS / 60000)), 'warning', {
-                durationMs: null,   // resta finché l'utente non sceglie: alla scadenza lo sostituisce l'avviso di scadenza
+                durationMs: null,   // resta finché l'utente non sceglie, o finché la sessione non finisce (poi, se scaduta, l'avviso di scadenza)
+                signal: this.avvisoAperto.signal,
+                // Prolungare dev'essere un'azione semplice anche da tastiera (WCAG 2.2.1): il focus va sul bottone, e torna dov'era alla chiusura.
+                focusAction: true,
                 action: { text: this.translate.translate('sessioneProlunga'), keepOpen: true, run: () => this.prolunga() },
             });
-        }, Math.min(traQuanto, 2147483647));
+        }, Math.min(traQuanto, MAX_TIMEOUT_MS));
     }
 
     /** `true` chiude l'avviso; un messaggio lo aggiorna lasciandolo aperto per consentire un nuovo tentativo. */
@@ -68,7 +78,7 @@ export class SessionExpiryNoticeService {
             return true;
         }
         if (esito === 'limit') {
-            this.notify.toast(this.translate.translate('sessioneNonProlungabile'), 'warning', { durationMs: 8000 });
+            this.notify.toast(this.translate.translate('sessioneNonProlungabile'), 'warning');   // la durata di un avviso: il tempo di leggerlo
             return true;
         }
         return this.translate.translate('sessioneProlungaErrore');
@@ -78,15 +88,14 @@ export class SessionExpiryNoticeService {
         this.notify.toast(this.translate.translate('sessioneScadutaAvviso'), 'warning');
         // Pagina riservata (lei o un contenitore sopra di lei, come li marca routing.ts): lo stesso redirect del guard,
         // così il login riporta qui.
-        let route = this.router.routerState.snapshot.root;
-        while (route.firstChild) route = route.firstChild;
+        const route = leafRoute(this.router.routerState.snapshot);
         if (!route.pathFromRoot.some(r => r.data['requiresAuth'] === true)) return;
         const pageType = route.data['pageType'] as PageType | undefined;
         const loginPage = ContestoSito.config.loginPage;
         if (loginPage == null) return;
         const lang = (route.data['lang'] as string | undefined) ?? environment.defaultLang;
         const path = ContestoSito.getPath(loginPage, lang);
-        if (path) void this.router.navigate([path], { queryParams: { returnUrl: returnUrlParam(this.router.url, lang), returnPageType: pageType, reason: 'auth' } });
+        if (path) void this.router.navigate([path], { queryParams: loginQueryParams(this.router.url, lang, pageType) });
     }
 
     private clearTimer(): void {

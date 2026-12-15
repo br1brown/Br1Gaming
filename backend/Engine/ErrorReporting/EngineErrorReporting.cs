@@ -11,6 +11,9 @@ namespace Backend.Diagnostics;
 /// </summary>
 internal sealed class EngineErrorReporting : IErrorReportingService
 {
+    /// <summary>Caratteri di stack trace inviati al webhook.</summary>
+    private const int MaxStackTraceLength = 4000;
+
     private readonly HttpClient _http;
     private readonly ErrorReportingOptions _options;
     private readonly bool _enabled;
@@ -22,7 +25,7 @@ internal sealed class EngineErrorReporting : IErrorReportingService
     {
         _http = http;
         _options = options.Value;
-        _enabled = features.Value.ErrorReporting && _options.IsConfigured;
+        _enabled = features.Value.ErrorReportingEnabled;
         _logger = logger;
         // Letto una volta sola: project.name non cambia a runtime. Serve a distinguere la
         // provenienza quando più progetti sulla stessa VPS puntano allo STESSO webhook (es. un solo
@@ -42,16 +45,16 @@ internal sealed class EngineErrorReporting : IErrorReportingService
 
         try
         {
-            // Stack trace troncato: un payload troppo grande rischia di essere scartato da webhook
-            // con limiti di dimensione (es. Slack/Discord dietro un proxy di formattazione).
+            // Stack trace troncato, qui e solo qui per entrambe le fonti: un payload troppo grande rischia di essere scartato da
+            // webhook con limiti di dimensione (es. Slack/Discord dietro un proxy di formattazione).
             var stackTrace = report.StackTrace;
-            if (stackTrace is { Length: > 4000 })
-                stackTrace = stackTrace[..4000] + "\n… (troncato)";
+            if (stackTrace is { Length: > MaxStackTraceLength })
+                stackTrace = stackTrace[..MaxStackTraceLength] + "\n… (troncato)";
 
             var payload = new
             {
                 project = _projectName,
-                source = report.Source,
+                source = report.Source == ErrorSource.Client ? "client" : "server",
                 message = report.Message,
                 exceptionType = report.ExceptionType,
                 statusCode = report.StatusCode,

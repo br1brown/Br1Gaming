@@ -1,32 +1,32 @@
 <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" class="text-start" autocomplete="on" novalidate>
 
     <div class="form-floating mb-3">
-        <input id="login-username"
+        <input [id]="fieldId + '-username'"
                type="text"
                class="form-control"
                formControlName="username"
                autocomplete="username"
                placeholder="Username"
                required
-               appFieldError="login-username-error" />
-        <label for="login-username">{{ 'loginUsernameLabel' | translate }}</label>
+               [appFieldError]="fieldId + '-username-error'" />
+        <label [for]="fieldId + '-username'">{{ 'loginUsernameLabel' | translate }}</label>
 
-        <app-field-error id="login-username-error" [control]="loginForm.controls.username" [messages]="{ required: 'loginUsernameObbligatorio' }" />
+        <app-field-error [id]="fieldId + '-username-error'" [control]="loginForm.controls.username" [messages]="{ required: 'loginUsernameObbligatorio' }" />
     </div>
 
     <div class="form-floating mb-3">
-        <input id="login-password"
+        <input [id]="fieldId + '-password'"
                type="password"
                class="form-control"
                formControlName="password"
                autocomplete="current-password"
                placeholder="Password"
                required
-               appFieldError="login-password-error" />
-        <label for="login-password">{{ 'loginPasswordLabel' | translate }}</label>
+               [appFieldError]="fieldId + '-password-error'" />
+        <label [for]="fieldId + '-password'">{{ 'loginPasswordLabel' | translate }}</label>
 
-        <app-field-error id="login-password-error" [control]="loginForm.controls.password"
-                         [messages]="{ required: 'loginPasswordObbligatoria', minlength: 'loginPasswordMinLength' }" />
+        <app-field-error [id]="fieldId + '-password-error'" [control]="loginForm.controls.password"
+                         [messages]="{ required: 'loginPasswordObbligatoria' }" />
     </div>
 
     @if (errorMessage(); as msg) {
@@ -43,4 +43,7 @@
         <app-busy-icon [busy]="isLoading()" />
         {{ (isLoading() ? 'loginCaricamento' : 'loginAzione') | translate }}
     </button>
+    @if (reservedLogin) {
+    <p class="form-text mt-3 mb-0">{{ 'loginRiservatoNota' | translate }}</p>
+    }
 </form>

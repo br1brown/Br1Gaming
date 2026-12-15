@@ -43,11 +43,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Configura .NET 9
+      - name: Configura .NET (versione da global.json)
         if: matrix.language == 'csharp'
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "9.0.x"
+          # Come Node da .nvmrc: la versione la fissa global.json (Scaffold), un cambio di SDK si fa lì e basta.
+          global-json-file: global.json
 
       - name: Inizializza CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5

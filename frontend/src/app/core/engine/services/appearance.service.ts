@@ -1,8 +1,9 @@
-import { DestroyRef, Injectable, Signal, WritableSignal, computed, inject, signal, DOCUMENT } from '@angular/core';
+import { Injectable, Signal, computed, effect, inject, signal, DOCUMENT } from '@angular/core';
 import { ContestoSito } from '../../../site';
 import { tonoFisso } from '../design-system-presets';
 import { CookieConsentService } from './cookie-consent.service';
 import { injectIsBrowser } from '../utils/platform';
+import { injectMediaQuery } from '../utils/breakpoints';
 import { getFillTextColor, prefersDarkText, rgbToHex } from '../utils/color';
 
 /** Il tono scelto da chi legge (`tono.sito: 'scelta'`): chiaro, scuro, o quello del dispositivo. */
@@ -18,9 +19,10 @@ export class AppearanceService {
     private readonly isBrowser = injectIsBrowser();
     private readonly consent = inject(CookieConsentService);
 
-    /** Il design system accende l'effetto di sfondo animato (`smoke.enable`)? Se `false` non c'è niente da fermare: un controllo di pausa
-     *  (una voce nelle impostazioni) non ha senso e non va mostrato. `<app-motion-toggle>` lo sa e non compare da solo. */
-    readonly smokeAvailable: boolean = ContestoSito.config.aspetto.smoke.enable;
+    /** Il design system accende l'effetto di sfondo animato (`smoke`, e almeno un ruolo lo mostra) e si muove (non `movimento: 'fermo'`)?
+     *  Se `false` non c'è niente da fermare: un controllo di pausa (una voce nelle impostazioni) non ha senso e non va mostrato.
+     *  `<app-motion-toggle>` lo sa e non compare da solo. */
+    readonly smokeAvailable: boolean = ContestoSito.config.aspetto.smoke.enable && ContestoSito.config.aspetto.smoke.animato;
     private readonly _smokePaused = signal(false);
     /** L'utente ha messo in pausa l'effetto di sfondo (WCAG 2.2.2: un movimento che parte da solo e dura più di 5 secondi si può fermare).
      *  Ricordato sul dispositivo; lo `SmokeEffectComponent` lo ascolta. Non cambia l'HTML, solo l'animazione: nessun effetto sull'idratazione. */
@@ -34,9 +36,9 @@ export class AppearanceService {
     }
 
     /** Colore brand (`colori.brand` del design system). */
-    readonly colorTema: Signal<string> = signal(ContestoSito.config.colorTema).asReadonly();
+    readonly colorTema: Signal<string> = signal(ContestoSito.config.aspetto.colori.brand).asReadonly();
     /** Testo leggibile su `colorTema`: lo stesso di `--tone-tema-color`. */
-    readonly colorTemaText: Signal<'#000000' | '#ffffff'> = signal(getFillTextColor(ContestoSito.config.colorTema)).asReadonly();
+    readonly colorTemaText: Signal<'#000000' | '#ffffff'> = signal(getFillTextColor(ContestoSito.config.aspetto.colori.brand)).asReadonly();
     /** Primary come fill (`--bs-primary`) nel tono delle immagini generate. In SSR il brand. */
     readonly colorPrimary: Signal<string> = computed(() => this.coloreArtefatti('--bs-primary'));
     /** Testo leggibile su `colorPrimary`: lo stesso di `--tone-primary-color`. */
@@ -51,20 +53,23 @@ export class AppearanceService {
 
     // `tono.sito` 'light' o 'dark' del design system: sito intero fissato su un tono, mai riletto dall'OS.
     private readonly _forcedThemeTone = tonoFisso(ContestoSito.config.aspetto.tono.sito);
-    // SSR: tono forzato o naturale del brand (prefers-color-scheme non disponibile). Nel browser lo
-    // corregge subito il costruttore, come già fa theme-init.js prima del primo paint.
-    private readonly _themeTone: WritableSignal<'light' | 'dark'> = signal(this._forcedThemeTone ?? (prefersDarkText(ContestoSito.config.colorTema) ? 'light' : 'dark'));
-    /** Il tono mostrato: quello scelto da chi legge (`sceltaTono`), o quello del dispositivo (`prefers-color-scheme`, segue i
-     *  suoi cambi senza ricaricare), o quello forzato dal design system. Riflesso come `data-bs-theme` su `<html>`. */
-    readonly themeTone: Signal<'light' | 'dark'> = this._themeTone.asReadonly();
-
     /** Chi legge può scegliere il tono (`tono.sito: 'scelta'` del design system): la navbar mostra il selettore. */
     readonly sceltaTonoDisponibile: boolean = ContestoSito.config.aspetto.tono.sito === 'scelta';
     private readonly _sceltaTono = signal<SceltaTono>('auto');
     /** La scelta di chi legge: `'light'`, `'dark'` o `'auto'` (quello del dispositivo, anche senza `tono.sito: 'scelta'`). In SSR sempre `'auto'`. */
     readonly sceltaTono: Signal<SceltaTono> = this._sceltaTono.asReadonly();
-    /** Il tono del dispositivo, ultimo letto; `null` in SSR e con un tono forzato. */
-    private deviceDark: boolean | null = null;
+    /** Il dispositivo è in tono scuro (`prefers-color-scheme`); sempre `false` in SSR. */
+    private readonly deviceDark = injectMediaQuery('(prefers-color-scheme: dark)');
+
+    /** Il tono mostrato: quello scelto da chi legge (`sceltaTono`), o quello del dispositivo (`prefers-color-scheme`, segue i
+     *  suoi cambi senza ricaricare), o quello forzato dal design system. Riflesso come `data-bs-theme` su `<html>`.
+     *  In SSR (dove il dispositivo non si conosce) il tono naturale del brand; nel browser theme-init.js lo corregge già prima del primo paint. */
+    readonly themeTone: Signal<'light' | 'dark'> = computed(() => {
+        if (this._forcedThemeTone) return this._forcedThemeTone;
+        if (!this.isBrowser) return prefersDarkText(ContestoSito.config.aspetto.colori.brand) ? 'light' : 'dark';
+        const scelta = this._sceltaTono();
+        return scelta !== 'auto' ? scelta : this.deviceDark() ? 'dark' : 'light';
+    });
 
     constructor() {
         if (this.isBrowser && this.smokeAvailable) this._smokePaused.set(this.consent.get('smokePaused') === true);
@@ -73,15 +78,8 @@ export class AppearanceService {
             const salvata = this.consent.get('tonoScelto');
             if (salvata === 'light' || salvata === 'dark') this._sceltaTono.set(salvata);
         }
-        const query = window.matchMedia('(prefers-color-scheme: dark)');
-        this.deviceDark = query.matches;
-        this.applyTone();
-        const onChange = (e: MediaQueryListEvent): void => {
-            this.deviceDark = e.matches;
-            this.applyTone();
-        };
-        query.addEventListener('change', onChange);
-        inject(DestroyRef).onDestroy(() => query.removeEventListener('change', onChange));
+        // Con un tono forzato l'attributo lo scrive già l'SSR e non cambia mai: nessun effetto.
+        effect(() => this.applyTone(this.themeTone(), this._sceltaTono()));
     }
 
     /** Cambia il tono scelto da chi legge e lo ricorda sul dispositivo (`'auto'` dimentica la scelta). Senza `tono.sito: 'scelta'` non fa niente. */
@@ -90,14 +88,10 @@ export class AppearanceService {
         this._sceltaTono.set(scelta);
         if (scelta === 'auto') this.consent.remove('tonoScelto');
         else this.consent.set('tonoScelto', scelta);
-        this.applyTone();
     }
 
     /** Il tono da mostrare (scelta, poi dispositivo) su `<html>` e nel colore della barra del browser. */
-    private applyTone(): void {
-        const scelta = this._sceltaTono();
-        const tone = scelta !== 'auto' ? scelta : this.deviceDark ? 'dark' : 'light';
-        this._themeTone.set(tone);
+    private applyTone(tone: 'light' | 'dark', scelta: SceltaTono): void {
         // Il CSS del tema è compilato per [data-bs-theme]: l'attributo è l'unico interruttore.
         this.document.documentElement.setAttribute('data-bs-theme', tone);
         if (!this.sceltaTonoDisponibile) return;
@@ -120,7 +114,7 @@ export class AppearanceService {
     /** Un colore del tema compilato, letto nel tono delle immagini generate; in SSR, o se la variabile non c'è, il brand.
      *  Il browser lo risolve come `color` della sonda, quindi sempre `rgb(…)`, in qualunque forma il CSS lo scriva. */
     private coloreArtefatti(variabile: string): string {
-        const brand = ContestoSito.config.colorTema;
+        const brand = ContestoSito.config.aspetto.colori.brand;
         if (!this.isBrowser) return brand;
         const sonda = this.document.createElement('span');
         sonda.hidden = true;

@@ -181,6 +181,8 @@ jobs:
       # identico a quello che docker-compose.release.yml si aspetta → dopo il load compose le
       # trova in locale e non fa alcun pull.
       - name: Esporta immagini come asset (docker save)
+        # pipefail: un `docker save` fallito non deve lasciare un .tar.gz troncato con l'esito di `gzip`.
+        shell: bash
         run: |
           docker pull "${IMAGE_FRONTEND}:${VERSION}"
           docker pull "${IMAGE_BACKEND}:${VERSION}"
@@ -208,11 +210,10 @@ jobs:
           # Lo script sta in scripts/ nel repo, ma nel bundle lo mettiamo alla radice così sulla
           # VPS si lancia con ./deploy-release.sh (la libreria resta in scripts/lib/, come attesa).
           cp scripts/deploy-release.sh "${BUNDLE_DIR}/"
-          cp scripts/lib/br1-config.sh "${BUNDLE_DIR}/scripts/lib/"
-          # File di progetto che il compose monta e la doc dà per presenti sulla VPS: senza l'override CSP
-          # del progetto il deploy ne crea uno vuoto ({}), senza backup.sh il backup non esisterebbe.
+          cp scripts/lib/br1-config.sh scripts/lib/br1-config.mjs scripts/lib/log.sh "${BUNDLE_DIR}/scripts/lib/"
+          # File che la doc dà per presenti sulla VPS: senza backup.sh il backup non esisterebbe. Le estensioni
+          # CSP del progetto (frontend/security-headers.override.json, CONSENT_MAP) sono già nell'immagine del frontend.
           cp scripts/backup.sh hosting-info.example.json "${BUNDLE_DIR}/"
-          [ -f security-headers.override.json ] && cp security-headers.override.json "${BUNDLE_DIR}/"
           # Font del progetto: il compose monta ./fonts nel frontend (font del design system per nome di file).
           [ -d fonts ] && cp -r fonts "${BUNDLE_DIR}/"
           # Fissa nel bundle il tag e le immagini di QUESTA release, così sulla VPS basta

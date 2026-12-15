@@ -95,6 +95,9 @@ export class ShellNavService {
 
     constructor() {
         if (injectIsBrowser()) {
+            // Non `injectHydrated()` (che segue il primo `afterNextRender`): il guscio si compone in modo asincrono (catalogo,
+            // identità), e il suo HTML va idratato con la chiave da ospite. `whenStable` aspetta che l'app sia stabile, cioè
+            // idratazione e compiti in sospeso finiti: solo allora la chiave può cambiare senza una discrepanza col server.
             void inject(ApplicationRef).whenStable().then(() => this.sessionVisible.set(true));
         }
     }
