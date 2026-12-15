@@ -11,9 +11,10 @@ Provato a 280 e 320 px, anche coi caratteri al 150% e la spaziatura del testo di
 - **Pannello del consenso.** Interruttore o badge «Necessari» accanto al titolo della categoria, descrizione sotto a tutta larghezza. Prima il badge stava accanto all'intero blocco e, sul telefono, lasciava alla descrizione mezza riga, con le parole spezzate a metà («memorizzazion-e»). Se titolo e controllo non entrano affiancati (testo ingrandito), il controllo scende sotto il titolo.
 - **Fornitori nella barra dei cookie.** La barra nomina i fornitori terzi finché il loro elenco resta entro 100 caratteri (circa due righe di telefono); oltre, dice solo quanti sono: «Alcuni sono di 6 terze parti, elencate nella cookie policy». Conta la lunghezza del testo, non il numero dei nomi: due nomi lunghi pesano quanto cinque corti. Con tutti per esteso, su un telefono la barra superava l'altezza dello schermo e i bottoni finivano sotto la piega. Chi sono lo dicono la Cookie Policy e la Privacy.
 - **Paginazione (`app-pagination`).** Sotto sm «Precedente» e «Successiva» restano a sola freccia, col nome nell'`aria-label`: a 320px col testo ingrandito la riga non entrava e il bottone «Successiva» usciva dallo schermo.
+- **Spazio sopra il footer con lo smoke.** La fascia del pulsante di pausa (alta quanto il pulsante) si sommava al respiro sotto il contenuto: quasi 110px vuoti prima del footer. Ora la fascia ne prende il posto.
 - **`min-w-0`.** La classe era usata (elenco della Cookie Policy, embed) ma non esisteva: Bootstrap non ha una utility per `min-width`. Ora è un'utility dell'Engine.
 
-**Al merge:** niente da fare. Chi usava `min-w-0` nei propri template ora la trova funzionante.
+**Al merge:** se gli stili del progetto aggiungono un `padding-bottom` a `main#main-content` per «non finire sotto il banner dei cookie», toglilo: l'Engine tiene già conto di banner e pulsanti flottanti, e quello spazio resta vuoto sopra il footer. Chi usava `min-w-0` nei propri template ora la trova funzionante.
 
 ### Cookie Policy senza barra, pannello delle preferenze in cima; barra più ariosa da desktop
 
