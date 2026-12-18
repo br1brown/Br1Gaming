@@ -1,0 +1,14 @@
+@use 'engine/base/lib' as lib;
+
+// Pagina del generatore: lo stacco di serie dalla navbar senza pannello è 2 × respiro (con la densità
+// `ariosa` 6rem, e il titolo scende a metà schermo). Qui ne resta uno: la testata è piccola e la card
+// sotto è la protagonista, deve vedersi senza scorrere. Solo questa pagina; il resto del sito non cambia.
+#main-content > .main-corpo:has(app-generator-detail) {
+    padding-top: var(--densitaRespiro);
+}
+
+@include lib.da(lib.$bp-md) {
+    #main-content > .main-corpo:has(app-generator-detail) {
+        padding-top: var(--densitaRespiroLargo);
+    }
+}

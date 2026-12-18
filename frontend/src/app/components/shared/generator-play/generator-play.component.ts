@@ -35,7 +35,8 @@ import { SpeechActionComponent } from '../../../core/engine/components/speech-ac
     // Il risultato viene ricreato a ogni generazione (@if su result()): l'animazione si riavvia da
     // sola a ogni «Ancora!», un riscontro visivo anche quando il testo cambia poco.
     styles: [`
-        .gen-result { min-height: 9rem; animation: genPop .28s ease-out; }
+        .gen-result { min-height: 9rem; animation: genPop .28s ease-out; transition: opacity .2s; }
+        .gen-result[aria-busy="true"] { opacity: .45; }
         @keyframes genPop {
             from { opacity: 0; transform: translateY(8px); }
             to   { opacity: 1; transform: none; }
@@ -84,6 +85,8 @@ export class GeneratorPlayComponent {
     readonly variantInputs = input<Record<string, string> | undefined>(undefined);
 
     private readonly localResult = signal<GenerateResponse | null>(null);
+    /** Numero dell'ultima generazione chiesta: cambiando parametri in fretta, conta solo l'ultima risposta. */
+    private richiesta = 0;
     readonly result = computed<GenerateResponse | null>(() => this.localResult() ?? this.initial());
     readonly loading = signal(false);
     /** Id della generazione registrata tra i piaciuti in questa sessione. */
@@ -99,33 +102,37 @@ export class GeneratorPlayComponent {
         afterNextRender(() => {
             if (!this.result()) void this.generate();
         });
-        // Cambia la variante (un altro segno): si rigenera subito. Il primo giro dell'effetto è il
-        // valore di partenza, già coperto dalla generazione iniziale.
+        // Cambia la variante (un altro segno): si rigenera subito, SENZA scroll. Chi sta scegliendo i
+        // parametri resta dov'è: la frase cambia sotto i suoi occhi, la pagina non si muove. Il primo giro
+        // dell'effetto è il valore di partenza, già coperto dalla generazione iniziale.
         let precedente: string | undefined;
         effect(() => {
             const chiave = JSON.stringify(this.variantInputs() ?? null);
-            if (precedente !== undefined && chiave !== precedente) untracked(() => void this.generate(true));
+            if (precedente !== undefined && chiave !== precedente) untracked(() => void this.generate());
             precedente = chiave;
         });
     }
 
-    /** Genera un testo nuovo. `scroll` = true (clic su «Ancora!») porta il risultato in vista. */
+    /** Genera un testo nuovo. `scroll` = true (clic su «Ancora!») porta il risultato in vista.
+     *  Il testo di prima resta (velato) finché arriva il nuovo: svuotare il riquadro lo farebbe
+     *  collassare sullo scheletro e tutto ciò che sta sotto salterebbe su e giù a ogni generazione. */
     async generate(scroll = false): Promise<void> {
         this.speech.stop();
         this.loading.set(true);
-        this.localResult.set(null);
-        this.savedId.set(null);
         const slug = this.generator().slug;
+        const questa = ++this.richiesta;
         try {
             const res = await this.api.generate(slug, this.variantInputs());
-            if (this.generator().slug !== slug) return;   // nel frattempo si è passati a un altro generatore
+            // nel frattempo si è chiesta un'altra generazione, o si è passati a un altro generatore
+            if (questa !== this.richiesta || this.generator().slug !== slug) return;
+            this.savedId.set(null);
             this.localResult.set(res);
             if (scroll) this.document.defaultView?.requestAnimationFrame(() =>
                 this.document.querySelector('.gen-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
         } catch {
-            this.localResult.set(null);   // l'errore l'ha già notificato l'interceptor
+            if (questa === this.richiesta) this.localResult.set(null);   // l'errore l'ha già notificato l'interceptor
         } finally {
-            this.loading.set(false);
+            if (questa === this.richiesta) this.loading.set(false);
         }
     }
 
