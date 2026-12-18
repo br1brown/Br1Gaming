@@ -109,10 +109,11 @@ export class GeneratorDetailComponent extends PageBaseComponent<GeneratorPageCon
 
     /** Riporta le scelte nell'indirizzo, al posto di quello corrente (niente voci in più nella
      *  cronologia): il link copiato dalla barra riapre il generatore con le stesse scelte. Il resolver
-     *  della pagina non osserva la query, quindi non si ricarica niente. */
+     *  della pagina non osserva la query, quindi non si ricarica niente. `scroll: 'manual'`: è la stessa
+     *  pagina, il router non deve riportarla in cima (lo farebbe a ogni scelta, con la scroll restoration accesa). */
     private scriviIndirizzo(): void {
         if (!this.isBrowser || this.recovered()) return;
-        void this.router.navigate([], { queryParams: this.variantInputs() ?? {}, replaceUrl: true });
+        void this.router.navigate([], { queryParams: this.variantInputs() ?? {}, replaceUrl: true, scroll: 'manual' });
     }
 
     /** Su una frase piaciuta, le scelte con cui è nata, in parole («Tono: Informale»). */

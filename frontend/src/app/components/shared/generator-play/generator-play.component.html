@@ -3,7 +3,7 @@
 <!-- In anteprima il riquadro sta dentro una modale, che ha già il suo pannello: niente secondo bordo. -->
 <div class="card gen-card" [class.shadow-sm]="mode() === 'pagina'" [class.border-0]="mode() === 'anteprima'" [class.bg-transparent]="mode() === 'anteprima'">
     @if (result(); as res) {
-    <div class="card-body gen-result" aria-live="polite">
+    <div class="card-body gen-result" aria-live="polite" [attr.aria-busy]="loading() || null">
         <div [innerHTML]="res.markdown | markdown"></div>
     </div>
     } @else {

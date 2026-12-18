@@ -2,7 +2,7 @@ namespace Backend.Generators.Grammar;
 
 /// <summary>
 /// Le varianti risolte per UNA generazione: i binding da appuntare (una frase per chiave, risolta poi dal
-/// <see cref="Composer"/>), le chiavi delle opzioni scelte (per <see cref="Frase.SoloOpzione"/>), le liste
+/// <see cref="Composer"/>), le chiavi delle opzioni scelte (per <see cref="Frase.SoloOpzioni"/>), le liste
 /// sostituite (partenza → arrivo, vedi <see cref="GeneratorVariantOption.Liste"/>) e i separatori, se
 /// un'opzione li cambia. <c>Scelte</c> dice quale opzione ha preso ogni variante (chiave della variante →
 /// chiave dell'opzione), anche quelle pescate a caso: è ciò che un testo "ricorda" delle sue scelte.

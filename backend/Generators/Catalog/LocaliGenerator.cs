@@ -14,8 +14,8 @@ namespace Backend.Generators.Catalog;
 /// <para>
 /// A differenza dell'oroscopo (dove la variante fissa solo dei segnaposto, es. il segno), qui i due
 /// stili hanno pattern di frase INCOMPATIBILI tra loro (parole diverse, numero di pezzi diverso): ogni
-/// frase del Core porta quindi <c>soloOpzione: "italiano"</c> o <c>"straniero"</c> (vedi
-/// <see cref="Frase.SoloOpzione"/>), così il motore pesca solo tra le frasi dello stile scelto. Ogni
+/// frase del Core porta quindi, dopo il punteggio, l'opzione <c>"italiano"</c> o <c>"straniero"</c> (vedi
+/// <see cref="Frase.SoloOpzioni"/>), così il motore pesca solo tra le frasi dello stile scelto. Ogni
 /// chiave porta il suffisso del suo stile (<c>-bar</c> / <c>-kebab</c>): non serve al motore (le frasi
 /// referenziano il simbolo C#, non la stringa), ma è la bussola per chi rilegge il file — a colpo
 /// d'occhio si vede quale lista appartiene a quale anima, senza dover risalire alla posizione nel file.
@@ -388,7 +388,7 @@ public sealed class LocaliGenerator : GeneratorBase
     /// <inheritdoc />
     // La scelta offerta prima di generare: italiano o straniero. Nessun Seed da fissare (non c'è un
     // segnaposto da bloccare, qui la variante sceglie DIRETTAMENTE quali frasi del Core sono in gioco
-    // tramite Frase.SoloOpzione) — Options con un dizionario Seeds vuoto.
+    // tramite Frase.SoloOpzioni) — Options con un dizionario Seeds vuoto.
     public override GeneratorVariant? Variant { get; } = new("tipo", "Tipo di locale",
     [
         new("italiano", "Italiano", new Dictionary<string, IReadOnlyList<Frase>>()),

@@ -545,21 +545,28 @@ public sealed class BucaGenerator : GeneratorBase
         "giuro", "promesso", "sul serio", "stavolta davvero", "croce sul cuore", "segnatelo",
     };
 
-    internal static readonly Tag Rinvio = new("rinvio_buca")
+    // Il rinvio. Quelli che salutano una compagnia («divertitevi», «salutami tutti») valgono solo dove
+    // c'è un gruppo: a chi ti aspettava a cena da solo, o al colloquio, non si dicono. Il rapporto a due
+    // (romantico, sconosciuto) li toglie (vedi Variants).
+    internal static readonly Tag RinvioADue = new("rinvio_a_due_buca")
     {
         new($"{Proposta} {Quando}, {Giuramento}", 8),
         new($"{RinvioMirato.Fissato}", 5),
         "Ci aggiorniamo, eh",
-        "Salutami tutti",
         "Scusa ancora, davvero",
         "Ti giuro che non è una scusa (è una scusa)",
-        "Fammi sapere com'è andata, ma senza foto che poi mi pento",
         "Offro io la prossima, forse",
         "Recuperiamo, giuro, appena mi si libera un'agenda che non ho",
-        "Comunque divertitevi, tanto senza di me si sta meglio, lo sappiamo",
         "Se ti consola, mi dispiace quasi",
         "Ci aggiorniamo, nel senso che ti scrivo io quando mi va",
     };
+    internal static readonly Tag RinvioDiGruppo = new("rinvio_di_gruppo_buca")
+    {
+        "Salutami tutti",
+        "Fammi sapere com'è andata, ma senza foto che poi mi pento",
+        "Comunque divertitevi, tanto senza di me si sta meglio, lo sappiamo",
+    };
+    internal static readonly Tag Rinvio = Tag.Unione("rinvio_buca", RinvioADue, RinvioDiGruppo);
 
     /// <summary>La coda del messaggio: la chiusa del tono (un'emoji, un punto o niente, come chi manda
     /// e posa il telefono), un rinvio, la firma.</summary>
@@ -703,7 +710,7 @@ public sealed class BucaGenerator : GeneratorBase
                 firme: [". Chiunque tu sia, buona giornata", ". Cordialmente, uno che non conosci", ". Buona fortuna con tutto"],
                 rinvii: ["Magari un'altra volta, chissà", "Se ci ricontattiamo, mi organizzo meglio", "Tienimi in lista, ma in fondo"],
                 incisi: ["", "", ", e lo so che non mi conosci, ma fidati"],
-                verita: ["non ricordo più perché avevo detto di sì, e nemmeno chi sei", "ho letto meglio l'annuncio e ho capito solo ora di cosa si trattava"]),
+                verita: ["non ricordo più perché avevo detto di sì, e nemmeno chi sei", "ho letto meglio l'annuncio e ho capito solo ora di cosa si trattava"], aDue: true),
             Rapporti("conoscente", "Conoscente",
                 eventi: ["la riunione delle 9", "la call di allineamento", "la presentazione del trimestre", "il team building", "l'onboarding del nuovo stagista", "il corso di yoga"],
                 firme: [". Resto reperibile (no)", ". Sent from my iPhone", ". Ci aggiorniamo su Slack", ". Buona giornata a tutti"],
@@ -742,7 +749,7 @@ public sealed class BucaGenerator : GeneratorBase
                 verita: ["mi piaci troppo e mi è salita l'ansia, quindi sparisco per un po'", "ho riletto i nostri messaggi e mi vergogno di tutte le mie emoji",
                          "ho provato tre vestiti e nessuno era all'altezza", "ho passato il pomeriggio a pensare cosa dirti e adesso ho finito le parole",
                          "ho paura che dal vivo ti accorga che le mie battute fanno ridere solo per iscritto",
-                         new($"mia {Parente.Anziano.F} ti ha già cercato su {Social.Profili} e devo gestire la cosa")]),
+                         new($"mia {Parente.Anziano.F} ti ha già cercato su {Social.Profili} e devo gestire la cosa")], aDue: true),
         ], Cursore: true, Predefinita: "amico"),
     ];
 
@@ -790,8 +797,10 @@ public sealed class BucaGenerator : GeneratorBase
 
     /// <summary>Un gradino del rapporto: l'evento, la firma (che si somma a quelle del tono), il rinvio,
     /// l'inciso dopo il «non riesco» e la verità nuda.</summary>
+    /// <summary>Un rapporto: evento, firma, rinvio, inciso e verità su misura. <paramref name="aDue"/>: un
+    /// appuntamento fra due persone, senza una compagnia da salutare (vedi <see cref="RinvioADue"/>).</summary>
     private static GeneratorVariantOption Rapporti(string key, string label,
-        Frase[] eventi, Frase[] firme, Frase[] rinvii, Frase[] incisi, Frase[] verita)
+        Frase[] eventi, Frase[] firme, Frase[] rinvii, Frase[] incisi, Frase[] verita, bool aDue = false)
         => new(key, label, new Dictionary<string, IReadOnlyList<Frase>>
         {
             [Evento.Key] = eventi,
@@ -799,7 +808,7 @@ public sealed class BucaGenerator : GeneratorBase
             [RinvioMirato.Key] = rinvii,
             [Inciso.Key] = incisi,
             [VeritaMirata.Key] = verita,
-        });
+        }, aDue ? new Dictionary<Tag, Tag> { [Rinvio] = RinvioADue } : null);
 
     private static GeneratorSeedCombo Saluti(string tono, string rapporto, params Frase[] saluti)
         => new(new Dictionary<string, string> { ["tono"] = tono, ["rapporto"] = rapporto },

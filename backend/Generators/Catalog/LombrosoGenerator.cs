@@ -235,7 +235,7 @@ public sealed class LombrosoGenerator : GeneratorBase, IHiddenGenerator
     // sempre con lo stesso timbro.
 
     /// <summary>
-    /// "Corredo probatorio" generico: si combina con QUALUNQUE archetipo (nessun <c>SoloOpzione</c>),
+    /// "Corredo probatorio" generico: si combina con QUALUNQUE archetipo (nessun <c>SoloOpzioni</c>),
     /// pescando dalle liste condivise — stesso principio delle frasi di Oroscopo/Incel, tono coerente
     /// con la parodia pseudo-scientifica (mai un tratto reale, sempre il metodo/l'assurdo del verdetto).
     /// </summary>

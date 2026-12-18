@@ -79,12 +79,37 @@ public sealed class AnnunciGenerator : GeneratorBase
         "sviluppatore full stack", "social media manager", "autista", "badante", "centralinista", "data entry", "colf",
     };
 
-    /// <summary>Il titolo all'inglese che lo nobilita.</summary>
-    internal static readonly Tag TitoloGonfiato = new("titolo_gonfiato_annunci")
+    // Il titolo all'inglese che lo nobilita: uno del suo mestiere (il social media manager non diventa
+    // «Food & Beverage Executive»), o uno di quelli che vanno bene per tutto. Il settore scelto prende i
+    // suoi; «Qualsiasi» pesca dall'unione.
+    internal static readonly Tag TitoliOgniLavoro = new("titoli_ogni_lavoro_annunci")
     {
-        "Customer Happiness Hero", "Junior Senior Specialist", "Brand Ambassador", "Guest Experience Ninja",
-        "Food & Beverage Executive", "Chief Everything Officer", "Operations Wizard", "Front Desk Evangelist",
+        "Junior Senior Specialist", "Chief Everything Officer",
     };
+    internal static readonly Tag TitoliSala = new("titoli_sala_annunci")
+    {
+        "Food & Beverage Executive", "Guest Experience Ninja", new($"{TitoliOgniLavoro}"),
+    };
+    internal static readonly Tag TitoliNegozio = new("titoli_negozio_annunci")
+    {
+        "Customer Happiness Hero", "Brand Ambassador", new($"{TitoliOgniLavoro}"),
+    };
+    internal static readonly Tag TitoliUfficio = new("titoli_ufficio_annunci")
+    {
+        "Front Desk Evangelist", "Operations Wizard", new($"{TitoliOgniLavoro}"),
+    };
+    internal static readonly Tag TitoliDigitale = new("titoli_digitale_annunci")
+    {
+        "Growth Hacker", "Digital Rockstar", "Operations Wizard", new($"{TitoliOgniLavoro}"),
+    };
+    internal static readonly Tag TitoliCura = new("titoli_cura_annunci")
+    {
+        "Family Experience Manager", "Home Happiness Hero", new($"{TitoliOgniLavoro}"),
+    };
+
+    /// <summary>Il titolo all'inglese che lo nobilita.</summary>
+    internal static readonly Tag TitoloGonfiato = Tag.Unione("titolo_gonfiato_annunci",
+        TitoliSala, TitoliNegozio, TitoliUfficio, TitoliDigitale, TitoliCura);
 
     /// <summary>Quello che «già che c'è» fa anche: nomi senza articolo, dopo "si occuperà anche di".</summary>
     internal static readonly Tag Mansione = new("mansione_annunci")
@@ -132,21 +157,28 @@ public sealed class AnnunciGenerator : GeneratorBase
         "cerchiamo gente con fame, letteralmente",
     };
 
-    internal static readonly Tag Azienda = new("azienda_annunci")
+    // L'azienda che si presenta. Il locale dove ha cenato un vip e la ditta che riapre dopo i lavori sono
+    // un bar o un negozio: un ufficio, una software house o una cooperativa di assistenza non li dicono.
+    internal static readonly Tag AziendaQualunque = new("azienda_qualunque_annunci")
     {
         new($"Azienda {Aggettivo}, leader nel settore {Settore.Fissato} da {12..40} anni, cerca la persona giusta per crescere insieme", 4),
         new($"Realtà {Aggettivo} del settore {Settore.Fissato} a {City.Any.Fissato}. La nostra filosofia: _‘{Motto}’_", 4),
         new($"Il cavalier {Cognome.Any}, fondatore e titolare dal {1978..2009}, cerca personale per la sede di {City.Any.Fissato}", 3),
         new($"{Nome.F} {Cognome.Any}, titolare (e moglie del titolare), cerca una figura di fiducia a {City.Any.Fissato}", 2),
         new($"Azienda {Aggettivo} di {City.Any.Fissato}, con trasferte in tutta Italia, cerca risorse disponibili a partire da {Mesi.Any}", 3),
-        new($"Attività storica di {City.Any.Fissato}, dove una volta ha cenato {Vip.Any}, cerca personale", 2),
         new($"Ambiente giovane e dinamico, nel settore {Settore.Fissato}: _‘{Motto}’_", 3),
         new($"Per la nostra sede di {City.Any.Fissato} (non è proprio {City.Any.Fissato}, è fuori, ma c'è il parcheggio) cerchiamo una risorsa motivata", 2),
         new($"Piccola azienda a conduzione familiare di {City.Any.Fissato} (famiglia numerosa, azienda piccola) cerca un aiuto", 3),
         new($"Startup del settore {Settore.Fissato}, fondata il mese scorso, cerca talenti disposti a crederci gratis", 3),
-        new($"Storica ditta di {City.Any.Fissato}, chiusa per ristrutturazione dal {2015..2022}, riapre e cerca personale", 2),
         new($"Eccellenza del settore {Settore.Fissato}, recensita {3..4},{1..9} stelle, cerca una risorsa che alzi la media", 3),
     };
+    internal static readonly Tag AziendaBottega = new("azienda_bottega_annunci")
+    {
+        new($"Attività storica di {City.Any.Fissato}, dove una volta ha cenato {Vip.Any}, cerca personale", 2),
+        new($"Storica ditta di {City.Any.Fissato}, chiusa per ristrutturazione dal {2015..2022}, riapre e cerca personale", 2),
+    };
+
+    internal static readonly Tag Azienda = Tag.Unione("azienda_annunci", AziendaQualunque, AziendaBottega);
 
     // ══ 3. I REQUISITI: tanti, per un lavoro base ═══════════════════════════════════════════
 
@@ -429,28 +461,35 @@ public sealed class AnnunciGenerator : GeneratorBase
             new("qualsiasi", "Qualsiasi", new Dictionary<string, IReadOnlyList<Frase>>()),
             Opzione("ristorazione", "Ristorazione",
                 ruoli: ["barista", "cameriere/a", "aiuto cuoco", "pizzaiolo", "lavapiatti"],
-                settori: ["della ristorazione", "del food delivery", "dei kebab gourmet"]),
+                settori: ["della ristorazione", "del food delivery", "dei kebab gourmet"],
+                titoli: TitoliSala, aziende: Azienda),
             Opzione("negozio", "Negozio",
                 ruoli: ["cassiere/a", "commesso/a", "magazziniere/a"],
-                settori: ["della moda", "del lusso accessibile", "della grande distribuzione"]),
+                settori: ["della moda", "del lusso accessibile", "della grande distribuzione"],
+                titoli: TitoliNegozio, aziende: Azienda),
             Opzione("ufficio", "Ufficio",
                 ruoli: ["segretario/a", "receptionist", "addetta/o alle pulizie", "centralinista"],
-                settori: ["dei servizi alle imprese", "del turismo esperienziale", "delle consulenze"]),
+                settori: ["dei servizi alle imprese", "del turismo esperienziale", "delle consulenze"],
+                titoli: TitoliUfficio, aziende: AziendaQualunque),
             Opzione("digitale", "Digitale",
                 ruoli: ["sviluppatore full stack", "social media manager", "grafico/a", "data entry"],
-                settori: ["dell'innovazione", "del marketing digitale", "dell'intelligenza artificiale"]),
+                settori: ["dell'innovazione", "del marketing digitale", "dell'intelligenza artificiale"],
+                titoli: TitoliDigitale, aziende: AziendaQualunque),
             Opzione("famiglia", "Cura e famiglia",
                 ruoli: ["babysitter", "badante", "autista", "colf"],
-                settori: ["del benessere", "dei servizi alla persona", "dell'assistenza domiciliare"]),
+                settori: ["del benessere", "dei servizi alla persona", "dell'assistenza domiciliare"],
+                titoli: TitoliCura, aziende: AziendaQualunque),
         ], Predefinita: "qualsiasi"),
     ];
 
-    private static GeneratorVariantOption Opzione(string key, string label, Frase[] ruoli, Frase[] settori)
+    /// <summary>Un settore: fissa ruolo e settore dell'azienda, e sostituisce i titoli all'inglese e le
+    /// presentazioni dell'azienda con quelli che gli si addicono.</summary>
+    private static GeneratorVariantOption Opzione(string key, string label, Frase[] ruoli, Frase[] settori, Tag titoli, Tag aziende)
         => new(key, label, new Dictionary<string, IReadOnlyList<Frase>>
         {
             [RuoloBase.Key] = ruoli,
             [Settore.Key] = settori,
-        });
+        }, new Dictionary<Tag, Tag> { [TitoloGonfiato] = titoli, [Azienda] = aziende });
 
     /// <inheritdoc />
     public override Frase? Apertura => new($"## CERCASI {Ruolo}\n\n");

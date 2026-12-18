@@ -1,5 +1,5 @@
 <!-- Con una variante o un campo di testo (parametri e generazione affiancati) serve più larghezza; senza, la colonna stretta di lettura. -->
-<div class="col-12 py-3" [class]="!recovered() && hasParams() ? 'col-md-10 offset-md-1' : 'col-md-8 offset-md-2'">
+<div class="col-12" [class]="!recovered() && hasParams() ? 'col-md-10 offset-md-1' : 'col-md-8 offset-md-2'">
 
     @if (generator(); as gen) {
     <!-- Testata: identità del generatore. Le azioni (ascolta, mi piace, condividi) stanno nel piè del riquadro. -->
