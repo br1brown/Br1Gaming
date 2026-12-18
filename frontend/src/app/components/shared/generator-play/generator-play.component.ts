@@ -32,8 +32,8 @@ import { SpeechActionComponent } from '../../../core/engine/components/speech-ac
     selector: 'app-generator-play',
     imports: [PageDirective, MarkdownPipe, TranslatePipe, BusyIconComponent, LikeActionComponent, ShareActionComponent, SpeechActionComponent],
     templateUrl: './generator-play.component.html',
-    // Il risultato viene ricreato a ogni generazione (@if su result()): l'animazione si riavvia da
-    // sola a ogni «Ancora!», un riscontro visivo anche quando il testo cambia poco.
+    // Il riquadro compare con un'animazione la prima volta; a ogni generazione il testo vecchio resta
+    // velato (aria-busy) finché arriva il nuovo, così l'altezza non salta.
     styles: [`
         .gen-result { min-height: 9rem; animation: genPop .28s ease-out; transition: opacity .2s; }
         .gen-result[aria-busy="true"] { opacity: .45; }
