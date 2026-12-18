@@ -18,7 +18,7 @@ public static class Composer
     /// <c>[$chiave]</c>) a valori fissi: è il modo con cui una VARIANTE del generatore (es. il segno
     /// scelto per l'oroscopo) fissa parti del testo invece di lasciarle al caso. Assente = comportamento
     /// normale (tutto pescato a caso). <paramref name="opzioni"/> sono le chiavi delle opzioni di
-    /// variante scelte per questa generazione, una per dimensione (vedi <see cref="Frase.SoloOpzione"/>):
+    /// variante scelte per questa generazione, una per dimensione (vedi <see cref="Frase.SoloOpzioni"/>):
     /// le frasi del Core riservate a un'opzione NON scelta restano fuori dalla selezione. <paramref name="preferiti"/> sono le
     /// chiavi che l'utente ha scritto a mano (i campi di testo): quando una lista ha voci che le citano,
     /// si pesca fra quelle, così ciò che ha scritto compare invece di restare un'eventualità.
@@ -97,7 +97,7 @@ public static class Composer
         // seconda professione o un'altra fascia d'età restano fuori come sempre.
         bool Accept(Phrase p)
         {
-            if (p.SoloOpzione is not null && (opzioni is null || !opzioni.Contains(p.SoloOpzione))) return false;
+            if (p.SoloOpzioni is not null && (opzioni is null || !p.SoloOpzioni.Overlaps(opzioni))) return false;
             if (texts.Contains(p.Raw) || p.Labels.Overlaps(usedLabels)) return false;
             foreach (var slot in p.Parts.OfType<Slot>())
                 foreach (var gruppo in slot.Groups)
@@ -264,7 +264,7 @@ public static class Composer
     /// Esegue l'innesto risolvendo prima le sue eventuali varianti, come farebbe una generazione
     /// top-level (stesso <see cref="VariantResolver"/>): un'opzione a caso per dimensione, coi suoi Seeds
     /// appuntati e le chiavi scelte passate come <c>opzioni</c>. Senza questo, un generatore innestato le
-    /// cui frasi del Core usano <see cref="Frase.SoloOpzione"/> (es. LocaliGenerator, dove OGNI frase è
+    /// cui frasi del Core usano <see cref="Frase.SoloOpzioni"/> (es. LocaliGenerator, dove OGNI frase è
     /// riservata a un'opzione) non avrebbe mai frasi selezionabili e produrrebbe sempre testo vuoto.
     /// </summary>
     private static string GenerateInnesto(Runtime rt, Random rng)

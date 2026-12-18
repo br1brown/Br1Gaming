@@ -66,13 +66,13 @@ public sealed record Slot(string Key, SlotKind Kind, int Lo, int Hi, IReadOnlySe
 /// <param name="Labels">Label uniche contenute nel template (per l'unicità).</param>
 /// <param name="Origin">Slug del generatore d'origine (per verificare l'iniezione Required).</param>
 /// <param name="Raw">Template originale (per la dedup in selezione).</param>
-/// <param name="SoloOpzione">Se non <c>null</c>, l'opzione di variante a cui questa frase è riservata
-/// (vedi <see cref="Frase.SoloOpzione"/>): il <c>Composer</c> la scarta se la generazione corrente non
-/// l'ha scelta.</param>
+/// <param name="SoloOpzioni">Se non <c>null</c>, le opzioni di variante a cui questa frase è riservata
+/// (vedi <see cref="Frase.SoloOpzioni"/>): il <c>Composer</c> la scarta se la generazione corrente non
+/// ne ha scelta nessuna.</param>
 public sealed record Phrase(
     double Score, IReadOnlyList<Part> Parts,
     IReadOnlySet<string> Groups, IReadOnlySet<string> Labels, string Origin, string Raw,
-    string? SoloOpzione = null);
+    IReadOnlySet<string>? SoloOpzioni = null);
 
 /// <summary>Quota di frasi identitarie da iniettare per un generatore ospite.</summary>
 public sealed record Requirement(int Min, int Max, IReadOnlyList<Phrase> Phrases);
@@ -104,7 +104,7 @@ public sealed record Runtime(
     // Le varianti del generatore proprietario di questo Runtime (vuote se non ne ha), con le sue
     // combinazioni di seeds: un innesto ({Genera("...")}) verso un generatore CON varianti le risolve a
     // caso, esattamente come fa GeneratorService per una generazione top-level — altrimenti nessuna frase
-    // con SoloOpzione (vedi Frase.SoloOpzione) risulta mai selezionabile e l'innesto produce testo vuoto
+    // con SoloOpzioni (vedi Frase.SoloOpzioni) risulta mai selezionabile e l'innesto produce testo vuoto
     // (bug: LocaliGenerator, le cui frasi del Core sono TUTTE riservate a un'opzione, usciva sempre "").
     IReadOnlyList<GeneratorVariant>? Variants = null,
     IReadOnlyList<GeneratorSeedCombo>? Combinazioni = null,

@@ -388,7 +388,7 @@ internal sealed class PhraseParser(
         // SHALLOW (come sempre): contano solo i tag DIRETTI del template.
         var groups = parts.OfType<Slot>().SelectMany(s => s.Groups).ToHashSet();
         var labels = uniqueLabels.Where(label => Etichetta.Aggancia(label, frase.Raw)).ToHashSet();
-        return new Phrase(frase.Score, parts, groups, labels, origin, frase.Raw, frase.SoloOpzione);
+        return new Phrase(frase.Score, parts, groups, labels, origin, frase.Raw, frase.SoloOpzioni);
     }
 
     private Slot MapSlot(ProtoSlot proto, string template, string origin)

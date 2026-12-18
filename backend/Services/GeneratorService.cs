@@ -98,7 +98,7 @@ public class GeneratorService
     /// generazione: i seed CONDIVISI calcolati al momento (<see cref="SharedContent.Dinamici.Seed"/>, es.
     /// la data di oggi, disponibili a ogni generatore) più i seed delle <see cref="IGenerator.Variants"/>
     /// (le opzioni scelte, con le combinazioni) e dei campi di testo scritti a mano (che vincono sulla variante, e tornano
-    /// anche come chiavi preferite), e le CHIAVI delle opzioni risolte (per <see cref="Frase.SoloOpzione"/>: alcuni
+    /// anche come chiavi preferite), e le CHIAVI delle opzioni risolte (per <see cref="Frase.SoloOpzioni"/>: alcuni
     /// generatori usano la variante non solo per fissare segnaposto, ma anche per restringere quali
     /// frasi del Core sono in gioco). L'opzione si sceglie leggendo dal dizionario la dimensione della
     /// variante (es. <c>inputs["segno"]</c>); opzione assente o sconosciuta → una a caso, così l'oroscopo

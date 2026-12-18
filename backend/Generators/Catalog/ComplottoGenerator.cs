@@ -635,6 +635,41 @@ public sealed class ComplottoGenerator : GeneratorBase
         "tenerti incollato ai reality",
     };
 
+    // Sostanze ed effetti della taglia del gradino: senza, sul condominio tornavano adrenocromo e
+    // sterilità. Stesse forme delle liste generali: la sostanza senza articolo («il rilascio di …»),
+    // l'effetto con l'articolo («causa …»).
+    internal static readonly Tag SostanzeCondominio = new("complotto_sostanze_condominio")
+    {
+        "odore di frittura", "detersivo al limone", "polvere di calcinacci", "calcare", "deodorante per ambienti",
+        "cera per pavimenti", "fumo di barbecue", "naftalina",
+    };
+    internal static readonly Tag EffettiCondominio = new("complotto_effetti_condominio")
+    {
+        "il torcicollo da spioncino", "la voglia irresistibile di intervenire in assemblea", new($"l'insonnia {Portata}"),
+        "l'allergia agli avvisi in bacheca", "la mania di contare i colpi di trapano del vicino",
+        "il bisogno di lamentarsi col portiere", new($"il mal di testa {Portata}"),
+    };
+    internal static readonly Tag SostanzeCerchia = new("complotto_sostanze_cerchia")
+    {
+        "profumo della mia ex", "zucchero a velo", "integratori della palestra", "sugo della domenica",
+        "lievito della torta della collega", "olio della friggitrice ad aria",
+    };
+    internal static readonly Tag EffettiCerchia = new("complotto_effetti_cerchia")
+    {
+        "la nostalgia della mia ex", new($"il bisogno di scrivere «tutto ok?» alle {TimeSlot.Notte}"),
+        new($"la fame nervosa {Portata}"), "la sindrome del calcetto saltato", "la voglia di riscrivere alla mia ex",
+        "l'ansia da gruppo di famiglia",
+    };
+    internal static readonly Tag SostanzeFamosi = new("complotto_sostanze_famosi")
+    {
+        "glitter", "spray abbronzante", "lacca da palco", "fumo scenico", "collagene", "coriandoli",
+    };
+    internal static readonly Tag EffettiFamosi = new("complotto_effetti_famosi")
+    {
+        "la dipendenza dal televoto", "il bisogno di guardare il dopofestival", "l'ossessione per i gossip",
+        "la voglia di comprare il pandoro griffato", new($"il ritornello in testa {Portata}"),
+    };
+
     internal static readonly Tag LuoghiUniverso = new("complotto_luoghi_universo")
     {
         "nella Terra Cava", "sulla faccia nascosta della Luna", "su Nibiru", "nella quinta dimensione",
@@ -669,13 +704,16 @@ public sealed class ComplottoGenerator : GeneratorBase
         [
             Gradino("condominio", "Il condominio", PersCondominio, AzCondominio, IstCondominio, EntCondominio, CattiviCondominio,
                 (Luoghi, LuoghiCondominio), (Vettori, VettoriCondominio), (Eventi, EventiCondominio),
-                (Portata, PortataCondominio), (Scopi, ScopiCondominio)),
+                (Portata, PortataCondominio), (Scopi, ScopiCondominio),
+                (Sostanze, SostanzeCondominio), (Effetti, EffettiCondominio)),
             Gradino("cerchia", "La mia cerchia", PersCerchia, AzCerchia, IstCerchia, EntCerchia, CattiviCerchia,
                 (Luoghi, LuoghiCerchia), (Vettori, VettoriCerchia), (Eventi, EventiCerchia),
-                (Portata, PortataCerchia), (Scopi, ScopiCerchia)),
+                (Portata, PortataCerchia), (Scopi, ScopiCerchia),
+                (Sostanze, SostanzeCerchia), (Effetti, EffettiCerchia)),
             Gradino("famosi", "I famosi", PersFamosi, AzFamosi, IstFamosi, EntFamosi, CattiviFamosi,
                 (Luoghi, LuoghiFamosi), (Vettori, VettoriFamosi), (Eventi, EventiFamosi),
-                (Portata, PortataFamosi), (Scopi, ScopiFamosi)),
+                (Portata, PortataFamosi), (Scopi, ScopiFamosi),
+                (Sostanze, SostanzeFamosi), (Effetti, EffettiFamosi)),
             Gradino("aziende", "Le multinazionali", PersAziende, AzAziende, IstAziende, EntAziende, CattiviAziende),
             Gradino("stato", "Lo Stato", PersStato, AzStato, IstStato, EntStato, CattiviStato),
             Gradino("universo", "L'universo", PersUniverso, AzUniverso, IstUniverso, EntUniverso, CattiviUniverso,
@@ -765,58 +803,102 @@ public sealed class ComplottoGenerator : GeneratorBase
     };
 
     // ── CORE (FRASI DI PARTENZA) ─────────────────────────────────────────────────────
+    // Ogni frase dice a quali gradini della portata appartiene (le opzioni dopo il punteggio). Il
+    // gradino cambia le liste, ma non il tema di una frase: la Terra Cava resta la Terra Cava anche con
+    // la vecchietta del terzo piano al comando, e sul condominio stona. Quindi:
+    // - le frasi COSMICHE (rettiliani, Luna olografica, Impero Romano) stanno ai gradini grandi;
+    // - i gradini PICCOLI (condominio, cerchia, famosi) hanno frasi loro, della loro taglia;
+    // - le frasi SENZA opzioni reggono a ogni gradino, perché parlano solo per liste che il gradino
+    //   sostituisce (mandanti, mezzi, scopi, sostanze, effetti): «la finalità primaria del citofono è…».
+    // «Tutto collegato» pesca da tutte: è lì che l'amministratore siede accanto a Bill Gates.
+    private static readonly string[] Grandi = ["aziende", "stato", "universo", "tutto"];
+    private static readonly string[] Condominio = ["condominio", "tutto"];
+    private static readonly string[] Cerchia = ["cerchia", "tutto"];
+    private static readonly string[] Famosi = ["famosi", "tutto"];
+
     /// <inheritdoc />
     public override List<Frase> Core { get; } =
     [
-        new($"il continente australiano non esiste: è una messa in scena di {100..500} mila attori pagati da {Aziende}", 5),
-        new($"l’Impero Romano non è mai esistito, è un'invenzione inserita nei testi {3..5} secoli fa, {Regia}", 5),
-        new($"{Luoghi} è conservato un piano di spartizione del mondo, redatto in segreto fin dal {1910..1945} con {Cattivi} al tavolo", 5),
+        // ── Cosmiche: dai gradini grandi in su.
+        new($"il continente australiano non esiste: è una messa in scena di {100..500} mila attori pagati da {Aziende}", 5, Grandi),
+        new($"l’Impero Romano non è mai esistito, è un'invenzione inserita nei testi {3..5} secoli fa, {Regia}", 5, Grandi),
+        new($"{Luoghi} è conservato un piano di spartizione del mondo, redatto in segreto fin dal {1910..1945} con {Cattivi} al tavolo", 5, Grandi),
+        new($"la Terra è una struttura di detenzione interdimensionale, sotto la sorveglianza di {Cattivi}", 5, Grandi),
+        new($"attraverso {Entita} si aprono ogni giorno varchi stabili, verso le {TimeSlot.Notte}, per far entrare entità esterne", 5, Grandi),
+        new($"gli abitanti di {City.Any} sono vittime di {Eventi} almeno dal {18..19}° secolo", 5, Grandi),
+        new($"il caso di {City.Any.Fissato} {Cabina} {Luoghi}", 5, Grandi),
+        new($"il settore polare antartico custodisce da {70..80} anni il corridoio d'accesso alla Terra Cava, con {Cattivi} di guardia", 5, Grandi),
+        new($"la fauna urbana consiste per il {60..79}% in unità robotiche brevettate da {Aziende} e collegate con {Vettori}", 5, Grandi),
+        new($"il satellite lunare è una proiezione olografica a {8..16}K, gestita da {Cattivi}", 5, Grandi),
+        new($"la Dead Internet Theory è un dato operativo: il {90..99}% del traffico di rete è generato per {Scopi}", 5, Grandi),
+        new($"i reperti fossili attribuiti ai dinosauri sono calchi in resina collocati negli anni '{2..8}0 per coprire {Precedente}, su ordine di {Cattivi}", 5, Grandi),
+        new($"{Luoghi} opera un laboratorio di livello {4..6} per ibridare DNA umano con {Sostanze}", 5, Grandi),
+        new($"una struttura con affreschi profetici, grande {2..5} volte il Pentagono, si trova {Luoghi}", 5, Grandi),
+        new($"{Archivio}: si trova, in segreto, {Luoghi}", 5, Grandi),
+        new($"{Precedente} è la punta dell'iceberg: la verità resta nascosta usando di continuo {Vettori}, {Regia}", 5, Grandi),
+        new($"nei cieli di {City.Any.Fissato} è in corso, fin dalle {TimeSlot.Mattina}, l'erogazione di {Sostanze}", 5, Grandi),
+        new($"sopra {City.Any.Fissato} l'erogazione di {Sostanze} passa attraverso {Vettori}", 5, Grandi),
+        new($"la saturazione biologica di {Sostanze} nel corpo umano induce direttamente {Effetti}", 5, Grandi),
+        new($"{Aziende} si occupa della logistica globale di {Vettori}", 4, Grandi),
+        new($"i capitali operativi sono garantiti da fondazioni anonime, con {Personalita} tra i finanziatori", 4, Grandi),
+        new($"i protocolli di censura su {Social.Profili.Fissato} occultano ogni anomalia che riguarda {Vettori}", 4, Grandi),
+        new($"le anomalie rilevate nei dintorni di {City.Any.Fissato} sono coordinate in segreto da {Cattivi}", 5, Grandi),
+
+        // ── A ogni gradino: parlano solo per liste che il gradino sostituisce.
         new($"{Personalita} ha un sosia che ne fa le veci dal {1965..1999}", 5),
-        new($"la Terra è una struttura di detenzione interdimensionale, sotto la sorveglianza di {Cattivi}", 5),
-        new($"attraverso {Entita} si aprono ogni giorno varchi stabili, verso le {TimeSlot.Notte}, per far entrare entità esterne", 5),
-        new($"gli abitanti di {City.Any} sono vittime di {Eventi} almeno dal {18..19}° secolo", 5),
-        new($"il caso di {City.Any.Fissato} {Cabina} {Luoghi}", 5),
-        new($"il settore polare antartico custodisce da {70..80} anni il corridoio d'accesso alla Terra Cava, con {Cattivi} di guardia", 5),
-        new($"la fauna urbana consiste per il {60..79}% in unità robotiche brevettate da {Aziende} e collegate con {Vettori}", 5),
-        new($"il satellite lunare è una proiezione olografica a {8..16}K, gestita da {Cattivi}", 5),
-        new($"la Dead Internet Theory è un dato operativo: il {90..99}% del traffico di rete è generato per {Scopi}", 5),
-        new($"i reperti fossili attribuiti ai dinosauri sono calchi in resina collocati negli anni '{2..8}0 per coprire {Precedente}, su ordine di {Cattivi}", 5),
-        new($"{Luoghi} opera un laboratorio di livello {4..6} per ibridare DNA umano con {Sostanze}", 5),
-        new($"una struttura con affreschi profetici, grande {2..5} volte il Pentagono, si trova {Luoghi}", 5),
-        new($"{Archivio}: si trova, in segreto, {Luoghi}", 5),
         new($"secondo {Prove}, {Eventi} sono una facciata", 5),
-        new($"{Precedente} è la punta dell'iceberg: la verità resta nascosta usando di continuo {Vettori}, {Regia}", 5),
         new($"secondo {Prove}, il vero fine è {Scopi}, e si passa attraverso {Vettori}", 5),
         new($"{Eventi} non sono naturali, {Regia}", 5),
-        new($"nei cieli di {City.Any.Fissato} è in corso, fin dalle {TimeSlot.Mattina}, l'erogazione di {Sostanze}", 5),
-        new($"sopra {City.Any.Fissato} l'erogazione di {Sostanze} passa attraverso {Vettori}", 5),
         new($"verso le {TimeSlot.Notte} aumenta il rilascio di {Sostanze} tramite {Vettori}", 5),
         new($"usare {Vettori} per oltre {10..24} ore consecutive causa {Effetti}", 5),
-        new($"la saturazione biologica di {Sostanze} nel corpo umano induce direttamente {Effetti}", 5),
         new($"il rilascio di {Sostanze} ha il supporto logistico di {Aziende}, {Regia}", 5),
         new($"le direttive su {Vettori} arrivano dall'alto, {Regia}", 4),
         new($"il coordinamento unisce {Personalita} e {Personalita} in un solo interesse occulto", 4),
-        new($"{Aziende} si occupa della logistica globale di {Vettori}", 4),
-        new($"i capitali operativi sono garantiti da fondazioni anonime, con {Personalita} tra i finanziatori", 4),
         new($"la finalità primaria di {Vettori} è {Scopi}", 6),
         new($"il network di {Vettori} è programmato per {Scopi}, {Regia}", 5),
         new($"la dispersione di {Sostanze} ha un unico scopo: {Scopi}", 5),
-        new($"i protocolli di censura su {Social.Profili.Fissato} occultano ogni anomalia che riguarda {Vettori}", 4),
-        new($"le anomalie rilevate nei dintorni di {City.Any.Fissato} sono coordinate in segreto da {Cattivi}", 5),
         new($"la rete che sfrutta {Vettori} resta attiva per {Scopi} all'insaputa di tutti", 5),
         // I pezzi piccoli in primo piano: l'apparecchio di casa che fa la spia, il sensore nascosto.
         new($"{Apparecchio} di casa tua trasmettono ogni parola a {Istituzioni}, {Regia}", 4),
         new($"{Sensore} {Nascondiglio} registrano tutto dal {2008..2019}, e i dati finiscono {Luoghi}", 4),
-        // I gradini piccoli hanno anche frasi loro: il complotto della porta accanto.
-        new($"la caldaia si accende da sola alle {TimeSlot.Notte} per diffondere {Sostanze} nei termosifoni, {Regia}", 5, "condominio"),
-        new($"l'ascensore si ferma al terzo piano anche se nessuno lo chiama: lì si tengono le riunioni, {Regia}", 5, "condominio"),
-        new($"le spese condominiali sono salite del {20..80}%, e il motivo è uno solo: {Scopi}", 5, "condominio"),
-        new($"il verbale dell'ultima assemblea è sparito: c'era scritto tutto su {Vettori}", 4, "condominio"),
-        new($"nello spazzolino che la mia ex ha lasciato in bagno ci sono {Sensore}, {Regia}", 5, "cerchia"),
-        new($"il calcetto del giovedì è stato spostato senza dirmelo, {Regia}", 5, "cerchia"),
-        new($"al pranzo della domenica qualcuno nomina sempre {Vettori}, e non è un caso", 4, "cerchia"),
-        new($"il televoto è deciso a tavolino dal {1990..2015}, {Regia}", 5, "famosi"),
-        new($"i tormentoni dell'estate contengono messaggi al contrario per {Scopi}", 5, "famosi"),
-        new($"al posto di {Vip.Any} c'è un sosia dal {1995..2020}, e se ne sono accorti solo su {Social.Forum}", 4, "famosi"),
+
+        // ── Il condominio: il complotto della porta accanto.
+        new($"la caldaia si accende da sola alle {TimeSlot.Notte} per diffondere {Sostanze} nei termosifoni, {Regia}", 5, Condominio),
+        new($"l'ascensore si ferma al terzo piano anche se nessuno lo chiama: lì si tengono le riunioni, {Regia}", 5, Condominio),
+        new($"le spese condominiali sono salite del {20..80}%, e il motivo è uno solo: {Scopi}", 5, Condominio),
+        new($"il verbale dell'ultima assemblea è sparito: c'era scritto tutto su {Vettori}", 4, Condominio),
+        new($"{Eventi} non sono un caso: succedono sempre il giorno prima dell'assemblea", 5, Condominio),
+        new($"{Luoghi} c'è una porta che non apre nessuna chiave, e da lì escono {Entita} alle {TimeSlot.Notte}", 5, Condominio),
+        new($"secondo {Prove}, dietro {Eventi} c'è un piano preciso", 4, Condominio),
+        new($"le luci delle scale si spengono dopo {8..20} secondi esatti: il tempo che serve per guardarti dallo spioncino", 4, Condominio),
+        new($"il portone non si chiude mai del tutto, e non per sbaglio: lo tengono aperto per {Scopi}", 5, Condominio),
+        new($"i piccioni del cortile sono droni con un'autonomia di {6..48} ore, e fanno rapporto {Luoghi}", 5, Condominio),
+        new($"il cartello «Non lasciate le biciclette nell'androne» è in codice: letto al contrario, è un ordine per {Entita}", 4, Condominio),
+        new($"dal {2015..2023} nessuno ha mai visto il portiere mangiare, dormire o andare in ferie", 4, Condominio),
+        new($"la muffa in cantina disegna una mappa, e la mappa porta dritto {Luoghi}", 4, Condominio),
+        new($"chi butta la plastica nell'umido viene schedato: c'è una lista, e la tiene {Personalita}", 4, Condominio),
+
+        // ── La cerchia: la mia ex, il calcetto, i parenti.
+        new($"nello spazzolino che la mia ex ha lasciato in bagno ci sono {Sensore}, {Regia}", 5, Cerchia),
+        new($"il calcetto del giovedì è stato spostato senza dirmelo, {Regia}", 5, Cerchia),
+        new($"al pranzo della domenica qualcuno nomina sempre {Vettori}, e non è un caso", 4, Cerchia),
+        new($"nel gruppo di famiglia visualizzano tutti e non risponde nessuno da {2..9} giorni: l'ordine arriva {Luoghi}", 5, Cerchia),
+        new($"{Eventi} non capitano a caso: capitano sempre quando ho appena pagato io", 5, Cerchia),
+        new($"il regalo di gruppo costava {15..40} euro a testa, ma i conti non tornano: la differenza è finita {Luoghi}", 5, Cerchia),
+        new($"da quando ho cambiato pettinatura, {Entita} abbassano la voce quando entro", 4, Cerchia),
+        new($"il Fantacalcio è truccato dalla prima giornata: l'asta l'ha decisa {Personalita}", 4, Cerchia),
+        new($"nella torta della collega c'è sempre {Sostanze}, e ogni lunedì la dose aumenta", 4, Cerchia),
+        new($"mia nonna dice «ti vedo sciupato» a tutti alla stessa ora: il copione le arriva con {Vettori}", 4, Cerchia),
+
+        // ── I famosi: lo spettacolo, la TV, i social.
+        new($"il televoto è deciso a tavolino dal {1990..2015}, {Regia}", 5, Famosi),
+        new($"i tormentoni dell'estate contengono messaggi al contrario per {Scopi}", 5, Famosi),
+        new($"al posto di {Vip.Any} c'è un sosia dal {1995..2020}, e se ne sono accorti solo su {Social.Forum}", 4, Famosi),
+        new($"le lacrime in diretta sono collirio: lo fornisce {Aziende} in flaconi da {5..20} ml", 4, Famosi),
+        new($"{Eventi} si decidono mesi prima, {Luoghi}", 5, Famosi),
+        new($"la classifica delle canzoni si aggiorna alle {TimeSlot.Notte}, quando {Personalita} ha finito di sistemarla", 4, Famosi),
+        new($"i fan in prima fila ai concerti sono comparse pagate {30..90} euro a sera da {Istituzioni}", 4, Famosi),
+        new($"chi sparisce dai social per {2..6} settimane torna sempre con un profumo nuovo: è il segnale per {Entita}", 4, Famosi),
+        new($"{Personalita} legge il gobbo anche quando parla con sua madre", 4, Famosi),
     ];
 }
