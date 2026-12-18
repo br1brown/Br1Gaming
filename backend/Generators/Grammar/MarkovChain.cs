@@ -15,10 +15,12 @@ public sealed class MarkovChain
     /// <summary>
     /// Tasso di conio STANDARD applicato alle sole liste dichiarate coniabili dai loro simboli
     /// (<c>le chiavi coniabili, private del motore</c>: nomi e cognomi, curati apposta per il conio; città,
-    /// social e parenti devono restare reali e non ci sono). Un generatore può sovrascriverlo via
-    /// <see cref="GenerationSettings.MarkovChaos"/> (anche 0 per disattivarlo del tutto).
+    /// social e parenti devono restare reali e non ci sono). Di serie è spento: un nome inventato
+    /// («Irinterisalba», «Darostorestaco») in un testo che vuole sembrare vero suona come un refuso, e
+    /// toglie verosimiglianza invece di aggiungere varietà. Un generatore che lo vuole lo accende via
+    /// <see cref="GenerationSettings.MarkovChaos"/>.
     /// </summary>
-    public const double DefaultChaos = 0.25;
+    public const double DefaultChaos = 0;
     /// <summary>Ordine (in caratteri) di default del modello, se il generatore non lo specifica.</summary>
     public const int DefaultOrder = 2;
     /// <summary>Ordine minimo/massimo ammessi (oltre, il modello degenera o ricopia gli originali).</summary>

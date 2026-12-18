@@ -62,7 +62,7 @@ function generatorSharedContentLoader(): ContentLoader {
             ]);
             if (!gen || !entry) throw new ApiError(404, null);
             // sig vuota: una generazione recuperata è già nei condivisi, non si ri-condivide.
-            const result: GenerateResponse = { text: entry.text, markdown: entry.markdown, score: entry.score, sig: '' };
+            const result: GenerateResponse = { text: entry.text, markdown: entry.markdown, score: entry.score, sig: '', scelte: entry.scelte };
             const info: Partial<PageInfo> = {
                 title: titleFromGeneration(entry.text), description: gen.description,
                 ogImage: { id: `generator.${slug}.og` }, noindex: true,

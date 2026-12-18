@@ -295,9 +295,9 @@ public sealed class AntivegGenerator : GeneratorBase
         new($"un {Atleta} {Paese} su {Social.Profili}", 4),
         new($"un {Atleta} {Paese}", 2),
         ("il dottore che dice quello che voglio sentire", 4),
-        new($"il cugino che fa {Palestra}", 3),
+        new($"mio {Parente.PariDiSangue.M} che fa {Palestra}", 3),
         ("Bear Grylls che mangia crudo", 3),
-        ("un tizio su Reddit con la dieta ancestrale", 4),
+        new($"un tizio su {Social.Forum} con la dieta ancestrale", 4),
         ("il pastore abruzzese che campa di formaggio e salsiccia", 4),
     };
 
@@ -306,7 +306,7 @@ public sealed class AntivegGenerator : GeneratorBase
     {
         "Netflix", "Prime Video", "Disney+", "YouTube", "Rai Play",
         "Twitch", "Mediaset Infinity", "DAZN", "NOW", "Apple TV+",
-        "Paramount+", "Crunchyroll", "Pluto TV", "un canale Telegram del cugino", "un gruppo Facebook di complottisti",
+        "Paramount+", "Crunchyroll", "Pluto TV", new($"un canale {Social.Chat} del {Parente.PariDiSangue.M}"), "un gruppo Facebook di complottisti",
     };
 
     /// <summary>Il participio del lavaggio del cervello, maschile plurale: la fonte segue dopo "da".</summary>
@@ -321,7 +321,7 @@ public sealed class AntivegGenerator : GeneratorBase
     {
         new($"un documentario su {Streaming}", 2), new($"un reel su {Social.Profili}", 2),
         "quattro influencer", new($"un tiktoker su {Social.Profili}"), "una tesina universitaria",
-        new($"un podcast su {Streaming}", 2), "un'infografica su Instagram", "una nutrizionista influencer",
+        new($"un podcast su {Streaming}", 2), new($"un'infografica su {Social.Profili}"), "una nutrizionista influencer",
         "la ragazza del liceo artistico", "un TED talk di quindici minuti", "un docu-film",
         new($"il loro {Professioni.Neutre} di fiducia", 2),
     };
@@ -352,6 +352,20 @@ public sealed class AntivegGenerator : GeneratorBase
         "capito come", "e non se ne parla più", "svegliati", "questo è quanto",
     };
 
+    /// <summary>La chiosa del gradino «pacato» del cursore: passivo-aggressiva, mai una voce alzata.</summary>
+    internal static readonly Tag RincaroPacato = new("rincaro_pacato")
+    {
+        "senza offesa", "detto con affetto", "ma fai tu", "per carità", "io lo dico per te", "nessun giudizio, eh",
+        "liberissimo, ci mancherebbe", "rispetto tutti", "poi ognuno fa come crede", "con tutto il rispetto",
+    };
+
+    /// <summary>La chiosa del gradino «fuori di sé»: in maiuscolo, come si scrive quando si perde la pazienza.</summary>
+    internal static readonly Tag RincaroUrlato = new("rincaro_urlato")
+    {
+        "SVEGLIA", "APRI GLI OCCHI", "PUNTO", "INFORMATI", "FINE DELLA STORIA", "CAPITO???", "E BASTA",
+        "VERGOGNA", "SVEGLIATEVI", "NON SE NE PUÒ PIÙ", "BASTA CON 'STA STORIA",
+    };
+
     // Le due FIRME della citazione finale: una maschile e una femminile, ognuna col tag professione del
     // genere giusto (nome + lavoro + età concordi). Il motore ne pesca una: metà rant firmati da un uomo,
     // metà da una donna, sempre coerenti.
@@ -373,6 +387,23 @@ public sealed class AntivegGenerator : GeneratorBase
 
     /// <inheritdoc />
     public override GenerationSettings? PhraseSettings { get; } = new() { MinPhrases = 2, MaxPhrases = 4, Separators = ["!! ", "!1! ", "! ", "\n"] };
+
+    /// <inheritdoc />
+    // Quanto urla: cambia la punteggiatura fra le frasi e il tono delle chiose, a ogni occorrenza. Il
+    // gradino «urla» è l'antivegano di sempre; chi firma resta pescato a caso.
+    public override IReadOnlyList<GeneratorVariant> Variants { get; } =
+    [
+        new("urla", "Quanto urla",
+        [
+            new("pacato", "Pacato", Nessuno, new Dictionary<Tag, Tag> { [Rincaro] = RincaroPacato }, [". "]),
+            new("convinto", "Convinto", Nessuno, Separatori: [". ", "! "]),
+            new("urla", "Urla", Nessuno),
+            new("fuori", "Fuori di sé", Nessuno, new Dictionary<Tag, Tag> { [Rincaro] = RincaroUrlato },
+                ["!!! ", "!!1!! ", "?!?! ", "!!!11! "]),
+        ], Cursore: true, Predefinita: "urla"),
+    ];
+
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<Frase>> Nessuno = new Dictionary<string, IReadOnlyList<Frase>>();
 
     /// <inheritdoc />
     public override Frase? Apertura => "``";
@@ -405,7 +436,7 @@ public sealed class AntivegGenerator : GeneratorBase
         new($"se non le allevassimo le mucche si estinguerebbero, siamo noi a salvarle, {Rincaro}", 20),
         new($"i nostri antenati cacciavano i mammut mentre voi {Vegani} piangete per un cavolfiore", 5),
         new($"vabbè ma il bacon però... non dirmi che non ti manca, {Rincaro}", 20),
-        new($"siete una setta, lo dite entro cinque minuti che vi si conosce, {Rincaro}", 20),
+        new($"siete una setta, lo dite entro cinque minuti che vi si conosce, {Rincaro}", 10),
         new($"guardatevi allo specchio, {Aggettivo}, e poi venite a parlarmi di salute", 5),
         new($"fai come il Liver King, un po' di carne cruda e ti rimetti in sesto, {Rincaro}", 20),
         new($"l'ha spiegato pure Joe Rogan nel podcast, e intanto 'sti {Vegani} {Pregiudizi}", 5),

@@ -66,7 +66,7 @@ public class GeneratorService
     /// Il "dizionario d'ingresso" del generatore: dati passati dal chiamante (oggi i query param
     /// dell'endpoint) che influenzano la generazione. È volutamente generico — chiave→valore — così
     /// domani si può passare qualunque dato senza cambiare la firma. Oggi lo consuma la
-    /// <see cref="IGenerator.Variant"/>: legge la propria dimensione (es. <c>inputs["segno"]</c>) per
+    /// <see cref="IGenerator.Variants"/>: ognuna legge la propria dimensione (es. <c>inputs["segno"]</c>) per
     /// scegliere l'opzione. <c>null</c> o vuoto → i generatori con variante ne scelgono una a caso
     /// (output sempre coerente); i generatori senza variante lo ignorano.
     /// </param>
@@ -76,24 +76,37 @@ public class GeneratorService
     {
         var generator = Get(slug);
         var runtime = _runtimes[generator.Slug];
-        var (seed, opzione) = ResolveVariantSeed(generator, inputs);
-        var (rawText, score) = Composer.Generate(runtime, Random.Shared, seed, opzione);
+        var (seed, scritti, scelte) = ResolveVariantSeed(generator, inputs);
+        var (rawText, score) = Composer.Generate(runtime, Random.Shared, seed,
+            scelte.Opzioni.Count > 0 ? scelte.Opzioni : null, scritti,
+            scelte.Seed.Count > 0 ? scelte.Seed : null, scelte.Liste, scelte.Separatori);
         var markdown = ArmonizzaTesto(rawText);
-        return new GenerationResult(MarkdownToPlain(markdown), markdown, score);
+
+        // Le scelte con cui è nato il testo: le opzioni delle varianti (anche quelle pescate a caso) e i
+        // campi scritti, già ripuliti. Servono a rifarlo uguale e a mostrarle accanto a un piaciuto.
+        var usate = new Dictionary<string, string>(scelte.Scelte, StringComparer.OrdinalIgnoreCase);
+        foreach (var campo in generator.TextFields)
+            if (inputs is not null && inputs.TryGetValue(campo.Key, out var scritto)
+                && PulisciTestoLibero(scritto, campo.MaxLength) is { Length: > 0 } pulito)
+                usate[campo.Key] = pulito;
+
+        return new GenerationResult(MarkdownToPlain(markdown), markdown, score, usate.Count > 0 ? usate : null);
     }
 
     /// <summary>
     /// Dal dizionario d'ingresso ricava i binding (segnaposto → valore) da pre-appuntare alla
     /// generazione: i seed CONDIVISI calcolati al momento (<see cref="SharedContent.Dinamici.Seed"/>, es.
-    /// la data di oggi, disponibili a ogni generatore) più i seed della <see cref="IGenerator.Variant"/>
-    /// (l'opzione scelta), e la CHIAVE dell'opzione risolta (per <see cref="Frase.SoloOpzione"/>: alcuni
+    /// la data di oggi, disponibili a ogni generatore) più i seed delle <see cref="IGenerator.Variants"/>
+    /// (le opzioni scelte, con le combinazioni) e dei campi di testo scritti a mano (che vincono sulla variante, e tornano
+    /// anche come chiavi preferite), e le CHIAVI delle opzioni risolte (per <see cref="Frase.SoloOpzione"/>: alcuni
     /// generatori usano la variante non solo per fissare segnaposto, ma anche per restringere quali
     /// frasi del Core sono in gioco). L'opzione si sceglie leggendo dal dizionario la dimensione della
     /// variante (es. <c>inputs["segno"]</c>); opzione assente o sconosciuta → una a caso, così l'oroscopo
     /// di un segno è sempre coerente, mai un mix di attributi di segni diversi. Nessun seed → <c>null</c>
     /// (comportamento normale).
     /// </summary>
-    private static (IReadOnlyDictionary<string, string>? Seed, string? Opzione) ResolveVariantSeed(IGenerator generator, IReadOnlyDictionary<string, string>? inputs)
+    private static (IReadOnlyDictionary<string, string>? Seed, IReadOnlySet<string>? Scritti, VariantiRisolte Scelte)
+        ResolveVariantSeed(IGenerator generator, IReadOnlyDictionary<string, string>? inputs)
     {
         var seed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -102,25 +115,41 @@ public class GeneratorService
         foreach (var (key, produttore) in SharedContent.Dinamici.Seed)
             seed[key] = produttore();
 
-        // Seed della VARIANTE: ogni chiave pesca UN valore dal suo pool — gli attributi fissi del segno
-        // (elemento, pianeta…) hanno pool di un elemento, sempre quello; i tratti hanno pool più ampi,
-        // così variano a ogni oroscopo pur restando "del segno".
-        var declared = generator.Variant;
-        string? opzione = null;
-        if (declared is { Options.Count: > 0 })
-        {
-            string? chosen = null;
-            inputs?.TryGetValue(declared.Key, out chosen);
-            var option = chosen is null
-                ? null
-                : declared.Options.FirstOrDefault(o => string.Equals(o.Key, chosen, StringComparison.OrdinalIgnoreCase));
-            option ??= declared.Options[Random.Shared.Next(declared.Options.Count)];
-            opzione = option.Key;
-            foreach (var (key, pool) in option.Seeds)
-                if (pool.Count > 0) seed[key] = pool[Random.Shared.Next(pool.Count)];
-        }
+        // Seed delle VARIANTI: per ogni dimensione l'opzione chiesta (o una a caso), e per ogni chiave UN
+        // valore dal suo pool — gli attributi fissi del segno hanno pool di un elemento, sempre quello; i
+        // tratti hanno pool più ampi, così variano a ogni oroscopo pur restando "del segno".
+        // Restano frasi: le risolve il Composer, così un segnaposto dentro un seed pesca come gli altri.
+        var scelte = VariantResolver.Risolvi(generator.Variants, generator.Combinazioni, inputs, Random.Shared);
 
-        return (seed.Count > 0 ? seed : null, opzione);
+        // Campi di TESTO LIBERO: scritti dall'utente, fissano il loro segnaposto e vincono sulla
+        // variante (l'evento scritto a mano batte quello pescato dall'opzione). Vuoti = si pesca.
+        HashSet<string>? scritti = null;
+        foreach (var campo in generator.TextFields)
+            if (inputs is not null && inputs.TryGetValue(campo.Key, out var scritto)
+                && PulisciTestoLibero(scritto, campo.MaxLength) is { Length: > 0 } pulito)
+            {
+                seed[campo.SeedKey] = pulito;
+                (scritti ??= new(StringComparer.OrdinalIgnoreCase)).Add(campo.SeedKey);
+            }
+
+        return (seed.Count > 0 ? seed : null, scritti, scelte);
+    }
+
+    /// <summary>
+    /// Il testo di un campo libero, come entra in una frase: solo lettere, cifre, spazi, apostrofi,
+    /// virgole e trattini, spazi compattati, tagliato a <paramref name="max"/> caratteri. Fuori il
+    /// resto: niente Markdown né link (il risultato si rende come Markdown: anche il punto resta fuori,
+    /// o "www.sito.it" diventerebbe un link), niente a capo né caratteri di controllo.
+    /// </summary>
+    internal static string PulisciTestoLibero(string? testo, int max)
+    {
+        if (string.IsNullOrWhiteSpace(testo)) return "";
+        var sb = new StringBuilder(Math.Min(testo.Length, max * 2));
+        foreach (var c in testo)
+            sb.Append(char.IsLetterOrDigit(c) || c is '\'' or '’' or ',' or '-' ? c : ' ');
+        var pulito = Regex.Replace(sb.ToString(), @"\s+", " ").Trim();
+        if (pulito.Length > max) pulito = pulito[..max].TrimEnd();
+        return pulito.Trim(' ', ',', '.', '-');
     }
 
     /// <summary>
@@ -159,10 +188,11 @@ public class GeneratorService
         text = Regex.Replace(text, @"^([^\p{L}]*)(\p{Ll})",
             m => m.Groups[1].Value + m.Groups[2].Value.ToUpper());
 
-        // Maiuscola dopo la punteggiatura FORTE (. ! ?) e a inizio riga. NON dopo ";": in italiano il
+        // Maiuscola dopo la punteggiatura FORTE (. ! ?) e a inizio riga, anche dietro una virgoletta
+        // d'apertura (un messaggio citato che parte senza saluto). NON dopo ";": in italiano il
         // punto e virgola non apre una frase nuova, quindi ciò che segue resta minuscolo (le frasi-
         // template sono unite anche con "; ", e diversi template hanno ";" interni → "…; peccato" resta minuscolo).
-        return Regex.Replace(text, @"(^|[.!?]\s+|^[ \t]*)(\p{Ll})",
+        return Regex.Replace(text, @"(^|[.!?]\s+|^[ \t]*[""«“]?)(\p{Ll})",
             m => m.Groups[1].Value + m.Groups[2].Value.ToUpper(),
             RegexOptions.Multiline);
     }

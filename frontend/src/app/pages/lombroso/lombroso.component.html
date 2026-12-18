@@ -22,6 +22,13 @@
                     <div class="card text-center p-4" style="max-width: 28rem;">
                         <p class="h5 fw-bold mb-2">{{ 'lombrosoIntroTitle' | translate }}</p>
                         <p class="text-body-secondary small mb-3">{{ 'lombrosoIntroText' | translate }}</p>
+                        <div class="text-start mb-3">
+                            <label class="form-label small" for="lombroso-nome">{{ 'lombrosoNome' | translate }}</label>
+                            <input id="lombroso-nome" class="form-control" type="text" autocomplete="given-name"
+                                   [attr.maxlength]="MAX_NOME" [value]="nome()" (input)="nome.set($any($event.target).value)"
+                                   [attr.placeholder]="'lombrosoNomePlaceholder' | translate" aria-describedby="lombroso-nome-aiuto">
+                            <p id="lombroso-nome-aiuto" class="form-text mb-0">{{ 'lombrosoNomeAiuto' | translate }}</p>
+                        </div>
                         <button type="button" class="btn btn-primary mb-2" (click)="startCamera()">
                             {{ 'lombrosoStart' | translate }}
                         </button>

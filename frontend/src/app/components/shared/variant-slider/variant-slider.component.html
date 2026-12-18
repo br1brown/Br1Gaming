@@ -1,0 +1,11 @@
+<label class="form-label small fw-semibold d-flex justify-content-between gap-2 mb-1" [for]="id">
+    <span>{{ label() }}</span>
+    <span class="text-primary velo-sfondo" aria-hidden="true">{{ current() }}</span>
+</label>
+<input type="range" class="form-range" [id]="id" min="0" [max]="options().length - 1" step="1"
+       [value]="index()" [attr.aria-valuetext]="current()"
+       (input)="onInput($any($event.target).value)" (change)="onChange($any($event.target).value)" />
+<div class="variant-slider-estremi d-flex justify-content-between text-body-secondary" aria-hidden="true">
+    <span class="velo-sfondo">{{ options()[0]?.label }}</span>
+    <span class="velo-sfondo">{{ options()[options().length - 1]?.label }}</span>
+</div>

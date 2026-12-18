@@ -22,8 +22,24 @@ public record GeneratorInfo
 /// </summary>
 /// <param name="Key">Chiave della dimensione (es. <c>"segno"</c>): identifica la variante lato API/UI.</param>
 /// <param name="Label">Etichetta mostrata all'utente (es. <c>"Segno zodiacale"</c>).</param>
-/// <param name="Options">Le opzioni selezionabili (es. i 12 segni).</param>
-public sealed record GeneratorVariant(string Key, string Label, IReadOnlyList<GeneratorVariantOption> Options);
+/// <param name="Options">Le opzioni selezionabili (es. i 12 segni), nell'ordine in cui si mostrano.</param>
+/// <param name="Cursore">Le opzioni sono una SCALA ordinata (dal meno al più: un tono, un'intensità):
+/// la UI le mostra come un cursore invece che come scelte sparse.</param>
+/// <param name="Predefinita">Chiave dell'opzione da cui parte la UI, o <c>null</c> per la prima. Non
+/// cambia l'API: una richiesta senza la dimensione pesca comunque un'opzione a caso.</param>
+public sealed record GeneratorVariant(string Key, string Label, IReadOnlyList<GeneratorVariantOption> Options,
+    bool Cursore = false, string? Predefinita = null);
+
+/// <summary>
+/// Seeds che valgono solo per una COMBINAZIONE di opzioni di varianti diverse (es. tono «super
+/// informale» + rapporto «romantico» → i saluti «amo», «teso»). Si applica quando ogni voce di
+/// <see cref="Quando"/> (chiave della variante → chiave dell'opzione) è quella scelta, e per le chiavi
+/// che nomina SOSTITUISCE il pool messo insieme dalle opzioni; le combinazioni si applicano nell'ordine
+/// in cui sono dichiarate, l'ultima vince. Validate al boot: varianti e opzioni devono esistere.
+/// </summary>
+/// <param name="Quando">Le opzioni che devono essere scelte insieme: chiave variante → chiave opzione.</param>
+/// <param name="Seeds">Segnaposto → pool di valori, come in <see cref="GeneratorVariantOption.Seeds"/>.</param>
+public sealed record GeneratorSeedCombo(IReadOnlyDictionary<string, string> Quando, IReadOnlyDictionary<string, IReadOnlyList<Frase>> Seeds);
 
 /// <summary>
 /// Un'opzione di una <see cref="GeneratorVariant"/>. <see cref="Seeds"/> sono i segnaposto che
@@ -33,12 +49,44 @@ public sealed record GeneratorVariant(string Key, string Label, IReadOnlyList<Ge
 /// FISSO (es. l'elemento del segno è sempre quello); un pool più ampio dà varietà pur restando "del
 /// segno" (es. i tratti caratteriali, che cambiano a ogni oroscopo). Es. per l'Ariete:
 /// <c>{"segno":["Ariete"], "elemento":["Fuoco"], "pregio":["coraggioso","diretto"], …}</c>.
-/// I <see cref="Seeds"/> NON sono esposti al client: la UI vede solo Key/Label.
+/// Ogni valore è una <see cref="Frase"/>: testo semplice (<c>"Fuoco"</c>) o con segnaposto tipizzati
+/// (<c>new($"il battesimo di {Parente.Giovane.M}")</c>), risolti alla generazione come ogni altra voce
+/// e validati al boot. I <see cref="Seeds"/> NON sono esposti al client: la UI vede solo Key/Label. Con più varianti, i pool
+/// che opzioni di varianti diverse danno alla STESSA chiave si sommano (vedi <see cref="GeneratorSeedCombo"/>
+/// per sostituirli su una combinazione).
+/// <para>
+/// Un seed fissa UN valore per tutto il testo. Quando l'opzione deve invece cambiare il tono di una
+/// lista che ricorre più volte (le chiose di uno sfogo, i cattivi di un complotto), si usano le
+/// <see cref="Liste"/>: ogni occorrenza della lista di partenza pesca dalla lista d'arrivo, ognuna per
+/// conto suo, con l'unicità di sempre. <see cref="Separatori"/> sostituisce i separatori fra le frasi
+/// del generatore (la punteggiatura di uno sfogo che urla di più).
+/// </para>
 /// </summary>
 /// <param name="Key">Chiave dell'opzione, passata all'API (es. <c>"ariete"</c>).</param>
 /// <param name="Label">Etichetta mostrata all'utente (es. <c>"Ariete"</c>).</param>
 /// <param name="Seeds">Segnaposto → pool di valori; se ne pesca uno per generazione.</param>
-public sealed record GeneratorVariantOption(string Key, string Label, IReadOnlyDictionary<string, IReadOnlyList<string>> Seeds);
+/// <param name="Liste">Lista di partenza → lista da cui pescare al suo posto, a ogni occorrenza. Validate
+/// al boot: tutte e due devono esistere nel runtime. Con più varianti che sostituiscono la stessa lista,
+/// vince l'ultima dichiarata.</param>
+/// <param name="Separatori">I separatori fra le frasi al posto di quelli del generatore, o <c>null</c>.</param>
+public sealed record GeneratorVariantOption(string Key, string Label, IReadOnlyDictionary<string, IReadOnlyList<Frase>> Seeds,
+    IReadOnlyDictionary<Tag, Tag>? Liste = null, IReadOnlyList<string>? Separatori = null);
+
+/// <summary>
+/// Un campo di testo libero offerto prima di generare, accanto alla <see cref="GeneratorVariant"/>
+/// (es. «Che cosa salti?» per le buche). Quello che l'utente scrive FISSA il segnaposto
+/// <see cref="SeedKey"/> (un tag usato come <c>.Fissato</c>), al posto del valore pescato dalla lista o
+/// dall'opzione della variante; campo vuoto = si pesca come sempre. Il testo arriva ripulito
+/// (vedi <c>GeneratorService</c>): niente Markdown, niente link, al più <see cref="MaxLength"/> caratteri.
+/// </summary>
+/// <param name="Key">Chiave del campo, passata all'API come query param (es. <c>"evento"</c>).</param>
+/// <param name="Label">Etichetta mostrata all'utente.</param>
+/// <param name="SeedKey">Chiave del tag che il testo fissa: verificata al boot, un refuso non parte.</param>
+/// <param name="Placeholder">Esempio mostrato nel campo vuoto, che dice anche la forma attesa.</param>
+/// <param name="MaxLength">Lunghezza massima del testo, tagliata anche lato server.</param>
+/// <param name="Esempi">Valori pronti offerti come bottoni sotto il campo: un tocco li scrive nel campo.</param>
+public sealed record GeneratorTextField(string Key, string Label, string SeedKey, string? Placeholder = null, int MaxLength = 40,
+    IReadOnlyList<string>? Esempi = null);
 
 /// <summary>Regole di composizione del testo.</summary>
 public record GenerationSettings
@@ -62,7 +110,7 @@ public record GenerationSettings
     /// <summary>
     /// Override (0..1) del tasso STANDARD di "conio" Markov (<see cref="Grammar.MarkovChain.DefaultChaos"/>):
     /// probabilità che un segnaposto venga inventato da una catena di Markov invece di pescato — parole
-    /// nuove ma plausibili, stesso sapore ortografico. Assente = usa il default standard; 0 = disattiva.
+    /// nuove ma plausibili, stesso sapore ortografico. Assente = usa il default standard (spento); 0 = disattiva.
     /// Vale comunque solo per le liste dichiarate coniabili (<c>le chiavi coniabili, private del motore</c>: nomi e cognomi).
     /// In una composizione, tra i generatori che lo impostano vince la probabilità più alta.
     /// </summary>
@@ -122,6 +170,18 @@ public interface IGenerator
     /// <c>null</c> se il generatore non ne ha (il caso normale). Le sue opzioni fissano segnaposto
     /// <c>[$chiave]</c> del testo tramite i loro binding.</summary>
     GeneratorVariant? Variant { get; }
+
+    /// <summary>Tutte le dimensioni di scelta offerte prima di generare, nell'ordine in cui si mostrano
+    /// (es. tono e rapporto delle buche). Di serie è la sola <see cref="Variant"/>, se c'è: un generatore
+    /// con più dimensioni ridefinisce questa e lascia <see cref="Variant"/> a <c>null</c>.</summary>
+    IReadOnlyList<GeneratorVariant> Variants { get; }
+
+    /// <summary>I seeds che valgono solo per una combinazione di opzioni (vuoto = nessuna, il caso normale).</summary>
+    IReadOnlyList<GeneratorSeedCombo> Combinazioni { get; }
+
+    /// <summary>I campi di testo libero offerti prima di generare (vuoto = nessuno, il caso normale).
+    /// Ognuno fissa un segnaposto del testo con quello che scrive l'utente.</summary>
+    IReadOnlyList<GeneratorTextField> TextFields { get; }
 
     /// <summary>
     /// Slug dei generatori "master" che fanno da base e vengono fusi PRIMA di questo (master-first),

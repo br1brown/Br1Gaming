@@ -1,3 +1,4 @@
+import { scelteValide } from '../../../core/services/scelte-generatore';
 import { afterNextRender, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { GeneratorInfo, GenerateResponse } from '../../../core/dto/generator.dto';
@@ -89,6 +90,9 @@ export class GeneratorPlayComponent {
     private readonly savedId = signal<string | null>(null);
     /** Il testo mostrato è la frase piaciuta arrivata dalla rotta, non una generazione nuova. */
     readonly showingRecovered = computed(() => this.localResult() === null && this.recovered());
+    /** Le scelte della frase piaciuta che il generatore conosce ancora, come query della sua pagina. */
+    readonly scelteDelPiaciuto = computed(() => scelteValide(this.generator(), this.result()?.scelte));
+    readonly hasScelte = computed(() => Object.keys(this.scelteDelPiaciuto()).length > 0);
     readonly liked = computed(() => this.savedId() !== null || this.showingRecovered());
 
     constructor() {
@@ -132,7 +136,7 @@ export class GeneratorPlayComponent {
         if (this.savedId()) return `${base}/${this.savedId()}`;
         const res = this.result();
         if (!res?.sig) return base;
-        const { id } = await this.api.saveGeneration(this.generator().slug, { markdown: res.markdown, score: res.score, sig: res.sig });
+        const { id } = await this.api.saveGeneration(this.generator().slug, { markdown: res.markdown, score: res.score, sig: res.sig, scelte: res.scelte });
         this.savedId.set(id);
         return `${base}/${id}`;
     }

@@ -27,18 +27,23 @@ public sealed class ShareSigner
             : RandomNumberGenerator.GetBytes(32);
     }
 
-    /// <summary>Firma la coppia (slug, markdown) e restituisce la firma in base64url.</summary>
-    public string Sign(string slug, string markdown)
+    /// <summary>Firma slug, markdown e scelte e restituisce la firma in base64url. Le scelte entrano
+    /// ordinate per chiave, una riga <c>chiave=valore</c> ciascuna: l'ordine del dizionario non conta.</summary>
+    public string Sign(string slug, string markdown, IReadOnlyDictionary<string, string>? scelte = null)
     {
+        var testo = new StringBuilder(slug).Append('\n').Append(markdown);
+        if (scelte is { Count: > 0 })
+            foreach (var (k, v) in scelte.OrderBy(s => s.Key.ToLowerInvariant(), StringComparer.Ordinal))
+                testo.Append('\n').Append(k.ToLowerInvariant()).Append('=').Append(v);
         using var hmac = new HMACSHA256(_key);
-        var mac = hmac.ComputeHash(Encoding.UTF8.GetBytes(slug + "\n" + markdown));
+        var mac = hmac.ComputeHash(Encoding.UTF8.GetBytes(testo.ToString()));
         return Convert.ToBase64String(mac).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }
 
     /// <summary>Verifica una firma in tempo costante.</summary>
-    public bool Verify(string slug, string markdown, string? sig)
+    public bool Verify(string slug, string markdown, string? sig, IReadOnlyDictionary<string, string>? scelte = null)
     {
-        var expected = Encoding.UTF8.GetBytes(Sign(slug, markdown));
+        var expected = Encoding.UTF8.GetBytes(Sign(slug, markdown, scelte));
         var actual = Encoding.UTF8.GetBytes(sig ?? string.Empty);
         return expected.Length == actual.Length && CryptographicOperations.FixedTimeEquals(expected, actual);
     }

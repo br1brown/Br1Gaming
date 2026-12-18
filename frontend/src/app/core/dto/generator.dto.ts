@@ -7,24 +7,47 @@ export interface GeneratorVariantOption {
 }
 
 /**
- * La dimensione di scelta che alcuni generatori offrono PRIMA di generare (es. il segno per
- * l'oroscopo). Assente per i generatori normali (un bottone e via).
+ * Una dimensione di scelta che alcuni generatori offrono PRIMA di generare (es. il segno per
+ * l'oroscopo; tono e rapporto per le buche). Assente per i generatori normali (un bottone e via).
  */
 export interface GeneratorVariant {
     /** Chiave della dimensione (es. 'segno'). */
     key: string;
     /** Etichetta della dimensione (es. 'Segno zodiacale'). */
     label: string;
-    /** Le opzioni selezionabili. */
+    /** Le opzioni selezionabili, in ordine. */
     options: GeneratorVariantOption[];
+    /** Le opzioni sono una scala ordinata: si sceglie con un cursore. */
+    slider?: boolean;
+    /** Chiave dell'opzione da cui partire, o null per la prima. */
+    default?: string | null;
+}
+
+/**
+ * Un campo di testo libero offerto prima di generare (es. «Che cosa salti?» per le buche): quello che
+ * si scrive fissa un pezzo del testo. Vuoto = il backend pesca come sempre.
+ */
+export interface GeneratorTextField {
+    /** Chiave passata all'API alla generazione (es. 'evento'). */
+    key: string;
+    /** Etichetta del campo. */
+    label: string;
+    /** Esempio nel campo vuoto, che dice anche la forma attesa. */
+    placeholder?: string | null;
+    /** Lunghezza massima (il backend taglia comunque). */
+    maxLength: number;
+    /** Valori pronti, offerti come bottoni sotto il campo: un tocco li scrive e rigenera. */
+    examples?: string[] | null;
 }
 
 export interface GeneratorInfo {
     slug: string;
     name: string;
     description: string;
-    /** Presente solo per i generatori "parametrici": la scelta da fare prima di generare. */
-    variant?: GeneratorVariant | null;
+    /** Presenti solo per i generatori "parametrici": le scelte da fare prima di generare. */
+    variants?: GeneratorVariant[] | null;
+    /** Campi di testo libero accanto alla variante; assenti per quasi tutti i generatori. */
+    textFields?: GeneratorTextField[] | null;
 }
 
 export interface GenerateResponse {
@@ -42,6 +65,12 @@ export interface GenerateResponse {
      * generazione: il server accetta solo testi con firma valida (output genuini).
      */
     sig: string;
+    /**
+     * Le scelte con cui è nato il testo (variante → opzione, campo → testo scritto), anche quelle
+     * pescate a caso; assenti per i generatori senza scelte. La firma le copre: per salvare il testo
+     * fra i piaciuti vanno rimandate tali e quali.
+     */
+    scelte?: Record<string, string> | null;
 }
 
 /** Una generazione condivisa nella raccolta pubblica (corrisponde al record C# `ShareEntry`). */
@@ -58,6 +87,8 @@ export interface ShareEntry {
     score: number;
     /** Istante di prima condivisione (ISO 8601). */
     createdUtc: string;
+    /** Le scelte con cui è nata; assenti per i generatori senza scelte e per le voci salvate prima. */
+    scelte?: Record<string, string> | null;
 }
 
 /** Esito della condivisione: l'id con cui recuperare/ricondividere la generazione. */

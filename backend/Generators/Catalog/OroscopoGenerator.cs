@@ -8,6 +8,7 @@ using Piatti = Backend.Generators.SharedContent.Piatti;
 using Social = Backend.Generators.SharedContent.Social;
 using Giorni = Backend.Generators.SharedContent.Giorni;
 using DataOggi = Backend.Generators.SharedContent.Dinamici.DataOggi;
+using Fornitore = Backend.Generators.SharedContent.Fornitore;
 using Parente = Backend.Generators.SharedContent.Parente;
 using Eta = Backend.Generators.SharedContent.Eta;
 using Marketplace = Backend.Generators.SharedContent.Marketplace;
@@ -58,6 +59,11 @@ public sealed class OroscopoGenerator : GeneratorBase
         "Plutone", "Giove", "Saturno", "Urano", "Nettuno",
     };
     internal static readonly Tag Qualita = new("qualita") { "cardinale", "fisso", "mobile" };
+
+    // ── L'ASCENDENTE, facoltativo: compare nel titolo e in una battuta, e mescola ai tratti del segno quelli
+    // del suo elemento. Senza ascendente i due segnaposto restano vuoti (l'opzione «nessuno» li fissa a "").
+    internal static readonly Tag ConAscendente = new("con-ascendente") { "" };
+    internal static readonly Tag BattutaAscendente = new("battuta-ascendente") { "" };
 
     // ── Tratti "del segno" (fallback generico; a runtime li rimpiazza il pool del segno scelto) ────
     // pregio/ombra = aggettivi (maschile, come vuole la resa da oroscopo); tema = sintagma nominale.
@@ -112,7 +118,7 @@ public sealed class OroscopoGenerator : GeneratorBase
     /// <summary>Per cosa la giornata è "ideale" (dopo "giornata ideale per").</summary>
     internal static readonly Tag GiornataIdeale = new("giornata-ideale")
     {
-        "litigare su un gruppo WhatsApp", "disdire un abbonamento", "fare il cambio di stagione",
+        new($"litigare su un gruppo {Social.Chat}"), "disdire un abbonamento", "fare il cambio di stagione",
         "rispondere alle mail di tre settimane fa", "dire di no", "smontare un mobile e non rimontarlo",
         new($"lasciare un commento polemico su {Social.Pubblici}"),
     };
@@ -240,11 +246,11 @@ public sealed class OroscopoGenerator : GeneratorBase
         new($"a {City.Any} un monopattino ti taglierà la strada sulle strisce", 2),
         new($"il pacco da {Marketplace.Any} arriverà proprio mentre {Irreperibile}", 3),
         new($"l'autovelox sulla strada per {City.Any} ti beccherà per {2..6} chilometri orari di troppo", 3),
-        new($"il barista {Nome.M} ti darà tutto il resto in monetine", 2),
+        new($"{Nome.M}, il tuo {Fornitore.Bottega.M}, ti darà tutto il resto in monetine", 2),
         new($"un {Professioni.M} ti rifilerà l'ennesimo ‘ci pensiamo e ti facciamo sapere’", 3),
         new($"il collega {Nome.M} rimetterà in discussione una cosa decisa da settimane", 2),
         new($"a {City.Any} ti toccherà il carrello con la ruota impazzita", 2),
-        new($"il gruppo WhatsApp del condominio si accenderà proprio di {Giorni.Any}", 3),
+        new($"il gruppo {Social.Chat} del condominio si accenderà proprio di {Giorni.Any}", 3),
         new($"scoprirai una spesa ricorrente su {Marketplace.Any} che giuravi di aver disdetto", 3),
         new($"prenderai tutti i semafori rossi verso {City.Any}, ma solo quando hai fretta", 2),
         new($"l'ombrello si romperà al primo colpo di vento, puntuale come ogni {Giorni.Any}", 2),
@@ -465,15 +471,28 @@ public sealed class OroscopoGenerator : GeneratorBase
         new($"{Elemento.Fissato}, con {Pianeta.Fissato} a fare il bello e il cattivo tempo"),
         new($"Nel segno di {Elemento.Fissato}, oggi comanda {Pianeta.Fissato}"),
         new($"{Elemento.Fissato}, con {Pianeta.Fissato} che tira le fila"),
-        new($"{Pianeta.Fissato} governa la giornata, in perfetto stile {Elemento.Fissato}"),
+        new($"A governare la giornata è {Pianeta.Fissato}, in perfetto stile {Elemento.Fissato}"),
         new($"Oggi si respira {Elemento.Fissato}, e a comandare è {Pianeta.Fissato}"),
+        new($"Giornata di {Elemento.Fissato}, con {Pianeta.Fissato} al volante"),
+        new($"{Pianeta.Fissato} in cabina di regia, {Elemento.Fissato} in sottofondo"),
+        new($"Segno di {Elemento.Fissato}, pianeta {Pianeta.Fissato}: la combinazione è questa, e non si cambia"),
+        new($"C'è {Pianeta.Fissato} che detta legge, e tutto sa di {Elemento.Fissato}"),
+        new($"{Elemento.Fissato} nell'aria e {Pianeta.Fissato} che decide per tutti"),
+    };
+
+    // Il congedo dell'intestazione, prima delle previsioni: ogni testo ne ha uno, quindi più voci.
+    internal static readonly Tag Avvio = new("avvio-oroscopo")
+    {
+        "Allora, vediamo un po'…", "Vediamo cosa dicono le stelle…", "Mettiti comodo…", "Allacciati le cinture…",
+        "Prendila con filosofia…", "Non dire che non ti avevamo avvisato…",
+        "Ecco cosa ti aspetta…", "Respira, e leggi…", "Le stelle hanno parlato…",
     };
 
     /// <inheritdoc />
     // Intestazione con la data di oggi (seed dinamico condiviso) e la cornice solare AUTENTICA del segno
     // (fissata dai Seeds). Non concorre al punteggio (è apertura).
     public override Frase? Apertura { get; } =
-        new($"**Oroscopo del {DataOggi.Any.Fissato} per il segno {Segno.Fissato}**\n\n_{ColoreSegno}. Allora, vediamo un po'…_\n\n");
+        new($"**Oroscopo del {DataOggi.Any.Fissato} per il segno {Segno.Fissato}{ConAscendente.Fissato}**\n\n_{ColoreSegno}.{BattutaAscendente.Fissato} {Avvio}_\n\n");
 
     /// <inheritdoc />
     // Niente più "Qualità: cardinale/fisso/mobile" in chiusura: è un'etichetta tecnica (la modalità
@@ -497,6 +516,10 @@ public sealed class OroscopoGenerator : GeneratorBase
         new($"in fondo sei un {Qualita.Fissato}, e certe cose un {Qualita.Fissato} le sente arrivare: oggi ti tira dritto verso {Tema.Fissato}", 3),
         new($"da bravo {Segno.Fissato}, oggi sei {Pregio.Fissato} e {Ombra.Fissato} nel giro di mezz'ora — e va bene così", 4),
         new($"sotto sotto sei di {Elemento.Fissato}, e si vede: oggi un po' {Pregio.Fissato}, un po' {Ombra.Fissato}, come al solito", 3),
+        new($"{Pianeta.Fissato} ti spinge verso {Tema.Fissato}, e tu, {Pregio.Fissato} come sempre, ci vai di corsa", 3),
+        new($"oggi esci allo scoperto da vero {Segno.Fissato}: {Pregio.Fissato} al mattino, {Ombra.Fissato} dopo pranzo", 4),
+        new($"chi ti conosce lo sa: sei {Pregio.Fissato}, ma guai a toccarti sul lato {Ombra.Fissato}", 3),
+        new($"il cielo di {Elemento.Fissato} oggi ti porta dritto a {Tema.Fissato}, che tu lo voglia o no", 3),
     ]);
 
     /// <inheritdoc />
@@ -515,7 +538,7 @@ public sealed class OroscopoGenerator : GeneratorBase
         new($"{Giorni.Any} è il giorno giusto per lasciare {Nome.M} senza risposta", 3),
         new($"le stelle vedono un {Piatti.M} e un rimorso lungo la strada per {City.Any}", 3),
         new($"lungo la strada per {City.Any} ti aspettano una {Piatti.F} e un rimorso, come da previsione", 3),
-        new($"una {Parente.F} ti chiederà notizie che non hai voglia di dare", 2),
+        new($"tua {Parente.F} ti chiederà notizie che non hai voglia di dare", 2),
         new($"un {Parente.M} ti darà una lezione di vita che non avevi chiesto", 2),
         new($"un {Professioni.M} di {Eta.Cresciuto} anni ti darà un consiglio valido per chiunque: seguilo pure, vale anche per te", 4),
         new($"l'unico consiglio utile di oggi lo darà una {Professioni.F} di {Eta.Cresciuto} anni: vale per chiunque, quindi anche per te", 4),
@@ -565,21 +588,37 @@ public sealed class OroscopoGenerator : GeneratorBase
     // temi "cardinali": niente 12 etichette rigide, ma pool che si intrecciano (come la tradizione per
     // triplicità/quadruplicità), con una punta di satira nelle ombre. La cornice solare (elemento/
     // pianeta/qualità) resta comunque REALE e coerente col segno.
-    public override GeneratorVariant? Variant { get; } = new("segno", "Segno zodiacale",
+    public override IReadOnlyList<GeneratorVariant> Variants { get; } =
     [
-        Opt("ariete", "Ariete", "Fuoco", "Marte", "cardinale"),
-        Opt("toro", "Toro", "Terra", "Venere", "fisso"),
-        Opt("gemelli", "Gemelli", "Aria", "Mercurio", "mobile"),
-        Opt("cancro", "Cancro", "Acqua", "la Luna", "cardinale"),
-        Opt("leone", "Leone", "Fuoco", "il Sole", "fisso"),
-        Opt("vergine", "Vergine", "Terra", "Mercurio", "mobile"),
-        Opt("bilancia", "Bilancia", "Aria", "Venere", "cardinale"),
-        Opt("scorpione", "Scorpione", "Acqua", "Plutone", "fisso"),
-        Opt("sagittario", "Sagittario", "Fuoco", "Giove", "mobile"),
-        Opt("capricorno", "Capricorno", "Terra", "Saturno", "cardinale"),
-        Opt("acquario", "Acquario", "Aria", "Urano", "fisso"),
-        Opt("pesci", "Pesci", "Acqua", "Nettuno", "mobile"),
-    ]);
+        new("segno", "Segno zodiacale", Segni.Select(z => Opt(z.Key, z.Nome, z.Elemento, z.Pianeta, z.Qualita)).ToList()),
+        // L'ascendente: facoltativo, si parte da «nessuno». I suoi seeds si sommano a quelli del segno
+        // (stesse chiavi pregio/ombra/tema): i tratti del suo elemento entrano nel pool del segno.
+        new("ascendente", "Ascendente",
+            [new("nessuno", "Nessuno", new Dictionary<string, IReadOnlyList<Frase>>
+            {
+                [ConAscendente.Key] = [""],
+                [BattutaAscendente.Key] = [""],
+            }),
+            .. Segni.Select(z => OptAscendente(z.Key, z.Nome, z.Elemento))],
+            Predefinita: "nessuno"),
+    ];
+
+    /// <summary>I dodici segni con i loro dati veri: segno e ascendente li leggono da qui.</summary>
+    private static readonly (string Key, string Nome, string Elemento, string Pianeta, string Qualita)[] Segni =
+    [
+        ("ariete", "Ariete", "Fuoco", "Marte", "cardinale"),
+        ("toro", "Toro", "Terra", "Venere", "fisso"),
+        ("gemelli", "Gemelli", "Aria", "Mercurio", "mobile"),
+        ("cancro", "Cancro", "Acqua", "la Luna", "cardinale"),
+        ("leone", "Leone", "Fuoco", "il Sole", "fisso"),
+        ("vergine", "Vergine", "Terra", "Mercurio", "mobile"),
+        ("bilancia", "Bilancia", "Aria", "Venere", "cardinale"),
+        ("scorpione", "Scorpione", "Acqua", "Plutone", "fisso"),
+        ("sagittario", "Sagittario", "Fuoco", "Giove", "mobile"),
+        ("capricorno", "Capricorno", "Terra", "Saturno", "cardinale"),
+        ("acquario", "Acquario", "Aria", "Urano", "fisso"),
+        ("pesci", "Pesci", "Acqua", "Nettuno", "mobile"),
+    ];
 
     // ── Vocabolari CONDIVISI dei tratti: ogni segno pesca dalla COMBINAZIONE elemento + qualità, così i
     // pool si sovrappongono tra segni invece di essere 12 insiemi separati. Nessuna parola compare sia
@@ -630,8 +669,35 @@ public sealed class OroscopoGenerator : GeneratorBase
     /// segni di Fuoco condividono i pregi "di fuoco", due cardinali i temi "cardinali", …). Il nome porta
     /// già il simbolo zodiacale ("♈ Ariete") e, essendo il valore del seed <c>segno</c>, compare
     /// direttamente nel testo finale ovunque c'è il segno.</summary>
+    /// <summary>Le battute sull'ascendente, con {0} al posto del nome: una per testo, quindi tante.</summary>
+    private static readonly string[] Battute =
+    [
+        " Con l'ascendente {0}, poi, si spiegano tante cose.",
+        " L'ascendente {0} non aiuta, ma nemmeno guasta.",
+        " E con l'ascendente {0}, figuriamoci.",
+        " L'ascendente {0} ci mette del suo, come sempre.",
+        " L'ascendente {0} prova a metterci una pezza.",
+        " Per fortuna c'è l'ascendente {0} a fare da cuscinetto.",
+        " L'ascendente {0}, come al solito, rema in un'altra direzione.",
+        " Con l'ascendente {0} il quadro si complica, ma di poco.",
+        " L'ascendente {0} osserva da lontano, e prende appunti.",
+        " E l'ascendente {0}? Fa finta di niente.",
+    ];
+
+    /// <summary>L'opzione di un ascendente: il nome nel titolo e in una battuta, e i tratti del suo
+    /// ELEMENTO (non della qualità: basta un tocco) aggiunti ai pool del segno.</summary>
+    private static GeneratorVariantOption OptAscendente(string key, string nome, string elemento)
+        => new(key, nome, new Dictionary<string, IReadOnlyList<Frase>>
+        {
+            [ConAscendente.Key] = [$", ascendente {nome}"],
+            [BattutaAscendente.Key] = [.. Battute.Select(b => (Frase)string.Format(b, nome))],
+            ["pregio"] = [.. PregiElemento[elemento]],
+            ["ombra"] = [.. OmbreElemento[elemento]],
+            ["tema"] = [.. TemiElemento[elemento]],
+        });
+
     private static GeneratorVariantOption Opt(string key, string nome, string elemento, string pianeta, string qualita)
-        => new(key, nome, new Dictionary<string, IReadOnlyList<string>>
+        => new(key, nome, new Dictionary<string, IReadOnlyList<Frase>>
         {
             ["segno"] = [nome],
             ["elemento"] = [elemento],

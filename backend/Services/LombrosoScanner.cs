@@ -33,6 +33,9 @@ public sealed class LombrosoScanner
     /// <summary>Titolo (fisso per archetipo) e testo generato (indizio originale + corredo combinatorio).</summary>
     public readonly record struct Verdict(string Title, string Desc);
 
+    /// <summary>Lunghezza massima del nome: solo il nome, non nome e cognome.</summary>
+    public const int MaxNome = 20;
+
     private readonly LombrosoGenerator _generator = new();
     private readonly Runtime _runtime;
 
@@ -52,7 +55,10 @@ public sealed class LombrosoScanner
     /// il corredo probatorio combinandolo con le liste condivise (stesso motore degli altri generatori,
     /// <c>Random.Shared</c>: varia a ogni scatto anche con lo stesso archetipo).
     /// </summary>
-    public Verdict VerdictFor(long hash)
+    /// <param name="hash">L'hash dei pixel del frame.</param>
+    /// <param name="nome">Il nome che chi si scansiona ha scritto (facoltativo): prende il posto di «il
+    /// soggetto» nel testo e apre il verdetto, davanti all'indizio. Entra come testo, mai come frase.</param>
+    public Verdict VerdictFor(long hash, string? nome = null)
     {
         var options = _generator.Variant!.Options;
         var index = (int)(((hash % options.Count) + options.Count) % options.Count);
@@ -63,10 +69,22 @@ public sealed class LombrosoScanner
         // dell'archetipo scelto (titolo/indizio: pool di un solo elemento, sempre quello).
         foreach (var (key, produttore) in SharedContent.Dinamici.Seed)
             seed[key] = produttore();
+        var seedFrasi = new Dictionary<string, Frase>(StringComparer.OrdinalIgnoreCase);
         foreach (var (key, pool) in option.Seeds)
-            if (pool.Count > 0) seed[key] = pool[0];
+            if (pool.Count > 0) seedFrasi[key] = pool[0];
 
-        var (text, _) = Composer.Generate(_runtime, Random.Shared, seed, option.Key);
+        // Il nome passa dalla stessa pulizia dei campi di testo dei generatori, e fissa due valori
+        // letterali: il soggetto e l'indizio, che col nome davanti diventa la riga della scheda.
+        if (GeneratorService.PulisciTestoLibero(nome, MaxNome) is { Length: > 0 } pulito)
+        {
+            pulito = char.ToUpperInvariant(pulito[0]) + pulito[1..];
+            seed[LombrosoGenerator.Soggetto.Key] = pulito;
+            var indizio = seedFrasi[LombrosoGenerator.Indizio.Key].Raw;
+            seed[LombrosoGenerator.Indizio.Key] = $"{pulito} — {char.ToLowerInvariant(indizio[0])}{indizio[1..]}";
+        }
+
+        var (text, _) = Composer.Generate(_runtime, Random.Shared, seed,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { option.Key }, seedFrasi: seedFrasi);
         return new Verdict(option.Label, GeneratorService.ArmonizzaTesto(text));
     }
 }

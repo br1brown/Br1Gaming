@@ -62,15 +62,29 @@ public sealed record StoryPlayRequestDto(string? SceneId, string? ChoiceId, Dict
 /// <param name="Slug">Slug univoco del generatore.</param>
 /// <param name="Name">Nome visualizzato (fallback: lo slug).</param>
 /// <param name="Description">Descrizione breve, o null.</param>
-/// <param name="Variant">La dimensione di scelta prima di generare (es. il segno), o null se il
-/// generatore non ne ha. Solo Key/Label delle opzioni: i binding interni restano lato server.</param>
-public sealed record GeneratorInfoDto(string Slug, string Name, string? Description, GeneratorVariantDto? Variant = null);
+/// <param name="Variants">Le dimensioni di scelta prima di generare (es. il segno; tono e rapporto), o
+/// null se il generatore non ne ha. Solo Key/Label delle opzioni: i binding interni restano lato server.</param>
+/// <param name="TextFields">I campi di testo libero offerti prima di generare (vuoto per i più).</param>
+public sealed record GeneratorInfoDto(string Slug, string Name, string? Description, IReadOnlyList<GeneratorVariantDto>? Variants = null,
+    IReadOnlyList<GeneratorTextFieldDto>? TextFields = null);
+
+/// <summary>Un campo di testo libero lato client: la chiave da passare all'API e ciò che serve alla UI
+/// (il tag che fissa resta lato server).</summary>
+/// <param name="Key">Chiave passata all'API alla generazione (es. <c>"evento"</c>).</param>
+/// <param name="Label">Etichetta del campo.</param>
+/// <param name="Placeholder">Esempio nel campo vuoto, o null.</param>
+/// <param name="MaxLength">Lunghezza massima del testo.</param>
+/// <param name="Examples">Valori pronti da offrire come bottoni, o null.</param>
+public sealed record GeneratorTextFieldDto(string Key, string Label, string? Placeholder, int MaxLength, IReadOnlyList<string>? Examples);
 
 /// <summary>Variante esposta al client: dimensione di scelta + opzioni selezionabili.</summary>
 /// <param name="Key">Chiave della dimensione (es. <c>"segno"</c>).</param>
 /// <param name="Label">Etichetta mostrata (es. <c>"Segno zodiacale"</c>).</param>
-/// <param name="Options">Le opzioni selezionabili.</param>
-public sealed record GeneratorVariantDto(string Key, string Label, IReadOnlyList<GeneratorVariantOptionDto> Options);
+/// <param name="Options">Le opzioni selezionabili, in ordine.</param>
+/// <param name="Slider">Le opzioni sono una scala ordinata: la UI le mostra come un cursore.</param>
+/// <param name="Default">Chiave dell'opzione da cui parte la UI, o null per la prima.</param>
+public sealed record GeneratorVariantDto(string Key, string Label, IReadOnlyList<GeneratorVariantOptionDto> Options,
+    bool Slider = false, string? Default = null);
 
 /// <summary>Un'opzione di variante lato client (nessun binding: solo ciò che serve alla UI/API).</summary>
 /// <param name="Key">Chiave passata all'API alla generazione (es. <c>"ariete"</c>).</param>
@@ -88,4 +102,7 @@ public sealed record GeneratorVariantOptionDto(string Key, string Label);
 /// più il prodotto dei valori degli elementi che ne hanno riempito i segnaposto. Il significato
 /// dipende dal generatore (per incel/mbeb quanto è estremo; per i locali quanto è raro un nome).
 /// </param>
-public sealed record GenerationResult(string Text, string Markdown, double Score);
+/// <param name="Scelte">Le scelte con cui è nato il testo (variante → opzione, campo → testo scritto), o
+/// <c>null</c> per un generatore senza scelte.</param>
+public sealed record GenerationResult(string Text, string Markdown, double Score,
+    IReadOnlyDictionary<string, string>? Scelte = null);

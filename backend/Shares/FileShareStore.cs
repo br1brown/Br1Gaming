@@ -44,12 +44,13 @@ public sealed class FileShareStore : IShareStore
     }
 
     /// <inheritdoc />
-    public ShareEntry Save(string slug, string text, string markdown, double score)
+    public ShareEntry Save(string slug, string text, string markdown, double score, IReadOnlyDictionary<string, string>? scelte = null)
     {
         var id = HashId(markdown);
         if (_entries.TryGetValue(id, out var existing)) return existing; // dedup: già presente
 
-        var entry = new ShareEntry(id, slug, text, markdown, score, DateTimeOffset.UtcNow);
+        var entry = new ShareEntry(id, slug, text, markdown, score, DateTimeOffset.UtcNow,
+            scelte is { Count: > 0 } ? new Dictionary<string, string>(scelte, StringComparer.OrdinalIgnoreCase) : null);
         if (!_entries.TryAdd(id, entry)) return _entries[id]; // race: vince chi ha aggiunto per primo
 
         lock (_lock)

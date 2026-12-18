@@ -40,17 +40,11 @@ public sealed class StartupGenerator : GeneratorBase
         "Un'app", "Un sito", "Un'applicazione desktop", "Un gestionale", "Un portale", "Un social", "Un marketplace", "Una piattaforma",
         "Un bot di Telegram", "Un'estensione del browser", "Un tool con l'IA", "Un aggregatore", "Un chatbot", "Un'app in realtà aumentata",
         "Un canale WhatsApp", "Un widget da mettere sul telefono", "Un abbonamento in stile Netflix", "Un NFT (non ha capito cosa sia)",
+        "Un assistente con l'IA", "Un agente IA che fa tutto da solo", "Una box mensile a domicilio", "Una criptovaluta",
     };
 
     // Pezzi VARIABILI che alcune voci pescano (come i "dove" della genesi): più combinazioni, meno noia.
     // L'articolo sta nella voce, così l'incastro concorda sempre ("per {la cappa}", "se {lo yogurt} è buono").
-    internal static readonly Tag Mestiere = new("mestiere")
-    {
-        "l'elettricista", "l'idraulico", "il fabbro", "il tecnico della caldaia",
-        "il tuttofare", "l'antennista", "il vetraio", "il giardiniere",
-        "il muratore", "l'imbianchino", "il piastrellista", "il condizionatorista",
-        "lo spazzacamino", "il gommista", "il corniciaio", "il tappezziere",
-    };
     internal static readonly Tag Attrezzo = new("attrezzo")
     {
         "il trapano", "la scala", "il tagliaerba", "l'idropulitrice",
@@ -149,7 +143,7 @@ public sealed class StartupGenerator : GeneratorBase
         new($"trovare {Cercato} {Zona}"),
         new($"trovare al volo {Cercato} {Zona}"),
         new($"trovare in due minuti {Cercato} {Zona}"),
-        new($"trovare {Mestiere} disponibile entro un'ora"),
+        new($"trovare {Artigiano.Any} disponibile entro un'ora"),
         new($"ricordarti dove hai {Smarrito}"),
         new($"farti ricordare dove hai {Smarrito}"),
         new($"ricordarti chi ti ha prestato {Prestito}"),
@@ -164,7 +158,7 @@ public sealed class StartupGenerator : GeneratorBase
         "riconoscere una pianta da una foto",
         "dirti se un prodotto del supermercato fa male",
         "dividere le spese tra amici",
-        "prenotare dal barbiere senza telefonare",
+        new($"prenotare dal tuo {Fornitore.Studio.M} senza telefonare"),
         new($"trovare un parcheggio libero vicino a _‘{Genera("locali")}’_"),
         "sapere a che ora passa davvero l'autobus",
         "vendere le cose che non usi più",
@@ -251,7 +245,7 @@ public sealed class StartupGenerator : GeneratorBase
         "con la blockchain, e non sa spiegare perché",
         "con un avatar 3D che ti fa l'occhiolino",
         "con un abbonamento premium a 99 centesimi al mese",
-        new($"con la voce della {Parente.F} del fondatore come assistente"),
+        new($"con la voce della {Parente.Anziano.F} del fondatore come assistente"),
         "che funziona anche offline, ma serve internet",
         "con un badge da sbloccare tipo Duolingo",
         "in versione gamificata, con le monetine finte",
@@ -322,7 +316,7 @@ public sealed class StartupGenerator : GeneratorBase
         ("ci vuole niente, è solo questione di mettersi lì", 2),
         ("basta un programmatore e siamo a posto", 2),
         new($"{Recupero} {Ritocco}", 2),
-        new($"ci pensa mio {Parente.Giovane.M}, ha tredici anni ma se la cava col computer", 2),
+        new($"ci pensa mio {Parente.Bambino.M}, ha tredici anni ma se la cava col computer", 2),
         ("faccio prima un MVP e poi, se funziona, assumo qualcuno", 2),
         ("il difficile è l'idea, il resto è manovalanza", 2),
         new($"il logo e la parte tecnica li ordino su {Marketplace.Any.Fissato}, costa poco", 2),
@@ -371,13 +365,20 @@ public sealed class StartupGenerator : GeneratorBase
         "un sistema che impara da solo, dice",
     };
     // "basta {Gesto} e {Esito}"
-    internal static readonly Tag Gesto = new("gesto")
+    // Diviso in due: i gesti che vogliono un telefono in mano, e quelli che reggono qualunque
+    // piattaforma. L'opzione «abbonamento» (box, cripto, NFT) sostituisce l'unione con i soli neutri.
+    internal static readonly Tag GestoNeutro = new("gesto_neutro")
     {
-        "una notifica", "una foto", "un abbonamento", "fare una domanda", "un click", "scuotere il telefono", "un vocale",
+        "un abbonamento", "fare una domanda", "un click", "un bonifico", "una mail",
     };
+    internal static readonly Tag GestoTelefono = new("gesto_telefono")
+    {
+        "una notifica", "una foto", "scuotere il telefono", "un vocale",
+    };
+    internal static readonly Tag Gesto = Tag.Unione("gesto", GestoNeutro, GestoTelefono);
     internal static readonly Tag Esito = new("esito")
     {
-        "si sa già tutto", "il resto lo fa l'app", "si sblocca tutto", "la risposta arriva subito",
+        "si sa già tutto", "il resto lo fa il sistema", "si sblocca tutto", "la risposta arriva subito",
         "il problema sparisce", "si sistema tutto da sé",
     };
     internal static readonly Tag Meccanismo = new("meccanismo")
@@ -434,25 +435,38 @@ public sealed class StartupGenerator : GeneratorBase
     // accorgersene: sempre una clausola finita in terza persona, così regge dopo "ma", "però" e "ammette che".
     // Il bersaglio è la facilità con cui si tratta un tema tecnico senza conoscerlo, non chi lo fa.
     // Vanno dichiarati PRIMA di {Nodo}: gli inizializzatori statici girano nell'ordine del file.
-    internal static readonly Tag Presupposto = new("presupposto")
+    // Come per il gesto: i presupposti che danno per scontato un telefono stanno a parte.
+    internal static readonly Tag PresuppostoNeutro = new("presupposto_neutro")
     {
         "che i dati arrivino da soli dai negozi della zona",
         "che basti collegarsi ai sistemi del Comune",
-        "che le altre app si colleghino da sole alla sua",
+        "che gli altri servizi si colleghino da soli al suo",
         "che gli utenti inseriscano tutto a mano, ogni giorno, per sempre",
         new($"che {Ai} sappia sempre la risposta giusta"),
-        "che basti una foto perché il telefono capisca tutto",
-        "che la posizione sia sempre precisa al metro",
-        "che tutti abbiano già l'ultimo modello di telefono",
-        "che la connessione ci sia ovunque, anche in cantina",
-        "che le notifiche arrivino sempre, a tutti, subito",
         "che un solo server regga qualsiasi numero di utenti",
         "che basti aggiungere la blockchain perché nessuno possa barare",
         "che l'accesso con SPID si aggiunga come un pulsante",
         new($"che {Marketplace.Any.Fissato} lasci usare i suoi prezzi, tanto sono pubblici"),
         "che i negozi vogliano caricare da soli i loro prezzi",
+    };
+    /// <summary>I presupposti di chi vende un abbonamento o una box: solo per quella opzione.</summary>
+    internal static readonly Tag PresuppostoAbbonamento = new("presupposto_abbonamento")
+    {
+        "che i corrieri consegnino sempre puntuali, anche in montagna",
+        "che chi si iscrive si dimentichi di disdire",
+        "che il prezzo possa salire ogni mese senza che nessuno se ne accorga",
+    };
+    internal static readonly Tag PresuppostoTelefono = new("presupposto_telefono")
+    {
+        "che basti una foto perché il telefono capisca tutto",
+        "che la posizione sia sempre precisa al metro",
+        "che tutti abbiano già l'ultimo modello di telefono",
+        "che la connessione ci sia ovunque, anche in cantina",
+        "che le notifiche arrivino sempre, a tutti, subito",
         "che l'utente lasci sempre attiva la posizione, per comodità",
     };
+    internal static readonly Tag Presupposto = Tag.Unione("presupposto", PresuppostoNeutro, PresuppostoTelefono);
+    internal static readonly Tag PresuppostoSenzaTelefono = Tag.Unione("presupposto_senza_telefono", PresuppostoNeutro, PresuppostoAbbonamento);
 
     internal static readonly Tag Intoppo = new("intoppo")
     {
@@ -469,7 +483,7 @@ public sealed class StartupGenerator : GeneratorBase
         new($"l'ha letto in un post su {Social.Profili.Fissato} e da lì non ha più approfondito"),
         "la parte più difficile l'ha già assegnata a qualcuno che ancora non lo sa",
         new($"per il resto si affida a {Ai}, che secondo lui saprà come fare"),
-        "le regole degli store le guarderà quando l'app sarà già pronta",
+        "le regole da rispettare le guarderà quando sarà già tutto pronto",
     };
 
     // Il connettivo avversativo: solo quelli che reggono qualunque intoppo (clausola finita in terza persona).
@@ -540,7 +554,7 @@ public sealed class StartupGenerator : GeneratorBase
     // parole normali: si capiscono anche senza sapere cos'è un pitch.
     internal static readonly Tag Paragone = new("paragone_startup")
     {
-        "l'Uber delle ripetizioni", "il Tinder dei condomini", "l'Airbnb dei garage", "il Netflix delle ricette della nonna",
+        "l'Uber delle ripetizioni", new($"il {AppIncontri.Etero} dei condomini"), "l'Airbnb dei garage", new($"il Netflix delle ricette della {Parente.Anziano.F}"),
         "lo Spotify dei vocali", "l'Amazon del baratto", "il LinkedIn dei vicini di casa",
     };
     internal static readonly Tag Founder = new("founder")
@@ -561,13 +575,13 @@ public sealed class StartupGenerator : GeneratorBase
     internal static readonly Tag Scadenza = new("scadenza") { new($"{Giorni.Any}"), "fine mese", new($"{Mesi.Any}"), "Natale", "la settimana prossima" };
     internal static readonly Tag CodaTempi = new("coda_tempi")
     {
-        "poi si vede", "il logo l'ha già fatto fare", "manca solo il codice", "i test li farà chi lo scarica", "tanto il nome ce l'ha già",
+        "poi si vede", "il logo l'ha già fatto fare", "manca solo il codice", "i test li faranno i primi clienti", "tanto il nome ce l'ha già",
     };
     internal static readonly Tag Tempi = new("tempi")
     {
         new($"Vuole {Traguardo} pronto entro {Scadenza}, {CodaTempi}"),
         "Il primo prototipo lo vuole pronto in un weekend",
-        new($"Per la versione completa ha previsto {2..5} giorni, i test li farà chi la scarica"),
+        new($"Per la versione completa ha previsto {2..5} giorni, i test li faranno i primi clienti"),
         new($"Il lancio è fissato tra {3..6} settimane, il logo è già pronto"),
         "Ha già il nome, il dominio e la data di uscita: manca solo il codice",
         "La versione beta esce appena ha finito di scegliere i colori",
@@ -580,7 +594,7 @@ public sealed class StartupGenerator : GeneratorBase
     internal static readonly Tag Momento = new("momento")
     {
         "una sera sul divano", new($"alle {TimeSlot.Notte}"), "in pausa pranzo", "in bagno", "in coda alla posta",
-        "in sala d'attesa dal dentista", "in treno", "in tangenziale, imbottigliato nel traffico",
+        new($"in sala d'attesa dal suo {Fornitore.Studio.M}"), new($"in sala d'attesa dalla sua {Fornitore.Studio.F}"), "in treno", "in tangenziale, imbottigliato nel traffico",
     };
     internal static readonly Tag Attivita = new("attivita")
     {
@@ -589,20 +603,61 @@ public sealed class StartupGenerator : GeneratorBase
         "col telefono in mano da mezz'ora", "davanti all'ennesimo tutorial per diventare ricchi",
         "guardando un documentario sui miliardari",
     };
-    internal static readonly Tag Genesi = new("genesi")
+    // I momenti già scritti per intero: una voce sola di Genesi, così le due composte (che cambiano a
+    // ogni testo) escono più spesso di ciascuno di loro. Il motore pesca le voci alla pari: per
+    // spostare la frequenza conta quante voci ha la lista, non il numero accanto.
+    internal static readonly Tag GenesiFissa = new("genesi_fissa")
     {
-        new($"{Momento}, {Attivita}"),
-        new($"{Attivita}, {Momento}"),
         "al terzo spritz",
         new($"dopo l'ennesima ora su {Social.Profili.Fissato}"),
         new($"al _‘{Genera("locali")}’_, verso il terzo giro"),
         "tornando a casa dall'aperitivo",
+        "sotto la doccia, come tutte le idee migliori",
+        "in coda alle Poste, al numero 47",
+        "durante una call che poteva essere una mail",
+        "in fila per il brunch, la domenica",
         new($"alle {TimeSlot.Notte}, aspettando il sonno"),
         new($"al matrimonio di suo {Parente.Pari.M}, annoiato a morte", 2),
+    };
+    internal static readonly Tag Genesi = new("genesi")
+    {
+        new($"{Momento}, {Attivita}"),
+        new($"{Attivita}, {Momento}"),
+        new($"{GenesiFissa}"),
     };
 
     internal static readonly Etichetta LblDettaglio = new("dettagli");
 
+
+    /// <inheritdoc />
+    // La piattaforma: che cosa è l'idea. Fissa solo il titolo; chi l'ha avuta e cosa fa restano a caso,
+    // che è la battuta. «Qualsiasi» non fissa niente: la piattaforma la pesca la lista intera.
+    public override IReadOnlyList<GeneratorVariant> Variants { get; } =
+    [
+        new("piattaforma", "Piattaforma",
+        [
+            new("qualsiasi", "Qualsiasi", new Dictionary<string, IReadOnlyList<Frase>>()),
+            Opzione("app", "App", "Un'app", "Un'applicazione desktop", "Un'estensione del browser",
+                "Un'app in realtà aumentata", "Un widget da mettere sul telefono"),
+            Opzione("sito", "Sito", "Un sito", "Un portale", "Un social", "Un marketplace", "Una piattaforma",
+                "Un gestionale", "Un aggregatore"),
+            Opzione("chat", "Chat e bot", "Un bot di Telegram", "Un chatbot", "Un canale WhatsApp"),
+            Opzione("ia", "IA", "Un tool con l'IA", "Un assistente con l'IA", "Un agente IA che fa tutto da solo"),
+            Opzione("abbonamento", "Abbonamento o cripto", "Un abbonamento in stile Netflix", "Una box mensile a domicilio",
+                "Un NFT (non ha capito cosa sia)", "Una criptovaluta") with
+            {
+                // Niente telefono in mano: i gesti e i presupposti pescano solo dalle voci neutre.
+                Liste = new Dictionary<Tag, Tag> { [Gesto] = GestoNeutro, [Presupposto] = PresuppostoSenzaTelefono },
+            },
+        ], Predefinita: "qualsiasi"),
+    ];
+
+    /// <summary>Un gruppo di piattaforme: fissa {Piattaforma} su una delle sue voci.</summary>
+    private static GeneratorVariantOption Opzione(string key, string label, params string[] piattaforme)
+        => new(key, label, new Dictionary<string, IReadOnlyList<Frase>>
+        {
+            [Piattaforma.Key] = [.. piattaforme.Select(p => (Frase)p)],
+        });
 
     /// <inheritdoc />
     public override string Slug => "startup";
@@ -615,7 +670,7 @@ public sealed class StartupGenerator : GeneratorBase
     public override GenerationSettings? PhraseSettings { get; } = new() { MinPhrases = 3, MaxPhrases = 4, MinScore = 12, Separators = [". ", ".\n"], MarkovChaos = 0 };
 
     /// <summary>Apertura = l'IDEA (titolo) + IL TIPO che l'ha avuta. Poi il Core fa la DESCRIZIONE.</summary>
-    public override Frase? Apertura => new($"## {Piattaforma} per {Funzione}{Dettaglio}\n\n_L'ha avuta {Nome.M}, {Professioni.M}, {Genesi}._\n\n");
+    public override Frase? Apertura => new($"## {Piattaforma.Fissato} per {Funzione}{Dettaglio}\n\n_L'ha avuta {Nome.M}, {Professioni.M}, {Genesi}._\n\n");
 
     // Oltre a "dettagli": parole di contenuto che ricorrono in gruppi Core/Tag diversi e che, se
     // duplicate nello stesso testo, si notano (brand, tecnicismi, il "weekend" onnipresente…). Scoperte

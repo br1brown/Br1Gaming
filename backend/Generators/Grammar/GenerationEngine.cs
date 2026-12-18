@@ -66,9 +66,9 @@ public sealed record Slot(string Key, SlotKind Kind, int Lo, int Hi, IReadOnlySe
 /// <param name="Labels">Label uniche contenute nel template (per l'unicità).</param>
 /// <param name="Origin">Slug del generatore d'origine (per verificare l'iniezione Required).</param>
 /// <param name="Raw">Template originale (per la dedup in selezione).</param>
-/// <param name="SoloOpzione">Se non <c>null</c>, l'opzione di <see cref="IGenerator.Variant"/> a cui
-/// questa frase è riservata (vedi <see cref="Frase.SoloOpzione"/>): il <c>Composer</c> la scarta se la
-/// generazione corrente ha scelto un'opzione diversa.</param>
+/// <param name="SoloOpzione">Se non <c>null</c>, l'opzione di variante a cui questa frase è riservata
+/// (vedi <see cref="Frase.SoloOpzione"/>): il <c>Composer</c> la scarta se la generazione corrente non
+/// l'ha scelta.</param>
 public sealed record Phrase(
     double Score, IReadOnlyList<Part> Parts,
     IReadOnlySet<string> Groups, IReadOnlySet<string> Labels, string Origin, string Raw,
@@ -101,9 +101,13 @@ public sealed record Runtime(
     // Risolve lo slug di un innesto ({Genera("...")}) nel Runtime da eseguire. Il grafo degli
     // innesti è validato aciclico al boot: la ricorsione termina sempre.
     Func<string, Runtime> RisolviInnesto,
-    // La Variant del generatore proprietario di questo Runtime (o null se non ne ha): un innesto
-    // ({Genera("...")}) verso un generatore CON variante deve risolverne una a caso, esattamente come fa
-    // GeneratorService per una generazione top-level — altrimenti nessuna frase con SoloOpzione (vedi
-    // Frase.SoloOpzione) risulta mai selezionabile e l'innesto produce testo vuoto (bug: LocaliGenerator,
-    // le cui frasi del Core sono TUTTE riservate a un'opzione, usciva sempre "" quando innestato).
-    GeneratorVariant? Variant = null);
+    // Le varianti del generatore proprietario di questo Runtime (vuote se non ne ha), con le sue
+    // combinazioni di seeds: un innesto ({Genera("...")}) verso un generatore CON varianti le risolve a
+    // caso, esattamente come fa GeneratorService per una generazione top-level — altrimenti nessuna frase
+    // con SoloOpzione (vedi Frase.SoloOpzione) risulta mai selezionabile e l'innesto produce testo vuoto
+    // (bug: LocaliGenerator, le cui frasi del Core sono TUTTE riservate a un'opzione, usciva sempre "").
+    IReadOnlyList<GeneratorVariant>? Variants = null,
+    IReadOnlyList<GeneratorSeedCombo>? Combinazioni = null,
+    // I valori dei seeds di varianti e combinazioni, compilati come ogni altra frase: la Frase scelta
+    // dal VariantResolver si valuta qui (per riferimento) quando si appunta il suo segnaposto.
+    IReadOnlyDictionary<Frase, Phrase>? SeedPhrases = null);

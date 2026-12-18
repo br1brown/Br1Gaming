@@ -64,6 +64,11 @@ export class LombrosoComponent extends PageBaseComponent<void> implements OnDest
      *  condivisione (ImgBuilderService vuole un Blob/URL, non una data URL). */
     readonly frozenFrameBlob = signal<Blob | null>(null);
     readonly verdict = signal<LombrosoVerdict | null>(null);
+    /** Il nome scritto prima di scattare (facoltativo): il backend lo mette al posto di «il soggetto».
+     *  Resta fra un tentativo e l'altro, come la pagina. */
+    readonly nome = signal('');
+    /** Stessa misura del backend (LombrosoScanner.MaxNome): solo il nome, non nome e cognome. */
+    protected readonly MAX_NOME = 20;
     /** Quante righe del tabellone sono già comparse (reveal progressivo durante 'scanning'). */
     readonly visibleSteps = signal(0);
 
@@ -142,7 +147,7 @@ export class LombrosoComponent extends PageBaseComponent<void> implements OnDest
      */
     private async resolveVerdict(hash: number): Promise<void> {
         try {
-            this.verdict.set(await this.api.lombrosoVerdict(hash));
+            this.verdict.set(await this.api.lombrosoVerdict(hash, this.nome()));
             this.runScan();
         } catch {
             this.fail('lombrosoErrBackend');

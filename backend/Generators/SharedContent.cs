@@ -29,7 +29,7 @@ namespace Backend.Generators;
 /// </remarks>
 public static class SharedContent
 {
-    // I tipi qui sotto (Tag, FasciaEta, FasciaParente, Gruppo, Etichetta — definiti in fondo al file)
+    // I tipi qui sotto (Tag, FasciaEta, FasciaGenere, Gruppo, Etichetta — definiti in fondo al file)
     // sono il contratto: la CHIAVE è l'unica fonte e il token "[chiave]" si DERIVA, mai il contrario.
 
     /// <summary>
@@ -1138,6 +1138,52 @@ public static class SharedContent
     }
 
     /// <summary>
+    /// Gente di cui si è clienti, il professionista o il negoziante "di fiducia" (il mio dentista, la
+    /// sua tabaccaia). Senza articolo e pensati per il possessivo ("il mio {M}", "dalla sua {F}"): così
+    /// l'articolo non si rompe mai, anche con avvocato o estetista. Diverso da <see cref="Professioni"/>,
+    /// che è il mestiere che uno FA (pensionato, studente…), non quello da cui si VA. Diviso in due
+    /// fasce perché non si scambiano: si prenota e si aspetta in sala d'attesa solo da <see cref="Studio"/>,
+    /// si passa sotto casa da <see cref="Bottega"/>. Aggiungere una fascia = un campo + la voce in
+    /// <see cref="Fasce"/>.
+    /// </summary>
+    internal static class Fornitore
+    {
+        /// <summary>Su appuntamento, con la sala d'attesa (dentista, avvocata, parrucchiere…).</summary>
+        public static readonly FasciaGenere Studio = new(
+            new("fornitore-studio-m") { "dentista", "commercialista", "personal trainer", "fisioterapista", "nutrizionista", "estetista",
+                "barbiere", "parrucchiere", "avvocato", "notaio", "veterinario", "psicologo", "tatuatore", "ortopedico", "meccanico", "gommista" },
+            new("fornitore-studio-f") { "dentista", "commercialista", "personal trainer", "fisioterapista", "nutrizionista", "estetista",
+                "parrucchiera", "avvocata", "notaia", "veterinaria", "psicologa", "tatuatrice", "ortopedica" });
+        /// <summary>Si entra e basta, anche sotto casa (barista, tabaccaio, macellaia…).</summary>
+        public static readonly FasciaGenere Bottega = new(
+            new("fornitore-bottega-m") { "barista", "farmacista", "tabaccaio", "macellaio", "benzinaio", "edicolante", "fruttivendolo", "panettiere", "ferramenta" },
+            new("fornitore-bottega-f") { "barista", "farmacista", "tabaccaia", "macellaia", "fioraia", "erborista", "edicolante", "fruttivendola", "panettiera", "sarta" });
+        /// <summary>Le fasce con voci proprie: la fonte unica da cui si deriva il resto.</summary>
+        public static readonly FasciaGenere[] Fasce = [Studio, Bottega];
+
+        /// <summary>Composti: tutte le fasce di un genere, o entrambe.</summary>
+        public static readonly Tag M = Tag.Unione("fornitore-m", [.. Fasce.Select(f => f.M)]);
+        public static readonly Tag F = Tag.Unione("fornitore-f", [.. Fasce.Select(f => f.F)]);
+        public static readonly Tag Any = Tag.Unione("fornitore", [.. Fasce.SelectMany(f => new[] { f.M, f.F })]);
+    }
+
+    /// <summary>
+    /// Artigiani che vengono a casa a riparare, CON l'articolo dentro ("l'idraulico", "lo
+    /// spazzacamino"): si incastrano dopo un verbo ("aspettare {Any}", "trovare {Any}"), mai dopo
+    /// una preposizione.
+    /// </summary>
+    internal static class Artigiano
+    {
+        public static readonly Tag Any = new("artigiano")
+        {
+            "l'elettricista", "l'idraulico", "il fabbro", "il tecnico della caldaia",
+            "il tuttofare", "l'antennista", "il vetraio", "il giardiniere",
+            "il muratore", "l'imbianchino", "il piastrellista", "il condizionatorista",
+            "lo spazzacamino", "il gommista", "il corniciaio", "il tappezziere", "il disinfestatore",
+        };
+    }
+
+    /// <summary>
     /// Piatti tipici italiani, divisi per genere per la concordanza (come Nome/Parente). Solo
     /// maschili che prendono "il/un" e femminili singolari che prendono "la/una": niente elisioni
     /// (l'arrosto, l'amatriciana) né plurali, così ogni incastro ("il {M} perfetto", "una bella {F}")
@@ -1314,6 +1360,9 @@ public static class SharedContent
         /// <summary>Dopocena: 19-23 → "di sera". Come <see cref="Sera"/>, ma senza il giro di mezzanotte:
         /// niente "00:59 di sera", per ciò che finisce o comincia a un'ora ancora serale.</summary>
         public static readonly TimeSlot Dopocena = new("dopocena", 19, 23, "sera");
+        /// <summary>Orario d'ufficio: 9-11 → "di mattina". Un sottoinsieme della mattina per ciò che si fa
+        /// quando un ufficio è aperto (telefonare, presentarsi, lasciare un curriculum): niente "05:43".</summary>
+        public static readonly TimeSlot Ufficio = new("ufficio", 9, 11, "mattina");
 
         /// <summary>Token per il <c>Raw</c> (identità della frase); l'orario vero lo genera il motore.</summary>
         public override string ToString() => $"[time-{Nome}]";
@@ -1412,25 +1461,47 @@ public static class SharedContent
     /// </summary>
     internal static class Parente
     {
-        /// <summary>Generazione sotto (nipote, cuginetto…).</summary>
-        public static readonly FasciaParente Giovane = new(
-            new("parente-giovane-m") { "nipote", "nipotino", "cuginetto", "figlioccio", "figlio", "figliastro", "pronipote", "bisnipote", "genero", "nipote alla lontana", "cuginetto piccolo", "cuginetto di secondo grado", "nipote acquisito", "figlio di primo letto", "erede designato" },
-            new("parente-giovane-f") { "nipote", "nipotina", "cuginetta", "figlioccia", "figlia", "figliastra", "pronipote", "bisnipote", "nuora", "nipote alla lontana", "cuginetta piccola", "cuginetta di secondo grado", "nipote acquisita", "figlia di primo letto", "erede designata" });
-        /// <summary>Stessa generazione (cugino, fratello, cognato…).</summary>
-        public static readonly FasciaParente Pari = new(
-            new("parente-pari-m") { "cugino", "fratello", "cognato", "fratellastro", "gemello", "marito", new($"cugino di {2..5}° grado"), "cugino alla lontana", "consuocero", "cugino acquisito", "fratello di latte", "ex cognato", "cugino emigrato in Germania", "quasi-cognato", "cugino di campagna", "cognato juventino" },
-            new("parente-pari-f") { "cugina", "sorella", "cognata", "sorellastra", "gemella", "moglie", new($"cugina di {2..5}° grado"), "cugina alla lontana", "consuocera", "cugina acquisita", "sorella di latte", "ex cognata", "cugina emigrata in Germania", "quasi-cognata", "cugina di campagna", "cognata juventina" });
-        /// <summary>Generazione sopra (zio, suocero, nonno…).</summary>
-        public static readonly FasciaParente Anziano = new(
-            new("parente-anziano-m") { "zio", "suocero", "nonno", "prozio", "bisnonno", "trisnonno", "patrigno", "padrino", "nonno acquisito", "zio acquisito", "zio d'America", "prozio del Molise", "nonno materno", "suocero in pensione", "zio scapolo" },
-            new("parente-anziano-f") { "zia", "suocera", "nonna", "prozia", "bisnonna", "trisnonna", "matrigna", "madrina", "nonna acquisita", "zia acquisita", "zia d'America", "prozia del Molise", "nonna materna", "suocera in pensione", "zia zitella" });
-        /// <summary>Tutte le fasce: la fonte unica da cui si deriva il resto.</summary>
-        public static readonly FasciaParente[] Fasce = [Giovane, Pari, Anziano];
+        /// <summary>Generazione sotto, ancora bambini (nipotino, cuginetta…): per la scuola, la comunione, la recita.</summary>
+        public static readonly FasciaGenere Bambino = new(
+            new("parente-bambino-m") { "nipotino", "cuginetto", "figlioccio", "pronipote", "bisnipote", "cuginetto piccolo", "cuginetto di secondo grado" },
+            new("parente-bambino-f") { "nipotina", "cuginetta", "figlioccia", "pronipote", "bisnipote", "cuginetta piccola", "cuginetta di secondo grado" });
+        /// <summary>Generazione sotto, già grandi (figlio, genero, nuora…): per la laurea, il lavoro, la tesi.</summary>
+        public static readonly FasciaGenere Grande = new(
+            new("parente-grande-m") { "nipote", "figlio", "figliastro", "genero", "nipote alla lontana", "nipote acquisito", "figlio di primo letto", "erede designato" },
+            new("parente-grande-f") { "nipote", "figlia", "figliastra", "nuora", "nipote alla lontana", "nipote acquisita", "figlia di primo letto", "erede designata" });
+        /// <summary>Tutta la generazione sotto, bambini e grandi insieme (nipote, cuginetto, genero…).</summary>
+        public static readonly FasciaGenere Giovane = FasciaGenere.Somma("parente-giovane", Bambino, Grande);
+        /// <summary>Stessa generazione, senza matrimonio di mezzo (cugino, fratello, gemello…): vanno bene
+        /// anche dove un cognato o un marito stonerebbero («il matrimonio di tua cugina»).</summary>
+        public static readonly FasciaGenere PariDiSangue = new(
+            new("parente-pari-sangue-m") { "cugino", "fratello", "fratellastro", "gemello", new($"cugino di {2..5}° grado"), "cugino alla lontana", "fratello di latte", "cugino emigrato in Germania", "cugino di campagna" },
+            new("parente-pari-sangue-f") { "cugina", "sorella", "sorellastra", "gemella", new($"cugina di {2..5}° grado"), "cugina alla lontana", "sorella di latte", "cugina emigrata in Germania", "cugina di campagna" });
+        /// <summary>Stessa generazione, per matrimonio (cognato, marito, consuocero…).</summary>
+        public static readonly FasciaGenere PariAcquisito = new(
+            new("parente-pari-acquisito-m") { "cognato", "marito", "consuocero", "cugino acquisito", "ex cognato", "quasi-cognato", "cognato juventino" },
+            new("parente-pari-acquisito-f") { "cognata", "moglie", "consuocera", "cugina acquisita", "ex cognata", "quasi-cognata", "cognata juventina" });
+        /// <summary>Tutta la stessa generazione (cugino, fratello, cognato…).</summary>
+        public static readonly FasciaGenere Pari = FasciaGenere.Somma("parente-pari", PariDiSangue, PariAcquisito);
+        /// <summary>Generazione sopra, senza matrimonio di mezzo (zio, nonno, padrino…): per chi chiede
+        /// «quando ti sposi», che un suocero non può chiedere.</summary>
+        public static readonly FasciaGenere AnzianoDiSangue = new(
+            new("parente-anziano-sangue-m") { "zio", "nonno", "prozio", "bisnonno", "padrino", "zio d'America", "prozio del Molise", "nonno materno", "zio scapolo" },
+            new("parente-anziano-sangue-f") { "zia", "nonna", "prozia", "bisnonna", "madrina", "zia d'America", "prozia del Molise", "nonna materna", "zia zitella" });
+        /// <summary>Generazione sopra, per matrimonio (suocero, patrigno…).</summary>
+        public static readonly FasciaGenere AnzianoAcquisito = new(
+            new("parente-anziano-acquisito-m") { "suocero", "patrigno", "nonno acquisito", "zio acquisito", "suocero in pensione" },
+            new("parente-anziano-acquisito-f") { "suocera", "matrigna", "nonna acquisita", "zia acquisita", "suocera in pensione" });
+        /// <summary>Tutta la generazione sopra (zio, suocero, nonno…).</summary>
+        public static readonly FasciaGenere Anziano = FasciaGenere.Somma("parente-anziano", AnzianoDiSangue, AnzianoAcquisito);
+        /// <summary>Le fasce con voci proprie: la fonte unica da cui si deriva il resto.</summary>
+        public static readonly FasciaGenere[] Fasce = [Bambino, Grande, PariDiSangue, PariAcquisito, AnzianoDiSangue, AnzianoAcquisito];
+        /// <summary>Le fasce composte (somme di fasce con voci proprie).</summary>
+        public static readonly FasciaGenere[] Somme = [Giovane, Pari, Anziano];
 
         /// <summary>Composti: tutte le fasce di un genere, o entrambe — unioni tipizzate delle fasce.</summary>
-        public static readonly Tag M = Tag.Unione("parente-m", Giovane.M, Pari.M, Anziano.M);
-        public static readonly Tag F = Tag.Unione("parente-f", Giovane.F, Pari.F, Anziano.F);
-        public static readonly Tag Any = Tag.Unione("parente", Giovane.M, Giovane.F, Pari.M, Pari.F, Anziano.M, Anziano.F);
+        public static readonly Tag M = Tag.Unione("parente-m", [.. Fasce.Select(f => f.M)]);
+        public static readonly Tag F = Tag.Unione("parente-f", [.. Fasce.Select(f => f.F)]);
+        public static readonly Tag Any = Tag.Unione("parente", [.. Fasce.SelectMany(f => new[] { f.M, f.F })]);
     }
 
     /// <summary>
@@ -1557,15 +1628,29 @@ public sealed record FasciaEta(string Nome, int Min, int Max)
 public readonly record struct FasciaFissata(FasciaEta Fascia);
 
 /// <summary>
-/// Fascia generazionale dei parenti: i due tag (che possiedono le proprie voci) in un valore solo,
-/// così registrazione e composte si derivano enumerando <c>Parente.Fasce</c>.
+/// Una fascia di una lista divisa per genere (una generazione di parenti, un tipo di fornitore): i due
+/// tag (che possiedono le proprie voci) in un valore solo, così registrazione e composte si derivano
+/// enumerando le fasce (<c>Parente.Fasce</c>, <c>Fornitore.Fasce</c>).
 /// </summary>
-public sealed record FasciaParente(Tag M, Tag F)
+public sealed record FasciaGenere(Tag M, Tag F)
 {
     /// <summary>Composta della fascia SENZA genere (es. <c>parente-anziano</c> = zii, nonne, suoceri…):
     /// per gli incastri dove il genere non conta ("il ragù di {Parente.Anziano.Any}"). Chiave derivata
     /// da quella maschile senza il suffisso.</summary>
-    public Tag Any { get; } = Tag.Unione(M.Key[..^2], M, F);
+    public Tag Any { get; private init; } = Tag.Unione(M.Key[..^2], M, F);
+
+    /// <summary>Le sotto-fasce di una fascia COMPOSTA (vuoto per una fascia con voci proprie).</summary>
+    public IReadOnlyList<FasciaGenere> Parti { get; private init; } = [];
+
+    /// <summary>Una fascia che somma altre fasce con voci proprie (es. i giovani = bambini + grandi):
+    /// M, F e Any sono unioni delle voci delle parti, mai di altre unioni (il motore compone un passo solo).</summary>
+    public static FasciaGenere Somma(string chiave, params FasciaGenere[] parti) => new(
+        Tag.Unione($"{chiave}-m", [.. parti.Select(p => p.M)]),
+        Tag.Unione($"{chiave}-f", [.. parti.Select(p => p.F)]))
+    {
+        Any = Tag.Unione(chiave, [.. parti.SelectMany(p => new[] { p.M, p.F })]),
+        Parti = parti,
+    };
 }
 
 /// <summary>

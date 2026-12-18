@@ -1,5 +1,5 @@
-<!-- Con una variante (parametri e generazione affiancati) serve più larghezza; senza, la colonna stretta di lettura. -->
-<div class="col-12 py-3" [class]="!recovered() && variant() ? 'col-md-10 offset-md-1' : 'col-md-8 offset-md-2'">
+<!-- Con una variante o un campo di testo (parametri e generazione affiancati) serve più larghezza; senza, la colonna stretta di lettura. -->
+<div class="col-12 py-3" [class]="!recovered() && hasParams() ? 'col-md-10 offset-md-1' : 'col-md-8 offset-md-2'">
 
     @if (generator(); as gen) {
     <!-- Testata: identità del generatore. Le azioni (ascolta, mi piace, condividi) stanno nel piè del riquadro. -->
@@ -22,24 +22,72 @@
     </div>
 
     <div class="row g-3 align-items-start mb-3">
-        @if (!recovered() && variant(); as v) {
-        <!-- Parametri A SINISTRA (sopra da telefono): sceglierli rigenera subito. Forma secondo il NUMERO
-             di opzioni (variant-buttons / variant-wheel). -->
+        @if (!recovered() && hasParams()) {
+        <!-- Parametri A SINISTRA (sopra da telefono): sceglierli rigenera subito. Una scala ordinata
+             è un cursore; le altre prendono forma secondo il NUMERO di opzioni (variant-buttons /
+             variant-wheel / tendina oltre le dodici); sotto, gli eventuali campi di testo. -->
         <div class="col-12 col-md-5">
-            @if (v.options.length <= 2) {
-            <app-segmented-control variant="pill" [options]="segmentOptions()" [value]="activeVariant()"
-                                   [disabled]="loading()" [label]="v.label" (valueChange)="pickVariant($any($event))" />
+            @for (v of variants(); track v.key; let primo = $first) {
+            <div [class.mt-3]="!primo">
+            @if (v.slider) {
+            <app-variant-slider [options]="v.options" [active]="activeVariants()[v.key]" [label]="v.label"
+                                [onPick]="pickers()[v.key]" />
+            } @else if (v.options.length <= 2) {
+            <app-segmented-control variant="pill" [options]="segmentOptions()[v.key]" [value]="activeVariants()[v.key]"
+                                   [disabled]="loading()" [label]="v.label" (valueChange)="pickVariant(v.key, $any($event))" />
+            } @else if (v.options.length > 12) {
+            <!-- Più di dodici voci (l'ascendente: «nessuno» e i dodici segni) sono una scelta di contorno:
+                 una tendina compatta, non una seconda ruota sotto la prima. -->
+            <label class="form-label small fw-semibold" [for]="fieldIdPrefix + '-' + v.key">{{ v.label }}</label>
+            <select class="form-select" [id]="fieldIdPrefix + '-' + v.key" [value]="activeVariants()[v.key]"
+                    [disabled]="loading()" (change)="pickVariant(v.key, $any($event.target).value)">
+                @for (o of v.options; track o.key) {
+                <option [value]="o.key" [selected]="o.key === activeVariants()[v.key]">{{ o.label }}</option>
+                }
+            </select>
             } @else if (v.options.length === 12) {
-            <app-variant-wheel [options]="v.options" [active]="activeVariant()" [loading]="loading()"
-                                [ariaLabel]="v.label" [onPick]="pickVariant" />
+            <app-variant-wheel [options]="v.options" [active]="activeVariants()[v.key]" [loading]="loading()"
+                                [ariaLabel]="v.label" [onPick]="pickers()[v.key]" />
             } @else {
-            <app-variant-buttons [options]="v.options" [active]="activeVariant()" [loading]="loading()"
-                                  [ariaLabel]="v.label" [onPick]="pickVariant" />
+            <app-variant-buttons [options]="v.options" [active]="activeVariants()[v.key]" [loading]="loading()"
+                                  [ariaLabel]="v.label" [onPick]="pickers()[v.key]" />
+            }
+            </div>
+            }
+            @for (campo of textFields(); track campo.key) {
+            <!-- Il testo vale all'uscita dal campo o con Invio: si rigenera allora, non a ogni tasto. -->
+            <div class="mt-3">
+                <label class="form-label small fw-semibold" [for]="fieldIdPrefix + '-' + campo.key">{{ campo.label }}</label>
+                <input type="text" class="form-control rounded-pill" [id]="fieldIdPrefix + '-' + campo.key"
+                       [attr.maxlength]="campo.maxLength" [placeholder]="campo.placeholder ?? ''" autocomplete="off"
+                       [value]="writtenText()[campo.key] ?? ''"
+                       (change)="commitText(campo.key, $any($event.target).value)" />
+                @if (campo.examples?.length) {
+                <!-- Gli esempi scrivono nel campo e rigenerano: sono scorciatoie, il campo resta la fonte. -->
+                <div class="d-flex flex-wrap gap-2 mt-2" role="group" [attr.aria-label]="'generatoreEsempiCampo' | translate">
+                    @for (esempio of campo.examples; track esempio) {
+                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill gen-esempio"
+                            [attr.aria-pressed]="writtenText()[campo.key] === esempio"
+                            [class.active]="writtenText()[campo.key] === esempio"
+                            [attr.aria-disabled]="loading() || null"
+                            (click)="loading() || commitText(campo.key, esempio)">{{ esempio }}</button>
+                    }
+                </div>
+                }
+            </div>
             }
         </div>
         }
 
-        <div class="col-12" [class.col-md-7]="!recovered() && variant()">
+        <div class="col-12" [class.col-md-7]="!recovered() && hasParams()">
+            @if (recovered() && etichettePiaciuto().length) {
+            <!-- Le scelte con cui è nata la frase, le stesse delle schede dei Piaciuti. -->
+            <ul class="list-unstyled d-flex flex-wrap gap-1 mb-2" [attr.aria-label]="'condivisiScelte' | translate">
+                @for (s of etichettePiaciuto(); track s) {
+                <li class="badge rounded-pill border border-secondary-subtle text-body fw-normal text-wrap text-start">{{ s }}</li>
+                }
+            </ul>
+            }
             <!-- Il riquadro del generatore (testo + azioni), lo stesso della modale del citofono in home. -->
             <app-generator-play [generator]="gen" [pageUrl]="pageUrl()" [initial]="pageContent()?.result ?? null"
                                 [recovered]="recovered()" [variantInputs]="variantInputs()" />

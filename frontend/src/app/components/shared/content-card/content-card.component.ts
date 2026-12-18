@@ -13,6 +13,8 @@ import { PageType } from '../../../site';
 export class ContentCardComponent {
     readonly title = input.required<string>();
     readonly subtitle = input<string | null>(null);
+    /** Riga in più sotto il sottotitolo, con l'icona dei cursori (le scelte di un generatore). */
+    readonly note = input<string | null>(null);
     readonly imageId = input<string | null>(null);
     readonly pageType = input.required<PageType>();
     /** Valori per gli eventuali segmenti `:xxx` del path (es. `{ slug: 'incel' }`), stessa regola

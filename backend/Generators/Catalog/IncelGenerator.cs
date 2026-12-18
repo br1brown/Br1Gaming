@@ -70,7 +70,7 @@ public sealed class IncelGenerator : GeneratorBase
     {
         new($"{Capo} {Dettaglio}", 20),
         ("completi in poliestere scadente", 3),
-        ("t-shirt attillate comprate su Shein", 3),
+        new($"t-shirt attillate comprate su {Marketplace.Any}", 3),
         ("giubbotti di finta pelle scamosciata", 3),
         ("pantaloni cargo pseudo-militari", 3),
         ("gilet tattici da finto operatore", 3),
@@ -100,7 +100,7 @@ public sealed class IncelGenerator : GeneratorBase
     internal static readonly Tag CommentiSprezzantiPene = new("commenti_sprezzanti_pene")
     {
         new($"misura che ha calcolato usando {StrumentiMisura}", 3),
-        ("calcolata partendo rigorosamente dalla spina dorsale", 3),
+        ("misura presa partendo rigorosamente dalla spina dorsale", 3),
         ("un'evidente sovrastima dovuta a un uso improprio del righello", 3),
         new($"o almeno così scrive nel suo profilo di {Social.Profili} per compensare", 3),
         new($"anche se la {Donne} avrebbe molto da ridire in proposito", 3),
@@ -346,7 +346,7 @@ public sealed class IncelGenerator : GeneratorBase
         ("sono troppo intelligente per essere capito dalle donne", 3),
         ("sono tutte troie", 3),
         ("tanto finiscono per essere infelici con quel chad", 3),
-        ("è finita, fratello: è tutto genetica", 4),
+        ("è finita, è tutto genetica", 4),
         ("la palestra è una consolazione per illusi, la mascella no", 4),
         new($"sotto l'1.{80..85} per loro sei un personaggio di sfondo", 4),
         ("l'80% delle donne si contende il 20% degli uomini, e io sono nell'altro 80", 4),
@@ -506,7 +506,7 @@ public sealed class IncelGenerator : GeneratorBase
         new($"dà a ogni ragazza un voto da 1 a 10, e a se stesso un {6..7} _‘con il giusto taglio di capelli’_", 20),
         new($"liquida ogni consiglio, dalla palestra alla doccia, con una parola sola: _‘cope’_, cioè _‘consolazione per illusi’_", 20),
         new($"dice _‘è finita’_ ogni volta che incrocia un uomo più alto di lui, cioè {4..12} volte al giorno", 20),
-        new($"passa le serate su un forum dove si chiamano tutti _‘fratello’_ e si danno i voti a vicenda dalle foto", 18),
+        new($"passa le serate su un forum dove si chiamano tutti _‘fratello’_ e si danno i voti a vicenda dalle foto", 10),
         new($"si sente _‘oscurato’_ da chiunque gli stia accanto in foto, compreso suo {Parente.Pari.M}", 15),
         new($"fa ginnastica facciale davanti allo specchio, la lingua premuta sul palato, convinto che la mascella si scolpisca da sola", 22),
         new($"è passato dalla pillola rossa alla pillola nera: prima voleva cambiare, ora ha deciso che è tutto genetica e non serve neanche provarci", 20),
@@ -514,6 +514,13 @@ public sealed class IncelGenerator : GeneratorBase
         new($"si definisce celibe per scelta: la stessa cosa di prima, ma con più dignità", 15),
         new($"ha misurato al millimetro l'altezza di tutti i fidanzati delle sue ex compagne di classe, dalle foto su {Social.Profili}", 22),
         new($"ha {Eta.Giovane} anni e già un nome per quello che fa ogni domenica: _‘marcire a letto’_, come insegna il forum", 15),
+        new($"ha pagato {20..90} euro a un sito che dà un voto al viso da una foto, e ha rifatto la foto finché il voto non è salito", 20),
+        new($"chiama _‘normie’_ chiunque abbia una vita sociale, cioè tutti quelli che conosce, suo {Parente.Pari.M} compreso", 18),
+        new($"ha un quaderno dove segna ogni volta che una ragazza non lo ha guardato, diviso per mese e per quartiere", 22),
+        new($"sostiene che basterebbero {3..8} centimetri in più di altezza per sistemare tutto, compreso il carattere", 18),
+        new($"ha cambiato {3..9} volte taglio di capelli seguendo i video su {Social.Profili}, e ogni volta ha dato la colpa al barbiere", 20),
+        new($"si allena solo il collo, perché un video gli ha spiegato che _‘il collo è la prima cosa che guardano’_", 22),
+        new($"risponde a ogni storia d'amore che gli raccontano con una statistica, presa da un grafico senza fonte", 18),
     ];
 
     /// <inheritdoc />
@@ -533,10 +540,10 @@ public sealed class IncelGenerator : GeneratorBase
         new($"fa commenti da {DifettiSociali} su {Social.Profili}, sempre con frasi tipo _‘{FrasiTipiche}’_", 6),
         new($"fa commenti da {DifettiSociali} sul suo {Social.Profili}, da un profilo con l'avatar di un personaggio degli anime", 8),
         new($"cerca di emulare {Idoli}, comprando online {AbbigliamentoScadente} di {2..3} taglie più grandi", 25),
-        new($"{DifettiSociali} nei commenti sotto i post contro {Hating}", 3),
+        new($"{MbebGenerator.DifettiCarattere} nei commenti sotto i post contro {Hating}", 3),
         new($"ha {Eta.Giovane} anni e si comporta sempre da {DifettiSociali}, dicendo cose tipo _‘{FrasiTipiche}’_", 7),
         new($"ha {Eta.Giovane} anni e una tendenza a essere {Vibes}", 4),
-        new($"ha un modo distorto di vedere {Hating}: in realtà è solo {DifettiSociali}", 4),
+        new($"ha un modo distorto di vedere {Hating}: in realtà è solo {MbebGenerator.DifettiCarattere}", 4),
         new($"il perfetto ritratto di un {Eta.Giovane}enne {Vibes}", 3),
         new($"considera l'uso quotidiano del deodorante un'inutile imposizione, e secondo lui la colpa è tutta di {Hating}", 4),
         new($"la prima cosa sulla sua lista nera è: {HatingConcetti}", 4),
@@ -560,7 +567,7 @@ public sealed class IncelGenerator : GeneratorBase
         new($"{Vibes} di {Eta.Giovane} anni", 2),
         new($"{Professioni.M.Fissato} {DifettiSociali}", 2),
         new($"ascolta le OST dei videogiochi perché _‘la musica commerciale è in mano a chi? Esatto, {HatingPersone}!’_", 6),
-        new($"con complessi sulle dimensioni del suo pene ({CommentiSprezzantiPene})", 15),
+        new($"ha complessi sulle dimensioni del suo pene ({CommentiSprezzantiPene})", 15),
         new($"{Eta.Giovane}enne {Vibes} che si lamenta spesso dicendo cose tipo _‘{FrasiTipiche}’_", 6),
         new($"{Eta.Giovane}enne {Vibes} che su {Social.Profili} dice _‘{FrasiTipiche}’_ ogni giorno", 6),
         new($"{Eta.Minorenne}enne che si definisce _‘{Percezione} che ha capito come gira il mondo: {FrasiTipiche}’_", 6),
@@ -578,7 +585,7 @@ public sealed class IncelGenerator : GeneratorBase
         // NB: DateRangeSlot rende già "dal … al …" per i range → il template NON premette "dal"/"durante".
         new($"ha preso un due di picche dalla {Donne} {DateRangeSlot.Estate}, giusto per rovinargli l'estate", 12),
         new($"alle {TimeSlot.Notte} controlla il cellulare ogni {2..5} minuti cercando messaggi che non arriveranno mai", 12),
-        new($"il {Parente.M} l'ha disconosciuto {DateRangeSlot.Lavorativi}, troppo tardi per rimediare", 9),
+        new($"un {Parente.M} l'ha disconosciuto {DateRangeSlot.Lavorativi}, troppo tardi per rimediare", 9),
 
         .. Manosfera,
     ];

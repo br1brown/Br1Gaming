@@ -18,6 +18,9 @@
         @if (subtitle()) {
         <p class="content-card-desc small mb-0">{{ subtitle() }}</p>
         }
+        @if (note()) {
+        <p class="small fw-semibold mb-0 mt-2"><i class="fa-solid fa-sliders me-1" aria-hidden="true"></i>{{ note() }}</p>
+        }
         <i class="fa-solid fa-chevron-right content-card-arrow" aria-hidden="true"></i>
     </div>
 </a>

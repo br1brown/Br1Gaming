@@ -1,6 +1,8 @@
 using Nome = Backend.Generators.SharedContent.Nome;
 using City = Backend.Generators.SharedContent.City;
+using Fornitore = Backend.Generators.SharedContent.Fornitore;
 using Parente = Backend.Generators.SharedContent.Parente;
+using Social = Backend.Generators.SharedContent.Social;
 
 namespace Backend.Generators.Catalog;
 
@@ -38,8 +40,8 @@ public sealed class AcquirentiGenerator : GeneratorBase, IHiddenGenerator
     /// <summary>Quando e come è successo, in coda all'acquisto.</summary>
     internal static readonly Tag Momento = new("acquirenti-momento")
     {
-        "dalla sala d'attesa del dentista", "dal telefono, in bagno", "in pausa pranzo", "dal parcheggio del supermercato",
-        "mentre la zia chiamava",
+        new($"dalla sala d'attesa del suo {Fornitore.Studio.M}"), new($"dalla sala d'attesa della sua {Fornitore.Studio.F}"), "dal telefono, in bagno", "in pausa pranzo", "dal parcheggio del supermercato",
+        new($"mentre la {Parente.Anziano.F} chiamava"),
     };
 
     /// <summary>Il verbo di chi si organizza per un'occasione, prima di "il {Piano}".</summary>
@@ -52,9 +54,9 @@ public sealed class AcquirentiGenerator : GeneratorBase, IHiddenGenerator
     internal static readonly Tag Occasione = new("acquirenti-occasione")
     {
         ("per il pranzo di Natale", 2), ("per la domenica dai suoceri", 2), "per il cenone di Capodanno",
-        "per la grigliata di Pasquetta", "per il matrimonio della cugina", "per le vacanze con i genitori",
+        "per la grigliata di Pasquetta", new($"per il matrimonio della {Parente.PariDiSangue.F}"), "per le vacanze con i genitori",
         new($"per il compleanno di sua {Parente.Anziano.F}"),
-        new($"per la cresima di suo {Parente.Giovane.M}"),
+        new($"per la cresima di suo {Parente.Bambino.M}"),
     };
 
     /// <summary>Il rinnovo, quante volte e come.</summary>
@@ -66,7 +68,7 @@ public sealed class AcquirentiGenerator : GeneratorBase, IHiddenGenerator
     /// <summary>Chi faceva le domande (dopo "le domande"), con la preposizione articolata già composta.</summary>
     internal static readonly Tag Interroganti = new("acquirenti-interroganti")
     {
-        ("dei parenti", 2), "della nonna", "dei colleghi", "del gruppo WhatsApp di famiglia", "del parrucchiere",
+        ("dei parenti", 2), new($"della {Parente.Anziano.F}"), "dei colleghi", new($"del gruppo {Social.Chat} di famiglia"), new($"del suo {Fornitore.M}"), new($"della sua {Fornitore.F}"),
     };
 
     /// <summary>Cosa fa il singolo acquirente.</summary>
@@ -81,18 +83,6 @@ public sealed class AcquirentiGenerator : GeneratorBase, IHiddenGenerator
         new($"ha lasciato cinque stelle al {Piano.Fissato}"),
         new($"ha chiesto il rimborso del {Piano.Fissato}, poi ci ha ripensato"),
         new($"ha appena smesso di rispondere alle domande {Interroganti}"),
-    };
-
-    /// <summary>I parenti che fanno le domande: solo di sangue. Suoceri e cognati (che il <see cref="Parente"/>
-    /// condiviso ha) presuppongono un matrimonio, e «suo suocero non chiede più quando si sposa» si contraddice.</summary>
-    internal static readonly Tag ParenteM = new("acquirenti-parente-m")
-    {
-        "zio", "nonno", "prozio", "bisnonno", "padrino", "zio d'America", "prozio del Molise", "nonno materno", "zio scapolo",
-    };
-
-    internal static readonly Tag ParenteF = new("acquirenti-parente-f")
-    {
-        "zia", "nonna", "prozia", "bisnonna", "madrina", "zia d'America", "prozia del Molise", "nonna materna", "zia zitella",
     };
 
     /// <summary>La domanda che il parente non fa più (dopo "non chiede più"), in terza persona come il resto della riga.</summary>
@@ -135,13 +125,13 @@ public sealed class AcquirentiGenerator : GeneratorBase, IHiddenGenerator
     /// <summary>Le feste a cui aggiungere un posto (con la preposizione dentro).</summary>
     internal static readonly Tag Festa = new("acquirenti-festa")
     {
-        "per Natale", "per Pasqua", "per Ferragosto", "per la cresima del nipote", "per tutte le domeniche",
+        "per Natale", "per Pasqua", "per Ferragosto", new($"per la cresima del {Parente.Bambino.M}"), "per tutte le domeniche",
     };
 
     /// <summary>Cosa fa una famiglia intera.</summary>
     internal static readonly Tag EffettoFamiglia = new("acquirenti-effetto-famiglia")
     {
-        "ha appena smesso di fare domande",
+        "ha smesso di chiedere quando ti sistemi",
         "ha riaperto la discussione sui fidanzati",
         new($"ha scoperto il {Piano.Fissato} e non ne parla d'altro"),
         new($"ha prenotato il tavolo per {4..9}, più uno"),
@@ -168,8 +158,8 @@ public sealed class AcquirentiGenerator : GeneratorBase, IHiddenGenerator
     public override List<Frase> Core { get; } =
     [
         new($"{Nome.Any} da {City.Any} {Azione}", 5),
-        new($"{Nome.Any} da {City.Any}: suo {ParenteM} {EffettoParente}", 3),
-        new($"{Nome.Any} da {City.Any}: sua {ParenteF} {EffettoParente}", 3),
+        new($"{Nome.Any} da {City.Any}: suo {Parente.AnzianoDiSangue.M} {EffettoParente}", 3),
+        new($"{Nome.Any} da {City.Any}: sua {Parente.AnzianoDiSangue.F} {EffettoParente}", 3),
         new($"Una famiglia di {City.Any} {EffettoFamiglia}", 2),
         new($"Oggi {3..40} persone di {City.Any} hanno scelto il {Piano.Fissato}", 2),
     ];

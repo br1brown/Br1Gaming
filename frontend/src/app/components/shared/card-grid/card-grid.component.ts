@@ -13,6 +13,8 @@ export interface CardEntry {
     pageType: PageType;
     /** Valori per gli eventuali segmenti `:xxx` del path (pagine parametriche, es. i generatori). */
     params?: Record<string, string>;
+    /** Una riga in più sotto il sottotitolo, con un'icona (es. le scelte di un generatore); assente = niente. */
+    note?: string | null;
 }
 
 /**

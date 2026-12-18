@@ -105,7 +105,7 @@ export class ApiService extends BaseApiService {
     // la condivisione rimanda al backend Markdown, punteggio e firma HMAC ottenuti dalla generazione.
 
     /** Condivide una generazione e restituisce l'id pubblico con cui recuperarla/ricondividerla. */
-    saveGeneration(slug: string, payload: Pick<GenerateResponse, 'markdown' | 'score' | 'sig'>): Promise<ShareSaveResult> {
+    saveGeneration(slug: string, payload: Pick<GenerateResponse, 'markdown' | 'score' | 'sig' | 'scelte'>): Promise<ShareSaveResult> {
         return this.api_post<ShareSaveResult>(API.saveGeneration(slug), payload);
     }
 
@@ -139,8 +139,10 @@ export class ApiService extends BaseApiService {
      * dei generatori (nomi, città, date...): stesso hash → stesso archetipo, corredo variabile.
      * `silent: true`: LombrosoComponent gestisce l'errore da sé (stato 'error' dedicato).
      */
-    lombrosoVerdict(hash: number): Promise<LombrosoVerdict> {
-        return this.api_get<LombrosoVerdict>(API.lombrosoVerdict, new HttpParams().set('hash', hash), { silent: true });
+    lombrosoVerdict(hash: number, nome?: string): Promise<LombrosoVerdict> {
+        let params = new HttpParams().set('hash', hash);
+        if (nome?.trim()) params = params.set('nome', nome.trim());
+        return this.api_get<LombrosoVerdict>(API.lombrosoVerdict, params, { silent: true });
     }
 
     // ─── Landing parodia ──────────────────────────────────────────────────

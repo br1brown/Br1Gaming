@@ -17,7 +17,8 @@
                       [subtitle]="item.subtitle"
                       [imageId]="item.imageId"
                       [pageType]="item.pageType"
-                      [params]="item.params" />
+                      [params]="item.params"
+                      [note]="item.note ?? null" />
     } @empty {
     <!-- Vuoto = nessun match della ricerca. Il vuoto "normale" (lista non caricata / senza
          elementi) lo gestisce la sezione che ospita la griglia, con un messaggio dedicato. -->

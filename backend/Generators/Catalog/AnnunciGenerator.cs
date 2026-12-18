@@ -76,7 +76,7 @@ public sealed class AnnunciGenerator : GeneratorBase
     {
         "barista", "cameriere/a", "cassiere/a", "aiuto cuoco", "commesso/a", "receptionist", "magazziniere/a",
         "babysitter", "segretario/a", "addetta/o alle pulizie", "pizzaiolo", "lavapiatti", "grafico/a",
-        "sviluppatore full stack", "social media manager", "autista", "badante",
+        "sviluppatore full stack", "social media manager", "autista", "badante", "centralinista", "data entry", "colf",
     };
 
     /// <summary>Il titolo all'inglese che lo nobilita.</summary>
@@ -91,8 +91,8 @@ public sealed class AnnunciGenerator : GeneratorBase
     {
         "pulizie", "magazzino", "apertura e chiusura", "contabilità", new($"gestione del profilo {Social.Profili} dell'azienda"),
         new($"consegne col proprio motorino nel raggio di {10..40} km"),
-        new($"passeggiate del cane del {Capo}"), new($"ritiro da scuola di {Nome.M}, {Parente.Giovane.M} del {Capo}"),
-        new($"ritiro da scuola di {Nome.F}, {Parente.Giovane.F} del {Capo}"), "piccole riparazioni idrauliche",
+        new($"passeggiate del cane del {Capo}"), new($"ritiro da scuola di {Nome.M}, {Parente.Bambino.M} del {Capo}"),
+        new($"ritiro da scuola di {Nome.F}, {Parente.Bambino.F} del {Capo}"), "piccole riparazioni idrauliche",
         "volantinaggio nel weekend", "centralino personale del capo",
         new($"spesa per {Nome.F}, {Parente.Anziano.F} del {Capo}"), new($"compagnia a {Nome.M}, {Parente.Anziano.M} del {Capo}"),
         new($"inventario alle {TimeSlot.Notte}"), new($"assistenza clienti su {Social.Chat}, anche a Natale"),
@@ -101,9 +101,9 @@ public sealed class AnnunciGenerator : GeneratorBase
 
     internal static readonly Tag Ruolo = new("ruolo_annunci")
     {
-        new($"{RuoloBase}", 4),
-        new($"{TitoloGonfiato} (cioè {RuoloBase})", 3),
-        new($"{RuoloBase} che faccia tutto", 3),
+        new($"{RuoloBase.Fissato}", 4),
+        new($"{TitoloGonfiato} (cioè {RuoloBase.Fissato})", 3),
+        new($"{RuoloBase.Fissato} che faccia tutto", 3),
     };
 
     // ══ 2. L'AZIENDA che si presenta ══════════════════════════════════════════════════════════
@@ -118,6 +118,8 @@ public sealed class AnnunciGenerator : GeneratorBase
     {
         "della ristorazione", "del lusso accessibile", "dell'innovazione", "dei servizi alle imprese",
         "del food delivery", "della moda", "del benessere", "del turismo esperienziale", "dei kebab gourmet",
+        "della grande distribuzione", "delle consulenze", "del marketing digitale", "dell'intelligenza artificiale",
+        "dei servizi alla persona", "dell'assistenza domiciliare",
     };
 
     internal static readonly Tag Motto = new("motto_annunci")
@@ -132,14 +134,18 @@ public sealed class AnnunciGenerator : GeneratorBase
 
     internal static readonly Tag Azienda = new("azienda_annunci")
     {
-        new($"Azienda {Aggettivo}, leader nel settore {Settore} da {12..40} anni, cerca la persona giusta per crescere insieme", 4),
-        new($"Realtà {Aggettivo} del settore {Settore} a {City.Any.Fissato}. La nostra filosofia: _‘{Motto}’_", 4),
+        new($"Azienda {Aggettivo}, leader nel settore {Settore.Fissato} da {12..40} anni, cerca la persona giusta per crescere insieme", 4),
+        new($"Realtà {Aggettivo} del settore {Settore.Fissato} a {City.Any.Fissato}. La nostra filosofia: _‘{Motto}’_", 4),
         new($"Il cavalier {Cognome.Any}, fondatore e titolare dal {1978..2009}, cerca personale per la sede di {City.Any.Fissato}", 3),
         new($"{Nome.F} {Cognome.Any}, titolare (e moglie del titolare), cerca una figura di fiducia a {City.Any.Fissato}", 2),
         new($"Azienda {Aggettivo} di {City.Any.Fissato}, con trasferte in tutta Italia, cerca risorse disponibili a partire da {Mesi.Any}", 3),
         new($"Attività storica di {City.Any.Fissato}, dove una volta ha cenato {Vip.Any}, cerca personale", 2),
-        new($"Ambiente giovane e dinamico, nel settore {Settore}: _‘{Motto}’_", 3),
+        new($"Ambiente giovane e dinamico, nel settore {Settore.Fissato}: _‘{Motto}’_", 3),
         new($"Per la nostra sede di {City.Any.Fissato} (non è proprio {City.Any.Fissato}, è fuori, ma c'è il parcheggio) cerchiamo una risorsa motivata", 2),
+        new($"Piccola azienda a conduzione familiare di {City.Any.Fissato} (famiglia numerosa, azienda piccola) cerca un aiuto", 3),
+        new($"Startup del settore {Settore.Fissato}, fondata il mese scorso, cerca talenti disposti a crederci gratis", 3),
+        new($"Storica ditta di {City.Any.Fissato}, chiusa per ristrutturazione dal {2015..2022}, riapre e cerca personale", 2),
+        new($"Eccellenza del settore {Settore.Fissato}, recensita {3..4},{1..9} stelle, cerca una risorsa che alzi la media", 3),
     };
 
     // ══ 3. I REQUISITI: tanti, per un lavoro base ═══════════════════════════════════════════
@@ -210,19 +216,28 @@ public sealed class AnnunciGenerator : GeneratorBase
         new($"spezzato, dalle {TimeSlot.PrimoMattino} alle {TimeSlot.Pomeriggio} e poi dalle {TimeSlot.Dopocena} a chiusura", 3),
         new($"da apertura a chiusura, cioè dalle {TimeSlot.PrimoMattino} alle {TimeSlot.Notte}", 2),
         new($"dalle {TimeSlot.Pomeriggio} alle {TimeSlot.Notte}, e si riapre alle {TimeSlot.PrimoMattino}", 2),
+        new($"flessibile: si comincia alle {TimeSlot.PrimoMattino} e si finisce quando il {Capo} è contento", 2),
+        new($"continuato, dalle {TimeSlot.PrimoMattino} alle {TimeSlot.Dopocena}, il pranzo si fa al banco", 3),
+        new($"a chiamata, ma la chiamata arriva sempre alle {TimeSlot.PrimoMattino}", 2),
+        new($"su turni, tutti dalle {TimeSlot.Pomeriggio} alle {TimeSlot.Notte}", 2),
     };
 
     internal static readonly Tag Conto = new("conto_annunci")
     {
         "Fatti due conti", "La paga oraria calcolala tu: è la prima prova del colloquio",
-        "Il conto all'ora non lo scriviamo, per pudore", "Fatti due conti, noi li abbiamo già fatti",
-        "Se fai il conto all'ora, non sei la persona giusta",
+        "Il conto all'ora non lo scriviamo, per pudore", "La calcolatrice ti servirà, ma non per lo stipendio",
+        "Se fai il conto all'ora, non sei la persona giusta", "Diviso per le ore viene un numero che preferiamo non dire",
+        "Chi guarda la paga oraria non ha capito lo spirito del gruppo",
     };
 
     internal static readonly Tag Paga = new("paga_annunci")
     {
         new($"Retribuzione: {Stipendio} € al mese. Orario: {Orario}, {5..7} giorni su 7. {Conto}"),
         new($"Retribuzione: {Stipendio} € al mese, sì, a {City.Any.Fissato}. Orario: {Orario}, {5..7} giorni su 7. {Conto}"),
+        new($"Stipendio: {Stipendio} € al mese, netti (o lordi, si vedrà). Orari: {Orario}, {5..7} giorni su 7. {Conto}"),
+        new($"Si lavora {Orario}, {5..7} giorni su 7, per {Stipendio} € al mese. {Conto}"),
+        new($"Paga: {Stipendio} € al mese, puntuali quando possibile. Si lavora {Orario}, {5..7} giorni su 7. {Conto}"),
+        new($"{Stipendio} € al mese, tutto compreso (straordinari compresi). Orario: {Orario}, {5..7} giorni su 7. {Conto}"),
     };
 
     /// <summary>Come si presenta la paga quando non è un numero.</summary>
@@ -233,7 +248,7 @@ public sealed class AnnunciGenerator : GeneratorBase
         new($"Vitto e alloggio a {City.Any.Fissato}, con piccolo compenso mensile di {50..150} €"), "Pagamento in visibilità e tanta esperienza", "Lauti compensi, da concordare dopo",
         "Il compenso lo stabiliamo in base alla bravura: se sei bravo ti paghiamo di più, se no di meno",
         new($"Pagamento in contanti, dopo aver verificato la serenità del {Capo}"),
-        "Pagamento in contanti, dopo aver chiesto ai bambini se gli sei piaciuta",
+        "Pagamento in contanti, dopo aver chiesto ai bambini se gli sei piaciuta/o",
     };
 
     // ══ 5. LA PROVA: il primo periodo gratis o scontato ══════════════════════════════════════
@@ -345,6 +360,9 @@ public sealed class AnnunciGenerator : GeneratorBase
         "chi ha già un altro lavoro (o una vita)", "chi pensa che il weekend sia un diritto",
         "ragazze appariscenti", "sognatrici che aspettano il principe azzurro", "principesse",
         new($"chi ha superato i {27..32} anni"), "chi ha figli (o intende averne)", "chi chiede il contratto per iscritto",
+        "chi si ammala spesso", "chi ha già chiesto le ferie al colloquio", "chi conosce i sindacati",
+        "chi guarda l'orologio", "chi vuole essere pagato puntuale", "chi ha bisogno di dormire",
+        "chi chiede cosa vuol dire «tempo determinato»", "chi ha la macchina che si rompe",
     };
 
     internal static readonly Tag Invio = new("invio_annunci")
@@ -352,11 +370,16 @@ public sealed class AnnunciGenerator : GeneratorBase
         "Inviare CV con foto intera, solo in PDF: altri formati non saranno accettati",
         new($"Inviare CV con foto e lettera motivazionale di almeno {2..6} pagine"),
         new($"Telefonare solo la mattina, tranne {Giorni.Any}"),
-        new($"Telefonare solo di {Giorni.Any}, alle {TimeSlot.Mattina} precise: un minuto dopo non rispondiamo"),
+        new($"Telefonare solo di {Giorni.Any}, alle {TimeSlot.Ufficio} precise: un minuto dopo non rispondiamo"),
         new($"Candidature solo tramite messaggio vocale su {Social.Chat}, di massimo {20..45} secondi"),
         new($"Candidature solo in DM su {Social.Profili}, con un video di presentazione"),
-        new($"Presentarsi direttamente in sede, a {City.Any.Fissato}, di {Giorni.Any} alle {TimeSlot.Mattina}"),
-        new($"Chiedere di {Nome.F}, la suocera del {Capo}, che decide tutto"),
+        new($"Presentarsi direttamente in sede, a {City.Any.Fissato}, di {Giorni.Any} alle {TimeSlot.Ufficio}"),
+        new($"Chiedere di {Nome.F}, la {Parente.Anziano.F} del {Capo}, che decide tutto"),
+        "Mandare il curriculum per fax, siamo all'antica",
+        "Candidature con una lettera scritta a mano, la grafia conta",
+        new($"Lasciare il curriculum al bancone, dalle {TimeSlot.Ufficio} in poi, ma senza disturbare"),
+        "Rispondere a questo annuncio con tre referenze di ex datori di lavoro che parlino bene di noi",
+        new($"Scrivere su {Social.Chat} solo dopo aver messo like a tutti i nostri post"),
     };
 
     // ══ L'ANNUNCIO, in ordine: azienda, requisiti e paga sempre, poi due sezioni in più ═════════
@@ -396,6 +419,40 @@ public sealed class AnnunciGenerator : GeneratorBase
     };
 
     /// <inheritdoc />
+    // Il settore fissa il lavoro e il settore dell'azienda, così il cassiere non finisce in una software
+    // house; tutto il resto (città, paga, requisiti) resta a caso, che è la battuta. «Qualsiasi» non fissa
+    // niente: ruolo e settore li pescano le liste intere.
+    public override IReadOnlyList<GeneratorVariant> Variants { get; } =
+    [
+        new("settore", "Settore",
+        [
+            new("qualsiasi", "Qualsiasi", new Dictionary<string, IReadOnlyList<Frase>>()),
+            Opzione("ristorazione", "Ristorazione",
+                ruoli: ["barista", "cameriere/a", "aiuto cuoco", "pizzaiolo", "lavapiatti"],
+                settori: ["della ristorazione", "del food delivery", "dei kebab gourmet"]),
+            Opzione("negozio", "Negozio",
+                ruoli: ["cassiere/a", "commesso/a", "magazziniere/a"],
+                settori: ["della moda", "del lusso accessibile", "della grande distribuzione"]),
+            Opzione("ufficio", "Ufficio",
+                ruoli: ["segretario/a", "receptionist", "addetta/o alle pulizie", "centralinista"],
+                settori: ["dei servizi alle imprese", "del turismo esperienziale", "delle consulenze"]),
+            Opzione("digitale", "Digitale",
+                ruoli: ["sviluppatore full stack", "social media manager", "grafico/a", "data entry"],
+                settori: ["dell'innovazione", "del marketing digitale", "dell'intelligenza artificiale"]),
+            Opzione("famiglia", "Cura e famiglia",
+                ruoli: ["babysitter", "badante", "autista", "colf"],
+                settori: ["del benessere", "dei servizi alla persona", "dell'assistenza domiciliare"]),
+        ], Predefinita: "qualsiasi"),
+    ];
+
+    private static GeneratorVariantOption Opzione(string key, string label, Frase[] ruoli, Frase[] settori)
+        => new(key, label, new Dictionary<string, IReadOnlyList<Frase>>
+        {
+            [RuoloBase.Key] = ruoli,
+            [Settore.Key] = settori,
+        });
+
+    /// <inheritdoc />
     public override Frase? Apertura => new($"## CERCASI {Ruolo}\n\n");
 
     /// <inheritdoc />
@@ -414,7 +471,9 @@ public sealed class AnnunciGenerator : GeneratorBase
     /// <inheritdoc />
     // Una moglie per annuncio: chi firma come «titolare (e moglie del titolare)» non avverte poi che
     // «la moglie del capo passa spesso», perché quella moglie è lei.
-    public override List<Etichetta>? UniqueLabels { get; } = ["moglie del"];
+    // Lo stesso per i sognatori: «Astenersi sognatori e sognatrici che aspettano il principe» dice
+    // due volte la stessa cosa.
+    public override List<Etichetta>? UniqueLabels { get; } = ["moglie del", "sognat"];
 
     /// <inheritdoc />
     public override List<Frase> Core { get; } =

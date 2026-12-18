@@ -162,8 +162,11 @@ public static class RuntimeBuilder
         var chiusura = chiusuraTpl is null ? null : parser.Parse(chiusuraTpl, "frame");
 
         // ── Coerenza dei contenuti (il boot è il linter): tutte le frasi del runtime in un corpus ──
+        // I valori dei seeds sono frasi come le altre: contano per le liste citate e gli innesti.
+        var seedPhrases = CompilaSeeds(target, parser);
         var frasi = globalCore
             .Concat(requirements.SelectMany(r => r.Phrases))
+            .Concat(seedPhrases.Values)
             .Concat(resolvedFlat.Values.SelectMany(entries => entries.Select(e => e.Ast)))
             .Concat(new[] { apertura, chiusura }.OfType<Phrase>())
             .ToList();
@@ -179,6 +182,10 @@ public static class RuntimeBuilder
         var citate = frasi.SelectMany(p => p.Parts).OfType<Slot>()
             .Where(s => s.Kind == SlotKind.FlatList).Select(s => s.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Una lista d'arrivo di un'opzione (vedi GeneratorVariantOption.Liste) è pescata al posto di
+        // quella di partenza: è citata dove la partenza è citata.
+        foreach (var (da, a) in target.Variants.SelectMany(v => v.Options).Where(o => o.Liste is not null).SelectMany(o => o.Liste!))
+            if (citate.Contains(da.Key)) citate.Add(a.Key);
         // Una lista che entra in un'unione citata è pescata attraverso di lei: non è morta.
         foreach (var unione in Condivisi.Unioni.Concat(chain.SelectMany(g => g.Composte)))
             if (citate.Contains(unione.Key)) citate.UnionWith(unione.Componenti!);
@@ -211,6 +218,17 @@ public static class RuntimeBuilder
                     && MarkovChain.Train(list.Select(i => i.Raw).ToList(), markovOrder) is { } ch)
                     markov[key] = ch;
 
+        // ── Campi di testo: ognuno fissa un tag che deve esistere nella catena (un refuso non parte) ──
+        foreach (var campo in target.TextFields)
+            if (!resolvedFlat.ContainsKey(campo.SeedKey))
+                throw new GeneratorConfigException(
+                    $"Generatore '{target.Slug}': il campo di testo '{campo.Key}' fissa il tag '{campo.SeedKey}', che non esiste.");
+            else if (campo.Esempi?.FirstOrDefault(e => e.Length > campo.MaxLength) is { } lungo)
+                throw new GeneratorConfigException(
+                    $"Generatore '{target.Slug}': l'esempio «{lungo}» del campo '{campo.Key}' supera i {campo.MaxLength} caratteri.");
+
+        ValidaVarianti(target, resolvedFlat);
+
         return new Runtime(
             FlatLists: resolvedFlat,
             GlobalCore: globalCore,
@@ -222,7 +240,57 @@ public static class RuntimeBuilder
             UniqueLabels: uniqueLabels,
             Markov: markov, MarkovChaos: markovChaos,
             RisolviInnesto: risolviInnesto,
-            Variant: target.Variant);
+            Variants: target.Variants,
+            Combinazioni: target.Combinazioni,
+            SeedPhrases: seedPhrases);
+    }
+
+    /// <summary>Compila i valori dei seeds (opzioni e combinazioni) come frasi: un segnaposto verso un
+    /// tag che il runtime non ha fa fallire il boot, come in ogni altra frase.</summary>
+    private static IReadOnlyDictionary<Frase, Phrase> CompilaSeeds(IGenerator target, PhraseParser parser)
+    {
+        var compilati = new Dictionary<Frase, Phrase>(ReferenceEqualityComparer.Instance);
+        var valori = target.Variants.SelectMany(v => v.Options).SelectMany(o => o.Seeds.Values)
+            .Concat(target.Combinazioni.SelectMany(c => c.Seeds.Values))
+            .SelectMany(pool => pool);
+        foreach (var frase in valori)
+            compilati.TryAdd(frase, parser.Parse(frase, target.Slug));
+        return compilati;
+    }
+
+    /// <summary>Dimensioni, opzioni e combinazioni coerenti fra loro: chiavi uniche, opzione predefinita
+    /// esistente, combinazioni che nominano solo varianti e opzioni vere, nessun campo di testo che usa
+    /// la chiave di una variante (nell'API arrivano dallo stesso dizionario).</summary>
+    private static void ValidaVarianti(IGenerator target, IReadOnlyDictionary<string, IReadOnlyList<FlatEntry>> liste)
+    {
+        void Errore(string msg) => throw new GeneratorConfigException($"Generatore '{target.Slug}': {msg}");
+        var perChiave = new Dictionary<string, GeneratorVariant>(StringComparer.OrdinalIgnoreCase);
+        foreach (var v in target.Variants)
+        {
+            if (!perChiave.TryAdd(v.Key, v)) Errore($"la variante '{v.Key}' è dichiarata due volte.");
+            if (v.Options.Select(o => o.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() != v.Options.Count)
+                Errore($"la variante '{v.Key}' ha due opzioni con la stessa chiave.");
+            if (v.Predefinita is not null && !v.Options.Any(o => string.Equals(o.Key, v.Predefinita, StringComparison.OrdinalIgnoreCase)))
+                Errore($"la variante '{v.Key}' parte da '{v.Predefinita}', che non è fra le sue opzioni.");
+            foreach (var o in v.Options)
+            {
+                foreach (var (da, a) in o.Liste ?? new Dictionary<Tag, Tag>())
+                    if (!liste.ContainsKey(da.Key) || !liste.ContainsKey(a.Key))
+                        Errore($"l'opzione '{o.Key}' sostituisce '{da.Key}' con '{a.Key}', ma una delle due liste non esiste.");
+                if (o.Separatori is { Count: 0 }) Errore($"l'opzione '{o.Key}' dichiara i separatori, ma vuoti.");
+            }
+        }
+        foreach (var campo in target.TextFields)
+            if (perChiave.ContainsKey(campo.Key)) Errore($"il campo di testo '{campo.Key}' ha la chiave di una variante.");
+        foreach (var combo in target.Combinazioni)
+        {
+            if (combo.Quando.Count == 0) Errore("una combinazione di seeds non ha condizioni.");
+            foreach (var (variante, opzione) in combo.Quando)
+                if (!perChiave.TryGetValue(variante, out var v))
+                    Errore($"una combinazione di seeds cita la variante '{variante}', che non esiste.");
+                else if (!v.Options.Any(o => string.Equals(o.Key, opzione, StringComparison.OrdinalIgnoreCase)))
+                    Errore($"una combinazione di seeds cita l'opzione '{opzione}', che la variante '{variante}' non ha.");
+        }
     }
 
     private static Requirement ParseRequirement(RequiredInjectData data, string origin, PhraseParser parser) =>
@@ -368,12 +436,14 @@ file static class Condivisi
             SharedContent.Nome.M, SharedContent.Nome.F,
             SharedContent.Cognome.Any,
             SharedContent.Professioni.SoloM, SharedContent.Professioni.SoloF, SharedContent.Professioni.Neutre,
+            SharedContent.Artigiano.Any,
             SharedContent.Piatti.M, SharedContent.Piatti.F,
             SharedContent.Marketplace.Any, SharedContent.Giorni.Any,
             SharedContent.Vip.Any, SharedContent.AppIncontri.Etero, SharedContent.AppIncontri.Altre,
             SharedContent.Mesi.Any,
             SharedContent.Dinamici.DataOggi.Any,
             .. SharedContent.Parente.Fasce.SelectMany(fascia => new[] { fascia.M, fascia.F }),
+            .. SharedContent.Fornitore.Fasce.SelectMany(fascia => new[] { fascia.M, fascia.F }),
         ];
         return condivisi.ToDictionary(tag => tag.Key, tag => tag.Voci.ToList());
     }
@@ -397,9 +467,12 @@ file static class Condivisi
         SharedContent.Social.Pubblici, SharedContent.Social.Any,
         SharedContent.Nome.Any, SharedContent.Piatti.Any,
         SharedContent.Professioni.M, SharedContent.Professioni.F, SharedContent.Professioni.Any,
+        SharedContent.Fornitore.M, SharedContent.Fornitore.F, SharedContent.Fornitore.Any,
         SharedContent.Parente.M, SharedContent.Parente.F, SharedContent.Parente.Any,
         SharedContent.AppIncontri.Any,
         .. SharedContent.Parente.Fasce.Select(fascia => fascia.Any),
+        .. SharedContent.Parente.Somme.SelectMany(fascia => new[] { fascia.M, fascia.F, fascia.Any }),
+        .. SharedContent.Fornitore.Fasce.Select(fascia => fascia.Any),
     ];
 
     /// <summary>Le fasce d'età indicizzate per chiave di tag (per la validazione dei gruppi).</summary>

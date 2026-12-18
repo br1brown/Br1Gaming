@@ -111,7 +111,8 @@ public class BaseController : EngineApiController
         // variante (es. ?segno=ariete), domani qualunque dato senza toccare la firma dell'endpoint.
         var inputs = Request.Query.ToDictionary(q => q.Key, q => q.Value.ToString(), StringComparer.OrdinalIgnoreCase);
         var result = _generators.Generate(slug, inputs);
-        return Ok(new GenerationResultDto(result.Text, result.Markdown, result.Score, _signer.Sign(slug, result.Markdown)));
+        return Ok(new GenerationResultDto(result.Text, result.Markdown, result.Score,
+            _signer.Sign(slug, result.Markdown, result.Scelte), result.Scelte));
     }
 
     // ── Translator (finto spagnolo) ────────────────────────────────────
@@ -131,9 +132,9 @@ public class BaseController : EngineApiController
     /// ne calcola l'hash dei pixel e scarta subito il canvas — solo il numero viaggia fin qui.
     /// </summary>
     [HttpGet("lombroso/verdict")]
-    public IActionResult GetLombrosoVerdict([FromQuery] long hash)
+    public IActionResult GetLombrosoVerdict([FromQuery] long hash, [FromQuery] string? nome = null)
     {
-        var verdict = _lombroso.VerdictFor(hash);
+        var verdict = _lombroso.VerdictFor(hash, nome);
         return Ok(new LombrosoVerdictDto(verdict.Title, verdict.Desc));
     }
 
@@ -158,12 +159,12 @@ public class BaseController : EngineApiController
     public IActionResult SaveGeneration(string slug, [FromBody] ShareSaveRequest body)
     {
         _generators.Get(slug); // valida lo slug (404 se non esiste)
-        if (body is null || string.IsNullOrWhiteSpace(body.Markdown) || !_signer.Verify(slug, body.Markdown, body.Sig))
+        if (body is null || string.IsNullOrWhiteSpace(body.Markdown) || !_signer.Verify(slug, body.Markdown, body.Sig, body.Scelte))
             throw new InvalidParametersException();
 
         // Il testo plain è ricostruito server-side dal Markdown firmato (non si fida del client).
         var text = GeneratorService.MarkdownToPlain(body.Markdown);
-        var entry = _shares.Save(slug, text, body.Markdown, body.Score);
+        var entry = _shares.Save(slug, text, body.Markdown, body.Score, body.Scelte);
         return Ok(new ShareSaveResult(entry.Id));
     }
 
@@ -181,11 +182,14 @@ public class BaseController : EngineApiController
         => Ok(_shares.GetRecent(Math.Clamp(limit, 1, 200), slug));
 
     private static GeneratorInfoDto ToInfoDto(IGenerator item)
-        => new(item.Slug, item.Info?.Name ?? item.Slug, item.Info?.Description, ToVariantDto(item.Variant));
+        => new(item.Slug, item.Info?.Name ?? item.Slug, item.Info?.Description,
+               item.Variants.Count > 0 ? item.Variants.Select(ToVariantDto).ToList() : null,
+               item.TextFields.Count > 0
+                   ? item.TextFields.Select(f => new GeneratorTextFieldDto(f.Key, f.Label, f.Placeholder, f.MaxLength, f.Esempi)).ToList()
+                   : null);
 
-    private static GeneratorVariantDto? ToVariantDto(GeneratorVariant? variant)
-        => variant is null
-            ? null
-            : new(variant.Key, variant.Label,
-                  variant.Options.Select(o => new GeneratorVariantOptionDto(o.Key, o.Label)).ToList());
+    private static GeneratorVariantDto ToVariantDto(GeneratorVariant variant)
+        => new(variant.Key, variant.Label,
+               variant.Options.Select(o => new GeneratorVariantOptionDto(o.Key, o.Label)).ToList(),
+               variant.Cursore, variant.Predefinita);
 }

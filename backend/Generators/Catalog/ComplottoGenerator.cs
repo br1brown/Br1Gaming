@@ -24,29 +24,110 @@ namespace Backend.Generators.Catalog;
 /// </remarks>
 public sealed class ComplottoGenerator : GeneratorBase
 {
-    // ── 1. I MANDANTI (CATTIVI) ──────────────────────────────────────────────────────
-    internal static readonly Tag Aziende = new("aziende")
+    // ── 1. I MANDANTI (CATTIVI), GRADINO PER GRADINO ─────────────────────────────────
+    // La portata (vedi Variants) va dal condominio all'universo: a ogni gradino le quattro famiglie di
+    // mandanti (la persona, la ditta, l'istituzione, la congrega) hanno la loro lista, e l'opzione scelta
+    // sostituisce le liste generali con quelle del gradino. Le liste generali sono le unioni di tutti
+    // i gradini: è il «tutto collegato», dove l'amministratore di condominio siede accanto a Bill Gates.
+    // Le chiavi dei gradini non cominciano con quelle generali: le etichette uniche agganciano per prefisso.
+
+    // Il condominio.
+    internal static readonly Tag PersCondominio = new("complotto_pers_condominio")
+    {
+        "l'amministratore di condominio", "la signora del terzo piano", "il portiere", "il vicino col cane che abbaia",
+        new($"quello dell'interno {2..24}"), "la vecchietta che spia dallo spioncino", "il consigliere di scala",
+    };
+    internal static readonly Tag AzCondominio = new("complotto_az_condominio")
+    {
+        "la ditta delle pulizie delle scale", "la ditta che fa la manutenzione dell'ascensore", "Caldaie Brambilla & Figli",
+        "l'impresa che rifà la facciata da sei anni", "la ditta della disinfestazione", "l'antennista del palazzo",
+    };
+    internal static readonly Tag IstCondominio = new("complotto_ist_condominio")
+    {
+        "l'assemblea condominiale", "il consiglio di scala", "la commissione caldaia", "lo studio dell'amministratore",
+        "il gruppo del condominio",
+    };
+    internal static readonly Tag EntCondominio = new("complotto_ent_condominio")
+    {
+        "quelli del piano di sopra", "gli inquilini in affitto", "i piccioni del cortile", "i condomini della scala B",
+        "quelli che non pagano le spese", "i proprietari dei box",
+    };
+
+    // La cerchia: la mia ex, il collega, il calcetto, i parenti.
+    internal static readonly Tag PersCerchia = new("complotto_pers_cerchia")
+    {
+        "la mia ex", "il mio collega di scrivania", "il mister del calcetto", new($"mio {Parente.PariAcquisito.M}"),
+        new($"mia {Parente.AnzianoAcquisito.F}"), new($"il mio {Fornitore.Studio.M}"), new($"il mio {Fornitore.Bottega.M}"),
+        "il mio compagno di banco delle medie",
+    };
+    internal static readonly Tag AzCerchia = new("complotto_az_cerchia")
+    {
+        "il bar sotto casa", "la palestra dove sono iscritto e non vado", "la pizzeria del sabato",
+        new($"l'autoscuola di mio {Parente.PariDiSangue.M}"), "il kebabbaro dietro l'angolo", "la ferramenta del quartiere",
+    };
+    internal static readonly Tag IstCerchia = new("complotto_ist_cerchia")
+    {
+        "il gruppo del calcetto", "la chat delle mamme", "il comitato di quartiere", "la parrocchia",
+        "il circolo del burraco", "il gruppo di famiglia",
+    };
+    internal static readonly Tag EntCerchia = new("complotto_ent_cerchia")
+    {
+        "le amiche della mia ex", "i colleghi dell'ufficio accanto", new($"i parenti di mia {Parente.AnzianoAcquisito.F}"),
+        "quelli della palestra", "i compagni delle medie", "gli ex del mio gruppo di amici",
+    };
+
+    // I famosi.
+    internal static readonly Tag PersFamosi = new("complotto_pers_famosi")
+    {
+        // I volti della TV vengono dalla lista condivisa: un burattinaio qualunque, scelto fra tanti.
+        new($"{Vip.Any}", 6), "J. K. Rowling", "Roberto da Crema", "Marina Abramović", "Yuval Noah Harari",
+    };
+    internal static readonly Tag AzFamosi = new("complotto_az_famosi")
+    {
+        "Mediaset", "Netflix", "Disney", "Spotify", "la Rai", "Endemol", "la casa discografica",
+    };
+    internal static readonly Tag IstFamosi = new("complotto_ist_famosi")
+    {
+        "la giuria di Sanremo", "la redazione di Striscia", "il televoto", "l'Auditel", "la Mostra del Cinema di Venezia",
+        "l'ufficio stampa",
+    };
+    internal static readonly Tag EntFamosi = new("complotto_ent_famosi")
+    {
+        "gli influencer", "i tronisti", "i giudici dei talent", "i paparazzi", "i fan club", "gli autori dei reality",
+    };
+
+    // Le multinazionali.
+    internal static readonly Tag PersAziende = new("complotto_pers_aziende")
+    {
+        "Bill Gates", "Mark Zuckerberg", "Elon Musk", "Jeff Bezos", "Sam Altman", "George Soros",
+        "Jacob Rothschild", "David Rockefeller", "Warren Buffett", "Peter Thiel",
+    };
+    internal static readonly Tag AzAziende = new("complotto_az_aziende")
     {
         "BlackRock", "Vanguard", "Pfizer", "Moderna", "Monsanto", "Bayer",
         "Google", "Meta", "Amazon", "Nestlé", "Apple", "Microsoft", "Palantir",
         "Lockheed Martin", "OpenAI", "Neuralink", "Darpa", "Tencent", "Tinder"
     };
-
-    internal static readonly Tag Personalita = new("personalita")
+    internal static readonly Tag IstAziende = new("complotto_ist_aziende")
     {
-        "Bill Gates", "Mark Zuckerberg", "Elon Musk", "Jeff Bezos", "Sam Altman",
-        "George Soros", "Jacob Rothschild", "David Rockefeller", "Warren Buffett",
-        "Christine Lagarde", "Anthony Fauci", "Mario Draghi", "Hillary Clinton",
-        "il presidente francese", "Re Carlo", "il Papa", "Henry Kissinger",
-        "J. K. Rowling", "Licio Gelli", "il Papa nero", "l’eminenza grigia",
-        "Roberto da Crema",
-        // I volti della TV vengono dalla lista condivisa: un burattinaio qualunque, scelto fra tanti.
-        new($"{Vip.Any}", 3),
-        "il clone di Elvis", "JFK Jr. (ancora vivo)", "Yuval Noah Harari",
-        "Peter Thiel", "Marina Abramović"
+        "le lobby farmaceutiche", "Wall Street", "le agenzie di rating", "il consiglio d'amministrazione", "Confindustria",
+    };
+    internal static readonly Tag EntAziende = new("complotto_ent_aziende")
+    {
+        "i transumanisti", "gli azionisti di maggioranza", "i consulenti di McKinsey", "i lobbisti", "i fondi sovrani",
     };
 
-    internal static readonly Tag Istituzioni = new("istituzioni")
+    // Lo Stato.
+    internal static readonly Tag PersStato = new("complotto_pers_stato")
+    {
+        "Christine Lagarde", "Anthony Fauci", "Mario Draghi", "Hillary Clinton", "il presidente francese",
+        "Re Carlo", "il Papa", "Henry Kissinger", "Licio Gelli",
+    };
+    internal static readonly Tag AzStato = new("complotto_az_stato")
+    {
+        "Poste Italiane", "Enel", "Trenitalia", "Leonardo", "Fincantieri", "la Zecca dello Stato",
+    };
+    internal static readonly Tag IstStato = new("complotto_ist_stato")
     {
         "l'OMS", "la NATO", "il WEF", "l'ONU", "la Banca Centrale Europea",
         "il Fondo Monetario Internazionale", "la NASA", "il CERN di Ginevra",
@@ -54,21 +135,59 @@ public sealed class ComplottoGenerator : GeneratorBase
         "il Club Bilderberg", "il Deep State", "la Federal Reserve", "l'Area 51",
         "la Commissione Europea"
     };
-
-    internal static readonly Tag Entita = new("entita")
+    internal static readonly Tag EntStato = new("complotto_ent_stato")
     {
-        "i Watchers", "i Nephilim", "gli Elohim", "gli Atlantidei", "i Lemuriani",
-        "gli Antichi dell'Abisso", "i Primigeni", "i Naga", "gli Illuminati", "i Massoni",
-        new($"i seguaci della Loggia P{1..4}"), "i Templari", "i Rosacroce",
-        "i Cavalieri di Malta", "i Bavaresi", "la Mano Nera", "i Savi di Sion",
-        "il Priorato di Sion", "i satanisti", "i Gesuiti", "i Rettiliani",
-        new($"gli alieni Grigi alti {2..4} metri"), "le entità gnostiche", "i parassiti astrali",
-        new($"i demoni di {3..6}ª densità"), "i vampiri psichici", "gli gnomi di Zurigo",
-        "gli Uomini in Nero", "i transumanisti", "i cloni senza anima"
+        "i Massoni", new($"i seguaci della Loggia P{1..4}"), "i Gesuiti", "i Cavalieri di Malta", "gli Uomini in Nero",
+        "i servizi segreti deviati", "i burocrati di Bruxelles",
     };
 
+    // L'universo.
+    internal static readonly Tag PersUniverso = new("complotto_pers_universo")
+    {
+        "il Papa nero", "l’eminenza grigia", "il clone di Elvis", "JFK Jr. (ancora vivo)",
+        "la Regina dei Rettiliani", "il Grande Architetto",
+    };
+    internal static readonly Tag AzUniverso = new("complotto_az_universo")
+    {
+        "Draco Industries", "Anunnaki Holding", "Sirius Pharma", "la Orion Corporation", "Nibiru Mining",
+    };
+    internal static readonly Tag IstUniverso = new("complotto_ist_universo")
+    {
+        "il Consiglio Galattico", "la Federazione delle Pleiadi", "l'Alto Comando Rettiliano", "il Concilio degli Anunnaki",
+    };
+    internal static readonly Tag EntUniverso = new("complotto_ent_universo")
+    {
+        "i Watchers", "i Nephilim", "gli Elohim", "gli Atlantidei", "i Lemuriani",
+        "gli Antichi dell'Abisso", "i Primigeni", "i Naga", "gli Illuminati",
+        "i Templari", "i Rosacroce", "i Bavaresi", "la Mano Nera", "i Savi di Sion",
+        "il Priorato di Sion", "i satanisti", "i Rettiliani",
+        new($"gli alieni Grigi alti {2..4} metri"), "le entità gnostiche", "i parassiti astrali",
+        new($"i demoni di {3..6}ª densità"), "i vampiri psichici", "gli gnomi di Zurigo", "i cloni senza anima"
+    };
+
+    // Le liste generali: tutti i gradini insieme.
+    internal static readonly Tag Personalita = Tag.Unione("personalita",
+        PersCondominio, PersCerchia, PersFamosi, PersAziende, PersStato, PersUniverso);
+    internal static readonly Tag Aziende = Tag.Unione("aziende",
+        AzCondominio, AzCerchia, AzFamosi, AzAziende, AzStato, AzUniverso);
+    internal static readonly Tag Istituzioni = Tag.Unione("istituzioni",
+        IstCondominio, IstCerchia, IstFamosi, IstAziende, IstStato, IstUniverso);
+    internal static readonly Tag Entita = Tag.Unione("entita",
+        EntCondominio, EntCerchia, EntFamosi, EntAziende, EntStato, EntUniverso);
+
     internal static readonly Tag Cattivi = Tag.Unione("cattivi",
-        Aziende, Personalita, Istituzioni, Entita);
+        PersCondominio, PersCerchia, PersFamosi, PersAziende, PersStato, PersUniverso,
+        AzCondominio, AzCerchia, AzFamosi, AzAziende, AzStato, AzUniverso,
+        IstCondominio, IstCerchia, IstFamosi, IstAziende, IstStato, IstUniverso,
+        EntCondominio, EntCerchia, EntFamosi, EntAziende, EntStato, EntUniverso);
+
+    // I mandanti di un gradino solo, per la sostituzione di {Cattivi}.
+    internal static readonly Tag CattiviCondominio = Tag.Unione("complotto_cattivi_condominio", PersCondominio, AzCondominio, IstCondominio, EntCondominio);
+    internal static readonly Tag CattiviCerchia = Tag.Unione("complotto_cattivi_cerchia", PersCerchia, AzCerchia, IstCerchia, EntCerchia);
+    internal static readonly Tag CattiviFamosi = Tag.Unione("complotto_cattivi_famosi", PersFamosi, AzFamosi, IstFamosi, EntFamosi);
+    internal static readonly Tag CattiviAziende = Tag.Unione("complotto_cattivi_aziende", PersAziende, AzAziende, IstAziende, EntAziende);
+    internal static readonly Tag CattiviStato = Tag.Unione("complotto_cattivi_stato", PersStato, AzStato, IstStato, EntStato);
+    internal static readonly Tag CattiviUniverso = Tag.Unione("complotto_cattivi_universo", PersUniverso, AzUniverso, IstUniverso, EntUniverso);
 
     /// <summary>Il ruolo del mandante nell'ombra, dopo "con {Cattivi}": invariabile, regge con tutti.</summary>
     internal static readonly Tag Ombra = new("ombra_complotto")
@@ -317,7 +436,7 @@ public sealed class ComplottoGenerator : GeneratorBase
     {
         "un PDF", "un documento declassificato", "un dossier cifrato", "un bollettino desecretato",
         "un filmato ad alta risoluzione", "un nastro registrato", "un dataset riservato",
-        new($"un video documentale di {2..10} ore"), new($"un vocale WhatsApp di {5..40} minuti"),
+        new($"un video documentale di {2..10} ore"), new($"un vocale {Social.Chat} di {5..40} minuti"),
         "uno screenshot sgranato", "un fascicolo di brevetti mai resi pubblici",
         new($"un archivio crittografato da {12..250} terabyte"),
         new($"un archivio dei log di sistema degli ultimi {5..15} anni"),
@@ -331,7 +450,7 @@ public sealed class ComplottoGenerator : GeneratorBase
         new($"recuperato {Luoghi}", 2), new($"occultato {Luoghi}", 2),
         new($"sfuggito alla censura, con {Istituzioni} alle calcagna"),
         new($"rimasto online {2..9} minuti prima della rimozione"),
-        new($"girato da mio cugino, che lavora per {Aziende}"),
+        new($"girato da mio {Parente.PariDiSangue.M}, che lavora per {Aziende}"),
     };
 
     /// <summary>Chi parla: una persona, con l'articolo indeterminativo maschile.</summary>
@@ -425,6 +544,109 @@ public sealed class ComplottoGenerator : GeneratorBase
         "anticipare l'entrata in vigore del Trattato Pandemico Vincolante"
     };
 
+    // ── 8. I GRADINI PICCOLI E L'UNIVERSO ────────────────────────────────────────────
+    // Con una portata scelta, oltre ai mandanti cambiano i luoghi, i mezzi, gli eventi, fin dove arriva
+    // l'effetto e gli scopi: le stesse forme delle liste generali (luoghi con la preposizione, mezzi ed
+    // eventi con l'articolo, portata invariabile), così ogni frase del Core regge a ogni gradino.
+    // Multinazionali e Stato tengono le liste generali, che sono già della loro taglia.
+
+    internal static readonly Tag LuoghiCondominio = new("complotto_luoghi_condominio")
+    {
+        "in cantina", "nel locale caldaia", "nel sottotetto", "dietro i contatori del gas", new($"nel box numero {2..40}"),
+        "nel vano dell'ascensore", "sotto le scale della scala B", "nella stanza delle biciclette",
+    };
+    internal static readonly Tag VettoriCondominio = new("complotto_vettori_condominio")
+    {
+        "la caldaia centralizzata", "il citofono", "l'ascensore", "la parabola condominiale", "il Wi-Fi del vicino senza password",
+        "i contatori dell'acqua", "il cancello automatico", "la bacheca condominiale", new($"il gruppo {Social.Chat} del condominio"),
+        "le luci delle scale a tempo",
+    };
+    internal static readonly Tag EventiCondominio = new("complotto_eventi_condominio")
+    {
+        "le infiltrazioni dal piano di sopra", "i blackout del pianerottolo", "i guasti dell'ascensore", "le cimici nel sottotetto",
+        "le perdite della caldaia", new($"i rumori di mobili spostati alle {TimeSlot.Notte}"), "le bollette del riscaldamento",
+    };
+    internal static readonly Tag PortataCondominio = new("complotto_portata_condominio")
+    {
+        "in tutto il palazzo", "solo al terzo piano", "negli inquilini con la cantina", "da quando hanno rifatto la facciata",
+        "nei condomini morosi", "a ogni assemblea",
+    };
+    internal static readonly Tag ScopiCondominio = new("complotto_scopi_condominio")
+    {
+        "far approvare il rifacimento della facciata", new($"alzare le spese condominiali del {20..80}%"),
+        "prendersi il posto auto in cortile", "vietare i barbecue sul balcone", "farsi rieleggere amministratore",
+        "tenere i piccioni lontani dal suo balcone e mandarli sul tuo", "la sostituzione dell'ascensore a spese tue",
+        "il controllo totale della bacheca condominiale",
+    };
+
+    internal static readonly Tag LuoghiCerchia = new("complotto_luoghi_cerchia")
+    {
+        new($"nel garage di mio {Parente.PariAcquisito.M}"), "nello spogliatoio del calcetto",
+        new($"nella taverna di mia {Parente.AnzianoAcquisito.F}"), "nel retro del bar sotto casa",
+        new($"nella cantina di mio {Parente.AnzianoDiSangue.M}"), "nell'armadio della mia ex", "nella sala riunioni del terzo piano",
+    };
+    internal static readonly Tag VettoriCerchia = new("complotto_vettori_cerchia")
+    {
+        new($"il gruppo di famiglia su {Social.Chat}"), new($"le storie su {Social.Profili}"),
+        new($"i vocali di mia {Parente.AnzianoDiSangue.F}"), "le bomboniere", "il Bimby", "il Fantacalcio",
+        "le catene del buongiorno", "le torte della collega", "il regalo di compleanno riciclato",
+    };
+    internal static readonly Tag EventiCerchia = new("complotto_eventi_cerchia")
+    {
+        "le serate saltate all'ultimo", "i compleanni dimenticati", "le cene di classe cancellate", "le partite perse al calcetto",
+        "i pranzi della domenica finiti in lite", "le riunioni spostate al venerdì pomeriggio", "i messaggi visualizzati e mai risposti",
+    };
+    internal static readonly Tag PortataCerchia = new("complotto_portata_cerchia")
+    {
+        "in tutto il gruppo del calcetto", "nei parenti acquisiti", "a ogni cena di famiglia", "solo in ufficio",
+        "nelle amiche della mia ex", "dal giorno della rottura",
+    };
+    internal static readonly Tag ScopiCerchia = new("complotto_scopi_cerchia")
+    {
+        "farti pagare la cena", "non invitarti alla grigliata", "convincerti che il calcetto è spostato al venerdì",
+        "farti rinnovare l'abbonamento della palestra", "farti dimenticare il compleanno di tua suocera",
+        "farti tornare con la tua ex", "rubarti la promozione", "prendersi il tuo posto sul divano",
+    };
+
+    internal static readonly Tag LuoghiFamosi = new("complotto_luoghi_famosi")
+    {
+        "nei camerini dell'Ariston", "negli studi di Cologno Monzese", "sotto il palco di Sanremo",
+        "nella casa del Grande Fratello", "nel backstage di X Factor", "su uno yacht a Porto Cervo", "in una villa a Formentera",
+    };
+    internal static readonly Tag VettoriFamosi = new("complotto_vettori_famosi")
+    {
+        "il televoto", "le storie sponsorizzate", "la pubblicità durante la partita", "i reality",
+        "le dirette di beneficenza", "i tormentoni dell'estate", "i biglietti dei concerti", "le fragranze firmate dai vip",
+    };
+    internal static readonly Tag EventiFamosi = new("complotto_eventi_famosi")
+    {
+        "i flop al botteghino", "le liti in diretta", "i divorzi dei vip", "le eliminazioni al televoto",
+        "i ritorni a sorpresa", "le scuse in lacrime su Instagram", "i duetti a Sanremo",
+    };
+    internal static readonly Tag PortataFamosi = new("complotto_portata_famosi")
+    {
+        "in tutto il pubblico di Sanremo", "nei follower sopra il milione", "durante la prima serata",
+        "in chi vota da casa", "a ogni festival", "nei fan della prima ora",
+    };
+    internal static readonly Tag ScopiFamosi = new("complotto_scopi_famosi")
+    {
+        "vincere Sanremo a tavolino", "far salire gli ascolti della domenica", "venderti il profumo con la loro faccia",
+        "farti guardare la serie fino all'ultima puntata", "spostare il televoto", "farti comprare il pandoro griffato",
+        "tenerti incollato ai reality",
+    };
+
+    internal static readonly Tag LuoghiUniverso = new("complotto_luoghi_universo")
+    {
+        "nella Terra Cava", "sulla faccia nascosta della Luna", "su Nibiru", "nella quinta dimensione",
+        "in una stazione orbitante invisibile", "dentro il Monte Kailash", "nella fossa delle Marianne", "nelle piramidi di Marte",
+    };
+    internal static readonly Tag ScopiUniverso = new("complotto_scopi_universo")
+    {
+        "spalancare i portali dimensionali", "guidare Nibiru fino alla nostra orbita",
+        "nutrirsi delle nostre emozioni negative", "la raccolta delle anime", "il risveglio degli Antichi",
+        "riportare la Terra alla terza densità", "trasformare la Luna in una prigione per le anime",
+    };
+
     // ── CONFIGURAZIONE GENERATORE ───────────────────────────────────────────────────
     /// <inheritdoc />
     public override string Slug => "complotto";
@@ -436,6 +658,45 @@ public sealed class ComplottoGenerator : GeneratorBase
         Name = "Le verità che non ti dicono",
         Description = "Le cose vere che nessuno ti dice che però trovi qui."
     };
+
+    /// <inheritdoc />
+    // La portata del complotto: un cursore dal condominio all'universo. Ogni gradino sostituisce i
+    // mandanti (e, dove la taglia cambia, luoghi, mezzi, eventi, fin dove arriva l'effetto e scopi) con
+    // le liste sue; «Tutto collegato», il punto di partenza, pesca da ogni gradino insieme.
+    public override IReadOnlyList<GeneratorVariant> Variants { get; } =
+    [
+        new("portata", "Portata",
+        [
+            Gradino("condominio", "Il condominio", PersCondominio, AzCondominio, IstCondominio, EntCondominio, CattiviCondominio,
+                (Luoghi, LuoghiCondominio), (Vettori, VettoriCondominio), (Eventi, EventiCondominio),
+                (Portata, PortataCondominio), (Scopi, ScopiCondominio)),
+            Gradino("cerchia", "La mia cerchia", PersCerchia, AzCerchia, IstCerchia, EntCerchia, CattiviCerchia,
+                (Luoghi, LuoghiCerchia), (Vettori, VettoriCerchia), (Eventi, EventiCerchia),
+                (Portata, PortataCerchia), (Scopi, ScopiCerchia)),
+            Gradino("famosi", "I famosi", PersFamosi, AzFamosi, IstFamosi, EntFamosi, CattiviFamosi,
+                (Luoghi, LuoghiFamosi), (Vettori, VettoriFamosi), (Eventi, EventiFamosi),
+                (Portata, PortataFamosi), (Scopi, ScopiFamosi)),
+            Gradino("aziende", "Le multinazionali", PersAziende, AzAziende, IstAziende, EntAziende, CattiviAziende),
+            Gradino("stato", "Lo Stato", PersStato, AzStato, IstStato, EntStato, CattiviStato),
+            Gradino("universo", "L'universo", PersUniverso, AzUniverso, IstUniverso, EntUniverso, CattiviUniverso,
+                (Luoghi, LuoghiUniverso), (Scopi, ScopiUniverso)),
+            new("tutto", "Tutto collegato", Nessuno),
+        ], Cursore: true, Predefinita: "tutto"),
+    ];
+
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<Frase>> Nessuno = new Dictionary<string, IReadOnlyList<Frase>>();
+
+    /// <summary>Un gradino della portata: i quattro mandanti e la loro unione, più le altre liste da sostituire.</summary>
+    private static GeneratorVariantOption Gradino(string key, string label, Tag pers, Tag az, Tag ist, Tag ent, Tag cattivi,
+        params (Tag Da, Tag A)[] altre)
+    {
+        var liste = new Dictionary<Tag, Tag>
+        {
+            [Personalita] = pers, [Aziende] = az, [Istituzioni] = ist, [Entita] = ent, [Cattivi] = cattivi,
+        };
+        foreach (var (da, a) in altre) liste[da] = a;
+        return new(key, label, Nessuno, liste);
+    }
 
     /// <inheritdoc />
     public override GenerationSettings? PhraseSettings { get; } = new()
@@ -473,6 +734,34 @@ public sealed class ComplottoGenerator : GeneratorBase
         new($"Chi c'è dietro a tutto questo? Indovinate: {Cattivi}."),
         new($"Unite i puntini e il nome è uno solo: {Cattivi}."),
         new($"Seguite i soldi e arrivate sempre lì: {Cattivi}."),
+        new($"Non serve essere geni per capire chi tira i fili: {Cattivi}."),
+        new($"La mano è sempre la stessa, guardate bene: {Cattivi}."),
+        new($"Ve lo dico una volta sola, poi cancellano il post: {Cattivi}."),
+        new($"Chi ci guadagna? Sempre gli stessi: {Cattivi}."),
+        new($"Fate due ricerche, quelle vere, e trovate sempre lo stesso nome: {Cattivi}."),
+        new($"Io ho già capito tutto, voi arrivateci da soli: {Cattivi}."),
+        new($"Quando i conti non tornano, la risposta è sempre una: {Cattivi}."),
+        new($"Ridete pure, ma intanto chi comanda lo sapete: {Cattivi}."),
+    };
+
+    /// <summary>Chi muove un caso cittadino, davanti a un luogo: varia per lo stesso motivo di <see cref="Archivio"/>.</summary>
+    internal static readonly Tag Cabina = new("cabina_complotto")
+    {
+        "è gestito da chi sta", "si decide in una sala riunioni", "viene seguito passo passo da un ufficio",
+        "è pilotato da una cabina di regia", "è archiviato in un fascicolo che sta",
+    };
+
+    /// <summary>Il segreto custodito chissà dove. La frase che lo cita non ha mandanti né sostanze,
+    /// quindi i gruppi esclusivi non la scartano mai ed esce più delle altre: qui varia il segreto.</summary>
+    internal static readonly Tag Archivio = new("archivio_complotto")
+    {
+        new($"il codice sorgente della simulazione percettiva da {10..50} petabyte"),
+        "l'originale della Gioconda, quello vero, col sorriso storto",
+        "il motore ad acqua inventato da un meccanico di Cuneo negli anni Settanta",
+        "la cura per il raffreddore, brevettata nel 1962 e mai messa in commercio",
+        "il vero calendario Maya, aggiornato fino al 3000",
+        "l'elenco completo di chi ha visto davvero lo sbarco sulla Luna dal vivo",
+        "la ricetta originale della Nutella, con l'ingrediente proibito",
     };
 
     // ── CORE (FRASI DI PARTENZA) ─────────────────────────────────────────────────────
@@ -486,7 +775,7 @@ public sealed class ComplottoGenerator : GeneratorBase
         new($"la Terra è una struttura di detenzione interdimensionale, sotto la sorveglianza di {Cattivi}", 5),
         new($"attraverso {Entita} si aprono ogni giorno varchi stabili, verso le {TimeSlot.Notte}, per far entrare entità esterne", 5),
         new($"gli abitanti di {City.Any} sono vittime di {Eventi} almeno dal {18..19}° secolo", 5),
-        new($"il caso di {City.Any.Fissato} è gestito da chi sta {Luoghi}", 5),
+        new($"il caso di {City.Any.Fissato} {Cabina} {Luoghi}", 5),
         new($"il settore polare antartico custodisce da {70..80} anni il corridoio d'accesso alla Terra Cava, con {Cattivi} di guardia", 5),
         new($"la fauna urbana consiste per il {60..79}% in unità robotiche brevettate da {Aziende} e collegate con {Vettori}", 5),
         new($"il satellite lunare è una proiezione olografica a {8..16}K, gestita da {Cattivi}", 5),
@@ -494,7 +783,7 @@ public sealed class ComplottoGenerator : GeneratorBase
         new($"i reperti fossili attribuiti ai dinosauri sono calchi in resina collocati negli anni '{2..8}0 per coprire {Precedente}, su ordine di {Cattivi}", 5),
         new($"{Luoghi} opera un laboratorio di livello {4..6} per ibridare DNA umano con {Sostanze}", 5),
         new($"una struttura con affreschi profetici, grande {2..5} volte il Pentagono, si trova {Luoghi}", 5),
-        new($"il codice sorgente della simulazione percettiva da {10..50} petabyte è archiviato in segreto {Luoghi}", 5),
+        new($"{Archivio}: si trova, in segreto, {Luoghi}", 5),
         new($"secondo {Prove}, {Eventi} sono una facciata", 5),
         new($"{Precedente} è la punta dell'iceberg: la verità resta nascosta usando di continuo {Vettori}, {Regia}", 5),
         new($"secondo {Prove}, il vero fine è {Scopi}, e si passa attraverso {Vettori}", 5),
@@ -518,5 +807,16 @@ public sealed class ComplottoGenerator : GeneratorBase
         // I pezzi piccoli in primo piano: l'apparecchio di casa che fa la spia, il sensore nascosto.
         new($"{Apparecchio} di casa tua trasmettono ogni parola a {Istituzioni}, {Regia}", 4),
         new($"{Sensore} {Nascondiglio} registrano tutto dal {2008..2019}, e i dati finiscono {Luoghi}", 4),
+        // I gradini piccoli hanno anche frasi loro: il complotto della porta accanto.
+        new($"la caldaia si accende da sola alle {TimeSlot.Notte} per diffondere {Sostanze} nei termosifoni, {Regia}", 5, "condominio"),
+        new($"l'ascensore si ferma al terzo piano anche se nessuno lo chiama: lì si tengono le riunioni, {Regia}", 5, "condominio"),
+        new($"le spese condominiali sono salite del {20..80}%, e il motivo è uno solo: {Scopi}", 5, "condominio"),
+        new($"il verbale dell'ultima assemblea è sparito: c'era scritto tutto su {Vettori}", 4, "condominio"),
+        new($"nello spazzolino che la mia ex ha lasciato in bagno ci sono {Sensore}, {Regia}", 5, "cerchia"),
+        new($"il calcetto del giovedì è stato spostato senza dirmelo, {Regia}", 5, "cerchia"),
+        new($"al pranzo della domenica qualcuno nomina sempre {Vettori}, e non è un caso", 4, "cerchia"),
+        new($"il televoto è deciso a tavolino dal {1990..2015}, {Regia}", 5, "famosi"),
+        new($"i tormentoni dell'estate contengono messaggi al contrario per {Scopi}", 5, "famosi"),
+        new($"al posto di {Vip.Any} c'è un sosia dal {1995..2020}, e se ne sono accorti solo su {Social.Forum}", 4, "famosi"),
     ];
 }

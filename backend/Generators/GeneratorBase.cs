@@ -33,6 +33,15 @@ public abstract class GeneratorBase : IGenerator
     public virtual GeneratorVariant? Variant => null;
 
     /// <inheritdoc />
+    public virtual IReadOnlyList<GeneratorVariant> Variants => Variant is null ? [] : [Variant];
+
+    /// <inheritdoc />
+    public virtual IReadOnlyList<GeneratorSeedCombo> Combinazioni => [];
+
+    /// <inheritdoc />
+    public virtual IReadOnlyList<GeneratorTextField> TextFields => [];
+
+    /// <inheritdoc />
     public virtual IReadOnlyList<string> ComposeWith => [];
 
     /// <inheritdoc />

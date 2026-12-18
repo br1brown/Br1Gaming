@@ -17,16 +17,23 @@ public static class Composer
     /// punteggio. <paramref name="seed"/> pre-appunta alcune variabili condivise (segnaposto
     /// <c>[$chiave]</c>) a valori fissi: è il modo con cui una VARIANTE del generatore (es. il segno
     /// scelto per l'oroscopo) fissa parti del testo invece di lasciarle al caso. Assente = comportamento
-    /// normale (tutto pescato a caso). <paramref name="soloOpzione"/> è la chiave dell'opzione di
-    /// variante risolta per questa generazione (vedi <see cref="Frase.SoloOpzione"/>): le frasi del Core
-    /// riservate a un'ALTRA opzione restano fuori dalla selezione.
+    /// normale (tutto pescato a caso). <paramref name="opzioni"/> sono le chiavi delle opzioni di
+    /// variante scelte per questa generazione, una per dimensione (vedi <see cref="Frase.SoloOpzione"/>):
+    /// le frasi del Core riservate a un'opzione NON scelta restano fuori dalla selezione. <paramref name="preferiti"/> sono le
+    /// chiavi che l'utente ha scritto a mano (i campi di testo): quando una lista ha voci che le citano,
+    /// si pesca fra quelle, così ciò che ha scritto compare invece di restare un'eventualità.
+    /// <paramref name="liste"/> sono le liste che un'opzione sostituisce (partenza → arrivo: ogni
+    /// occorrenza della prima pesca dalla seconda), <paramref name="separatori"/> quelli che un'opzione
+    /// mette al posto dei separatori del generatore.
     /// </summary>
-    public static (string Text, double Score) Generate(Runtime rt, Random rng, IReadOnlyDictionary<string, string>? seed = null, string? soloOpzione = null)
+    public static (string Text, double Score) Generate(Runtime rt, Random rng, IReadOnlyDictionary<string, string>? seed = null,
+        IReadOnlySet<string>? opzioni = null, IReadOnlySet<string>? preferiti = null, IReadOnlyDictionary<string, Frase>? seedFrasi = null,
+        IReadOnlyDictionary<string, string>? liste = null, IReadOnlyList<string>? separatori = null)
     {
-        var best = ComposeOnce(rt, rng, seed, soloOpzione);
+        var best = ComposeOnce(rt, rng, seed, opzioni, preferiti, seedFrasi, liste, separatori);
         for (int attempt = 1; attempt < MaxComposeAttempts && !IsGoodEnough(best, rt); attempt++)
         {
-            var candidate = ComposeOnce(rt, rng, seed, soloOpzione);
+            var candidate = ComposeOnce(rt, rng, seed, opzioni, preferiti, seedFrasi, liste, separatori);
             if (IsBetter(candidate, best, rt)) best = candidate;
         }
         return best;
@@ -70,9 +77,9 @@ public static class Composer
     /// <summary>
     /// Seleziona le frasi per una singola composizione: prima soddisfa le quote Required, poi riempie
     /// dal Core globale, scartando i candidati in conflitto di gruppo/label (e quelli riservati a
-    /// un'opzione di variante diversa da <paramref name="soloOpzione"/>). Esposto per la verifica.
+    /// un'opzione di variante che non è fra <paramref name="opzioni"/>). Esposto per la verifica.
     /// </summary>
-    public static List<Phrase> Select(Runtime rt, Random rng, string? soloOpzione = null)
+    public static List<Phrase> Select(Runtime rt, Random rng, IReadOnlySet<string>? opzioni = null)
     {
         int n = rt.MinPhrases >= rt.MaxPhrases ? rt.MinPhrases : rng.Next(rt.MinPhrases, rt.MaxPhrases + 1);
         int requiredTotal = rt.Requirements.Sum(r => r.Min);
@@ -90,7 +97,7 @@ public static class Composer
         // seconda professione o un'altra fascia d'età restano fuori come sempre.
         bool Accept(Phrase p)
         {
-            if (p.SoloOpzione is not null && !string.Equals(p.SoloOpzione, soloOpzione, StringComparison.OrdinalIgnoreCase)) return false;
+            if (p.SoloOpzione is not null && (opzioni is null || !opzioni.Contains(p.SoloOpzione))) return false;
             if (texts.Contains(p.Raw) || p.Labels.Overlaps(usedLabels)) return false;
             foreach (var slot in p.Parts.OfType<Slot>())
                 foreach (var gruppo in slot.Groups)
@@ -133,14 +140,24 @@ public static class Composer
         return chosen;
     }
 
-    private static (string Text, double Score) ComposeOnce(Runtime rt, Random rng, IReadOnlyDictionary<string, string>? seed = null, string? soloOpzione = null)
+    private static (string Text, double Score) ComposeOnce(Runtime rt, Random rng, IReadOnlyDictionary<string, string>? seed = null,
+        IReadOnlySet<string>? opzioni = null, IReadOnlySet<string>? preferiti = null, IReadOnlyDictionary<string, Frase>? seedFrasi = null,
+        IReadOnlyDictionary<string, string>? liste = null, IReadOnlyList<string>? separatori = null)
     {
-        var ctx = new EvalContext(rt, rng, seed);
+        var ctx = new EvalContext(rt, rng, seed) { Preferiti = preferiti, Liste = liste is { Count: > 0 } ? liste : null };
+        var separatoriFrasi = separatori is { Count: > 0 } ? separatori : rt.Separators;
+        // I seeds delle varianti si risolvono qui, a ogni composizione: un «battesimo di {Parente}»
+        // pesca il parente ogni volta, e condivide l'unicità col resto del testo. Una chiave già
+        // appuntata dal seed testuale (un campo scritto a mano) vince e la frase resta fuori.
+        if (seedFrasi is not null)
+            foreach (var (key, frase) in seedFrasi)
+                if (!ctx.Bound.ContainsKey(key))
+                    ctx.Bound[key] = EvalPhrase(rt.SeedPhrases![frase], ctx).Text;
         // Apertura/chiusura: risolte (condividono lo stato di unicità) ma NON contribuiscono al punteggio.
         var apertura = rt.Apertura is null ? null : EvalPhrase(rt.Apertura, ctx).Text;
         var chiusura = rt.Chiusura is null ? null : EvalPhrase(rt.Chiusura, ctx).Text;
 
-        var chosen = Select(rt, rng, soloOpzione);
+        var chosen = Select(rt, rng, opzioni);
         var sb = new StringBuilder();
         double total = 0;
         // Un separatore con parole ("E guarda caso, ") è un raccordo: due volte nello stesso testo si
@@ -151,8 +168,8 @@ public static class Composer
         {
             if (i > 0)
             {
-                var liberi = rt.Separators.Where(s => !usati.Contains(s)).ToList();
-                if (liberi.Count == 0) liberi = [.. rt.Separators];
+                var liberi = separatoriFrasi.Where(s => !usati.Contains(s)).ToList();
+                if (liberi.Count == 0) liberi = [.. separatoriFrasi];
                 var sep = liberi[rng.Next(liberi.Count)];
                 if (sep.Any(char.IsLetter)) usati.Add(sep);
                 sb.Append(sep);
@@ -178,6 +195,10 @@ public static class Composer
         public readonly Dictionary<string, string> Bound = new();         // variabili `[$chiave]` appuntate (per composizione, anche tra frasi)
         public double Product = 1;                                        // prodotto dei pesi (per frase)
         public int PickCount;
+        /// <summary>Chiavi scritte dall'utente: le voci che le citano passano davanti (vedi EvalFlat).</summary>
+        public IReadOnlySet<string>? Preferiti { get; init; }
+        /// <summary>Liste sostituite dall'opzione scelta: partenza → arrivo (vedi EvalFlat).</summary>
+        public IReadOnlyDictionary<string, string>? Liste { get; init; }
 
         // Il seed pre-appunta le variabili condivise di una VARIANTE (es. il segno scelto): i relativi
         // `[$chiave]` leggono subito questo valore invece di pescarlo. Come le occorrenze successive di
@@ -240,23 +261,18 @@ public static class Composer
     };
 
     /// <summary>
-    /// Esegue l'innesto risolvendo prima la sua eventuale <see cref="GeneratorVariant"/>, come farebbe
-    /// una generazione top-level (vedi <c>GeneratorService.ResolveVariantSeed</c>): un'opzione a caso,
-    /// coi suoi Seeds appuntati e la sua chiave passata come <c>soloOpzione</c>. Senza questo, un
-    /// generatore innestato le cui frasi del Core usano <see cref="Frase.SoloOpzione"/> (es.
-    /// LocaliGenerator, dove OGNI frase è riservata a un'opzione) non avrebbe mai frasi selezionabili
-    /// e produrrebbe sempre testo vuoto.
+    /// Esegue l'innesto risolvendo prima le sue eventuali varianti, come farebbe una generazione
+    /// top-level (stesso <see cref="VariantResolver"/>): un'opzione a caso per dimensione, coi suoi Seeds
+    /// appuntati e le chiavi scelte passate come <c>opzioni</c>. Senza questo, un generatore innestato le
+    /// cui frasi del Core usano <see cref="Frase.SoloOpzione"/> (es. LocaliGenerator, dove OGNI frase è
+    /// riservata a un'opzione) non avrebbe mai frasi selezionabili e produrrebbe sempre testo vuoto.
     /// </summary>
     private static string GenerateInnesto(Runtime rt, Random rng)
     {
-        if (rt.Variant is not { Options.Count: > 0 } variant) return Generate(rt, rng).Text;
-
-        var option = variant.Options[rng.Next(variant.Options.Count)];
-        Dictionary<string, string>? seed = null;
-        foreach (var (key, pool) in option.Seeds)
-            if (pool.Count > 0) (seed ??= new(StringComparer.OrdinalIgnoreCase))[key] = pool[rng.Next(pool.Count)];
-
-        return Generate(rt, rng, seed, option.Key).Text;
+        if (rt.Variants is not { Count: > 0 } varianti) return Generate(rt, rng).Text;
+        var scelte = VariantResolver.Risolvi(varianti, rt.Combinazioni ?? [], null, rng);
+        return Generate(rt, rng, null, scelte.Opzioni, seedFrasi: scelte.Seed.Count > 0 ? scelte.Seed : null,
+            liste: scelte.Liste, separatori: scelte.Separatori).Text;
     }
 
     /// <summary>Genera "HH:mm" nella fascia (Lo=ora_min, Hi=ora_max), con " di &lt;locuzione&gt;" solo
@@ -288,6 +304,9 @@ public static class Composer
 
     private static string EvalFlat(string key, EvalContext ctx)
     {
+        // Una lista che l'opzione scelta sostituisce pesca dalla lista d'arrivo (un passo solo: la
+        // lista d'arrivo non viene a sua volta sostituita). Unicità e conio seguono la lista d'arrivo.
+        if (ctx.Liste is not null && ctx.Liste.TryGetValue(key, out var arrivo)) key = arrivo;
         var pool = ctx.Rt.FlatLists[key];
 
         // "Conio" Markov: con probabilità MarkovChaos, inventa una parola nuova invece di pescarla
@@ -304,6 +323,13 @@ public static class Composer
         var available = pool.Where(e => !used.Contains(e.Raw) && !ctx.UsedAny.Contains(e.Raw)).ToList();
         if (available.Count == 0) available = pool.Where(e => !used.Contains(e.Raw)).ToList();
         if (available.Count == 0) { used.Clear(); available = [.. pool]; } // pool esaurito → reset
+        // Un segnaposto scritto dall'utente (campo di testo) deve comparire: se la lista ha voci che lo
+        // citano direttamente, si pesca solo fra quelle. Nessuna voce lo cita = la lista resta com'è.
+        if (ctx.Preferiti is { Count: > 0 } preferiti)
+        {
+            var citano = available.Where(e => e.Ast.Parts.Any(p => p is Slot s && preferiti.Contains(s.Key))).ToList();
+            if (citano.Count > 0) available = citano;
+        }
         var pick = available[ctx.Rng.Next(available.Count)];
         used.Add(pick.Raw);
         ctx.UsedAny.Add(pick.Raw);

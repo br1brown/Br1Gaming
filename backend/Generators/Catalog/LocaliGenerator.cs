@@ -391,8 +391,8 @@ public sealed class LocaliGenerator : GeneratorBase
     // tramite Frase.SoloOpzione) — Options con un dizionario Seeds vuoto.
     public override GeneratorVariant? Variant { get; } = new("tipo", "Tipo di locale",
     [
-        new("italiano", "Italiano", new Dictionary<string, IReadOnlyList<string>>()),
-        new("straniero", "Straniero", new Dictionary<string, IReadOnlyList<string>>()),
+        new("italiano", "Italiano", new Dictionary<string, IReadOnlyList<Frase>>()),
+        new("straniero", "Straniero", new Dictionary<string, IReadOnlyList<Frase>>()),
     ]);
 
     /// <inheritdoc />
@@ -403,7 +403,7 @@ public sealed class LocaliGenerator : GeneratorBase
         new($"{Titoli} {Evocativo}", 2, "italiano"),
         new($"{Titoli} da {Nome.Any}", 3, "italiano"),
         new($"{Titoli} {Nome.Any}", 2, "italiano"),
-        new($"{Titoli} da {Nome.Any} e {Nome.Any}", 2, "italiano"),
+        new($"{Titoli} da {Nome.Any} & {Nome.Any}", 2, "italiano"),
         new($"{TitoliGriglia} {Grigliata}", 3, "italiano"),
 
         // ── Straniero ──
@@ -415,7 +415,7 @@ public sealed class LocaliGenerator : GeneratorBase
         new($"{Cibo} {Aggettivo}", 2, "straniero"),
         new($"{Cibo} e {Cibo}: {Aggettivo}", 3, "straniero"),
         new($"{Cibo} {City.Any} {Aggettivo}", 2, "straniero"),
-        new($"{Prefisso} {Cibo} in the {City.Any}", 3, "straniero"),
+        new($"{Prefisso} {Cibo} of {City.Any}", 3, "straniero"),
         new($"{Cibo} da {Titolare} {EvocativoKebab}", 2, "straniero"),
         new($"{Prefisso} da {Titolare}: {Pun}", 2, "straniero"),
         new($"{Cibo} {EvocativoKebab}", 2, "straniero"),

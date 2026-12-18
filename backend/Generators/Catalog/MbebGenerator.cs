@@ -7,11 +7,13 @@ using Eta = Backend.Generators.SharedContent.Eta;
 using Gruppi = Backend.Generators.SharedContent.Gruppi;
 using Marketplace = Backend.Generators.SharedContent.Marketplace;
 using Nome = Backend.Generators.SharedContent.Nome;
+using Fornitore = Backend.Generators.SharedContent.Fornitore;
 using Parente = Backend.Generators.SharedContent.Parente;
 using Piatti = Backend.Generators.SharedContent.Piatti;
 using Professioni = Backend.Generators.SharedContent.Professioni;
 using Social = Backend.Generators.SharedContent.Social;
 using TimeSlot = Backend.Generators.SharedContent.TimeSlot;
+using Vip = Backend.Generators.SharedContent.Vip;
 using DateRangeSlot = Backend.Generators.SharedContent.DateRangeSlot;
 
 namespace Backend.Generators.Catalog;
@@ -76,13 +78,6 @@ public sealed class MbebGenerator : GeneratorBase
         "al mercatino dell'usato", "in televendita",
     };
 
-    /// <summary>Uno di cui lui è cliente (dopo "il suo"): maschile, singolare.</summary>
-    internal static readonly Tag Fornitore = new("fornitore_mbeb")
-    {
-        "barbiere", "meccanico", "personal trainer", "dentista", "macellaio", "benzinaio", "tabaccaio",
-        "gommista", "commercialista",
-    };
-
     /// <summary>Chi gli tiene il muso: singolare, con l'articolo ("è convinto che … ce l'abbia con lui").</summary>
     internal static readonly Tag Persecutore = new("persecutore_mbeb")
     {
@@ -105,7 +100,7 @@ public sealed class MbebGenerator : GeneratorBase
     internal static readonly Tag Auto = new("auto_mbeb")
     {
         "la sua utilitaria a rate", "la Panda del 2004", "il SUV in leasing", "la Golf col subwoofer nel bagagliaio",
-        "la Multipla del cognato", "la Punto con l'alettone", "l'Audi presa a chilometro zero (nel 2011)",
+        new($"la Multipla del {Parente.AnzianoDiSangue.M}"), "la Punto con l'alettone", "l'Audi presa a chilometro zero (nel 2011)",
     };
 
     /// <summary>Cosa tiene a palla in macchina (dopo "con").</summary>
@@ -126,7 +121,7 @@ public sealed class MbebGenerator : GeneratorBase
     /// <summary>Chi lo giudica (con l'articolo o il possessivo: regge "da …" e "anche … dice").</summary>
     internal static readonly Tag Testimone = new("testimone_mbeb")
     {
-        ("il suo migliore amico", 3), ("il suo psicologo", 2), new($"il suo {Fornitore}", 3),
+        ("il suo migliore amico", 3), ("il suo psicologo", 2), new($"il suo {Fornitore.M}", 3),
         new($"suo {Parente.Pari.M}", 2), new($"sua {Parente.Anziano.F}", 2), ("il prete che lo ha cresimato", 2),
         ("l'amministratore di condominio", 2),
     };
@@ -135,7 +130,7 @@ public sealed class MbebGenerator : GeneratorBase
     internal static readonly Tag Faccenda = new("faccenda_mbeb")
     {
         "avviare la lavatrice", "restituire un capo in negozio", "comprarsi un paio di jeans",
-        "scegliere il regalo per sua madre", "prenotare dal dentista", "comprare il detersivo giusto",
+        "scegliere il regalo per sua madre", new($"prenotare dal suo {Fornitore.Studio.M}"), "comprare il detersivo giusto",
         "fare il cambio dell'armadio", "accendere il forno",
     };
 
@@ -143,7 +138,7 @@ public sealed class MbebGenerator : GeneratorBase
     internal static readonly Tag Interlocutore = new("interlocutore_mbeb")
     {
         ("il cameriere", 3), new($"la cassiera del supermercato di {City.Any}", 3), ("il commesso", 2),
-        ("il barbiere", 2), ("il farmacista", 2), ("il benzinaio", 2), ("la segretaria del dentista", 2),
+        new($"il suo {Fornitore.M}", 4), new($"la sua {Fornitore.F}", 2), new($"la segretaria del suo {Fornitore.Studio.M}", 2),
         new($"il vicino {Nome.M} {Cognome.Any}", 2),
     };
 
@@ -277,11 +272,9 @@ public sealed class MbebGenerator : GeneratorBase
         ("Mario Giordano", 2),
         ("Diego Fusaro", 2),
         ("Gianluigi Paragone", 2),
-        ("Bruno Vespa", 2),
         ("Vittorio Feltri", 2),
-        ("Rita De Crescenzo", 2),
-        ("Gerry Scotti", 2),
         ("il generale Vannacci", 3),
+        new($"{Vip.Any}", 6),
         new($"quel tizio che fa i video su {TemaVideo}", 4),
         new($"quel tizio di {City.Any} che fa i video su {TemaVideo}", 2),
         new($"il {Professioni.Neutre} del quartiere", 2),
@@ -376,18 +369,26 @@ public sealed class MbebGenerator : GeneratorBase
     // della catena, così le estensioni ai sottogruppi (anche dell'incel) rifluiscono qui automaticamente.
     internal static readonly Tag Hating = Tag.Unione("hating", HatingPersone, HatingGruppi, HatingConcetti);
 
-    internal static readonly Tag DifettiSociali = new("difetti_sociali")
+    // I difetti sono divisi per come reggono un bersaglio: un pregiudizio ne ha già uno suo («omofobo»,
+    // «razzista»), e accanto a un {Hating} qualunque diventa un controsenso («transfobico contro i runner»).
+    // Le frasi che nominano anche un bersaglio pescano solo il carattere; le altre, l'unione.
+    internal static readonly Tag DifettiPregiudizio = new("difetti_pregiudizio_mbeb")
     {
         ("anti vegano", 2),
         ("omofobo", 2),
         ("transfobico", 2),
+        ("razzista", 2),
+        ("sessista", 2),
+    };
+
+    /// <summary>I difetti di carattere: stanno dopo «è», dopo «da» e accanto a qualunque bersaglio.</summary>
+    internal static readonly Tag DifettiCarattere = new("difetti_carattere_mbeb")
+    {
         ("complottista", 2),
         ("retrogrado", 2),
-        ("sessista", 2),
-        ("razzista", 2),
         ("bigotto", 2),
         ("indelicato", 2),
-        ("senza cuore", 2),
+        ("cinico", 2),
         ("intollerante", 2),
         ("egoista", 2),
         ("aggressivo", 2),
@@ -395,6 +396,8 @@ public sealed class MbebGenerator : GeneratorBase
         ("autoritario", 2),
         ("possessivo", 2),
     };
+
+    internal static readonly Tag DifettiSociali = Tag.Unione("difetti_sociali", DifettiPregiudizio, DifettiCarattere);
 
     internal static readonly Tag Vibes = new("vibes")
     {
@@ -525,7 +528,6 @@ public sealed class MbebGenerator : GeneratorBase
         new($"la {Piatti.F} perfetta", 3),
         ("l'amatriciana perfetta", 3),
         ("la cacio e pepe perfetta", 3),
-        ("il risotto perfetto", 3),
         ("il tiramisù perfetto", 3),
         ("la carbonara con la panna (che secondo lui è più cremosa)", 4),
         ("la grigliata cotta rigorosamente al sangue", 3),
@@ -633,7 +635,7 @@ public sealed class MbebGenerator : GeneratorBase
         new($"{Vibes} di {Eta.Cresciuto} anni", 2),
         // L'ipocrisia, che fa più male delle fissazioni: la teoria detta forte e la pratica che la smonta.
         new($"ha {Eta.Adulto} anni e la madre gli fa ancora la lavatrice, ma secondo lui la colpa è del femminismo", 6),
-        new($"paga l'abbonamento al corso da maschio alfa di {Idoli} con la carta di credito del padre", 6),
+        new($"paga l'abbonamento al corso da maschio alfa firmato {Idoli} con la carta di credito del padre", 6),
         new($"si definisce imprenditore di sé stesso: tradotto, disoccupato con un profilo LinkedIn", 6),
         new($"difende la famiglia tradizionale dal suo terzo divorzio", 6),
         new($"dice che le donne guardano solo i soldi, e infatti nessuna lo guarda", 6),
@@ -641,9 +643,9 @@ public sealed class MbebGenerator : GeneratorBase
         new($"si sente un leader nato, ma a casa comanda il gatto", 5),
         new($"posta foto in palestra per mostrare il fisico: si vede soprattutto lo specchio sporco", 5),
         new($"si lamenta che nessuno lavora più, dal divano dove è dal {2015..2021}", 5),
-        new($"scrive _‘{FrasiTipiche}’_ dall'account che gli ha aperto il nipote", 5),
+        new($"scrive _‘{FrasiTipiche}’_ dall'account che gli ha aperto suo {Parente.Giovane.M}", 5),
         // Il boomer di chat e social, quello che chi ha uno zio così riconosce al primo messaggio.
-        new($"ogni mattina alle {TimeSlot.PrimoMattino} manda il _‘buongiornissimo’_ {Chat}, con la foto di un caffè e una rosa glitterata", 6),
+        new($"ogni giorno alle {TimeSlot.PrimoMattino} manda il _‘buongiornissimo’_ {Chat}, con la foto di un caffè e una rosa glitterata", 6),
         new($"inoltra {Chat} ogni catena che porta sfortuna a chi non la condivide, _‘non si sa mai’_", 6),
         new($"nel gruppo Facebook _‘Sei di {City.Any} se…’_ ha scritto {80..300} commenti per dire che una volta era tutto meglio", 6),
         new($"condivide notizie false {Chat} e, quando glielo fanno notare, risponde _‘io l'ho solo girata’_", 6),
@@ -666,12 +668,12 @@ public sealed class MbebGenerator : GeneratorBase
         new($"a {City.Any} non c'è uno che non sappia quant'è {DifettiSociali}", 5),
         new($"il suo buonumore? tutto lì: essere {DifettiSociali}", 4),
         new($"si dimostra {DifettiSociali} su {Social.Profili}, non solo con gli amici", 7),
-        new($"è il padre {DifettiSociali} che tutti temono", 3),
+        new($"a {Eta.Adulto} anni è il padre {DifettiSociali} che tutti temono", 3),
         new($"{Professioni.M.Fissato} di {Eta.Cresciuto} anni, decisamente {DifettiSociali}", 3),
         new($"{Professioni.M.Fissato} di {Eta.Anziano} anni, sempre e comunque {DifettiSociali} e {Vibes}", 7),
         new($"di {Eta.Anziano} anni, {Parente.Anziano.M} incredibilmente {DifettiSociali} e {Vibes}", 3),
         new($"{Professioni.M.Fissato} {DifettiSociali}, un classico", 2),
-        new($"ragazzino di {Eta.Minorenne} anni, già {DifettiSociali} nei commenti contro {Hating}", 4),
+        new($"ragazzino di {Eta.Minorenne} anni, già {DifettiCarattere} nei commenti contro {Hating}", 4),
         // «CEO & Founder» e non «imprenditore»: il mestiere pescato può essere proprio imprenditore, e
         // «‘imprenditore’ (in realtà è un imprenditore)» si smentirebbe da solo.
         new($"_‘CEO & Founder’_ su LinkedIn (in realtà è un {Professioni.M.Fissato}), già con il mindset da {DifettiSociali}", 8),
@@ -679,7 +681,7 @@ public sealed class MbebGenerator : GeneratorBase
         new($"{Professioni.M.Fissato} che passa le giornate in piazza, {DifettiSociali} {Rincaro}", 4),
         new($"{Professioni.M.Fissato} di {Eta.Anziano} anni, {DifettiSociali} {Rincaro}", 3),
         new($"il vicino di casa, un domani, agli inquirenti lo descriverà così: un {Vibes}", 5),
-        new($"{Vibes} che frequenta le superiori, già {DifettiSociali}, senza nemmeno provare a migliorarsi", 7),
+        new($"{Vibes} di {Eta.Minorenne} anni, già {DifettiSociali}, senza nemmeno provare a migliorarsi", 7),
         new($"{Professioni.M.Fissato}, {DifettiSociali} {Rincaro}", 3),
         new($"{Vibes} che frequenta le superiori (poco importa abbia {Eta.Giovane} anni)", 6),
         new($"{DifettiSociali} e {Vibes}", 2),
@@ -715,7 +717,7 @@ public sealed class MbebGenerator : GeneratorBase
         new($"le sue battute dal sottotesto {DifettiSociali} fanno sempre imbarazzare tutti", 4),
         new($"l'hanno sbattuto fuori dal _‘{Genera("locali").Fissato}’_, il suo locale preferito, perché è {DifettiSociali}", 4),
         new($"la {Donne} dice che è il più {DifettiSociali} che abbia mai conosciuto", 5),
-        new($"il suo profilo {Social.Profili} è pieno di roba da {DifettiSociali} contro {Hating}", 6),
+        new($"il suo profilo {Social.Profili} è pieno di roba da {DifettiCarattere} contro {Hating}", 6),
         new($"è stato definito {Vibes} da {Testimone}", 4),
         new($"è stato definito {Vibes} dalla {Donne}", 3),
         new($"il lavoro da {Professioni.M.Fissato} l'ha perso perché è {DifettiSociali}", 4),
@@ -729,8 +731,8 @@ public sealed class MbebGenerator : GeneratorBase
         new($"lo si trova al _‘{Genera("locali").Fissato}’_ a inveire contro {Hating} in TV, e finisce sempre per tirare in mezzo {Idoli}", 6),
         new($"e si vanta pure di essere {DifettiSociali}, come se fosse un pregio", 4),
         new($"pensa che la {Donne} lo adori, ma in realtà lei ha capito che è solo {Vibes}", 6),
-        new($"il suo {Fornitore} dice che è il cliente più {DifettiSociali} che abbia mai avuto", 4),
-        new($"il suo {Fornitore} lo considera {Vibes} e per questo gli fa pagare il doppio", 10),
+        new($"il suo {Fornitore.M} dice che è il cliente più {DifettiSociali} che abbia mai avuto", 4),
+        new($"il suo {Fornitore.M} lo considera {Vibes} e per questo gli fa pagare il doppio", 10),
         new($"il suo ultimo appuntamento su {AppIncontri.Etero} lo ha definito _‘{Vibes}, {DifettiSociali}’_, ben diverso dalla bio: _‘{City.Any} - {Professioni.M.Fissato} :-) {Percezione}’_", 7),
         new($"a nessuno piace che faccia il {Professioni.M.Fissato}, e lui se ne vanta", 4),
         new($"nonostante sia {Vibes}, si crede ancora un Don Giovanni e su {Social.Profili} si definisce _‘{Percezione} - {City.Any}’_", 7),
@@ -739,7 +741,7 @@ public sealed class MbebGenerator : GeneratorBase
         new($"i colleghi lo scansano perché è {DifettiSociali}", 4),
         new($"che sia {DifettiSociali} si vede lontano un miglio", 4),
         new($"anche {Testimone} dice che è {Vibes}", 3),
-        new($"se si nomina {Hating} diventa improvvisamente {DifettiSociali} e borbotta cose da {Vibes}", 4),
+        new($"se si nomina {Hating} diventa improvvisamente {DifettiCarattere} e borbotta cose da {Vibes}", 4),
         new($"è l'unico nella sua famiglia a essere {DifettiSociali}", 3),
         new($"pensa che sia divertente essere {DifettiSociali}", 3),
         new($"al _‘{Genera("locali").Fissato}’_, il suo bar preferito, non lo servono più perché è {DifettiSociali}", 4),
@@ -751,7 +753,7 @@ public sealed class MbebGenerator : GeneratorBase
         new($"nonostante la sua età, è ancora {DifettiSociali}", 3),
         new($"su {Social.Profili} idolatra {Idoli}, convinto di essere suo pari", 5),
         new($"dal vivo ha un'età matura ({Eta.Anziano} anni), ma su {Social.Profili} un'immaturità che sorprende tutti", 8),
-        new($"passa le giornate a sparare contro {Hating} su {Social.Profili}, e manco si ricorda di essere {DifettiSociali}", 6),
+        new($"passa le giornate a sparare contro {Hating} su {Social.Profili}, e manco si ricorda di essere {DifettiCarattere}", 6),
         new($"si autodefinisce _‘esperto, specialità: {Ossessioni}’_", 5),
         new($"si vanta di non seguire le mode, ma è solo un {Professioni.M.Fissato}", 4),
         new($"insegue sempre le ultime tendenze su {Social.Profili}, cercando disperatamente di rimanere giovane", 5),

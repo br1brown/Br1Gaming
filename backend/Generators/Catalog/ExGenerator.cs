@@ -3,9 +3,11 @@ using City = Backend.Generators.SharedContent.City;
 using Social = Backend.Generators.SharedContent.Social;
 using TimeSlot = Backend.Generators.SharedContent.TimeSlot;
 using Giorni = Backend.Generators.SharedContent.Giorni;
+using Fornitore = Backend.Generators.SharedContent.Fornitore;
 using Parente = Backend.Generators.SharedContent.Parente;
 using Professioni = Backend.Generators.SharedContent.Professioni;
 using Marketplace = Backend.Generators.SharedContent.Marketplace;
+using AppIncontri = Backend.Generators.SharedContent.AppIncontri;
 
 namespace Backend.Generators.Catalog;
 
@@ -66,8 +68,7 @@ public sealed class ExGenerator : GeneratorBase
 
     // Le formule di invito = la supplica + l'appuntamento + il luogo problematico, per variare la chiusura.
     // Il motore pesca le voci di una lista con la stessa probabilità (il numero accanto è il punteggio,
-    // non il peso): per questo Inviti ha una voce sola e le due formule lunghe stanno dentro Supplica,
-    // altrimenti uscirebbero una volta su tre ciascuna.
+    // non il peso): l'attesa sotto casa è una delle tre formule di Inviti, quindi esce una volta su tre.
 
     /// <summary>La premessa dell'invito, senza punteggiatura finale (la virgola la mette l'invito).</summary>
     internal static readonly Tag Supplica = new("supplica_ex")
@@ -100,12 +101,21 @@ public sealed class ExGenerator : GeneratorBase
     internal static readonly Tag AttesaSottoCasa = new("attesa_sotto_casa_ex")
     {
         "ti aspetto sotto casa tua", "scendi, sono sotto casa tua", "affacciati, sono sotto casa tua",
+        "sono qui sotto, al solito lampione", "scendi, sono davanti al portone", "affacciati, sono quello col mazzo di fiori",
+    };
+
+    /// <summary>Si va insieme verso uno dei luoghi: regge davanti a qualunque voce di Luoghi (in, nel, a, dietro…).</summary>
+    internal static readonly Tag Accompagno = new("accompagno_ex")
+    {
+        "ti passo a prendere e andiamo", "ti porto", "facciamo un salto", "ti rapisco per una sera e andiamo",
+        "ho già fatto il pieno, andiamo", "andiamo insieme, come una volta,",
     };
 
     internal static readonly Tag Inviti = new("inviti_ex")
     {
         new($"{Supplica}, {Appuntamento} {Luoghi}", 5),
         new($"{Supplica}, {AttesaSottoCasa}, {SottoCasaTua}", 2),
+        new($"{Supplica}, {Accompagno} {Luoghi}", 5),
     };
 
     // I "torti" e le loro "scusanti": due tag che si combinano in {Scuse} ("torto, ma scusante"), il cuore
@@ -130,13 +140,13 @@ public sealed class ExGenerator : GeneratorBase
     internal static readonly Tag Davanti = new("davanti_ex")
     {
         "davanti ai tuoi amici", "davanti ai tuoi genitori", "davanti al tuo capo", "davanti a tutto il ristorante",
-        "al matrimonio di tua cugina", "in fila alle Poste",
+        new($"al matrimonio di tua {Parente.PariDiSangue.F}"), "in fila alle Poste",
     };
 
     /// <summary>A chi l'ho detto, con la preposizione articolata già composta.</summary>
     internal static readonly Tag Confidenti = new("confidenti_ex")
     {
-        "ai tuoi amici", "ai tuoi colleghi", "al tuo capo", "a tutto il condominio", "al tuo parrucchiere",
+        "ai tuoi amici", "ai tuoi colleghi", "al tuo capo", "a tutto il condominio", new($"al tuo {Fornitore.M}"), new($"alla tua {Fornitore.F}"),
     };
 
     /// <summary>Perché ti ho svegliata di notte (all'infinito, dopo "per").</summary>
@@ -149,7 +159,7 @@ public sealed class ExGenerator : GeneratorBase
     /// <summary>Dove ti ho lasciata sola, con la preposizione dentro.</summary>
     internal static readonly Tag Occasione = new("occasione_ex")
     {
-        "alla cena dei tuoi", "al matrimonio di tua cugina", "alla tua festa di laurea", "in autogrill",
+        "alla cena dei tuoi", new($"al matrimonio di tua {Parente.PariDiSangue.F}"), "alla tua festa di laurea", "in autogrill",
         "all'IKEA, con il carrello pieno", "a metà di un concerto",
     };
 
@@ -342,7 +352,8 @@ public sealed class ExGenerator : GeneratorBase
         new($"Ho giurato a Dio che se rispondi {Fioretto}", 4),
         new($"Giuro su {Sacro} che stavolta è diverso, come le altre {3..6} volte", 5),
         new($"Ho giurato al prete di smettere di controllarti su {Social.Profili.Fissato}, appena mi rispondi", 5),
-        ("Nessuno ti capirà mai come ti capisco io, nemmeno il tuo dentista", 6),
+        new($"Nessuno ti capirà mai come ti capisco io, nemmeno il tuo {Fornitore.M}", 3),
+        new($"Nessuno ti capirà mai come ti capisco io, nemmeno la tua {Fornitore.F}", 3),
         ("Da quando te ne sei andata non riesco più a lavorare, ho dimenticato come si usa la stampante", 5),
         new($"Non so cosa faccio se anche tu mi lasci, l'ultima volta {GestoEstremo}", 5),
         ("Non ti chiedo di rispondere subito, ti chiedo solo di guardare i tre puntini che scrivo da un'ora", 5),
@@ -408,10 +419,10 @@ public sealed class ExGenerator : GeneratorBase
     {
         ("mia madre, già pronta a sostenere che sei stata tu a rovinare tutto", 5),
         ("il mio migliore amico, pronto a confermare qualunque cosa io dica", 5),
-        ("mia sorella, che nel gruppo di famiglia ti ha già definita \"quella difficile\"", 5),
+        new($"mia {Parente.PariDiSangue.F}, che nel gruppo di famiglia ti ha già definita \"quella difficile\"", 5),
         new($"un {Professioni.Neutre} conosciuto da {2..4} settimane, ma già aggiornato su tutta la nostra storia", 4),
         new($"{Nome.M} del calcetto, che ha sentito solo la mia versione ed è convintissimo", 4),
-        ("il barista del bar sotto casa mia, che mi consola ogni sera con la stessa identica versione", 4),
+        new($"il mio {Fornitore.Bottega.M} sotto casa, che mi consola ogni sera con la stessa identica versione", 4),
         new($"mio {Parente.Anziano.M}, che va in terapia da anni e mi ha dato un \"parere spassionato\"", 5),
         ("il gruppo di chat dei miei amici, che vota se devo scriverti o no", 5),
         new($"il terapeuta di mio {Parente.Pari.M}, sentito una volta per un \"parere spassionato\"", 4),
@@ -423,7 +434,7 @@ public sealed class ExGenerator : GeneratorBase
     /// <summary>A chi ho chiesto, con la preposizione dentro (dopo "Ho chiesto").</summary>
     internal static readonly Tag TuoiInformatori = new("tuoi_informatori_ex")
     {
-        ("a tua madre", 2), "a tua sorella", "al tuo portinaio", "al tuo ex coinquilino", "al tuo parrucchiere",
+        ("a tua madre", 2), new($"a tua {Parente.PariDiSangue.F}"), "al tuo portinaio", "al tuo ex coinquilino", new($"al tuo {Fornitore.M}"), new($"alla tua {Fornitore.F}"),
     };
 
     /// <summary>Il pensierino "innocente" (con l'articolo indeterminativo).</summary>
@@ -436,8 +447,8 @@ public sealed class ExGenerator : GeneratorBase
     /// <summary>Da dove so che esci (dopo "ho visto").</summary>
     internal static readonly Tag Fonte = new("fonte_ex")
     {
-        ("il commento dell'amica di un'amica", 2), "la storia di tua cugina", "il meteo nella tua zona",
-        "il check-in di tuo cugino al ristorante",
+        ("il commento dell'amica di un'amica", 2), new($"la storia di tua {Parente.PariDiSangue.F}"), "il meteo nella tua zona",
+        new($"il check-in di tuo {Parente.PariDiSangue.M} al ristorante"),
     };
 
     /// <summary>Come è ordinata la cartella "ricordi" (dopo "ordinata per").</summary>
@@ -533,7 +544,7 @@ public sealed class ExGenerator : GeneratorBase
     /// <summary>Lei, quella a cui ho scritto (dopo "quella": solo voci che iniziano per consonante).</summary>
     internal static readonly Tag Collega = new("collega_ex")
     {
-        ("collega", 2), "barista della palestra", "tipa conosciuta su Tinder", "vicina del terzo piano", "personal trainer",
+        ("collega", 2), "barista della palestra", new($"tipa conosciuta su {AppIncontri.Etero}"), "vicina del terzo piano", "personal trainer",
     };
 
     /// <summary>L'attesa insopportabile (dopo "per").</summary>
@@ -562,7 +573,16 @@ public sealed class ExGenerator : GeneratorBase
     internal static readonly Tag Attacco = new("attacco_ex")
     {
         ("Scusa se ti scrivo", 4), "So che non dovrei scriverti", "Scusa l'ora", "Lo so che è passato un po'",
-        "Ti scrivo da un numero nuovo", "Non ti spaventare",
+        "Ti scrivo da un numero nuovo", "Non ti spaventare", "Prima di bloccarmi, leggi fino in fondo",
+        "Non cancellare subito", "Ciao, sono io", "Lo so, lo so", "Ci ho messo tre giorni a scriverlo",
+        "Ho cancellato e riscritto questo messaggio venti volte",
+    };
+
+    /// <summary>Il rimando al testimone, prima di {Testimoni}: più formule, perché due frasi del Core lo usano.</summary>
+    internal static readonly Tag Conferma = new("conferma_ex")
+    {
+        "Se non mi credi, parlane con", "Se non mi credi, chiedi pure a", "Se hai dubbi, senti",
+        "Te lo può confermare anche", "Chiedilo pure a", "Se pensi che esageri, domandalo a",
     };
 
     /// <inheritdoc />
@@ -601,12 +621,12 @@ public sealed class ExGenerator : GeneratorBase
         // Con MinPhrases=2, verranno combinate due di queste frasi, creando il classico "muro di testo" delirante,
         // per poi chiudersi sempre con l'invito obbligatorio della Chiusura.
         new($"{Scuse}. {Promesse}", 6),
-        new($"{Rassicurazione}. {Scuse}. Se non mi credi, parlane con {Testimoni}", 6),
+        new($"{Rassicurazione}. {Scuse}. {Conferma} {Testimoni}", 6),
         new($"{SegnaliControllo}. {Riparare}. {Scuse}", 6),
         new($"{Promesse}. {Scuse}. {Preghiera}", 6),
         new($"{Rilettura}. {Scuse}. {Promesse}. {Merito}", 5),
         new($"{Scuse}. {NonChiedo}. {Testimoni}, sa che sarà l'ultima volta", 6),
-        new($"{SegnaliControllo}. {Scuse}. Se non mi credi, parlane con {Testimoni}", 6),
+        new($"{SegnaliControllo}. {Scuse}. {Conferma} {Testimoni}", 6),
         new($"{Scuse}. {Preghiera}. Ho tempo {Giorni.Any.Fissato}", 5),
         new($"{Eccezione}. {Scuse}. {Promesse}", 6),
         new($"Su {Social.Profili.Fissato} ho visto che {Giorni.Any.Fissato} sei uscita con delle amiche. {Scuse}. Ti ho scritto una lettera di {2..4} pagine che voglio leggerti di persona", 6),
@@ -618,7 +638,7 @@ public sealed class ExGenerator : GeneratorBase
         new($"Per dopodomani ho già prenotato {Luoghi}, e ho pure avvisato {Testimoni}, nel caso ti serva un secondo parere. {Promesse}", 6),
         new($"A {City.Any} c'è un posticino che mi hai detto ti piaceva: {Testimoni}, dice che dovrei portarti lì. {Preghiera}", 5),
         new($"{Colpa}. {Scuse}. {Promesse}", 5),
-        new($"{Promesse}. Se non mi credi, chiedi pure a {Testimoni}", 6),
+        new($"{Promesse}. {Conferma} {Testimoni}", 6),
         new($"{Preghiera}. {Promesse}. {Testimoni}, può confermartelo", 5),
         new($"{Rassicurazione}. {SegnaliControllo}. {Preghiera}", 5),
     ];

@@ -11,6 +11,7 @@ import { ContentResolver } from '../../core/engine/pages/content.resolver';
 import { ShareEntry, GeneratorInfo, PiaciutiPageContent } from '../../core/dto/generator.dto';
 import { ContestoSito, PageType } from '../../site';
 import { applyPathParams } from '../../core/engine/siteBuilder';
+import { etichetteScelte } from '../../core/services/scelte-generatore';
 import { injectIsBrowser } from '../../core/engine/utils/platform';
 
 interface PiaciutoCard {
@@ -20,6 +21,8 @@ interface PiaciutoCard {
     score: number;
     /** Istante in cui è stata messa tra i piaciuti (ISO), per il "tempo fa". */
     createdUtc: string;
+    /** Le scelte con cui è nata, già in parole («Tono: Informale»); vuote se non ne ha. */
+    scelte: string[];
 }
 
 /** Un blocco dei piaciuti: le generazioni piaciute di uno stesso generatore. */
@@ -128,9 +131,11 @@ export class PiaciutiComponent extends PageBaseComponent<PiaciutiPageContent> {
         // Indice slug → carte, poi ordinate per punteggio decrescente (le generazioni "migliori"
         // — più rare/estreme — in cima a ogni generatore).
         const bySlug = new Map<string, PiaciutoCard[]>();
+        const perSlug = new Map(this.generators().map(g => [g.slug, g]));
         for (const e of list) {
             const cards = bySlug.get(e.slug) ?? [];
-            cards.push({ id: e.id, markdown: e.markdown, score: Math.round(e.score), createdUtc: e.createdUtc });
+            cards.push({ id: e.id, markdown: e.markdown, score: Math.round(e.score), createdUtc: e.createdUtc,
+                         scelte: etichetteScelte(perSlug.get(e.slug), e.scelte) });
             bySlug.set(e.slug, cards);
         }
         for (const cards of bySlug.values()) cards.sort((a, b) => b.score - a.score);

@@ -13,7 +13,8 @@ public interface IShareStore
     /// <param name="text">Testo senza formattazione (per copia/voce/immagine).</param>
     /// <param name="markdown">Testo in Markdown (canonico per l'id content-addressed).</param>
     /// <param name="score">Peso/rarità.</param>
-    ShareEntry Save(string slug, string text, string markdown, double score);
+    /// <param name="scelte">Le scelte con cui è nata (già verificate dalla firma), o <c>null</c>.</param>
+    ShareEntry Save(string slug, string text, string markdown, double score, IReadOnlyDictionary<string, string>? scelte = null);
 
     /// <summary>Recupera una voce per id, o <c>null</c> se assente.</summary>
     ShareEntry? Get(string id);

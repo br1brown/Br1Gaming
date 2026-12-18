@@ -1,6 +1,7 @@
 using Nome = Backend.Generators.SharedContent.Nome;
 using City = Backend.Generators.SharedContent.City;
 using Professioni = Backend.Generators.SharedContent.Professioni;
+using Fornitore = Backend.Generators.SharedContent.Fornitore;
 using Parente = Backend.Generators.SharedContent.Parente;
 using Eta = Backend.Generators.SharedContent.Eta;
 using Giorni = Backend.Generators.SharedContent.Giorni;
@@ -97,6 +98,11 @@ public sealed class LombrosoGenerator : GeneratorBase, IHiddenGenerator
         new($"il fascicolo viene spedito a {City.Any} per un secondo parere, identico al primo"),
     };
 
+    /// <summary>Chi è stato scansionato: «il soggetto», o il nome scritto da chi si scansiona (lo fissa
+    /// <see cref="Services.LombrosoScanner"/>). Il genere non si conosce: le frasi che lo citano non
+    /// accordano niente con lui («ha visto Giulia aggirarsi», mai «l'ha visto»).</summary>
+    internal static readonly Tag Soggetto = new("lombroso-soggetto") { "il soggetto" };
+
     /// <summary>Chi testimonia: soggetto senza virgole interne, il verbo che segue non si accorda.</summary>
     internal static readonly Tag Testimone = new("lombroso-testimone")
     {
@@ -105,7 +111,8 @@ public sealed class LombrosoGenerator : GeneratorBase, IHiddenGenerator
         new($"un passante di {City.Any}", 2),
         new($"{Nome.M}, compagno di banco alle elementari,", 1),
         new($"{Nome.F}, compagna di banco alle elementari,", 1),
-        "il barista sotto casa",
+        new($"il suo {Fornitore.Bottega.M} sotto casa"),
+        new($"la sua {Fornitore.Bottega.F} sotto casa"),
         "una vicina che preferisce restare anonima",
     };
 
@@ -115,14 +122,14 @@ public sealed class LombrosoGenerator : GeneratorBase, IHiddenGenerator
         "giura", "sostiene", "dichiara a verbale", "afferma sotto giuramento", "ricorda",
     };
 
-    /// <summary>Cosa dichiara (dopo il verbo, con il "di" dentro): "lo" è il soggetto scansionato.</summary>
+    /// <summary>Cosa dichiara (dopo il verbo, con il "di" dentro): chi è stato scansionato per nome, mai "lo".</summary>
     internal static readonly Tag Dichiarazione = new("lombroso-dichiarazione")
     {
-        "di aver riconosciuto il soggetto sul luogo dei fatti, dopo averlo visto in foto una sola volta",
-        "di averlo visto aggirarsi con fare sospetto, al buio e senza occhiali",
-        "di averlo sempre trovato strano, fin dall'asilo",
-        "di averlo riconosciuto dalla nuca, a cinquanta metri",
-        new($"di averlo incrociato {Giorni.Any} al mercato, il giorno in cui il soggetto era ricoverato"),
+        new($"di aver riconosciuto {Soggetto.Fissato} sul luogo dei fatti, da una foto vista una sola volta"),
+        new($"di aver visto {Soggetto.Fissato} aggirarsi con fare sospetto, al buio e senza occhiali"),
+        new($"di aver sempre avuto dei dubbi su {Soggetto.Fissato}, fin dall'asilo"),
+        new($"di aver riconosciuto {Soggetto.Fissato} dalla nuca, a cinquanta metri"),
+        new($"di aver incrociato {Soggetto.Fissato} {Giorni.Any} al mercato, proprio il giorno del ricovero"),
         "di aver notato qualcosa nello sguardo, senza saper dire cosa",
     };
 
@@ -133,7 +140,7 @@ public sealed class LombrosoGenerator : GeneratorBase, IHiddenGenerator
         new($"un luminare di {City.Any}", 2),
         "un frenologo in pensione",
         new($"un esperto conosciuto su {Social.Any}", 2),
-        "il cugino del magistrato",
+        new($"il {Parente.PariDiSangue.M} del magistrato"),
     };
 
     /// <summary>Il trattamento del consulente, al maschile come l'<see cref="Esperto"/>.</summary>
@@ -258,15 +265,15 @@ public sealed class LombrosoGenerator : GeneratorBase, IHiddenGenerator
         new($"il fascicolo digitale segna {2..9} procedimenti pendenti, tutti aperti di {Giorni.Any}", 2),
 
         // ── Parente/testimoni di famiglia (Parente.M per l'accordo, vedi sopra) ───────────
-        new($"un {Parente.M} del soggetto conferma di aver sempre avuto dei dubbi, ma solo dopo aver letto il verdetto", 3),
-        new($"un {Parente.M} del soggetto produce come prova una foto di {2..15} anni fa, comunque ammissibile", 2),
+        new($"un {Parente.M} di {Soggetto.Fissato} conferma che «si vedeva», ma solo dopo aver letto il verdetto", 3),
+        new($"un {Parente.M} di {Soggetto.Fissato} produce come prova una foto di {2..15} anni fa, comunque ammissibile", 2),
 
         // ── Giudiziario/burocratico, con città (ExclusiveGroups la limita a una sola comparsa) ──
         new($"prossima udienza fissata a {City.Any} per il giorno {Data}, ma nessuno ha ancora trovato l'aula", 2),
         new($"il verbale, redatto a {City.Any}, riporta {Gergo} sbagliato per errore di trascrizione: il verdetto non cambia", 2),
 
         // ── Eco social/commerciale del verdetto ───────────────────────────────────────────
-        new($"un annuncio su {Marketplace.Any} venderebbe già la \"vera storia\" del soggetto per {5..40} euro, spese di spedizione escluse", 2),
+        new($"un annuncio su {Marketplace.Any} venderebbe già la \"vera storia\" di {Soggetto.Fissato} per {5..40} euro, spese di spedizione escluse", 2),
         new($"su {Social.Any} circola già uno screenshot del verdetto, con didascalia \"chiamate un {Professioni.Neutre}\"", 2),
         new($"su {Social.Pubblici}, {Nome.Any} ha già commentato \"{Commento}\" senza aver letto il fascicolo", 2),
 
@@ -279,50 +286,53 @@ public sealed class LombrosoGenerator : GeneratorBase, IHiddenGenerator
     /// <summary>
     /// I 36 archetipi originali (titolo + indizio), portati 1:1 dalla versione precedente
     /// (<c>lombroso.component.ts</c>/prima <c>LombrosoScanner.Verdicts</c>): stesso testo, ora
-    /// come punto di partenza combinabile invece che verdetto fisso e isolato.
+    /// come punto di partenza combinabile invece che verdetto fisso e isolato. Il titolo è il capo
+    /// d'accusa, non la persona («Furto seriale di polli», non «Ladro di polli seriale»): chi si
+    /// scansiona può essere chiunque, e un titolo al maschile sbaglierebbe una volta su due. Le chiavi
+    /// non cambiano: l'hash del frame le sceglie per posizione.
     /// </summary>
     public override GeneratorVariant? Variant { get; } = new("archetipo", "Archetipo Lombroso",
     [
-        Opt("polli", "Ladro di polli seriale", "Zigomi sporgenti, mandibola ad angolo acuto e occhi all'insù da manuale: profilo da pollaio conforme in ogni misura."),
-        Opt("innocente", "Innocente ma sospetto", "Proporzioni del viso nella norma, occhi né all'insù né all'ingiù: nessuna stigmata rilevata — ed è proprio questo, secondo lo scanner, a insospettire."),
-        Opt("doppiafila", "Recidivo da parcheggio in doppia fila", "Lieve prognatismo e angolo della mandibola da bulldog: mascella di chi non arretra di un centimetro, tanto meno in retromarcia."),
-        Opt("barsport", "Sovversivo da bar sport", "Seni frontali pronunciati e arcata sopraccigliare a tenda: la fronte grida \"arbitro venduto\" da sola."),
-        Opt("distributori", "Manomettitore di distributori automatici", "Mani grandi rispetto al busto, ergografo compatibile con lo scuotimento energico."),
-        Opt("poste", "Evasore della fila alle Poste", "Mandibola sviluppata e squadrata, da corso di bellezza maschile riuscito, tipica di chi si intrufola senza chiedere permesso."),
-        Opt("code", "Tagliatore di code al supermercato", "Orecchie a manico d'ansa e lieve asimmetria del padiglione: nell'atlante del 1876 era già un classico."),
-        Opt("whatsapp", "Sabotatore di gruppi WhatsApp", "Asimmetria cranica lieve, compatibile con il \"rispondo dopo\"."),
-        Opt("ombrellone", "Occupante abusivo di ombrellone", "Zigomi larghi, sguardo da predatore e indice cranico da mattiniero seriale: primo in spiaggia, primo ovunque."),
-        Opt("disabili", "Falso invalido nel parcheggio disabili", "Fronte sfuggente e occhi che cadono verso l'esterno: il Museo di Torino non avrebbe avuto dubbi."),
-        Opt("parmigiano", "Rosicatore di parmigiano altrui dal frigo condiviso", "Narici dilatate, compatibili con l'intenditore furtivo."),
-        Opt("rispondiatutti", "Molestatore seriale del pulsante \"rispondi a tutti\"", "Mandibola pronunciata e proporzioni del viso da manuale, tipica del reply-all recidivo."),
-        Opt("chad30", "Guru del corso \"Diventa Chad in 30 giorni\"", "Mascella da miniatura di YouTube, occhi all'insù corretti in post-produzione: l'antropometro non mente, il pacchetto Premium sì."),
-        Opt("integratori", "Rivenditore di integratori per la mascella", "Scorta di flaconi \"BoneBroth Maxxer\" nel bagagliaio, mandibola pubblicizzata come \"chirurgicamente naturale\"."),
-        Opt("piramide", "Fondatore di una piramide di affiliazioni in criptovalute", "Zigomi da webinar, sorriso da landing page: promette il 10x a chi entra prima delle 23:59."),
-        Opt("redpillimm", "Life coach della \"red pill\" immobiliare", "Fronte ampia da stratega, portafoglio da esordiente: il vero investimento resta il suo corso da 997€."),
-        Opt("seduzione", "Truffatore di corsi di seduzione via videochiamata", "Occhi all'insù disegnati col trucco, voce da podcast motivazionale: \"sguardo da predatore\" garantito o rimborso (mai)."),
-        Opt("calibri", "Rivenditore di calibri e gadget da looksmaxxing sul Marketplace", "Un calibro di plastica e un \"mewing trainer\" di gomma: l'antropometro certifica solo la truffa, non la mascella."),
-        Opt("nft", "Promotore di NFT del \"volto perfetto\"", "Midface ratio calcolato su un'immagine generata, portafoglio crypto vuoto da tre cicli di mercato consecutivi."),
-        Opt("multilivello", "Ambasciatore non retribuito di un multilivello di proteine", "Zigomi enfatizzati dal filtro, scorta di barrette invendute in garage: indice cranico da chi ci crede ancora."),
-        Opt("mewing", "Fondatore della setta del \"mewing estremo\"", "Mandibola serrata H24 nonostante il dentista lo sconsigli da anni, seguaci convinti comunque."),
-        Opt("coachforum", "Coach di looksmaxxing certificato da un forum", "Diploma auto-rilasciato, angolo della mascella misurato con un righello dell'IKEA: stessa serietà del calibro, zero credenziali in più."),
-        Opt("affiliato3", "Affiliato di terzo livello in una piramide di corsi motivazionali", "Presentazione da quaranta slide, unico guadagno reale quello di chi gliel'ha venduta."),
-        Opt("cryptoidolo", "Investitore nella criptovaluta lanciata dal suo idolo da \"red pill\"", "Convinto sia \"la prossima Bitcoin\": portafoglio già a -97%, mascella inalterata."),
-        Opt("bootcamp", "Ex allievo del bootcamp \"Alpha Transformation Weekend\"", "Felpa del corso ancora addosso, prognatismo da chi sostiene ancora che valesse i 1.500€."),
-        Opt("scout", "Sostenitore instancabile degli scout", "Nodo Savoia già pronto nel taschino, mandibola quadrata da capo-reparto: fedeltà al giglio rilevata anche a quarant'anni suonati."),
-        Opt("postonlibero", "Occupante di un parcheggio non ancora libero", "Piedi piantati sulla striscia bianca: mascella da guardiano non retribuito, il posto è già suo."),
-        Opt("incontinente", "Incontinente verbale cronico", "Midface iperattivo, nessuna pausa articolatoria rilevata dallo scanner: il flusso prosegue anche in assenza di ascoltatori."),
-        Opt("sovrapponitore", "Sovrapponitore seriale di conversazioni altrui", "Mandibola già in movimento mentre l'interlocutore è a metà frase: ha sempre \"giusto una cosa veloce\" da aggiungere."),
-        Opt("sminuitore", "Sminuitore professionista dei problemi altrui", "Sopracciglio sollevato in automatico a ogni lamentela ricevuta, seguito immancabilmente da \"eh ma io ho avuto di peggio\"."),
-        Opt("pedante", "Pedante correttore compulsivo", "Indice cranico da enciclopedia vivente, mandibola pronta a intervenire su ogni congiuntivo sbagliato altrui — richiesto o meno."),
-        Opt("telefonoauto", "Automobilista con lo sguardo fisso sul telefono", "Canthal tilt rivolto verso il basso, verso lo schermo, non verso la strada: priorità alterate secondo ogni misurazione."),
-        Opt("telefonoparla", "Interlocutore che guarda il telefono mentre gli parli", "Sguardo da predatore puntato altrove, sul telefono, mentre annuisce a un discorso che non sta ascoltando."),
-        Opt("lamentoso", "Lamentoso cronico", "Rughe di espressione già scavate in assetto permanente \"poteva andare peggio, e infatti\"."),
-        Opt("glaciale", "Rispondente perennemente glaciale", "Temperatura del tono costantemente sotto zero indipendentemente dalla domanda ricevuta: un \"ok\" è già un'apertura generosa."),
-        Opt("mansplainer", "Mansplainer seriale", "Sopracciglio inarcato in modalità \"lascia che ti spieghi\": proporzioni del viso di chi crede di aver capito tutto per primo."),
+        Opt("polli", "Furto seriale di polli", "Zigomi sporgenti, mandibola ad angolo acuto e occhi all'insù da manuale: profilo da pollaio conforme in ogni misura."),
+        Opt("innocente", "Innocenza sospetta", "Proporzioni del viso nella norma, occhi né all'insù né all'ingiù: nessuna stigmata rilevata — ed è proprio questo, secondo lo scanner, a insospettire."),
+        Opt("doppiafila", "Recidiva da parcheggio in doppia fila", "Lieve prognatismo e angolo della mandibola da bulldog: mascella di chi non arretra di un centimetro, tanto meno in retromarcia."),
+        Opt("barsport", "Sovversione da bar sport", "Seni frontali pronunciati e arcata sopraccigliare a tenda: la fronte grida \"arbitro venduto\" da sola."),
+        Opt("distributori", "Manomissione di distributori automatici", "Mani grandi rispetto al busto, ergografo compatibile con lo scuotimento energico."),
+        Opt("poste", "Evasione della fila alle Poste", "Mandibola sviluppata e squadrata, da corso di bellezza maschile riuscito, tipica di chi si intrufola senza chiedere permesso."),
+        Opt("code", "Taglio sistematico delle code al supermercato", "Orecchie a manico d'ansa e lieve asimmetria del padiglione: nell'atlante del 1876 era già un classico."),
+        Opt("whatsapp", "Sabotaggio di gruppi WhatsApp", "Asimmetria cranica lieve, compatibile con il \"rispondo dopo\"."),
+        Opt("ombrellone", "Occupazione abusiva di ombrellone", "Zigomi larghi, sguardo da predatore e indice cranico da mattiniero seriale: primo in spiaggia, primo ovunque."),
+        Opt("disabili", "Falsa invalidità nel parcheggio disabili", "Fronte sfuggente e occhi che cadono verso l'esterno: il Museo di Torino non avrebbe avuto dubbi."),
+        Opt("parmigiano", "Rosicchiamento di parmigiano altrui dal frigo condiviso", "Narici dilatate, compatibili con un fiuto da stagionatura abusiva."),
+        Opt("rispondiatutti", "Molestie seriali col pulsante \"rispondi a tutti\"", "Mandibola pronunciata e proporzioni del viso da manuale, tipica di chi ricade sempre nel reply-all."),
+        Opt("chad30", "Docenza del corso \"Diventa Chad in 30 giorni\"", "Mascella da miniatura di YouTube, occhi all'insù corretti in post-produzione: l'antropometro non mente, il pacchetto Premium sì."),
+        Opt("integratori", "Spaccio di integratori per la mascella", "Scorta di flaconi \"BoneBroth Maxxer\" nel bagagliaio, mandibola pubblicizzata come \"chirurgicamente naturale\"."),
+        Opt("piramide", "Fondazione di una piramide di affiliazioni in criptovalute", "Zigomi da webinar, sorriso da landing page: promette il 10x a chi entra prima delle 23:59."),
+        Opt("redpillimm", "Coaching della \"red pill\" immobiliare", "Fronte ampia da stratega, portafoglio da principiante: il vero investimento resta il suo corso da 997€."),
+        Opt("seduzione", "Truffa di corsi di seduzione via videochiamata", "Occhi all'insù disegnati col trucco, voce da podcast motivazionale: \"sguardo da predatore\" garantito o rimborso (mai)."),
+        Opt("calibri", "Rivendita di calibri e gadget da looksmaxxing sul Marketplace", "Un calibro di plastica e un \"mewing trainer\" di gomma: l'antropometro certifica solo la truffa, non la mascella."),
+        Opt("nft", "Promozione di NFT del \"volto perfetto\"", "Midface ratio calcolato su un'immagine generata, portafoglio crypto vuoto da tre cicli di mercato consecutivi."),
+        Opt("multilivello", "Militanza non retribuita in un multilivello di proteine", "Zigomi enfatizzati dal filtro, scorta di barrette invendute in garage: indice cranico da chi ci crede ancora."),
+        Opt("mewing", "Fondazione della setta del \"mewing estremo\"", "Mandibola serrata H24 nonostante il parere contrario del dentista da anni, seguaci convinti comunque."),
+        Opt("coachforum", "Coaching di looksmaxxing certificato da un forum", "Diploma auto-rilasciato, angolo della mascella misurato con un righello dell'IKEA: stessa serietà del calibro, zero credenziali in più."),
+        Opt("affiliato3", "Affiliazione di terzo livello in una piramide di corsi motivazionali", "Presentazione da quaranta slide, unico guadagno reale quello di chi gliel'ha venduta."),
+        Opt("cryptoidolo", "Investimento nella criptovaluta lanciata da un idolo della \"red pill\"", "Certezza incrollabile che sia \"la prossima Bitcoin\": portafoglio già a -97%, mascella inalterata."),
+        Opt("bootcamp", "Reduce del bootcamp \"Alpha Transformation Weekend\"", "Felpa del corso ancora addosso, prognatismo da chi sostiene ancora che valesse i 1.500€."),
+        Opt("scout", "Sostegno instancabile agli scout", "Nodo Savoia già pronto nel taschino, mandibola quadrata da capo-reparto: fedeltà al giglio rilevata anche a quarant'anni suonati."),
+        Opt("postonlibero", "Occupazione di un parcheggio non ancora libero", "Piedi piantati sulla striscia bianca: mascella da guardia giurata non retribuita, il posto è già suo."),
+        Opt("incontinente", "Incontinenza verbale cronica", "Midface iperattivo, nessuna pausa articolatoria rilevata dallo scanner: il flusso prosegue anche in assenza di ascoltatori."),
+        Opt("sovrapponitore", "Sovrapposizione seriale alle conversazioni altrui", "Mandibola già in movimento mentre l'interlocutore è a metà frase: ha sempre \"giusto una cosa veloce\" da aggiungere."),
+        Opt("sminuitore", "Sminuimento professionale dei problemi altrui", "Sopracciglio sollevato in automatico a ogni lamentela ricevuta, seguito immancabilmente da \"eh ma io ho avuto di peggio\"."),
+        Opt("pedante", "Correzione compulsiva e pedante", "Indice cranico da enciclopedia vivente, mandibola pronta a intervenire su ogni congiuntivo sbagliato altrui — richiesto o meno."),
+        Opt("telefonoauto", "Guida con lo sguardo fisso sul telefono", "Canthal tilt rivolto verso il basso, verso lo schermo, non verso la strada: priorità alterate secondo ogni misurazione."),
+        Opt("telefonoparla", "Telefono in mano mentre gli altri parlano", "Sguardo da predatore puntato altrove, sul telefono, mentre annuisce a un discorso che non sta ascoltando."),
+        Opt("lamentoso", "Lamentela cronica", "Rughe di espressione già scavate in assetto permanente \"poteva andare peggio, e infatti\"."),
+        Opt("glaciale", "Risposte perennemente glaciali", "Temperatura del tono costantemente sotto zero indipendentemente dalla domanda ricevuta: un \"ok\" è già un'apertura generosa."),
+        Opt("mansplainer", "Mansplaining seriale", "Sopracciglio inarcato in modalità \"lascia che ti spieghi\": proporzioni del viso di chi crede di aver capito tutto per primo."),
     ]);
 
     private static GeneratorVariantOption Opt(string key, string titolo, string indizio) =>
-        new(key, titolo, new Dictionary<string, IReadOnlyList<string>>
+        new(key, titolo, new Dictionary<string, IReadOnlyList<Frase>>
         {
             [Indizio.Key] = [indizio],
         });

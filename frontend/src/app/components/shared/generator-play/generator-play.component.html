@@ -15,8 +15,15 @@
     }
     <div class="card-footer bg-transparent d-flex align-items-center gap-2">
         @if (showingRecovered()) {
-        <a class="btn btn-primary rounded-pill px-4 flex-grow-1" [appPage]="PageType.Generatore" [appPageParams]="{ slug: generator().slug }">
+        <!-- Con le scelte della frase (tono, segno, evento…) il generatore riparte da quelle: «Rifallo». -->
+        <a class="btn btn-primary rounded-pill px-4 flex-grow-1" [appPage]="PageType.Generatore" [appPageParams]="{ slug: generator().slug }"
+           [appPageQueryParams]="scelteDelPiaciuto()">
+            @if (hasScelte()) {
+            <i class="fa-solid fa-arrow-rotate-right" aria-hidden="true"></i>
+            {{ 'condivisiRifallo' | translate }}
+            } @else {
             {{ 'condivisiVaiAlGeneratore' | translate }}
+            }
         </a>
         } @else if (mode() === 'anteprima') {
         <a class="btn btn-primary rounded-pill flex-grow-1" [appPage]="PageType.Generatore" [appPageParams]="{ slug: generator().slug }">

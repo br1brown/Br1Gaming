@@ -28,6 +28,14 @@
                     <div class="col-12 col-md-6 col-lg-4">
                         <div class="piaciuti-card card h-100 shadow-sm lift-on-hover">
                             <div class="card-body">
+                                @if (card.scelte.length) {
+                                <!-- Le scelte con cui è nata: si leggono prima del testo, che ne dipende. -->
+                                <ul class="list-unstyled d-flex flex-wrap gap-1 mb-2" [attr.aria-label]="'condivisiScelte' | translate">
+                                    @for (s of card.scelte; track s) {
+                                    <li class="badge rounded-pill border border-secondary-subtle text-body fw-normal text-wrap text-start">{{ s }}</li>
+                                    }
+                                </ul>
+                                }
                                 <div class="piaciuti-preview" [innerHTML]="card.markdown | markdown"></div>
                             </div>
                             <div class="card-footer bg-transparent">
