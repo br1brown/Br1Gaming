@@ -436,8 +436,9 @@ public sealed class BucaGenerator : GeneratorBase
         new($"{Giorni.Any} sono fuori gioco"),
         new($"per {Evento.Fissato} non riesco", 2),
         new($"per {Evento.Fissato} non ci sono"),
-        new($"{Evento.Fissato} per me salta"),
-        new($"{Evento.Fissato} si farà senza di me, purtroppo"),
+        new($"a {Evento.Fissato} non ci sarò"),
+        new($"a {Evento.Fissato} dovrete fare senza di me, purtroppo"),
+        new($"a {Evento.Fissato} non riesco a venire"),
         new($"per {Evento.Fissato} ti do buca"),
         new($"mi tocca saltare {Evento.Fissato}"),
         new($"do forfait per {Evento.Fissato}"),
@@ -611,7 +612,7 @@ public sealed class BucaGenerator : GeneratorBase
     /// <summary>Il consiglio da assistente: maiuscolo, senza punto finale.</summary>
     internal static readonly Tag ChatConsiglio = new("chat_consiglio_buca")
     {
-        new($"Se {Evento.Fissato} non ti va, non inventerei una bugia banale"),
+        new($"Se non ti va di andare a {Evento.Fissato}, non inventerei una bugia banale"),
         "Se non te la senti di andare, non inventerei una bugia banale",
         "Dare buca è un'arte: la scusa deve essere specifica, ma impossibile da verificare",
         "Il segreto di una buona scusa è un dettaglio inutile: così sembra vera",
@@ -776,12 +777,13 @@ public sealed class BucaGenerator : GeneratorBase
     ];
 
     /// <summary>L'evento da saltare, scritto a mano: vince su quello pescato dal rapporto. Entra in
-    /// "per {Evento} non riesco", "{Evento} per me salta", "mi tocca saltare {Evento}": regge sia un
-    /// giorno ("sabato") sia una cosa con l'articolo ("la cena di Marta").</summary>
+    /// "per {Evento} non riesco", "a {Evento} non ci sarò", "mi tocca saltare {Evento}": vuole una cosa
+    /// con l'articolo ("la cena di Marta"), che la normalizzazione contrae con la preposizione ("alla
+    /// cena di Marta", "agli auguri"); il verbo non si accorda mai con l'evento, così regge anche il plurale.</summary>
     public override IReadOnlyList<GeneratorTextField> TextFields { get; } =
     [
         new("evento", "Che cosa salti?", Evento.Key, Placeholder: "es. la cena di sabato", MaxLength: 40,
-            Esempi: ["sabato", "la cena di Marta", "la riunione delle 9", "il matrimonio di Luca"]),
+            Esempi: ["la pizza di sabato", "la cena di Marta", "la riunione delle 9", "il matrimonio di Luca"]),
     ];
 
     /// <summary>Un gradino del tono: saluto, avvio, chiusa e firma del registro.</summary>

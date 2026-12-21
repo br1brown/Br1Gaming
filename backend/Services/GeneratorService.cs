@@ -149,7 +149,18 @@ public class GeneratorService
             sb.Append(char.IsLetterOrDigit(c) || c is '\'' or '’' or ',' or '-' ? c : ' ');
         var pulito = Regex.Replace(sb.ToString(), @"\s+", " ").Trim();
         if (pulito.Length > max) pulito = pulito[..max].TrimEnd();
-        return pulito.Trim(' ', ',', '.', '-');
+        return TogliPreposizioneIniziale(pulito.Trim(' ', ',', '.', '-'));
+    }
+
+    /// <summary>La preposizione la mette la frase ("per {evento}", "a {evento}"): se chi scrive ne mette
+    /// una sua all'inizio ("alla cena di sabato", "per la cena"), resta solo l'articolo, e la
+    /// normalizzazione la contrae con quella della frase. Le liste sono quelle del normalizzatore; una
+    /// parola nuda resta com'è (l'articolo non si indovina).</summary>
+    private static string TogliPreposizioneIniziale(string testo)
+    {
+        testo = RxPerIniziale.Replace(testo, "");
+        testo = RxPrepArticolataIniziale.Replace(testo, m => m.Groups[1].Success ? ArticoloDi(m.Groups[1].Value) + " " : "l'");
+        return RxPrepSempliceIniziale.Replace(testo, "");
     }
 
     /// <summary>
@@ -289,6 +300,66 @@ public class GeneratorService
         ["in il"] = "nel", ["in lo"] = "nello", ["in la"] = "nella", ["in i"] = "nei", ["in gli"] = "negli", ["in le"] = "nelle",
         ["su il"] = "sul", ["su lo"] = "sullo", ["su la"] = "sulla", ["su i"] = "sui", ["su gli"] = "sugli", ["su le"] = "sulle",
     };
+    // ── Liste chiuse: articoli e preposizioni ─────────────────────────────
+    // Una sola fonte per riconoscere un articolo o una preposizione, usata dalle regole dei doppioni
+    // qui sotto e dalla pulizia del campo libero. Fuori da ArticolataSenzaDi le forme con "di" (del,
+    // della, dei…): sono anche partitivi, e "a delle braciole", "con dei rumori" sono italiano giusto.
+    private const string Articoli = "il|lo|la|i|gli|le";
+    private const string PreposizioniSemplici = "a|di|da|in|su|per|con|tra|fra";
+    private static readonly Dictionary<string, string> ArticoloDiArticolata = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["al"] = "il", ["allo"] = "lo", ["alla"] = "la", ["ai"] = "i", ["agli"] = "gli", ["alle"] = "le", ["all'"] = "l'",
+        ["dal"] = "il", ["dallo"] = "lo", ["dalla"] = "la", ["dai"] = "i", ["dagli"] = "gli", ["dalle"] = "le", ["dall'"] = "l'",
+        ["nel"] = "il", ["nello"] = "lo", ["nella"] = "la", ["nei"] = "i", ["negli"] = "gli", ["nelle"] = "le", ["nell'"] = "l'",
+        ["sul"] = "il", ["sullo"] = "lo", ["sulla"] = "la", ["sui"] = "i", ["sugli"] = "gli", ["sulle"] = "le", ["sull'"] = "l'",
+        ["del"] = "il", ["dello"] = "lo", ["della"] = "la", ["dei"] = "i", ["degli"] = "gli", ["delle"] = "le", ["dell'"] = "l'",
+    };
+    private const string ArticolataSenzaDi = "al|allo|alla|ai|agli|alle|dal|dallo|dalla|dai|dagli|dalle|nel|nello|nella|nei|negli|nelle|sul|sullo|sulla|sui|sugli|sulle";
+    private const string ArticolataElisa = "all|dall|nell|sull|dell";
+    // La preposizione articolata come una parola sola: "alla " o "all'" attaccato alla parola dopo.
+    private const string Articolata = "(?:(" + ArticolataSenzaDi + ")[ \\t]+|(all|dall|nell|sull)['’](?=\\p{L}))";
+
+    private static string ArticoloDi(string articolata)
+    {
+        var chiave = articolata.ToLowerInvariant().Replace('’', '\'');
+        return ArticoloDiArticolata.TryGetValue(chiave, out var art) ? art
+            : ArticoloDiArticolata[chiave + "'"];
+    }
+
+    // Doppioni che nascono quando un segnaposto porta già quello che la frase ha scritto prima di lui
+    // ("per {evento}" con "alla cena", "il {nome}" con "la cena"): nessun testo giusto li contiene.
+    // Due preposizioni uguali di fila ("per per sabato") → una.
+    private static readonly Regex RxPrepRipetuta = new(@"(?<![\p{L}'’])(" + PreposizioniSemplici + @")[ \t]+(?i:\1)(?![\p{L}'’])", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    // Preposizione + preposizione articolata ("per alla cena", "a all'aperitivo"): vince quella della
+    // frase, la seconda lascia il suo articolo ("per la cena", "a l'aperitivo" → contratto dopo).
+    private static readonly Regex RxPrepPiuArticolata = new(@"(?<![\p{L}'’])((?i:" + PreposizioniSemplici + @")[ \t]+)" + Articolata, RegexOptions.Compiled);
+    // Articolo + preposizione articolata ("la alla cena"): resta l'articolo di quella più vicina al nome.
+    private static readonly Regex RxArticoloPiuArticolata = new(@"(?<![\p{L}'’])((?i:" + Articoli + @"))[ \t]+" + Articolata, RegexOptions.Compiled);
+    // Due articoli di fila ("la la cena", "il la cena"): resta il secondo, quello accordato col nome.
+    // Il secondo elemento (qui e sopra) solo in minuscolo: "La Spezia", "Al Bano" sono nomi, non articoli.
+    private static readonly Regex RxArticoloDoppio = new(@"(?<![\p{L}'’])(?i:" + Articoli + @")[ \t]+(?=(?:" + Articoli + @")[ \t]|l['’]\p{L})", RegexOptions.Compiled);
+
+    // Per il campo libero: cosa può aprire il testo prima dell'evento vero e proprio. Seguita da una
+    // maiuscola non è una preposizione ma un nome ("Al Bano", "Della Valle"), e resta.
+    private static readonly Regex RxPerIniziale = new(@"^per[ \t]+", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex RxPrepArticolataIniziale = new(@"^(?:(" + ArticolataSenzaDi + "|del|dello|della|dei|degli|delle" + @")[ \t]+(?=(?-i:\p{Ll}))|(" + ArticolataElisa + @")['’](?=(?-i:\p{Ll})))", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex RxPrepSempliceIniziale = new(@"^(?:a|di|da|in|su)[ \t]+(?=(?:" + Articoli + @")[ \t]|l['’]\p{L})", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static string RisolviDoppioni(string text)
+    {
+        text = RxPrepRipetuta.Replace(text, m => m.Groups[1].Value);
+        text = RxPrepPiuArticolata.Replace(text, m =>
+            m.Groups[1].Value + (m.Groups[2].Success ? ArticoloDi(m.Groups[2].Value) + " " : "l'"));
+        text = RxArticoloPiuArticolata.Replace(text, m =>
+        {
+            var art = m.Groups[2].Success ? ArticoloDi(m.Groups[2].Value) + " " : "l'";
+            return Cap(art, char.IsUpper(m.Groups[1].Value[0]));
+        });
+        // Il secondo articolo prende la maiuscola del primo, se apriva la frase.
+        text = RxArticoloDoppio.Replace(text, m => char.IsUpper(m.Value[0]) ? "\u0001" : "");
+        return Regex.Replace(text, "\u0001(\\p{L})", m => m.Groups[1].Value.ToUpperInvariant());
+    }
+
     private static readonly Dictionary<string, string> PrepLMap = new(StringComparer.Ordinal)
     {
         ["di"] = "dell'", ["a"] = "all'", ["da"] = "dall'", ["in"] = "nell'", ["su"] = "sull'",
@@ -369,6 +440,9 @@ public class GeneratorService
 
     private static string ContraiPreposizioni(string text)
     {
+        // Prima i doppioni (due articoli, preposizione su preposizione), così le contrazioni sotto
+        // lavorano su una preposizione e un articolo soli.
+        text = RisolviDoppioni(text);
         // Articolo davanti ai gruppi consonantici che lo richiedono: un→uno, il→lo, i→gli.
         text = RxUnUno.Replace(text, m => m.Groups[1].Value + "o" + m.Groups[2].Value);
         text = RxIlLo.Replace(text, m => Cap("lo", char.IsUpper(m.Groups[1].Value[0])) + m.Groups[2].Value);
