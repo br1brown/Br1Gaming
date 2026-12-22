@@ -178,6 +178,16 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([t
 function measureOverlaps(focusable) {
     const contenitori = [...document.querySelectorAll('.cookie-banner, .modal.show, [role="dialog"][aria-modal="true"]')];
     const visibile = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && s.clip === 'auto'; };
+    // Solo la parte a schermo: ciò che un contenitore scorrevole nasconde (il corpo di una modale sotto il suo piè) non si può toccare.
+    const riquadro = (el) => {
+        const r = el.getBoundingClientRect(), v = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+        for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+            const s = getComputedStyle(p), pr = p.getBoundingClientRect();
+            if (s.overflowX !== 'visible') { v.left = Math.max(v.left, pr.left); v.right = Math.min(v.right, pr.right); }
+            if (s.overflowY !== 'visible') { v.top = Math.max(v.top, pr.top); v.bottom = Math.min(v.bottom, pr.bottom); }
+        }
+        return v;
+    };
     const nome = (el) => `${el.tagName.toLowerCase()} "${(el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 20)}"`;
     const out = [];
     for (const c of contenitori) {
@@ -186,7 +196,7 @@ function measureOverlaps(focusable) {
         for (let i = 0; i < els.length; i++) {
             for (let j = i + 1; j < els.length; j++) {
                 if (els[i].contains(els[j]) || els[j].contains(els[i])) continue;
-                const a = els[i].getBoundingClientRect(), b = els[j].getBoundingClientRect();
+                const a = riquadro(els[i]), b = riquadro(els[j]);
                 const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
                 if (w > 1 && h > 1) out.push(`${nome(els[i])} / ${nome(els[j])}`);
             }
