@@ -106,10 +106,12 @@ function toAngularRoute(page: InternalSitePage, lang: string): Route {
     };
 
     if (isParentPage(page)) {
-        // Pagina-contenitore (menu annidato, es. /policy/*): nessun componente proprio, solo figli. In coda il 404: senza,
-        // il router accetta l'indirizzo del contenitore (/policy) con zero figli e disegna una pagina vuota. Una figlia con
-        // `path: ''` viene prima e vince.
-        route.children = [...buildRoutes(page.children.filter(isInternalPage), lang), notFoundRoute()];
+        // Pagina-contenitore (menu annidato, es. /policy/*): nessun componente proprio, solo figli. In coda il 404 del suo
+        // indirizzo esatto: senza, il router accetta /policy con zero figli e disegna una pagina vuota. Una figlia con `path: ''`
+        // viene prima e vince. Mai un `**` qui: sotto un contenitore con `path: ''` (la home col suo editor) prenderebbe ogni
+        // altra pagina del sito. Un contenitore così non ha un indirizzo suo, quindi nessun 404.
+        const children = buildRoutes(page.children.filter(isInternalPage), lang);
+        route.children = route.path ? [...children, { ...notFoundRoute(), path: '', pathMatch: 'full' }] : children;
     } else {
         // Pagina foglia (LeafPage): carica il componente lazy dichiarato in site.ts.
         route.loadComponent = page.component;

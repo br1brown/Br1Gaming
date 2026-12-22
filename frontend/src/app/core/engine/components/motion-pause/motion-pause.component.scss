@@ -10,6 +10,12 @@
 /* `'standard'` (`fab.cookie`): la misura di `.btn-floating`; `'discreto'`: il target di tocco, come il pulsante dei cookie. */
 :host(.motion-pause--standard) { --mp-size: var(--fabSize); }
 
+/* Finestra bassissima (zoom al 400%): flottando, il pulsante coprirebbe il link col focus (WCAG 2.4.11), perché lo spazio per
+   scansarlo non c'è. Resta nella sua corsia sopra il footer. `!important`: `.sticky-bottom` di Bootstrap ha lo stesso peso. */
+@media (max-height: 20rem) {
+    :host { position: relative !important; bottom: auto; }
+}
+
 .motion-pause-btn {
     bottom: var(--space-3);
     inset-inline-start: var(--space-3);

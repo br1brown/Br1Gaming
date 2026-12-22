@@ -129,6 +129,7 @@ function measureCutText() {
             const tagliaX = /(hidden|clip)/.test(ps.overflowX), tagliaY = /(hidden|clip)/.test(ps.overflowY);
             if (!tagliaX && !tagliaY) continue;
             const pr = p.getBoundingClientRect();
+            if (pr.width <= 1 || pr.height <= 1) break;   // un riquadro da 1px è testo per i soli lettori di schermo (il MathML di KaTeX)
             const dentro = r.right > pr.left && r.left < pr.right && r.bottom > pr.top && r.top < pr.bottom;
             const esceX = tagliaX && (r.right > pr.right + 1 || r.left < pr.left - 1);
             const esceY = tagliaY && (r.bottom > pr.bottom + 1 || r.top < pr.top - 1);
@@ -177,6 +178,16 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([t
 function measureOverlaps(focusable) {
     const contenitori = [...document.querySelectorAll('.cookie-banner, .modal.show, [role="dialog"][aria-modal="true"]')];
     const visibile = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && s.clip === 'auto'; };
+    // Solo la parte a schermo: ciò che un contenitore scorrevole nasconde (il corpo di una modale sotto il suo piè) non si può toccare.
+    const riquadro = (el) => {
+        const r = el.getBoundingClientRect(), v = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+        for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+            const s = getComputedStyle(p), pr = p.getBoundingClientRect();
+            if (s.overflowX !== 'visible') { v.left = Math.max(v.left, pr.left); v.right = Math.min(v.right, pr.right); }
+            if (s.overflowY !== 'visible') { v.top = Math.max(v.top, pr.top); v.bottom = Math.min(v.bottom, pr.bottom); }
+        }
+        return v;
+    };
     const nome = (el) => `${el.tagName.toLowerCase()} "${(el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 20)}"`;
     const out = [];
     for (const c of contenitori) {
@@ -185,7 +196,7 @@ function measureOverlaps(focusable) {
         for (let i = 0; i < els.length; i++) {
             for (let j = i + 1; j < els.length; j++) {
                 if (els[i].contains(els[j]) || els[j].contains(els[i])) continue;
-                const a = els[i].getBoundingClientRect(), b = els[j].getBoundingClientRect();
+                const a = riquadro(els[i]), b = riquadro(els[j]);
                 const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
                 if (w > 1 && h > 1) out.push(`${nome(els[i])} / ${nome(els[j])}`);
             }
@@ -220,6 +231,8 @@ function measureClipped(focusable) {
 const closeBanner = () => { [...document.querySelectorAll('button')].find((b) => /rifiuta|reject/i.test(b.textContent || ''))?.click(); };
 /** Il banner dei cookie è aperto (la barra, non il pannello della Cookie Policy). */
 const bannerOpen = () => !!document.querySelector('app-cookie-banner .cookie-banner:not(.cookie-banner--panel)');
+/** La Cookie Policy ha il pannello delle preferenze in pagina, e lì la barra non compare apposta. */
+const consentPanel = () => !!document.querySelector('app-cookie-banner .cookie-banner--panel');
 /** Apre ogni `<details>` della pagina e del banner: il contenuto nascosto si misura solo aperto. */
 const openDetails = () => { document.querySelectorAll('details').forEach((d) => { d.open = true; }); };
 
@@ -281,8 +294,9 @@ async function main() {
                 // Il banner dei cookie, se c'è, si chiude nel giro della pagina; nel giro del banner resta aperto, con le tendine aperte.
                 if (banner) {
                     const aperto = await page.evaluate(bannerOpen);
-                    if (aperto !== bannerAtteso) { fail(`${scheme.padEnd(5)} ${path}: banner dei cookie ${aperto ? 'presente, ma la configurazione non lo prevede' : 'assente, ma la configurazione lo prevede (non compare, o il suo selettore è cambiato)'}`); continue; }
-                    if (!aperto) { log.info(`${scheme.padEnd(5)} ${path}: il sito non ha un banner dei cookie, giro a banner aperto non previsto`); continue; }
+                    const atteso = bannerAtteso && !await page.evaluate(consentPanel);
+                    if (aperto !== atteso) { fail(`${scheme.padEnd(5)} ${path}: banner dei cookie ${aperto ? 'presente, ma la configurazione non lo prevede' : 'assente, ma la configurazione lo prevede (non compare, o il suo selettore è cambiato)'}`); continue; }
+                    if (!aperto) { log.info(`${scheme.padEnd(5)} ${path}: qui il banner dei cookie non è previsto, niente giro a banner aperto`); continue; }
                     await page.evaluate(openDetails);
                 } else {
                     await page.evaluate(closeBanner);
@@ -375,8 +389,9 @@ async function main() {
                         await page.waitForFunction(() => document.getAnimations().length === 0, { timeout: 5000, polling: 100 }).catch(() => {});
                         if (banner) {
                             const aperto = await page.evaluate(bannerOpen);
-                            if (aperto !== bannerAtteso) { fail(`${tag}: banner dei cookie ${aperto ? 'presente, ma la configurazione non lo prevede' : 'assente, ma la configurazione lo prevede'}`); continue; }
-                            if (!aperto) { log.info(`${tag}: il sito non ha un banner dei cookie, giro non previsto`); continue; }
+                            const atteso = bannerAtteso && !await page.evaluate(consentPanel);
+                            if (aperto !== atteso) { fail(`${tag}: banner dei cookie ${aperto ? 'presente, ma la configurazione non lo prevede' : 'assente, ma la configurazione lo prevede'}`); continue; }
+                            if (!aperto) { log.info(`${tag}: qui il banner dei cookie non è previsto, niente giro a banner aperto`); continue; }
                         }
                         if (!banner) await page.evaluate(closeBanner);
                         await page.evaluate(openDetails);
