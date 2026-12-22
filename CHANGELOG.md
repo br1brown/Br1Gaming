@@ -2,6 +2,12 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### `global.json`: versione completa dell'SDK .NET, la CI del backend torna a partire
+
+L'azione `setup-dotnet` della CI rifiuta `9.0.0` insieme a `rollForward`: vuole una versione vera dell'SDK. Il job del backend e CodeQL per C# si fermavano prima di compilare. Ora è `9.0.100`, con lo stesso `latestFeature`: si usa sempre l'SDK 9.0 più recente fra quelli installati.
+
+**Al merge:** niente da fare.
+
 ### Schermi strettissimi: pagine legali centrate, navbar su una riga, pannello del consenso leggibile
 
 Provato a 280 e 320 px, anche coi caratteri al 150% e la spaziatura del testo di WCAG 1.4.12, con 42 voci di consenso e fornitori dai nomi lunghi: nessun elemento esce dallo schermo né viene tagliato.
