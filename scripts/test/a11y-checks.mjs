@@ -129,6 +129,7 @@ function measureCutText() {
             const tagliaX = /(hidden|clip)/.test(ps.overflowX), tagliaY = /(hidden|clip)/.test(ps.overflowY);
             if (!tagliaX && !tagliaY) continue;
             const pr = p.getBoundingClientRect();
+            if (pr.width <= 1 || pr.height <= 1) break;   // un riquadro da 1px è testo per i soli lettori di schermo (il MathML di KaTeX)
             const dentro = r.right > pr.left && r.left < pr.right && r.bottom > pr.top && r.top < pr.bottom;
             const esceX = tagliaX && (r.right > pr.right + 1 || r.left < pr.left - 1);
             const esceY = tagliaY && (r.bottom > pr.bottom + 1 || r.top < pr.top - 1);

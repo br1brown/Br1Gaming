@@ -59,6 +59,8 @@ export const YES_NO_UNKNOWN_OPTIONS: readonly SegmentedOption<boolean | null>[] 
     `,
     styles: `
         .segmented:not(.segmented--pill) .btn { flex: 1 1 auto; }
+        /* Sul telefono le voci lunghe vanno su più righe: affiancate per forza uscivano dallo schermo. */
+        @media (max-width: 575.98px) { .segmented:not(.segmented--pill) { flex-wrap: wrap; row-gap: var(--space-1); } }
         .segmented--pill {
             position: relative; display: inline-grid; grid-template-columns: repeat(var(--seg-count), 1fr);
             padding: var(--space-1); border-radius: 999px; background: var(--bs-tertiary-bg);

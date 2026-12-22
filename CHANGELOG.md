@@ -5,7 +5,8 @@ Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspetta
 ### Pausa dello smoke su finestre bassissime, controllo della Cookie Policy
 
 - **Pausa dello smoke.** Con la finestra alta meno di 20rem (zoom al 400%) il pulsante non flotta più: sta fermo sopra il footer. Flottando copriva il link col focus da tastiera (WCAG 2.4.11).
-- **`a11y-check.sh`.** Il controllo a banner aperto pretendeva la barra dei cookie anche sulla Cookie Policy, dove non compare più perché il pannello delle preferenze è in pagina. Ora lì non la aspetta.
+- **`a11y-check.sh`.** Il controllo a banner aperto pretendeva la barra dei cookie anche sulla Cookie Policy, dove non compare più perché il pannello delle preferenze è in pagina. Ora lì non la aspetta. E non segnala più come tagliato il testo dentro un riquadro da 1px, scritto per i soli lettori di schermo (il MathML di KaTeX).
+- **`app-segmented-control`.** Sotto sm le voci vanno su più righe quando non entrano affiancate: con tre etichette lunghe l'ultima usciva dallo schermo a 320px.
 
 **Al merge:** niente da fare.
 
