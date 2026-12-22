@@ -2,6 +2,13 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Pausa dello smoke su finestre bassissime, controllo della Cookie Policy
+
+- **Pausa dello smoke.** Con la finestra alta meno di 20rem (zoom al 400%) il pulsante non flotta più: sta fermo sopra il footer. Flottando copriva il link col focus da tastiera (WCAG 2.4.11).
+- **`a11y-check.sh`.** Il controllo a banner aperto pretendeva la barra dei cookie anche sulla Cookie Policy, dove non compare più perché il pannello delle preferenze è in pagina. Ora lì non la aspetta.
+
+**Al merge:** niente da fare.
+
 ### `global.json`: versione completa dell'SDK .NET, la CI del backend torna a partire
 
 L'azione `setup-dotnet` della CI rifiuta `9.0.0` insieme a `rollForward`: vuole una versione vera dell'SDK. Il job del backend e CodeQL per C# si fermavano prima di compilare. Ora è `9.0.100`, con lo stesso `latestFeature`: si usa sempre l'SDK 9.0 più recente fra quelli installati.

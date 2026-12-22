@@ -220,6 +220,8 @@ function measureClipped(focusable) {
 const closeBanner = () => { [...document.querySelectorAll('button')].find((b) => /rifiuta|reject/i.test(b.textContent || ''))?.click(); };
 /** Il banner dei cookie è aperto (la barra, non il pannello della Cookie Policy). */
 const bannerOpen = () => !!document.querySelector('app-cookie-banner .cookie-banner:not(.cookie-banner--panel)');
+/** La Cookie Policy ha il pannello delle preferenze in pagina, e lì la barra non compare apposta. */
+const consentPanel = () => !!document.querySelector('app-cookie-banner .cookie-banner--panel');
 /** Apre ogni `<details>` della pagina e del banner: il contenuto nascosto si misura solo aperto. */
 const openDetails = () => { document.querySelectorAll('details').forEach((d) => { d.open = true; }); };
 
@@ -281,8 +283,9 @@ async function main() {
                 // Il banner dei cookie, se c'è, si chiude nel giro della pagina; nel giro del banner resta aperto, con le tendine aperte.
                 if (banner) {
                     const aperto = await page.evaluate(bannerOpen);
-                    if (aperto !== bannerAtteso) { fail(`${scheme.padEnd(5)} ${path}: banner dei cookie ${aperto ? 'presente, ma la configurazione non lo prevede' : 'assente, ma la configurazione lo prevede (non compare, o il suo selettore è cambiato)'}`); continue; }
-                    if (!aperto) { log.info(`${scheme.padEnd(5)} ${path}: il sito non ha un banner dei cookie, giro a banner aperto non previsto`); continue; }
+                    const atteso = bannerAtteso && !await page.evaluate(consentPanel);
+                    if (aperto !== atteso) { fail(`${scheme.padEnd(5)} ${path}: banner dei cookie ${aperto ? 'presente, ma la configurazione non lo prevede' : 'assente, ma la configurazione lo prevede (non compare, o il suo selettore è cambiato)'}`); continue; }
+                    if (!aperto) { log.info(`${scheme.padEnd(5)} ${path}: qui il banner dei cookie non è previsto, niente giro a banner aperto`); continue; }
                     await page.evaluate(openDetails);
                 } else {
                     await page.evaluate(closeBanner);
@@ -375,8 +378,9 @@ async function main() {
                         await page.waitForFunction(() => document.getAnimations().length === 0, { timeout: 5000, polling: 100 }).catch(() => {});
                         if (banner) {
                             const aperto = await page.evaluate(bannerOpen);
-                            if (aperto !== bannerAtteso) { fail(`${tag}: banner dei cookie ${aperto ? 'presente, ma la configurazione non lo prevede' : 'assente, ma la configurazione lo prevede'}`); continue; }
-                            if (!aperto) { log.info(`${tag}: il sito non ha un banner dei cookie, giro non previsto`); continue; }
+                            const atteso = bannerAtteso && !await page.evaluate(consentPanel);
+                            if (aperto !== atteso) { fail(`${tag}: banner dei cookie ${aperto ? 'presente, ma la configurazione non lo prevede' : 'assente, ma la configurazione lo prevede'}`); continue; }
+                            if (!aperto) { log.info(`${tag}: qui il banner dei cookie non è previsto, niente giro a banner aperto`); continue; }
                         }
                         if (!banner) await page.evaluate(closeBanner);
                         await page.evaluate(openDetails);
