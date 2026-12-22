@@ -1,121 +1,97 @@
-<!-- Struttura come burocrazia: stage a tutto schermo (flag layout.fitViewport in site.ts +
-     .fit-viewport in base.css danno l'altezza), niente colonna Bootstrap stretta come in
-     duce-non-duce — qui la scena deve riempire davvero lo schermo, non stare in un riquadro. -->
+<!-- Stage a tutto schermo (flag layout.fitViewport in site.ts + .fit-viewport in base.css danno l'altezza):
+     il cantiere è il fondo, i pannelli gli stanno intorno. La scena sa quanto spazio coprono
+     (updateInsets) e si inquadra in quello che resta, quindi il cantiere si vede sempre intero. -->
 <div #stage class="umarell-stage position-relative overflow-hidden flex-grow-1 user-select-none">
 
-    <!-- Il cantiere: scena Phaser a tutto schermo (umarell.scene.ts). Solo grafica — gru che porta
-         i bancali, muro che cresce, cielo dalla mattina al tramonto — la meccanica è nel componente. -->
-    <canvas #cv class="position-absolute top-0 start-0 w-100 h-100" aria-hidden="true"></canvas>
+    <!-- Scena Phaser (umarell.scene.ts), solo grafica. Con due dita ci si avvicina all'umarell; per chi
+         non può fare il gesto ci sono i pulsanti qui sotto. -->
+    <canvas #cv class="umarell-canvas position-absolute top-0 start-0 w-100 h-100" aria-hidden="true"></canvas>
+
+    <div class="umarell-view position-absolute end-0 d-flex flex-column gap-2 p-2">
+        <button type="button" class="btn btn-outline-primary btn-sopra-scena btn-touch p-0" aria-label="Avvicinati" (click)="zoomIn()">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="btn btn-outline-primary btn-sopra-scena btn-touch p-0" aria-label="Allontanati" (click)="zoomOut()">
+            <i class="fa-solid fa-minus" aria-hidden="true"></i>
+        </button>
+    </div>
 
     @if (!gameStarted()) {
-    <!-- Schermata iniziale (o di riepilogo, a edificio completato): pannello sovrapposto e
-         centrato sulla scena (come i pannelli di burocrazia), non più impilato sotto in flusso
-         normale. -->
-    <div class="umarell-overlay-start position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3">
-        <div class="umarell-panel text-center p-4">
+    <!-- Schermata iniziale, o riepilogo a palazzo finito: di lato sugli schermi larghi, in basso sul telefono. -->
+    <div class="umarell-start position-absolute top-0 start-0 w-100 h-100 d-flex p-2 p-lg-4">
+        <div #panel class="umarell-panel card shadow-lg d-block p-3 p-lg-4">
             @if (turnResult(); as result) {
-            <h1 class="display-5 fw-bold">Edificio completato!</h1>
-            <p class="text-body mb-3">Hai posato tutti e {{ totalBricks }} i mattoni. Il gilet può andare in pensione.</p>
-            <div class="d-flex justify-content-center gap-3 flex-wrap mb-3">
-                <div class="umarell-card">
-                    <span class="umarell-card-pip">♠</span>
-                    <div class="umarell-card-label">Combo massima</div>
-                    <div class="umarell-card-value">{{ result.peakCombo }}</div>
-                    <span class="umarell-card-pip umarell-card-pip-br">♠</span>
-                </div>
-                <div class="umarell-card">
-                    <span class="umarell-card-pip">♣</span>
-                    <div class="umarell-card-label">Errori</div>
-                    <div class="umarell-card-value">{{ result.errors }}</div>
-                    <span class="umarell-card-pip umarell-card-pip-br">♣</span>
-                </div>
-                <div class="umarell-card">
-                    <span class="umarell-card-pip">♥</span>
-                    <div class="umarell-card-label">Tempo</div>
-                    <div class="umarell-card-value">{{ formatDuration(result.seconds) }}</div>
-                    <span class="umarell-card-pip umarell-card-pip-br">♥</span>
-                </div>
-            </div>
-            <button class="btn btn-primary btn-lg" (click)="startGame()">
-                Un altro edificio
-            </button>
+            <h1 class="h2 fw-bold mb-1">Palazzo finito!</h1>
+            <p class="mb-3">Tutti e {{ totalBricks }} i mattoni posati. Il gilet può andare in pensione.</p>
+            <dl class="row row-cols-3 g-2 text-center mb-3">
+                <div class="col"><div class="h-100 p-2 rounded-3 bg-body-tertiary"><dt class="small fw-normal">Combo massima</dt><dd class="fs-5 fw-bold mb-0">{{ result.peakCombo }}</dd></div></div>
+                <div class="col"><div class="h-100 p-2 rounded-3 bg-body-tertiary"><dt class="small fw-normal">Errori</dt><dd class="fs-5 fw-bold mb-0">{{ result.errors }}</dd></div></div>
+                <div class="col"><div class="h-100 p-2 rounded-3 bg-body-tertiary"><dt class="small fw-normal">Tempo</dt><dd class="fs-5 fw-bold mb-0">{{ formatDuration(result.seconds) }}</dd></div></div>
+            </dl>
+            <button type="button" class="btn btn-primary btn-lg w-100" (click)="startGame()">Un altro palazzo</button>
             } @else {
-            <h1 class="display-5 fw-bold">Simulatore Umarell</h1>
-            <p class="text-body mb-1">Guarda la barra del cantiere: premi <strong>SPAZIO</strong> (o tocca la barra) esattamente quando il segnale entra nella zona gialla.</p>
-            <p class="text-body mb-3">Ogni critica al momento giusto fa posare un mattone. Lasciarne scappare una, o premere fuori tempo, azzera la combo.</p>
-
-            <button class="btn btn-primary btn-lg" (click)="startGame()">
-                Indossa il gilet e inizia
-            </button>
+            <h1 class="h2 fw-bold mb-1">Simulatore Umarell</h1>
+            <p class="mb-2">Quando il mattone entra nella zona gialla, <strong>tocca la barra</strong> o premi <strong>SPAZIO</strong>: la critica arriva puntuale e la gru posa.</p>
+            <p class="small text-body-secondary mb-3">Più colpi di fila fai, più mattoni posi: al terzo sono 3, al quarto 4. Al centro della zona ce n'è uno in più. Fuori tempo si riparte da 1.</p>
+            <button type="button" class="btn btn-primary btn-lg w-100" (click)="startGame()">Indossa il gilet e inizia</button>
             }
-            @if (recordCombo(); as rc) {
-            <hr class="my-3">
-            <p class="text-body-secondary mb-2 small">Record personali</p>
-            <div class="d-flex justify-content-center gap-3 flex-wrap mb-2">
-                <div class="umarell-card">
-                    <span class="umarell-card-pip">♠</span>
-                    <div class="umarell-card-label">Combo massima</div>
-                    <div class="umarell-card-value">{{ rc }}</div>
-                    <span class="umarell-card-pip umarell-card-pip-br">♠</span>
-                </div>
-                <div class="umarell-card">
-                    <span class="umarell-card-pip">♣</span>
-                    <div class="umarell-card-label">Errori minimi</div>
-                    <div class="umarell-card-value">{{ recordErrors() }}</div>
-                    <span class="umarell-card-pip umarell-card-pip-br">♣</span>
-                </div>
-                <div class="umarell-card">
-                    <span class="umarell-card-pip">♥</span>
-                    <div class="umarell-card-label">Tempo migliore</div>
-                    <div class="umarell-card-value">{{ formatDuration(recordSeconds()!) }}</div>
-                    <span class="umarell-card-pip umarell-card-pip-br">♥</span>
-                </div>
+            @if (recordCombo() !== null) {
+            <div class="d-flex justify-content-between align-items-center mt-3 mb-1">
+                <h2 class="small text-body-secondary fw-semibold mb-0">I tuoi record</h2>
+                <button type="button" class="btn btn-sm btn-link text-body-secondary p-0" (click)="resetRecords()">Cancella record</button>
             </div>
-            <button class="btn btn-sm btn-outline-secondary" (click)="resetRecords()">
-                Cancella record
-            </button>
+            <dl class="row row-cols-3 g-2 text-center mb-0">
+                <div class="col"><div class="h-100 p-2 rounded-3 bg-body-tertiary"><dt class="small fw-normal">Combo</dt><dd class="fs-5 fw-bold mb-0">{{ recordCombo() }}</dd></div></div>
+                <div class="col"><div class="h-100 p-2 rounded-3 bg-body-tertiary"><dt class="small fw-normal">Errori</dt><dd class="fs-5 fw-bold mb-0">{{ recordErrors() }}</dd></div></div>
+                <div class="col"><div class="h-100 p-2 rounded-3 bg-body-tertiary"><dt class="small fw-normal">Tempo</dt><dd class="fs-5 fw-bold mb-0">{{ formatDuration(recordSeconds() ?? 0) }}</dd></div></div>
+            </dl>
             }
         </div>
     </div>
     }
 
     @if (gameStarted()) {
-    <!-- HUD di gioco spezzato in due fasce sottili (come clock/obiettivo in alto + comandi in
-         basso di burocrazia), invece di un unico blocco: così la scena — e l'umarell — restano
-         visibili sotto, non coperti da un pannello enorme. -->
-    <div class="umarell-hud-top position-absolute top-0 start-0 end-0 text-center p-1 d-flex justify-content-center gap-2 flex-wrap">
-        <div class="umarell-card umarell-card-sm">
-            <span class="umarell-card-pip">♦</span>
-            <div class="umarell-card-label">Mattoni</div>
-            <div class="umarell-card-value">{{ bricks() }}/{{ totalBricks }}</div>
-            <span class="umarell-card-pip umarell-card-pip-br">♦</span>
+    <div #hud class="umarell-hud position-absolute top-0 start-0 end-0 d-flex justify-content-center gap-2 p-2">
+        <div class="umarell-chip d-flex align-items-center gap-2 rounded-pill shadow-sm small text-nowrap text-body bg-body bg-opacity-75 px-3 py-1">
+            <i class="fa-solid fa-building" aria-hidden="true"></i>
+            <span class="visually-hidden">Mattoni posati:</span>
+            <span class="umarell-count fw-bold">{{ bricks() }}/{{ totalBricks }}</span>
+            <span class="umarell-meter progress" aria-hidden="true"><span class="progress-bar bg-secondary" [style.width.%]="bricks() / totalBricks * 100"></span></span>
         </div>
-        <div class="umarell-card umarell-card-sm">
-            <span class="umarell-card-pip">♠</span>
-            <div class="umarell-card-label">Combo</div>
-            <div class="umarell-card-value">{{ combo() }}</div>
-            <span class="umarell-card-pip umarell-card-pip-br">♠</span>
+        <div class="umarell-chip d-flex align-items-center gap-2 rounded-pill shadow-sm small text-nowrap text-body bg-body bg-opacity-75 px-3 py-1" >
+            <i class="fa-solid fa-fire" [class.text-secondary]="combo() >= 5" aria-hidden="true"></i>
+            <span>Combo</span>
+            <span class="umarell-count fw-bold">{{ combo() }}</span>
         </div>
     </div>
 
-    <div class="umarell-toast-slot position-absolute top-0 start-0 end-0 d-flex justify-content-center pt-5 mt-1" aria-live="polite">
+    <div class="umarell-toast position-absolute start-0 end-0 d-flex justify-content-center" aria-live="polite">
         @if (feedback(); as f) {
-        <div class="alert alert-warning py-1 px-3 mb-0 d-inline-block small">{{ f }}</div>
+        <div class="umarell-chip rounded-pill shadow-sm small fw-bold text-nowrap text-body bg-body bg-opacity-75 px-3 py-1">{{ f }}</div>
         }
     </div>
 
-    <div class="umarell-hud-dock position-absolute start-0 end-0 bottom-0 text-center p-2">
-        <div class="umarell-rhythm mx-auto">
-            <button type="button" class="umarell-track" aria-label="Critica adesso" (click)="attemptHit()">
+    <div #dock class="umarell-dock position-absolute start-0 end-0 bottom-0 p-2">
+        <!-- Spazio sempre riservato: se comparisse solo quando parla, la scena salterebbe a ogni battuta. -->
+        <div class="umarell-caption mx-auto mb-2 d-flex align-items-end">
+            <span class="umarell-face flex-shrink-0" [attr.data-mood]="mood()" [class.umarell-talks]="caption() !== null"
+                  [style.background-image]="facesUrl" aria-hidden="true"></span>
+            @if (caption(); as c) {
+            <p class="umarell-speech mb-0 fw-semibold">{{ c }}</p>
+            }
+        </div>
+        <div class="umarell-rhythm mx-auto w-100 p-2 rounded-4 shadow text-body bg-body bg-opacity-75">
+            <button type="button" class="umarell-track" aria-label="Critica adesso"
+                    (pointerdown)="onTrackDown($event)" (click)="onTrackClick($event)">
                 <span class="umarell-sweet-spot"></span>
+                <span class="umarell-perfect" [style.left.%]="perfectStart" [style.width.%]="perfectWidth"></span>
                 @for (n of notes(); track n.id) {
                 <span class="umarell-note" [style.animationDuration.ms]="travelMs" (animationend)="onNoteExpired(n.id)"></span>
                 }
             </button>
-            <!-- Suggerimento e "Fine turno" su una riga sola, sotto la barra: l'HUD occupa meno scena. -->
-            <div class="d-flex justify-content-between align-items-center gap-2">
-                <span class="small text-warning fw-semibold text-start"><span class="d-none d-sm-inline">SPAZIO o tocca</span><span class="d-sm-none">Tocca</span> la barra nella zona gialla</span>
-                <button class="btn btn-sm btn-outline-secondary text-nowrap" (click)="endTurn()">Fine turno</button>
+            <div class="d-flex justify-content-between align-items-center gap-2 mt-2">
+                <span class="umarell-hint small fw-semibold"><span class="d-none d-sm-inline">SPAZIO o tocca</span><span class="d-sm-none">Tocca</span> la barra nella zona gialla</span>
+                <button type="button" class="btn btn-sm btn-outline-primary btn-sopra-scena text-nowrap" (click)="endTurn()">Fine turno</button>
             </div>
         </div>
     </div>

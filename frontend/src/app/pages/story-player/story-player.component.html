@@ -1,13 +1,12 @@
 <div class="col-12">
 <div class="row g-4 g-xl-5 py-3 justify-content-center">
 
-<!-- Palco (da lg): l'immagine della storia resta ferma accanto al testo mentre si legge, come in
-     una visual novel; al finale diventa l'immagine del finale. Sotto lg non c'è: la copertina
-     sta in cima, solo all'inizio, e l'immagine del finale nella sua card. -->
-@if (palco(); as img) {
+<!-- Palco (da lg): l'immagine della scena resta ferma accanto al testo mentre si legge, come in
+     una visual novel, e cambia a ogni scena. Sotto lg sta sopra il testo della scena corrente. -->
+@if (immagine(); as img) {
 <aside class="d-none d-lg-block col-lg-6 col-xl-5">
     <div class="story-palco story-cover rounded-4 shadow overflow-hidden">
-        <img [appAsset]="img" [appAssetWidth]="1024" alt="" class="w-100 object-fit-contain">
+        <img appImgFallback [src]="img" decoding="async" fetchpriority="high" alt="" class="w-100 object-fit-contain">
     </div>
 </aside>
 }
@@ -21,18 +20,6 @@
     }
 
     <header class="text-center text-lg-start">
-        <!-- Cover solo all'inizio, prima della prima scelta: poi la scena è il centro della pagina.
-             Immagine INTERA (object-fit: contain) con altezza cappata; mancante/rotta: decorativa,
-             AssetDirective la nasconde e il contenitore la segue (regola :has nel css). -->
-        @if (coverAssetId() && choicesMade() === 0) {
-        <div class="story-cover rounded-4 shadow-sm overflow-hidden mb-3 d-lg-none">
-            <img [appAsset]="coverAssetId()!"
-                 [appAssetWidth]="1024"
-                 alt=""
-                 class="w-100 object-fit-contain">
-        </div>
-        }
-
         <h1 class="h2 fw-bold mb-1">{{ facade.title() || storyInfo()?.title }}</h1>
 
         @if (choicesMade() > 0) {
@@ -144,6 +131,11 @@
 <ng-template #step let-item let-corrente="corrente">
     @if (item.type === 'scene') {
     <article class="text-body">
+        @if (corrente && immagine(); as img) {
+        <div class="story-cover rounded-4 shadow-sm overflow-hidden mb-3 d-lg-none">
+            <img appImgFallback [src]="img" decoding="async" fetchpriority="high" alt="" class="w-100 object-fit-contain">
+        </div>
+        }
         <ng-container [ngTemplateOutlet]="testo" [ngTemplateOutletContext]="{ $implicit: item, corrente }" />
     </article>
     }
@@ -161,12 +153,11 @@
 
     @if (item.type === 'ending') {
     <div class="card rounded-4 overflow-hidden shadow">
-        @if (item.imageId) {
+        @if (corrente && immagine(); as img) {
         <!-- Stesso trattamento della cover: immagine INTERA (contain) su sfondo morbido, niente crop.
              Da lg l'immagine del finale è sul palco: qui solo sotto. -->
         <div class="story-cover d-lg-none">
-            <img [appAsset]="item.imageId"
-                 [appAssetWidth]="1024"
+            <img appImgFallback [src]="img" decoding="async" fetchpriority="high"
                  alt=""
                  class="w-100 object-fit-contain">
         </div>

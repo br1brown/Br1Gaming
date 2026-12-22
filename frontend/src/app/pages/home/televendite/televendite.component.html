@@ -1,16 +1,16 @@
 <section aria-labelledby="televendite-titolo">
     @if (pagina()) {
-    <h1 id="televendite-titolo" class="h3 fw-bold mb-3">{{ titolo() | translate }}</h1>
+    <h1 id="televendite-titolo" class="h3 fw-bold mb-3 section-heading-scrim">{{ titolo() | translate }}</h1>
     } @else {
-    <h2 id="televendite-titolo" class="h3 fw-bold mb-3">{{ titolo() | translate }}</h2>
+    <h2 id="televendite-titolo" class="h3 fw-bold mb-3 section-heading-scrim">{{ titolo() | translate }}</h2>
     }
 
-    <ul class="row row-cols-1 row-cols-lg-2 g-4 list-unstyled mb-0" [class.row-cols-lg-3]="televendite().length >= 3">
+    <ul class="row row-cols-1 row-cols-md-2 g-3 g-md-4 list-unstyled mb-0" [class.row-cols-lg-3]="televendite().length >= 3">
         @for (t of televendite(); track t.pageType) {
         <li class="col">
             <div class="card h-100 rounded-4 shadow lift-on-hover overflow-hidden" [class.border-3]="!pagina()" [class.border-warning]="!pagina()">
                 <div class="position-relative">
-                    <img [appAsset]="t.copertina" [appAssetWidth]="640" [appAssetPriority]="true" alt="" class="card-img-top">
+                    <img [appAsset]="t.copertina" [appAssetWidth]="640" [appAssetPriority]="pagina()" alt="" class="card-img-top">
                     @if (!pagina()) {
                     <span class="badge text-bg-danger fs-6 text-uppercase position-absolute top-0 start-0 m-2 shadow">
                         {{ 'televenditaChiamateOra' | translate }}

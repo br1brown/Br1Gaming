@@ -15,11 +15,14 @@ public class StoryService
 {
     private readonly IReadOnlyList<IStory> _catalog;
     private readonly Dictionary<string, IStory> _bySlug;
+    private readonly StoryImages _images;
 
     /// <summary>Riceve le storie dal container DI e ne costruisce catalogo (ordinato per <c>Order</c>) e lookup per slug.</summary>
     /// <param name="stories">Tutte le istanze di <see cref="IStory"/> registrate in DI.</param>
-    public StoryService(IEnumerable<IStory> stories)
+    /// <param name="images">Le immagini delle scene e le copertine.</param>
+    public StoryService(IEnumerable<IStory> stories, StoryImages images)
     {
+        _images = images;
         var all = stories.ToList();
         _bySlug = all.ToDictionary(story => story.Slug, StringComparer.OrdinalIgnoreCase);
         _catalog = all.OrderBy(story => story.Order).ToList();
@@ -27,6 +30,11 @@ public class StoryService
 
     /// <summary>Catalogo delle storie disponibili, ordinato per <c>Order</c>.</summary>
     public IReadOnlyList<IStory> GetCatalog() => _catalog;
+
+    /// <summary>Voce di catalogo di una storia: testi, copertina e finali.</summary>
+    /// <param name="story">Storia da descrivere.</param>
+    public StorySummaryDto Summarize(IStory story) =>
+        new(story.Slug, story.Title, story.Description, _images.CoverOf(story.Slug), GetEndings(story));
 
     /// <summary>
     /// Finali della storia: le scene con <c>IsEnding</c>, costruite con lo stato iniziale. Calcolati
@@ -67,7 +75,7 @@ public class StoryService
     // Passo di gioco: nessun parametro = start, solo scena = resume, scena + scelta =
     // avanzamento. Lo stato arriva dal client e torna nello snapshot (server stateless).
     // Scena inesistente → NotFoundException; scelta non valida → InvalidParametersException.
-    private static StorySnapshot Play(IStory story, string? sceneId, string? choiceId, Dictionary<string, object>? stats)
+    private StorySnapshot Play(IStory story, string? sceneId, string? choiceId, Dictionary<string, object>? stats)
     {
         var snapshot = Play(story, sceneId, choiceId, ToGameState(stats));
         return snapshot ?? throw new NotFoundException("scena");
@@ -77,7 +85,7 @@ public class StoryService
     // MOTORE NARRATIVO
     // ══════════════════════════════════════════════════════════════════
 
-    private static StorySnapshot? Play(IStory story, string? sceneId, string? choiceId, GameState state)
+    private StorySnapshot? Play(IStory story, string? sceneId, string? choiceId, GameState state)
     {
         if (sceneId is null)
             return Start(story);
@@ -88,19 +96,19 @@ public class StoryService
         return Resume(story, sceneId, state);
     }
 
-    private static StorySnapshot Start(IStory story)
+    private StorySnapshot Start(IStory story)
     {
         var freshState = new GameState(story.InitialState);
         return BuildSnapshot(story, story.StartSceneId, null, null, freshState);
     }
 
-    private static StorySnapshot? Resume(IStory story, string sceneId, GameState state)
+    private StorySnapshot? Resume(IStory story, string sceneId, GameState state)
     {
         if (!story.HasScene(sceneId)) return null;
         return BuildSnapshot(story, sceneId, null, null, state);
     }
 
-    private static StorySnapshot Choose(IStory story, string sceneId, string choiceId, GameState state)
+    private StorySnapshot Choose(IStory story, string sceneId, string choiceId, GameState state)
     {
         var scene = story.GetScene(sceneId, state);
         var choice = scene.Choices.FirstOrDefault(c => c.Id == choiceId && c.IsVisible)
@@ -110,7 +118,7 @@ public class StoryService
         return BuildSnapshot(story, choice.NextSceneId, consequence, choice.Text, state);
     }
 
-    private static StorySnapshot BuildSnapshot(
+    private StorySnapshot BuildSnapshot(
         IStory story, string sceneId,
         string? consequence, string? chosenChoiceText,
         GameState state)
@@ -126,7 +134,7 @@ public class StoryService
             SceneId: sceneId,
             SceneText: scene.Text,
             EndingTitle: scene.EndingTitle,
-            EndingImageId: scene.EndingImageId,
+            Image: _images.OfScene(story.Slug, sceneId),
             Choices: scene.Choices.Where(c => c.IsVisible).Select(c => new ChoiceSnapshot(c.Id, c.Text)).ToList(),
             IsEnding: scene.IsEnding,
             Consequences: consequence,

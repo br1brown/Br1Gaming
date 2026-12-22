@@ -1,0 +1,27 @@
+<div class="card shadow">
+    <ul class="row g-0 list-unstyled mb-0" [class]="colonne()">
+        @for (e of edifici(); track e.id) {
+        <li class="col position-relative">
+            <!-- Con la descrizione è una scheda: sotto il desktop edificio a sinistra e testo a destra. -->
+            <div class="row g-0 align-items-center">
+                <div [class]="e.descrizione ? 'col-4 col-lg-12' : 'col-12'">
+                    @if (e.immagine) {
+                    <img [appAsset]="e.immagine" [appAssetWidth]="640" [appAssetPriority]="subito()" alt="" width="800" height="1000" class="d-block w-100 h-auto">
+                    } @else if (e.copertina) {
+                    <div class="ratio" style="--bs-aspect-ratio: 125%">
+                        <img appImgFallback [src]="e.copertina" alt="" class="object-fit-cover" loading="lazy">
+                    </div>
+                    }
+                </div>
+                <div [class]="e.descrizione ? 'col-8 col-lg-12 px-2 px-sm-3 py-2 py-lg-3 text-lg-center' : 'col-12 px-1 py-3 text-center'">
+                    <!-- Il link copre tutto l'edificio: passandoci sopra si accende il pulsante. -->
+                    <h3 class="h6 mb-0"><a [appPage]="e.pageType" [appPageParams]="e.params ?? {}" class="btn btn-sm text-break stretched-link" [class]="'btn-' + colore()">{{ e.nome | translate }}</a></h3>
+                    @if (e.descrizione) {
+                    <p class="small text-break mt-2 mb-0">{{ e.descrizione | translate }}</p>
+                    }
+                </div>
+            </div>
+        </li>
+        }
+    </ul>
+</div>

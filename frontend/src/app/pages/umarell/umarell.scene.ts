@@ -1,117 +1,107 @@
+import { createDaylight, type Daylight } from '../../core/services/daylight';
 import type * as PhaserT from 'phaser';
-import { loadPhaser } from '../../core/services/phaser-loader';
+import { addSheet, hardwareWebGL, loadPhaser, loadSheet, type Sheet } from '../../core/services/phaser-loader';
+import { FOGLI } from './umarell.sprites';
+import type { VoiceGesture } from './umarell.voices';
 
 /**
- * UMARELL — la scena del cantiere, disegnata con Phaser (WebGL, con ripiego Canvas2D).
+ * UMARELL — la scena del cantiere: un palazzo che cresce, visto dal marciapiede accanto all'umarell.
  *
  * È solo grafica: la meccanica (note, zona gialla, combo, record) resta nel componente, che qui
  * chiama `hit`/`miss`/`complete`/`reset` quando il turno cambia. La scena non decide niente.
  *
- * Vista laterale in unità "mondo": il suolo è y = 0, in alto è negativo. L'edificio è centrato su
- * x = 0. La camera inquadra sempre il riquadro utile (edificio, gru, umarell) nello spazio fra le
- * fasce dell'HUD; cielo, città, terreno e transenne coprono tutto il resto, qualunque sia la
- * forma dello schermo.
+ * Le immagini nascono in Blender (`frontend/blender/`) e arrivano come fogli di fotogrammi, tutte prese
+ * dalla stessa camera: l'origine è l'orizzonte in mezzo, quindi si posano a (0, 0) e combaciano. Di
+ * disegnato qui restano il cielo, il braccio della gru, che gira davvero, e la bandiera.
+ * `project(x, y, h)` porta un punto del cantiere sullo schermo: +x va verso chi guarda a destra, +y verso
+ * chi guarda a sinistra, h in alto. Il palazzo sta sull'origine.
  */
 
-/** Il muro: 5 campate × 6 piani = 30 mattoni, uno per tamponamento. */
-export const WALL_COLS = 5;
-export const WALL_ROWS = 6;
-export const WALL_TOTAL = WALL_COLS * WALL_ROWS;
+/** Il palazzo: 5 piani, ognuno con 3 campate sulla facciata sinistra e 3 sulla destra. */
+const FLOORS = 5, BAYS = 3, PER_FLOOR = BAYS * 2;
+export const WALL_TOTAL = FLOORS * PER_FLOOR;
+
+export interface Insets { readonly top: number; readonly right: number; readonly bottom: number; readonly left: number }
 
 export interface UmarellSceneOptions {
-    /** URL di un asset per id di `mapping.json` (foto dell'umarell). */
+    /** URL di un asset per id di `mapping.json`. */
     assetUrl(id: string): string;
     /** Mattoni già posati alla creazione. */
     bricks: number;
+    /** Il turno è in corso: solo allora la giornata va avanti. */
+    playing(): boolean;
     reduceMotion: boolean;
 }
 
 export interface UmarellScene {
     resize(): void;
-    /** Riporta il muro a `bricks` mattoni, senza animazioni (nuovo turno). */
+    /** Riporta il palazzo a `bricks` mattoni, senza animazioni (nuovo turno). */
     reset(bricks: number): void;
     /** Colpo riuscito: posa i mattoni da `from` (incluso) a `to` (escluso). */
     hit(from: number, to: number, perfect: boolean): void;
-    /** Colpo mancato: il bancale ondeggia e l'umarell borbotta. */
+    /** Colpo mancato: il bancale ondeggia e l'umarell scuote la testa. */
     miss(): void;
-    /** Edificio finito: bandiera sul tetto, finestre accese, coriandoli. */
+    /** Gesto che accompagna la battuta, finché non ne arriva un altro; `null` = torna a guardare. */
+    act(gesture: VoiceGesture | null): void;
+    /** Palazzo finito: tetto, bandiera, finestre accese, coriandoli. */
     complete(): void;
+    /** Px CSS coperti dai pannelli su ogni lato: il cantiere si inquadra nello spazio che resta. */
+    setInsets(v: Insets): void;
+    /** Avvicina o allontana dall'umarell; la vista non si sposta altrove. */
+    zoomBy(factor: number): void;
     setReduceMotion(v: boolean): void;
     dispose(): void;
 }
 
-// ── geometria dell'edificio ────────────────────────────────────────────────
-const BAY_W = 60, COL_W = 8, PITCH_X = BAY_W + COL_W, FLOOR_H = 64, SLAB_H = 8, BAY_H = FLOOR_H - SLAB_H;
-const BLD_W = WALL_COLS * PITCH_X + COL_W, BLD_L = -BLD_W / 2, BLD_TOP = -WALL_ROWS * FLOOR_H - SLAB_H;
-const bayX = (c: number): number => BLD_L + c * PITCH_X + COL_W;
-const bayY = (r: number): number => -(r + 1) * FLOOR_H;
+// ── cantiere e camera (stesse misure di blender/umarell_cantiere.py e blender/terra.py) ──
+const STEP = 50, FACE = 75, FLOOR_H = 46, BASE_H = 1.6;
+const EYE = 46, DISTANCE = 440, FOCAL = 640, R2 = Math.SQRT2;
+interface Point { readonly x: number; readonly y: number }
+/** Quanti px misura lì un'unità del cantiere: più è vicino a chi guarda, più è grande. */
+const near = (x: number, y: number): number => FOCAL / (DISTANCE - (x + y) / R2);
+const project = (x: number, y: number, h: number): Point => { const k = near(x, y); return { x: (x - y) / R2 * k, y: (EYE - h) * k }; };
+const floorH = (f: number): number => f * FLOOR_H + BASE_H;
+
+/** Quanto dura la giornata di cantiere: un turno senza errori ne usa meno di metà. */
+const DAY_SECONDS = 150;
+
+interface Bay { readonly floor: number; readonly side: 's' | 'd'; readonly x: number; readonly y: number; readonly frame: string; readonly lit: string }
+/** Le 30 campate, piano per piano, da sinistra a destra come si vedono. */
+const BAY_LIST: readonly Bay[] = Array.from({ length: WALL_TOTAL }, (_, i) => {
+    const floor = Math.floor(i / PER_FLOOR), k = i % PER_FLOOR, side = k < BAYS ? 's' : 'd', j = k % BAYS;
+    const frame = `cantiere.muro.${i}`;
+    return {
+        floor, side, frame, lit: j === 1 && floor === 0 && side === 'd' ? frame : `${frame}.luce`,
+        x: side === 's' ? (j - 1) * STEP : FACE, y: side === 's' ? FACE : (1 - j) * STEP,
+    };
+});
 
 // ── gru ────────────────────────────────────────────────────────────────────
-const MAST_L = 244, MAST_R = 264, JIB_Y = -560, JIB_L = -250, CJIB_R = 400, APEX_Y = -612;
-const HOOK_PARK_X = 40, HOOK_PARK_Y = -470, HOOK_TOP = -520;
-/** Il bancale pende 26 unità sotto il bozzello ed è alto 28: aggancio → fondo = 54. */
-const PALLET_DROP = 26, PALLET_H = 28;
+const MAST = { x: 116, y: -116 }, JIB_H = 326, JIB_LEN = 285, CJIB_LEN = 84;
+const HOOK_HIGH = 292;
+/** Dal gancio al fondo del bancale. */
+const LOAD_DROP = 40;
+const STOCK = { x: 98, y: 92 };        // la catasta davanti allo spigolo: da lì il gancio prende i mattoni
 
 // ── inquadratura ───────────────────────────────────────────────────────────
-/** Riquadro che deve restare sempre visibile (umarell a sinistra, gru a destra, cima della gru). */
-const BOX = { l: -300, r: 300, t: -630, b: 160 };
-/** Fasce dell'HUD sopra e sotto (px CSS): il riquadro utile sta fra le due. */
-const PAD_TOP = 64, PAD_BOT = 112;
-const ZOOM_MAX = 1.3;
+/** Si sta accanto all'umarell: i lati e il fondo sono fissi, la cima sale col piano in costruzione. */
+const BOX = { l: -205, r: 242, b: 322 };
+const floorsFor = (n: number): number => Math.min(FLOORS, Math.floor(n / PER_FLOOR) + 1);
+const boxTop = (n: number): number => project(FACE, FACE, floorsFor(n) * FLOOR_H + 68).y;
+const ZOOM_FIT_MAX = 2.4, USER_ZOOM_MAX = 3;
 
-// ── umarell ────────────────────────────────────────────────────────────────
-const UMA_X = -238, UMA_FEET = 150, UMA_H = 190;
-
-// ── colori ─────────────────────────────────────────────────────────────────
-const SKY_KEYS: readonly { p: number; top: number; hor: number }[] = [
-    { p: 0, top: 0x5aa9dd, hor: 0xcfeaf4 },
-    { p: 0.6, top: 0x4b8fcb, hor: 0xf2e2b6 },
-    { p: 1, top: 0x3a4884, hor: 0xf3a066 },
-];
-const BRICK_TONES = [0xb5542f, 0xa84b2a, 0xc2613a, 0x9e4426, 0xb85a33];
+/** L'umarell sta sul marciapiede, a due passi da chi guarda. */
+const UMA = { x: -128, y: 306 }, UMA_TALL = 262;
+const LAMP = { x: 182, y: -90, h: 67 };
+/** Cielo di giorno e di sera, dall'alto all'orizzonte; `GROUND` continua il marciapiede sotto l'immagine. */
+const SKY_DAY = ['#4d9fdc', '#8ecbef', '#d9eff8'], SKY_EVENING = ['#3a2f73', '#c65b7c', '#ffb45e'], SKY_H = 720, GROUND = 0xd9d6cc;
+const SHEETS = ['uma.foglio.omino', 'uma.foglio.gesti', 'uma.foglio.cantiere', 'uma.foglio.muri', 'uma.citta', 'uma.luci', 'uma.sito'];
 const CONFETTI = [0xffc400, 0xe63946, 0x2a9d8f, 0x4cc9f0, 0xf4f1de, 0x7bd389];
-const YELLOW = 0xf2b705, YELLOW_DK = 0xc99400, STEEL = 0x8a9099, CONCRETE = 0xb3b7bd;
-
-function mulberry(seed: number): () => number {
-    let a = seed >>> 0;
-    return () => {
-        a = (a + 0x6d2b79f5) >>> 0;
-        let t = a;
-        t = Math.imul(t ^ (t >>> 15), t | 1);
-        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
-function mix(a: number, b: number, t: number): number {
-    const k = Math.max(0, Math.min(1, t));
-    const ch = (s: number): number => Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * k);
-    return (ch(16) << 16) | (ch(8) << 8) | ch(0);
-}
-function skyAt(p: number): { top: number; hor: number } {
-    for (let i = 1; i < SKY_KEYS.length; i++) {
-        const a = SKY_KEYS[i - 1], b = SKY_KEYS[i];
-        if (p <= b.p) {
-            const t = (p - a.p) / (b.p - a.p);
-            return { top: mix(a.top, b.top, t), hor: mix(a.hor, b.hor, t) };
-        }
-    }
-    const last = SKY_KEYS[SKY_KEYS.length - 1];
-    return { top: last.top, hor: last.hor };
-}
-
-/** Con un canvas già dato Phaser vuole il renderer esplicito. WebGL solo se accelerato in hardware:
- *  quello emulato in software (SwiftShader, llvmpipe) è molto più lento di Canvas2D (misurato su
- *  Burocrazia: 13 fps contro 60). Si prova su un canvas usa e getta. */
-function hardwareWebGL(): boolean {
-    const gl = document.createElement('canvas').getContext('webgl', { failIfMajorPerformanceCaveat: true });
-    if (!gl) return false;
-    const info = gl.getExtension('WEBGL_debug_renderer_info');
-    const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return !/swiftshader|llvmpipe|software|basic render/i.test(name);
-}
+const YELLOW = 0xf6bd16, YELLOW_DK = 0xc88f00, YELLOW_LT = 0xffd95a;
 
 type Gfx = PhaserT.GameObjects.Graphics;
+type Img = PhaserT.GameObjects.Image;
+type Spr = PhaserT.GameObjects.Sprite;
 
 export function createUmarellScene(canvas: HTMLCanvasElement, stage: HTMLElement, opts: UmarellSceneOptions): UmarellScene {
     let disposed = false;
@@ -122,43 +112,28 @@ export function createUmarellScene(canvas: HTMLCanvasElement, stage: HTMLElement
     // stato della scena (vale anche prima che Phaser sia pronto: create() lo applica)
     let bricks = Math.max(0, Math.min(WALL_TOTAL, opts.bricks));
     let finished = bricks >= WALL_TOTAL;
-    let pShown = bricks / WALL_TOTAL, pDrawn = -1;
+    let day = 0, pDrawn = -1;   // ora della giornata: 0 = pieno giorno, 1 = sera
 
-    // dimensioni
-    let W = 1, H = 1, dpr = 1, zoom = 1, viewT = BOX.t;
+    // vista: `fit` riempie lo spazio libero dai pannelli, `user` è ciò che ha fatto chi gioca
+    let W = 1, H = 1, dpr = 1, zoom = 1, scrollX = 0, scrollY = 0;
+    const inset = { top: 0, right: 0, bottom: 0, left: 0 };
+    let insetTarget: Insets = { ...inset };
+    let userZoom = 1, top = boxTop(opts.bricks);
     const fontFamily = getComputedStyle(stage).fontFamily || 'sans-serif';
 
     // oggetti
-    let gSky: Gfx, gSun: Gfx, gFar: Gfx, gNear: Gfx, gCrane: Gfx;
-    const clouds: { g: Gfx; x: number; y: number; v: number; s: number }[] = [];
-    const panels: Gfx[] = [];
-    let worker: PhaserT.GameObjects.Container, workerArm: Gfx;
-    let boom: PhaserT.GameObjects.Container, stick: PhaserT.GameObjects.Container;
+    const floors: Img[] = [], bays: Img[] = [], bars: Img[] = [];
+    let roof: Img, uma: Spr, worker: Spr, digger: Spr, glow: Img, lampPool: Img;
+    let cityLights: Img, evening: Img, daylight: Daylight | null = null;
+    const clouds: Img[] = [];
+    let load: Img, block: Img, gTarget: Gfx, gBoom: Gfx;
     let flag: PhaserT.GameObjects.Container, flagCloth: Gfx;
-    let uma: PhaserT.GameObjects.Image | null = null;
-    let bubble: PhaserT.GameObjects.Container, bubbleText: PhaserT.GameObjects.Text;
-    let beacon: Gfx;
-    let puff: PhaserT.GameObjects.Particles.ParticleEmitter;
-    let spark: PhaserT.GameObjects.Particles.ParticleEmitter;
+    let puff: PhaserT.GameObjects.Particles.ParticleEmitter, spark: PhaserT.GameObjects.Particles.ParticleEmitter;
     const confetti: PhaserT.GameObjects.Particles.ParticleEmitter[] = [];
-    const texts: PhaserT.GameObjects.Text[] = [];
 
-    // gru: stato animato (le tween lo muovono, il disegno lo legge a ogni frame)
-    const crane = { tx: HOOK_PARK_X, hy: HOOK_PARK_Y, load: 1 as 0 | 1, sway: 0 };
+    /** Gru: angolo del braccio, carrello lungo il braccio, altezza del gancio (le tween li muovono). */
+    const crane = { a: 0.35, r: 150, h: HOOK_HIGH, sway: 0, loaded: true };
     let clock = 0;
-
-    // skyline: generato una volta (seme fisso), ridisegnato al cambio di luce
-    type Tower = { x: number; w: number; h: number; win: number[] };
-    const far: Tower[] = [], near: Tower[] = [];
-    {
-        const rnd = mulberry(7);
-        for (let x = -2600; x < 2600;) { const w = 50 + rnd() * 80; far.push({ x, w, h: 140 + rnd() * 220, win: [] }); x += w + rnd() * 14; }
-        for (let x = -2600; x < 2600;) {
-            const w = 60 + rnd() * 70, h = 90 + rnd() * 150, win: number[] = [];
-            for (let i = 0; i < 40; i++) win.push(rnd());
-            near.push({ x, w, h, win }); x += w + 6 + rnd() * 30;
-        }
-    }
 
     // ── canvas e camera ────────────────────────────────────────────────────
     function setupCanvas(): void {
@@ -167,377 +142,275 @@ export function createUmarellScene(canvas: HTMLCanvasElement, stage: HTMLElement
         if (game?.isBooted) { game.scale.setZoom(1 / dpr); game.scale.resize(Math.round(W * dpr), Math.round(H * dpr)); }
         layout();
     }
+    /** Centro dello spazio libero dai pannelli, in px CSS, e zoom che ci fa stare tutto il cantiere. */
+    function freeArea(): { cx: number; cy: number; fit: number } {
+        const w = Math.max(120, W - inset.left - inset.right), h = Math.max(120, H - inset.top - inset.bottom);
+        return { cx: inset.left + w / 2, cy: inset.top + h / 2, fit: Math.min(ZOOM_FIT_MAX, w / (BOX.r - BOX.l), h / (BOX.b - top)) };
+    }
     function layout(): void {
-        const availH = Math.max(120, H - PAD_TOP - PAD_BOT);
-        zoom = Math.min(ZOOM_MAX, W / (BOX.r - BOX.l), availH / (BOX.b - BOX.t));
-        const cx = (BOX.l + BOX.r) / 2, cy = (BOX.t + BOX.b) / 2;
-        const left = cx - W / zoom / 2;
-        viewT = cy - (PAD_TOP + availH / 2) / zoom;
+        const { cx, cy, fit } = freeArea();
+        zoom = fit * userZoom;
+        // ingrandendo ci si avvicina a lui: non c'è altro da andare a vedere in giro per la città
+        const close = 1 - 1 / userZoom, x = (BOX.l + BOX.r) / 2, y = (top + BOX.b) / 2;
+        scrollX = x + (UMA.x - x) * close - cx / zoom;
+        scrollY = y + (UMA.y - UMA_TALL * 0.6 - y) * close - cy / zoom;
         if (!sc) return;
-        sc.cameras.main.setZoom(zoom * dpr).setScroll(left, viewT);
-        for (const t of texts) t.setResolution(zoom * dpr);
-        bubbleText?.setResolution(zoom * dpr);
-        pDrawn = -1;   // il cielo dipende dal bordo alto della vista
+        sc.cameras.main.setZoom(zoom * dpr).setScroll(scrollX, scrollY);
     }
 
-    // ── fondale: cielo, sole, città, nuvole ────────────────────────────────
-    function drawBackdrop(p: number): void {
-        const { top, hor } = skyAt(p);
-        gSky.clear();
-        const T = viewT - 40, bands = 72, span = -T;
-        for (let i = 0; i < bands; i++) {
-            const t = i / (bands - 1);
-            gSky.fillStyle(mix(top, hor, Math.pow(t, 1.6)), 1);
-            gSky.fillRect(-3000, T + span * i / bands, 6000, span / bands + 1);
-        }
-        gSky.fillStyle(top, 1).fillRect(-3000, T - 3000, 6000, 3000);
+    // ── luce del giorno ────────────────────────────────────────────────────
+    function drawLight(p: number): void {
+        if (!daylight) return;
+        const night = daylight.set(p);
+        glow.setAlpha(night); lampPool.setAlpha(night * 0.7); cityLights.setAlpha(night);
+        evening.setAlpha(Math.max(0, Math.min(1, (p - 0.3) / 0.6)));
+    }
 
-        // sole: sale a sinistra la mattina, scende a destra verso il tramonto
-        const sx = -560 + 1150 * p, sy = -540 + 470 * p * p;
-        const sunCol = mix(0xfff3c4, 0xffa45c, p);
-        gSun.clear();
-        gSun.fillStyle(sunCol, 0.12).fillCircle(sx, sy, 78);
-        gSun.fillStyle(sunCol, 0.22).fillCircle(sx, sy, 52);
-        gSun.fillStyle(sunCol, 1).fillCircle(sx, sy, 34);
+    // ── costruzione degli oggetti ──────────────────────────────────────────
+    const sheetOf = (frame: string): string => {
+        if (frame === 'citta' || frame === 'luci') return `uma.${frame}`;
+        if (frame === 'sito' || frame === 'fronte') return 'uma.sito';
+        if (frame.startsWith('cantiere.muro')) return 'uma.foglio.muri';
+        if (!frame.startsWith('uma.')) return 'uma.foglio.cantiere';
+        return /^uma\.(fermo|critica|perfetta|sbaglio)/.test(frame) ? 'uma.foglio.omino' : 'uma.foglio.gesti';
+    };
+    const scaleOf = (frame: string): number => 1 / FOGLI[sheetOf(frame)][frame][6];
+    function img(frame: string, x: number, y: number, depth: number): Img {
+        return sc!.add.image(x, y, sheetOf(frame), frame).setScale(scaleOf(frame)).setDepth(depth);
+    }
+    function sprite(frame: string, x: number, y: number, depth: number): Spr {
+        return sc!.add.sprite(x, y, sheetOf(frame), frame).setScale(scaleOf(frame)).setDepth(depth);
+    }
+    function makeAnims(scene: PhaserT.Scene): void {
+        const add = (key: string, n: number, frameRate: number, repeat: number): void => {
+            scene.anims.create({ key, frameRate, repeat, frames: Array.from({ length: n }, (_, i) => ({ key: sheetOf(key), frame: `${key}.${i}` })) });
+        };
+        add('uma.fermo', 10, 5, -1); add('uma.critica', 10, 11, 0); add('uma.perfetta', 10, 11, 0);
+        add('uma.sbaglio', 10, 9, 0); add('uma.applauso', 6, 10, -1);
+        // gesti delle battute: girano finché la voce non finisce
+        for (const key of ['uma.ricordo', 'uma.polvere', 'uma.rumore', 'uma.furia']) add(key, 6, 8, -1);
+        scene.anims.create({ key: 'uma.indica', frameRate: 7, repeat: -1, frames: [2, 3, 4, 5].map(i => ({ key: sheetOf('uma.critica'), frame: `uma.critica.${i}` })) });
+        add('operaio.s', 8, 10, -1); add('operaio.d', 8, 10, -1); add('cantiere.escavatore', 10, 5, -1);
+    }
+    /** Profondità di un piano: quelli bassi stanno davanti. */
+    const floorDepth = (f: number): number => 10 + (FLOORS - f) * 2;
 
-        // città lontana: sagome nel colore dell'orizzonte (prospettiva aerea)
-        const farCol = mix(hor, 0x5d6f86, 0.42);
-        gFar.clear().fillStyle(farCol, 1);
-        for (const b of far) gFar.fillRect(b.x, -b.h, b.w, b.h);
-        // città vicina: più scura, finestre che si accendono verso sera
-        const nearCol = mix(hor, 0x3f4d61, 0.72), winCol = mix(nearCol, 0xffffff, 0.12), litCol = 0xffd27a;
-        gNear.clear();
-        for (const b of near) {
-            gNear.fillStyle(nearCol, 1).fillRect(b.x, -b.h, b.w, b.h);
-            let k = 0;
-            for (let y = -b.h + 10; y < -16; y += 16) {
-                for (let x = b.x + 8; x < b.x + b.w - 12; x += 14) {
-                    const r = b.win[k++ % b.win.length];
-                    const lit = r < (p - 0.62) * 1.4;
-                    gNear.fillStyle(lit ? litCol : winCol, lit ? 0.95 : 0.5).fillRect(x, y, 6, 8);
-                }
+    /** Cielo a sfumatura, la sua sera (spenta di giorno), qualche nuvola e la terra oltre il bordo dell'immagine. */
+    function makeSky(scene: PhaserT.Scene): void {
+        const paint = (key: string, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void): void => {
+            const t = scene.textures.createCanvas(key, w, h);
+            if (!t) return;
+            draw(t.getContext()); t.refresh();
+        };
+        const sky = (key: string, colors: readonly string[], depth: number): Img => {
+            paint(key, 4, 256, c => {
+                const g = c.createLinearGradient(0, 0, 0, 256);
+                colors.forEach((col, i) => g.addColorStop(i / (colors.length - 1), col));
+                c.fillStyle = g; c.fillRect(0, 0, 4, 256);
+            });
+            scene.add.rectangle(0, -SKY_H + 2, 40000, 20000, parseInt(colors[0].slice(1), 16)).setOrigin(0.5, 1).setDepth(depth - 0.05).setVisible(key === 'uma.giorno');
+            return scene.add.image(0, 2, key).setOrigin(0.5, 1).setDisplaySize(40000, SKY_H).setDepth(depth);
+        };
+        sky('uma.giorno', SKY_DAY, -3);
+        evening = sky('uma.sera', SKY_EVENING, -1).setAlpha(0);
+        scene.add.rectangle(0, 0, 40000, 20000, GROUND).setOrigin(0.5, 0).setDepth(-0.5);
+        paint('uma.nuvola', 256, 96, c => {
+            for (const [x, y, r] of [[70, 62, 30], [112, 46, 40], [160, 54, 34], [198, 66, 24]]) {
+                const g = c.createRadialGradient(x, y, r * 0.3, x, y, r);
+                g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+                c.fillStyle = g; c.fillRect(0, 0, 256, 96);
             }
-        }
-        const cloudCol = mix(0xffffff, 0xffd2b8, Math.max(0, p - 0.5) * 2);
-        for (const c of clouds) drawCloud(c.g, c.s, cloudCol);
-    }
-    function drawCloud(g: Gfx, s: number, col: number): void {
-        g.clear().fillStyle(col, 0.92);
-        g.fillCircle(0, 0, 18 * s).fillCircle(22 * s, -10 * s, 24 * s).fillCircle(48 * s, -2 * s, 19 * s).fillCircle(66 * s, 4 * s, 13 * s);
-        g.fillRect(-4 * s, 0, 74 * s, 17 * s);
-    }
-
-    // ── terreno, transenne, marciapiede ────────────────────────────────────
-    function drawGround(g: Gfx): void {
-        g.fillStyle(0xa27a4f, 1).fillRect(-3000, 0, 6000, 62);
-        g.fillStyle(0x8f6a43, 1).fillRect(-3000, 0, 6000, 6);
-        const rnd = mulberry(3);
-        for (let i = 0; i < 260; i++) {
-            g.fillStyle(rnd() < 0.5 ? 0x8a6540 : 0xb48a5c, 1).fillRect(-2600 + rnd() * 5200, 8 + rnd() * 48, 3 + rnd() * 6, 2);
-        }
-        // marciapiede: cordolo e lastre
-        g.fillStyle(0xd8d4cb, 1).fillRect(-3000, 62, 6000, 7);
-        g.fillStyle(0xbab5ab, 1).fillRect(-3000, 69, 6000, 3000);
-        g.lineStyle(1.5, 0xa9a399, 1);
-        for (let x = -3000; x < 3000; x += 46) g.lineBetween(x, 69, x - 26, 260);
-        g.lineBetween(-3000, 120, 3000, 120);
-        // bancali di mattoni vicino alla gru (da lì il gancio li prende)
-        for (let i = 0; i < 3; i++) drawPallet(g, 300 + i * 50, -2 - (i === 1 ? 28 : 0), false);
-        drawPallet(g, 325, -30, false);
-    }
-    function drawBarriers(g: Gfx): void {
-        for (let x = -3000, i = 0; x < 3000; x += 58, i++) {
-            const col = i % 2 ? 0xf3f1ec : 0xd8362c;
-            g.fillStyle(col, 1).fillPoints([
-                { x: x + 6, y: 30 }, { x: x + 50, y: 30 }, { x: x + 56, y: 50 }, { x: x + 56, y: 66 }, { x, y: 66 }, { x, y: 50 },
-            ], true);
-            g.fillStyle(0x000000, 0.12).fillRect(x, 58, 56, 8);
-            g.fillStyle(0xffffff, i % 2 ? 0 : 0.18).fillRect(x + 8, 33, 40, 3);
-        }
-    }
-
-    // ── edificio ───────────────────────────────────────────────────────────
-    function drawFrame(g: Gfx): void {
-        // campate vuote: l'interno in ombra, con il solaio di sopra che proietta
-        for (let r = 0; r < WALL_ROWS; r++) {
-            for (let c = 0; c < WALL_COLS; c++) {
-                g.fillStyle(0x4f5866, 1).fillRect(bayX(c), bayY(r), BAY_W, BAY_H);
-                g.fillStyle(0x3d4552, 1).fillRect(bayX(c), bayY(r), BAY_W, 10);
-                g.fillStyle(0x5e6877, 1).fillRect(bayX(c), bayY(r) + BAY_H - 6, BAY_W, 6);
-            }
-        }
-        for (let i = 0; i <= WALL_COLS; i++) {
-            const x = BLD_L + i * PITCH_X;
-            g.fillStyle(CONCRETE, 1).fillRect(x, BLD_TOP, COL_W, -BLD_TOP);
-            g.fillStyle(0x969ba2, 1).fillRect(x + COL_W - 2, BLD_TOP, 2, -BLD_TOP);
-            g.lineStyle(2, 0x6b4a3a, 1).lineBetween(x + 2, BLD_TOP, x + 2, BLD_TOP - 22).lineBetween(x + 6, BLD_TOP, x + 6, BLD_TOP - 16);
-        }
-        for (let k = 0; k <= WALL_ROWS; k++) {
-            const y = -k * FLOOR_H - SLAB_H;
-            g.fillStyle(0xc3c7cc, 1).fillRect(BLD_L - 6, y, BLD_W + 12, SLAB_H);
-            g.fillStyle(0x9da2a9, 1).fillRect(BLD_L - 6, y + SLAB_H - 2, BLD_W + 12, 2);
-        }
-    }
-    /** Un tamponamento in mattoni, disegnato in coordinate locali (0,0 = angolo in alto a sinistra
-     *  della campata). Le campate 1 e 3 dei piani alti hanno una finestra, quella centrale del piano
-     *  terra il portone. `lit`: a lavoro finito le finestre si accendono. */
-    function drawPanel(g: Gfx, i: number, lit: boolean): void {
-        const r = Math.floor(i / WALL_COLS), c = i % WALL_COLS, rnd = mulberry(100 + i);
-        g.clear();
-        g.fillStyle(0xd9c8ad, 1).fillRect(0, 0, BAY_W, BAY_H);
-        for (let row = 0, y = 0; y < BAY_H; row++, y += 7) {
-            for (let x = row % 2 ? -7 : 0; x < BAY_W; x += 15) {
-                const x0 = Math.max(0, x), x1 = Math.min(BAY_W, x + 14);
-                g.fillStyle(BRICK_TONES[Math.floor(rnd() * BRICK_TONES.length)], 1).fillRect(x0, y, x1 - x0, Math.min(6, BAY_H - y));
-            }
-        }
-        g.fillStyle(0x000000, 0.18).fillRect(0, 0, BAY_W, 3);
-        if (r === 0 && c === 2) {
-            g.fillStyle(0xe9e4da, 1).fillRect(16, 10, 28, BAY_H - 10);
-            g.fillStyle(lit ? 0x8a5a2b : 0x5a3b26, 1).fillRect(19, 13, 22, BAY_H - 13);
-            g.fillStyle(0xd9b35a, 1).fillRect(36, 34, 2, 4);
-        } else if (r > 0 && (c === 1 || c === 3)) {
-            g.fillStyle(0xeeeae2, 1).fillRect(15, 11, 30, 32);
-            g.fillStyle(lit ? 0xffd27a : 0x86b6d3, 1).fillRect(18, 14, 24, 26);
-            if (!lit) g.fillStyle(0xffffff, 0.35).fillTriangle(18, 14, 30, 14, 18, 28);
-            g.fillStyle(0xeeeae2, 1).fillRect(29, 14, 2, 26);
-            g.fillStyle(0xcfcac0, 1).fillRect(13, 43, 34, 4);
-        }
-    }
-    function drawScaffold(g: Gfx): void {
-        const x0 = BLD_L - 34, x1 = BLD_L - 12, top = BLD_TOP - 20;
-        g.lineStyle(3, STEEL, 1).lineBetween(x0, 0, x0, top).lineBetween(x1, 0, x1, top);
-        g.lineStyle(1.5, 0x737a83, 1);
-        for (let k = 0; k < WALL_ROWS; k++) {
-            const y = -k * FLOOR_H;
-            if (k % 2) g.lineBetween(x0, y, x1, y - FLOOR_H); else g.lineBetween(x1, y, x0, y - FLOOR_H);
-        }
-        for (let k = 0; k <= WALL_ROWS; k++) {
-            const y = -k * FLOOR_H - SLAB_H;
-            g.fillStyle(0xc49a5c, 1).fillRect(x0 - 4, y - 4, x1 - x0 + 8, 5);
-            g.fillStyle(0x9c7642, 1).fillRect(x0 - 4, y, x1 - x0 + 8, 2);
-            g.lineStyle(1.5, STEEL, 1).lineBetween(x0, y - 22, x1, y - 22);
-        }
-    }
-    function makeWorker(scene: PhaserT.Scene): void {
-        const body = scene.add.graphics();
-        body.fillStyle(0x2f4a7a, 1).fillRect(-6, -16, 5, 16).fillRect(1, -16, 5, 16);   // gambe
-        body.fillStyle(0x2a2a2a, 1).fillRect(-7, -2, 7, 3).fillRect(1, -2, 7, 3);       // scarpe
-        body.fillStyle(0xff7a1a, 1).fillRect(-8, -32, 16, 17);                          // gilet
-        body.fillStyle(0xe8e8e8, 1).fillRect(-8, -24, 16, 2);
-        body.fillStyle(0xe8b48a, 1).fillCircle(0, -38, 6);                              // testa
-        body.fillStyle(0xffcc00, 1).fillRect(-7, -45, 14, 5).fillRect(-8, -41, 17, 2);  // casco
-        workerArm = scene.add.graphics();
-        workerArm.fillStyle(0xff7a1a, 1).fillRect(-2, 0, 5, 12);
-        workerArm.fillStyle(0xe8b48a, 1).fillRect(-2, 12, 5, 4);
-        workerArm.fillStyle(0x555555, 1).fillRect(-3, 15, 8, 3);                        // cazzuola
-        workerArm.setPosition(6, -30);
-        worker = scene.add.container(BLD_L - 23, 0, [body, workerArm]).setDepth(9);
-    }
-    function workerRowY(n: number): number {
-        const r = Math.min(WALL_ROWS - 1, Math.floor(n / WALL_COLS));
-        return -r * FLOOR_H - SLAB_H - 4;
-    }
-
-    // ── gru ────────────────────────────────────────────────────────────────
-    function lattice(g: Gfx, x0: number, y0: number, x1: number, y1: number, step: number, vertical: boolean): void {
-        g.lineStyle(1.5, YELLOW_DK, 1);
-        if (vertical) {
-            for (let y = y0, i = 0; y > y1; y -= step, i++) g.lineBetween(i % 2 ? x0 : x1, y, i % 2 ? x1 : x0, Math.max(y1, y - step));
-        } else {
-            for (let x = x0, i = 0; x < x1; x += step, i++) g.lineBetween(x, i % 2 ? y0 : y1, Math.min(x1, x + step), i % 2 ? y1 : y0);
-        }
-    }
-    function drawCraneStatic(g: Gfx): void {
-        g.fillStyle(0x8d8f93, 1).fillRect(MAST_L - 18, -12, MAST_R - MAST_L + 36, 14);
-        lattice(g, MAST_L, 0, MAST_R, JIB_Y, 20, true);
-        g.lineStyle(3, YELLOW, 1).lineBetween(MAST_L, 0, MAST_L, JIB_Y).lineBetween(MAST_R, 0, MAST_R, JIB_Y);
-        // braccio e controbraccio
-        lattice(g, JIB_L, JIB_Y, MAST_L, JIB_Y + 14, 18, false);
-        g.lineStyle(3, YELLOW, 1).lineBetween(JIB_L, JIB_Y, MAST_R, JIB_Y).lineBetween(JIB_L + 6, JIB_Y + 14, MAST_L, JIB_Y + 14);
-        g.fillStyle(YELLOW, 1).fillRect(MAST_R, JIB_Y, CJIB_R - MAST_R, 9);
-        g.fillStyle(0x9b9ea3, 1).fillRect(CJIB_R - 46, JIB_Y + 9, 20, 28).fillRect(CJIB_R - 24, JIB_Y + 9, 20, 28);
-        g.lineStyle(1, 0x7c7f84, 1).strokeRect(CJIB_R - 46, JIB_Y + 9, 20, 28).strokeRect(CJIB_R - 24, JIB_Y + 9, 20, 28);
-        // punta e tiranti
-        const ax = (MAST_L + MAST_R) / 2;
-        g.fillStyle(YELLOW, 1).fillTriangle(MAST_L, JIB_Y, MAST_R, JIB_Y, ax, APEX_Y);
-        g.lineStyle(1.5, 0x4a4a4a, 1).lineBetween(ax, APEX_Y, JIB_L + 90, JIB_Y).lineBetween(ax, APEX_Y, CJIB_R - 10, JIB_Y);
-        // cabina
-        g.fillStyle(YELLOW, 1).fillRect(MAST_R, JIB_Y + 10, 26, 24);
-        g.fillStyle(0x8cc2de, 1).fillRect(MAST_R + 4, JIB_Y + 14, 18, 11);
-        g.fillStyle(YELLOW_DK, 1).fillRect(MAST_R, JIB_Y + 31, 26, 3);
-    }
-    /** Bancale di mattoni: `x` è il centro, `y` il fondo. */
-    function drawPallet(g: Gfx, x: number, y: number, slung: boolean): void {
-        const l = x - 22;
-        g.fillStyle(0x9c7642, 1).fillRect(l, y - 5, 44, 5);
-        g.fillStyle(0x6e5230, 1).fillRect(l + 2, y - 2, 6, 2).fillRect(l + 19, y - 2, 6, 2).fillRect(l + 36, y - 2, 6, 2);
-        for (let row = 0; row < 3; row++) {
-            for (let k = 0; k < 3; k++) {
-                g.fillStyle(BRICK_TONES[(row * 3 + k) % BRICK_TONES.length], 1).fillRect(l + 2 + k * 13 + (row % 2 ? 0 : 1), y - 13 - row * 8, 12, 7);
-            }
-        }
-        if (slung) g.lineStyle(1, 0x333333, 0.8).lineBetween(l + 2, y - PALLET_H, l + 42, y - PALLET_H);
-    }
-    function drawCraneDynamic(): void {
-        const g = gCrane, { tx, hy, load } = crane;
-        const swing = crane.sway * Math.sin(clock * 7) + (reduceMotion ? 0 : Math.sin(clock * 1.3) * 1.2);
-        g.clear();
-        g.fillStyle(0x333333, 1).fillRect(tx - 11, JIB_Y + 14, 22, 7);
-        g.fillStyle(0x222222, 1).fillCircle(tx - 6, JIB_Y + 14, 3).fillCircle(tx + 6, JIB_Y + 14, 3);
-        const hx = tx + swing * 0.5;
-        g.lineStyle(1.5, 0x2b2b2b, 1).lineBetween(tx - 3, JIB_Y + 21, hx - 3, hy).lineBetween(tx + 3, JIB_Y + 21, hx + 3, hy);
-        g.fillStyle(YELLOW, 1).fillRect(hx - 8, hy, 16, 11);
-        g.fillStyle(0x333333, 1).fillRect(hx - 8, hy + 8, 16, 3);
-        g.lineStyle(2.5, 0x3a3a3a, 1).lineBetween(hx, hy + 11, hx, hy + 18);
-        g.beginPath().arc(hx - 3, hy + 18, 3, 0, Math.PI, false).strokePath();
-        if (load) {
-            const px = hx + swing, bottom = hy + PALLET_DROP + PALLET_H;
-            g.lineStyle(1, 0x3a3a3a, 1).lineBetween(hx, hy + 20, px - 20, bottom - PALLET_H).lineBetween(hx, hy + 20, px + 20, bottom - PALLET_H);
-            drawPallet(g, px, bottom, true);
-        }
-    }
-    /** Dove aspetta il gancio prima del colpo `n`: col bancale sopra la campata da riempire. */
-    function hoverFor(n: number): { tx: number; hy: number } {
-        if (n >= WALL_TOTAL) return { tx: HOOK_PARK_X, hy: HOOK_PARK_Y };
-        const r = Math.floor(n / WALL_COLS), c = n % WALL_COLS;
-        return { tx: bayX(c) + BAY_W / 2, hy: bayY(r) - PALLET_DROP - PALLET_H - 26 };
-    }
-    function dropFor(n: number): number {
-        return bayY(Math.floor(n / WALL_COLS)) + BAY_H - PALLET_DROP - PALLET_H - 2;
-    }
-
-    // ── decori: escavatore, bagno chimico ──────────────────────────────────
-    function makeExcavator(scene: PhaserT.Scene): void {
-        const x = -560;
-        const base = scene.add.graphics().setDepth(5);
-        base.fillStyle(0x7a5a38, 1).fillPoints([{ x: x - 150, y: 0 }, { x: x - 110, y: -46 }, { x: x - 70, y: -58 }, { x: x - 30, y: -30 }, { x: x - 10, y: 0 }], true);
-        base.fillStyle(0x2f2f2f, 1).fillRoundedRect(x - 6, -22, 120, 22, 11);
-        base.fillStyle(0x4a4a4a, 1);
-        for (let i = 0; i < 6; i++) base.fillCircle(x + 10 + i * 20, -11, 6);
-        base.fillStyle(0xf28c00, 1).fillRect(x + 4, -60, 96, 38);
-        base.fillStyle(0xc96f00, 1).fillRect(x + 4, -30, 96, 8);
-        base.fillStyle(0xf28c00, 1).fillRect(x + 56, -96, 40, 38);
-        base.fillStyle(0x8cc2de, 1).fillRect(x + 62, -90, 28, 20);
-        base.fillStyle(0x333333, 1).fillRect(x + 10, -72, 6, 14);
-        const bucket = scene.add.graphics();
-        bucket.fillStyle(0x3b3b3b, 1).fillPoints([{ x: -6, y: 0 }, { x: 22, y: 6 }, { x: 18, y: 30 }, { x: -2, y: 26 }], true);
-        bucket.fillStyle(0x222222, 1).fillRect(-2, 26, 4, 4).fillRect(6, 28, 4, 4).fillRect(14, 30, 4, 4);
-        const stickG = scene.add.graphics();
-        stickG.fillStyle(0xe07f00, 1).fillRect(-6, 0, 12, 78);
-        bucket.setPosition(0, 78);
-        stick = scene.add.container(-84, -10, [stickG, bucket]);
-        const boomG = scene.add.graphics();
-        boomG.fillStyle(0xf28c00, 1).fillPoints([{ x: 0, y: -8 }, { x: -50, y: -46 }, { x: -92, y: -18 }, { x: -86, y: -4 }, { x: -50, y: -30 }, { x: 0, y: 8 }], true);
-        boom = scene.add.container(x + 20, -56, [boomG, stick]).setDepth(5);
-        if (!reduceMotion) animateExcavator(scene);
-    }
-    function animateExcavator(scene: PhaserT.Scene): void {
-        scene.tweens.add({ targets: boom, rotation: { from: 0, to: 0.22 }, duration: 2600, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
-        scene.tweens.add({ targets: stick, rotation: { from: 0.1, to: -0.35 }, duration: 2600, yoyo: true, repeat: -1, ease: 'Sine.inOut', delay: 400 });
-    }
-    function drawToilet(g: Gfx): void {
-        const x = 470;
-        g.fillStyle(0x2c6fb7, 1).fillRect(x, -92, 46, 92);
-        g.fillStyle(0x245d9a, 1).fillRect(x + 40, -92, 6, 92);
-        g.fillStyle(0x3d86d4, 1).fillRect(x - 2, -100, 50, 10);
-        g.fillStyle(0xf2f2f2, 1).fillRect(x + 8, -76, 22, 6);
-        g.fillStyle(0x1d4b7d, 1).fillRect(x + 32, -50, 4, 10);
-    }
-
-    // ── umarell e fumetto ──────────────────────────────────────────────────
-    function makeBubble(scene: PhaserT.Scene): void {
-        const g = scene.add.graphics();
-        g.fillStyle(0xffffff, 1).fillRoundedRect(-30, -26, 60, 40, 14);
-        g.fillTriangle(-14, 12, -2, 12, -22, 28);
-        g.lineStyle(2, 0x333333, 1).strokeRoundedRect(-30, -26, 60, 40, 14);
-        bubbleText = scene.add.text(0, -7, '!', { fontFamily, fontSize: '26px', fontStyle: 'bold', color: '#222' }).setOrigin(0.5);
-        bubbleText.setResolution(zoom * dpr);
-        bubble = scene.add.container(UMA_X + 52, UMA_FEET - UMA_H - 6, [g, bubbleText]).setDepth(14).setVisible(false);
-    }
-    function say(text: string, color: string): void {
-        if (!sc) return;
-        bubbleText.setText(text).setColor(color);
-        sc.tweens.killTweensOf(bubble);
-        bubble.setVisible(true).setAlpha(1).setScale(reduceMotion ? 1 : 0.4);
-        if (!reduceMotion) sc.tweens.add({ targets: bubble, scale: 1, duration: 220, ease: 'Back.out' });
-        sc.tweens.add({ targets: bubble, alpha: 0, delay: 1500, duration: 260, onComplete: () => bubble.setVisible(false) });
-        if (uma && !reduceMotion) {
-            sc.tweens.killTweensOf(uma);
-            uma.setRotation(0);
-            sc.tweens.add({ targets: uma, rotation: 0.06, duration: 160, yoyo: true, ease: 'Sine.out' });
-        }
-    }
-    function floatText(x: number, y: number, text: string, color: string): void {
-        if (!sc) return;
-        const t = sc.add.text(x, y, text, { fontFamily, fontSize: '24px', fontStyle: 'bold', color, stroke: '#2b1a0e', strokeThickness: 5 })
-            .setOrigin(0.5).setDepth(16).setResolution(zoom * dpr);
-        texts.push(t);
-        sc.tweens.add({
-            targets: t, y: y - (reduceMotion ? 0 : 40), alpha: 0, duration: 1000, delay: 250, ease: 'Sine.out',
-            onComplete: () => { texts.splice(texts.indexOf(t), 1); t.destroy(); },
         });
-    }
-
-    // ── muro: stato e animazioni ───────────────────────────────────────────
-    function showPanels(n: number): void {
-        panels.forEach((p, i) => {
-            sc?.tweens.killTweensOf(p);
-            p.setVisible(i < n).setAlpha(1).setScale(1).setPosition(bayX(i % WALL_COLS), bayY(Math.floor(i / WALL_COLS)));
-        });
-    }
-    function placePanel(i: number, perfect: boolean): void {
-        const p = panels[i];
-        if (!p || !sc) return;
-        const x = bayX(i % WALL_COLS), y = bayY(Math.floor(i / WALL_COLS));
-        p.setVisible(true).setPosition(x, y);
-        if (!reduceMotion) {
-            p.setAlpha(0).setScale(1, 0.85).setPosition(x, y + BAY_H * 0.15);
-            sc.tweens.add({ targets: p, alpha: 1, scaleY: 1, y, duration: 180, ease: 'Quad.out' });
-            puff.explode(10, x + BAY_W / 2, y + BAY_H);
-            if (perfect) spark.explode(14, x + BAY_W / 2, y + BAY_H / 2);
+        for (const [x, y, k] of [[-900, -330, 1.1], [-330, -400, 0.9], [-120, -250, 0.6], [420, -340, 1.2], [900, -270, 0.8]]) {
+            clouds.push(scene.add.image(x, y, 'uma.nuvola').setScale(k * 1.3, k).setAlpha(0.85).setDepth(-2));
         }
     }
-    function settleWorker(n: number): void {
+    /** L'umarell fa un gesto e torna a guardare (o ad applaudire, a palazzo finito). */
+    function gesture(key: string): void {
         if (!sc) return;
-        const y = workerRowY(n);
-        if (reduceMotion) { worker.setY(y); return; }
-        if (Math.abs(worker.y - y) > 1) sc.tweens.add({ targets: worker, y, duration: 700, ease: 'Sine.inOut' });
+        if (reduceMotion) { uma.stop(); uma.setFrame(key === 'uma.sbaglio' ? 'uma.sbaglio.4' : key === 'uma.fermo' ? 'uma.fermo.0' : key === 'uma.indica' ? 'uma.critica.3' : `${key}.3`); return; }
+        uma.play(key);
     }
+
+    // ── gru: il braccio è disegnato qui perché gira davvero ────────────────
+    /** Dal braccio al cantiere: `u` lungo il braccio, `v` di lato. */
+    function craneGround(u: number, v: number): Point {
+        const c = Math.cos(crane.a), s = Math.sin(crane.a);
+        return { x: MAST.x + u * c - v * s, y: MAST.y + u * s + v * c };
+    }
+    /** Punto della gru sullo schermo, a quota `h`. */
+    function cranePoint(u: number, v: number, h: number): Point {
+        const p = craneGround(u, v);
+        return project(p.x, p.y, h);
+    }
+    /** Scatola orientata come il braccio, sopra la testa di chi guarda: le facce rivolte a lui e il fondo. */
+    function craneBox(g: Gfx, u0: number, u1: number, v0: number, v1: number, h0: number, h1: number, light: number, side: number, under: number): void {
+        const c = Math.cos(crane.a), s = Math.sin(crane.a), eye = DISTANCE / R2;
+        const faces: [number, number, number, number, number, number][] = [
+            [u1, v0, u1, v1, c, s], [u0, v1, u0, v0, -c, -s], [u1, v1, u0, v1, -s, c], [u0, v0, u1, v0, s, -c],
+        ];
+        g.fillStyle(under, 1).fillPoints([cranePoint(u0, v0, h0), cranePoint(u1, v0, h0), cranePoint(u1, v1, h0), cranePoint(u0, v1, h0)], true);
+        for (const [ua, va, ub, vb, nx, ny] of faces) {
+            const p = craneGround(ua, va);
+            if ((eye - p.x) * nx + (eye - p.y) * ny <= 0) continue;
+            g.fillStyle(nx > ny ? side : light, 1).fillPoints([cranePoint(ua, va, h0), cranePoint(ub, vb, h0), cranePoint(ub, vb, h1), cranePoint(ua, va, h1)], true);
+        }
+    }
+    /** Sotto il pixel e mezzo una linea si spezza: a scena piccola lo spessore non scende oltre. */
+    const hair = (w: number): number => Math.max(w, 1.5 / (zoom * dpr));
+    function craneLine(g: Gfx, w: number, color: number, u0: number, v0: number, h0: number, u1: number, v1: number, h1: number): void {
+        const a = cranePoint(u0, v0, h0), b = cranePoint(u1, v1, h1);
+        const m = craneGround((u0 + u1) / 2, 0);
+        g.lineStyle(hair(w * near(m.x, m.y)), color, 1).lineBetween(a.x, a.y, b.x, b.y);
+    }
+    function drawBoom(): void {
+        const g = gBoom, B = JIB_H, T = JIB_H + 15, V = 7;
+        g.clear();
+        const counterweight = (): void => craneBox(g, -CJIB_LEN, -CJIB_LEN + 26, -11, 11, B - 22, B + 4, 0xb9bec6, 0x8f959e, 0xa4aab3);
+        const behind = Math.cos(crane.a) + Math.sin(crane.a) > 0;      // il controbraccio va via da chi guarda
+        const counter = (): void => {
+            craneBox(g, -CJIB_LEN, 0, -6, 6, B, B + 4, YELLOW_LT, YELLOW, YELLOW_DK);
+            counterweight();
+        };
+        const jib = (): void => {
+            const n = 18, du = JIB_LEN / n;
+            craneLine(g, 2.4, YELLOW_DK, 6, -V, B, JIB_LEN, -V, B);
+            for (let i = 0; i < n; i++) {
+                const u = i * du;
+                craneLine(g, 1.1, YELLOW_DK, u, -V, B, u + du / 2, 0, T); craneLine(g, 1.1, YELLOW_DK, u + du / 2, 0, T, u + du, -V, B);
+                craneLine(g, 1.1, YELLOW_DK, u, -V, B, u, V, B);
+            }
+            for (let i = 0; i < n; i++) {
+                const u = i * du;
+                craneLine(g, 1.3, YELLOW, u, V, B, u + du / 2, 0, T); craneLine(g, 1.3, YELLOW, u + du / 2, 0, T, u + du, V, B);
+            }
+            craneLine(g, 2.6, YELLOW, 6, V, B, JIB_LEN, V, B);
+            craneLine(g, 2.6, YELLOW_LT, 6, 0, T, JIB_LEN - du / 2, 0, T);
+        };
+        const head = (): void => {
+            for (const [u, v] of [[-7, -7], [7, -7], [-7, 7], [7, 7]]) craneLine(g, 2, YELLOW, u, v, B, 0, 0, B + 50);
+            craneLine(g, 1.2, 0x4a4f57, 0, 0, B + 50, JIB_LEN * 0.62, 0, T); craneLine(g, 1.2, 0x4a4f57, 0, 0, B + 50, -CJIB_LEN + 14, 0, B + 4);
+            craneBox(g, 4, 22, 8, 22, B - 20, B, 0xffffff, 0x6fb4d8, 0x8fcbe8);      // cabina
+        };
+        if (behind) { counter(); head(); jib(); } else { jib(); head(); counter(); }
+        if (day > 0.55 && Math.sin(clock * 4) > 0) {
+            const t = cranePoint(0, 0, B + 52);
+            g.fillStyle(0xff3b30, 1).fillCircle(t.x, t.y, 4).fillStyle(0xff3b30, 0.25).fillCircle(t.x, t.y, 9);
+        }
+        // carrello, funi, gancio, carico
+        craneBox(g, crane.r - 9, crane.r + 9, -8, 8, B - 7, B - 1, 0x59606a, 0x3b4048, 0x474d56);
+        const swing = crane.sway * Math.sin(clock * 7) + (reduceMotion ? 0 : Math.sin(clock * 1.3));
+        const at = craneGround(crane.r, 0), k = near(at.x, at.y);
+        const up = cranePoint(crane.r, 0, B - 7), hook = cranePoint(crane.r, 0, crane.h), x = hook.x + swing * 0.6 * k;
+        g.lineStyle(hair(1.1 * k), 0x2f343b, 1).lineBetween(up.x - 2.5 * k, up.y, x - 2.5 * k, hook.y).lineBetween(up.x + 2.5 * k, up.y, x + 2.5 * k, hook.y);
+        block.setPosition(x, hook.y).setScale(scaleOf('cantiere.bozzello') * k);
+        load.setVisible(crane.loaded).setPosition(x + swing * 0.6 * k, hook.y + LOAD_DROP * k).setScale(scaleOf('cantiere.bancale') * k);
+    }
+    function craneAt(x: number, y: number): { a: number; r: number } {
+        const dx = x - MAST.x, dy = y - MAST.y;
+        return { a: Math.atan2(dy, dx), r: Math.hypot(dx, dy) };
+    }
+    /** Sopra la campata `n`, un po' fuori dalla facciata. */
+    function overBay(n: number): { a: number; r: number } {
+        const b = BAY_LIST[Math.min(n, WALL_TOTAL - 1)];
+        return craneAt(b.x + (b.side === 'd' ? 20 : 0), b.y + (b.side === 's' ? 20 : 0));
+    }
+    const hoverH = (n: number): number => Math.min(HOOK_HIGH, floorH(BAY_LIST[Math.min(n, WALL_TOTAL - 1)].floor) + 62 + LOAD_DROP);
+    /** A lavoro finito il braccio si gira dall'altra parte, via dal tetto e dalla bandiera. */
+    const park = (): { a: number; r: number } => ({ a: -Math.PI / 4, r: 120 });
+
     function craneTo(n: number, immediate: boolean): void {
         if (!sc) return;
         sc.tweens.killTweensOf(crane);
-        const h = hoverFor(n);
-        if (immediate || reduceMotion) { crane.tx = h.tx; crane.hy = h.hy; crane.load = n < WALL_TOTAL ? 1 : 0; return; }
-        // risale, scorre il carrello, riprende un bancale e scende sopra la campata successiva
-        sc.tweens.add({
-            targets: crane, hy: HOOK_TOP, duration: 420, ease: 'Sine.inOut',
-            onComplete: () => {
-                if (!sc) return;
-                sc.tweens.add({
-                    targets: crane, tx: h.tx, duration: 380, ease: 'Sine.inOut',
-                    onComplete: () => {
-                        if (!sc) return;
-                        crane.load = n < WALL_TOTAL ? 1 : 0;
-                        sc.tweens.add({ targets: crane, hy: h.hy, duration: 420, ease: 'Sine.out' });
-                    },
-                });
-            },
+        const done = n >= WALL_TOTAL, to = done ? park() : overBay(n), h = done ? HOOK_HIGH : hoverH(n);
+        if (immediate || reduceMotion) { Object.assign(crane, to, { h, loaded: !done }); return; }
+        const step = (props: object, duration: number, ease: string, next?: () => void): void => {
+            sc?.tweens.add({ targets: crane, ...props, duration, ease, onComplete: () => { if (sc) next?.(); } });
+        };
+        step({ h: HOOK_HIGH }, 380, 'Sine.inOut', () => {
+            if (done) { step({ ...to }, 1600, 'Sine.inOut'); return; }
+            // alla catasta davanti, prende un bancale e torna sopra la campata successiva
+            step({ ...craneAt(STOCK.x, STOCK.y) }, 420, 'Sine.inOut', () => step({ h: LOAD_DROP + 14 }, 420, 'Sine.inOut', () => {
+                crane.loaded = true;
+                step({ h: HOOK_HIGH }, 420, 'Sine.inOut', () => step({ ...to }, 420, 'Sine.inOut', () => step({ h }, 300, 'Sine.out')));
+            }));
         });
     }
-    function setDayTarget(n: number, immediate: boolean): void {
-        bricks = n;
-        if (immediate) pShown = n / WALL_TOTAL;
+
+    // ── palazzo ────────────────────────────────────────────────────────────
+    function settleWorker(n: number): void {
+        const b = BAY_LIST[Math.min(n, WALL_TOTAL - 1)], x = b.x - (b.side === 'd' ? 20 : 0), y = b.y - (b.side === 's' ? 20 : 0), p = project(x, y, floorH(b.floor));
+        // dentro al suo piano, dietro al solaio di quello sotto
+        worker.setVisible(!finished).setPosition(p.x, p.y).setDepth(floorDepth(b.floor) + 0.5).setScale(scaleOf('operaio.s.0') * 0.92 * near(x, y));
+        if (reduceMotion) worker.setFrame(`operaio.${b.side}.0`); else worker.play(`operaio.${b.side}`, true);
+    }
+    /** Mostra lo stato fermo per `n` mattoni posati, senza animazioni. */
+    function showWall(n: number): void {
+        bays.forEach((b, i) => {
+            sc?.tweens.killTweensOf(b);
+            b.setVisible(i < n).setAlpha(1).setY(0).setFrame(finished ? BAY_LIST[i].lit : BAY_LIST[i].frame);
+        });
+        floors.forEach((f, i) => {
+            sc?.tweens.killTweensOf(f);
+            f.setVisible(i < floorsFor(n)).setAlpha(1).setY(0);
+        });
+        showBars(n);
+    }
+    /** I ferri di ripresa, sull'ultimo solaio. */
+    function showBars(n: number): void { bars.forEach((b, i) => b.setVisible(!finished && i === floorsFor(n) - 1)); }
+    function dropIn(o: Img, height: number, duration: number, ease: string): void {
+        o.setVisible(true);
+        if (reduceMotion || !sc) return;
+        o.setAlpha(0).setY(-height);
+        sc.tweens.add({ targets: o, y: 0, duration, ease });
+        sc.tweens.add({ targets: o, alpha: 1, duration: duration * 0.4 });
+    }
+    function placeBay(i: number, perfect: boolean): void {
+        const o = bays[i], b = BAY_LIST[i];
+        if (!o) return;
+        dropIn(o, 18, 200, 'Quad.in');
+        if (reduceMotion) return;
+        const p = project(b.x, b.y, floorH(b.floor));
+        puff.explode(9, p.x, p.y);
+        if (perfect) spark.explode(16, p.x, p.y - 36);
+    }
+    /** La prossima campata da riempire, segnata in giallo. */
+    function drawTarget(): void {
+        gTarget.clear();
+        if (finished || bricks >= WALL_TOTAL) return;
+        const b = BAY_LIST[bricks], m = 20, h0 = floorH(b.floor) + 1, h1 = h0 + 39;
+        const q = b.side === 's'
+            ? [project(b.x - m, b.y, h0), project(b.x + m, b.y, h0), project(b.x + m, b.y, h1), project(b.x - m, b.y, h1)]
+            : [project(b.x, b.y + m, h0), project(b.x, b.y - m, h0), project(b.x, b.y - m, h1), project(b.x, b.y + m, h1)];
+        const pulse = reduceMotion ? 0.7 : 0.55 + 0.35 * Math.sin(clock * 4);
+        gTarget.fillStyle(0xffd34d, pulse * 0.28).fillPoints(q, true).lineStyle(2.2, 0xffd34d, pulse).strokePoints(q, true, true);
     }
 
-    function applyState(): void {
-        showPanels(bricks);
-        panels.forEach((p, i) => drawPanel(p, i, finished));
-        worker.setY(workerRowY(bricks));
+    // ── scritte ────────────────────────────────────────────────────────────
+    function floatText(x: number, y: number, text: string, color: string): void {
+        if (!sc) return;
+        const t = sc.add.text(x, y, text, { fontFamily, fontSize: '26px', fontStyle: 'bold', color, stroke: '#2b1a0e', strokeThickness: 5 })
+            .setOrigin(0.5).setDepth(97).setResolution(Math.min(4, zoom * dpr));
+        sc.tweens.add({
+            targets: t, y: y - (reduceMotion ? 0 : 44), alpha: 0, duration: 1000, delay: 250, ease: 'Sine.out',
+            onComplete: () => t.destroy(),
+        });
+    }
+
+    /** Rimette ogni cosa dov'è a `bricks` mattoni posati. */
+    function settle(): void {
+        showWall(bricks);
+        settleWorker(bricks);
         crane.sway = 0;
         craneTo(bricks, true);
-        flag.setVisible(finished);
-        pShown = bricks / WALL_TOTAL; pDrawn = -1;
+        sc?.tweens.killTweensOf([roof, flag]);
+        roof.setVisible(finished).setAlpha(1).setY(0);
+        flag.setVisible(finished).setScale(1);
+    }
+    function applyState(): void {
+        settle();
+        gesture(finished ? 'uma.applauso' : 'uma.fermo');
+        pDrawn = -1;
     }
 
     // ── ciclo ──────────────────────────────────────────────────────────────
@@ -546,59 +419,77 @@ export function createUmarellScene(canvas: HTMLCanvasElement, stage: HTMLElement
         if (stage.clientWidth !== W || stage.clientHeight !== H) setupCanvas();
         const dt = Math.min(0.05, dtMs / 1000);
         clock += dt;
-        const target = bricks / WALL_TOTAL;
-        pShown += (target - pShown) * Math.min(1, dt * 1.6);
-        if (Math.abs(target - pShown) < 0.001) pShown = target;
-        if (Math.abs(pShown - pDrawn) > 0.002) { drawBackdrop(pShown); pDrawn = pShown; }
+        // lo spazio libero cambia quando si apre o si chiude un pannello: la vista ci arriva scorrendo
+        const k = reduceMotion ? 1 : Math.min(1, dt * 6);
+        let slide = false;
+        for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+            const d = insetTarget[side] - inset[side];
+            if (d === 0) continue;
+            inset[side] = Math.abs(d) < 0.5 ? insetTarget[side] : inset[side] + d * k;
+            slide = true;
+        }
+        // il palazzo cresce e la vista si allarga con lui, piano piano
+        const goal = boxTop(bricks), d = goal - top;
+        if (d !== 0) { top = Math.abs(d) < 0.5 ? goal : top + d * (reduceMotion ? 1 : Math.min(1, dt * 1.8)); slide = true; }
+        if (slide) layout();
+        // la sera la porta il tempo, non il palazzo: chi tiene la combo finisce che è ancora giorno
+        if (!finished && opts.playing()) day = Math.min(1, day + dt / DAY_SECONDS);
+        if (pDrawn < 0 || Math.abs(day - pDrawn) > 0.002) { drawLight(day); pDrawn = day; }
         if (!reduceMotion) {
-            const left = sc.cameras.main.worldView.x - 200, right = left + W / zoom + 400;
-            for (const c of clouds) {
-                c.x += c.v * dt;
-                if (c.x > right) c.x = left - 100;
-                c.g.setPosition(c.x, c.y);
-            }
-            workerArm.setRotation(Math.sin(clock * 5) * 0.5 - 0.3);
-            if (uma) uma.setY(UMA_FEET + Math.sin(clock * 2.2) * 0.8);
-            flagCloth.setScale(1, 1 + Math.sin(clock * 6) * 0.06);
+            flagCloth.setScale(1, 1 + Math.sin(clock * 6) * 0.07);
+            for (const c of clouds) if ((c.x += dt * 5) > 1300) c.x = -1300;
         }
         crane.sway *= Math.pow(0.25, dt);
-        beacon.setAlpha(pShown > 0.55 ? (Math.sin(clock * 4) > 0 ? 1 : 0.25) : 0);
-        drawCraneDynamic();
+        drawTarget();
+        drawBoom();
     }
 
-    function onCreate(scene: PhaserT.Scene): void {
+    function onCreate(scene: PhaserT.Scene, sheets: readonly Sheet[]): void {
         sc = scene;
-        scene.cameras.main.setOrigin(0, 0).setBackgroundColor(0x5aa9dd);
-        gSky = scene.add.graphics().setDepth(0);
-        gSun = scene.add.graphics().setDepth(1);
-        gFar = scene.add.graphics().setDepth(2);
-        const rnd = mulberry(11);
-        for (let i = 0; i < 7; i++) {
-            const c = { g: scene.add.graphics().setDepth(2.5), x: -1200 + i * 380 + rnd() * 120, y: -600 + rnd() * 200, v: 6 + rnd() * 8, s: 0.6 + rnd() * 0.7 };
-            c.g.setPosition(c.x, c.y);
-            clouds.push(c);
+        for (const s of sheets) addSheet(scene.textures, s, FOGLI[s.id]);
+        makeAnims(scene);
+        scene.cameras.main.setOrigin(0, 0);
+
+        makeSky(scene);
+        img('citta', 0, 0, 1); cityLights = img('luci', 0, 0, 1.1); img('sito', 0, 0, 1.5);
+        digger = sprite('cantiere.escavatore.0', 0, 0, 2);
+        img('cantiere.gruTorre', 0, 0, 4);
+
+        // da sotto, ogni piano copre un pezzo di quello sopra
+        roof = img('cantiere.tetto', 0, 0, 8);
+        for (let f = 0; f < FLOORS; f++) {
+            bars.push(img(`cantiere.ferri.${f}`, 0, 0, 9));
+            floors.push(img(`cantiere.piano.${f}`, 0, 0, floorDepth(f)));
         }
-        gNear = scene.add.graphics().setDepth(3);
-        drawGround(scene.add.graphics().setDepth(4));
-        drawToilet(scene.add.graphics().setDepth(4.5));
-        makeExcavator(scene);
-        drawFrame(scene.add.graphics().setDepth(6));
-        for (let i = 0; i < WALL_TOTAL; i++) panels.push(scene.add.graphics().setDepth(7));
-        drawScaffold(scene.add.graphics().setDepth(8));
-        makeWorker(scene);
-        drawCraneStatic(scene.add.graphics().setDepth(10));
-        beacon = scene.add.graphics().setDepth(10);
-        beacon.fillStyle(0xff3b30, 1).fillCircle((MAST_L + MAST_R) / 2, APEX_Y - 3, 3.5);
-        gCrane = scene.add.graphics().setDepth(11);
-        drawBarriers(scene.add.graphics().setDepth(12));
+        BAY_LIST.forEach(b => bays.push(img(b.frame, 0, 0, 30)));
+        worker = sprite('operaio.s.0', 0, 0, 12);
+        gTarget = scene.add.graphics().setDepth(39);
+        img('fronte', 0, 0, 40);
 
         // bandiera sul tetto a lavoro finito
         const pole = scene.add.graphics();
-        pole.fillStyle(0xdedede, 1).fillRect(-1.5, -70, 3, 70);
+        pole.fillStyle(0xe6e6e6, 1).fillRect(-1.5, -64, 3, 64);
         flagCloth = scene.add.graphics();
         flagCloth.fillStyle(0x1f9a4d, 1).fillRect(0, 0, 14, 26).fillStyle(0xf4f4f4, 1).fillRect(14, 0, 14, 26).fillStyle(0xd62f37, 1).fillRect(28, 0, 14, 26);
-        flagCloth.setPosition(1.5, -70);
-        flag = scene.add.container(0, BLD_TOP, [pole, flagCloth]).setDepth(9).setVisible(false);
+        flagCloth.setPosition(1.5, -64);
+        const corner = project(FACE - 4, FACE - 4, floorH(FLOORS) + 7);
+        flag = scene.add.container(corner.x, corner.y, [pole, flagCloth]).setDepth(8.5).setVisible(false);
+
+        // lampione: alone e pozza di luce, accesi verso sera
+        daylight = createDaylight(scene, 93);
+        const pool = project(LAMP.x, LAMP.y, 0), lamp = project(LAMP.x, LAMP.y, LAMP.h);
+        lampPool = daylight.glow(260, 40).setPosition(pool.x, pool.y).setDepth(93.1);
+        glow = daylight.glow(90, 90).setPosition(lamp.x, lamp.y).setDepth(93.2);
+
+        const shadow = scene.add.graphics().setDepth(80);
+        shadow.fillStyle(0x1d2733, 0.2).fillEllipse(UMA.x + 6, UMA.y - 2, 110, 28);
+        uma = sprite('uma.fermo.0', UMA.x, UMA.y, 81);
+        uma.setScale(UMA_TALL / FOGLI['uma.foglio.omino']['uma.fermo.0'][5]);
+        uma.on('animationcomplete', () => gesture(finished ? 'uma.applauso' : 'uma.fermo'));
+
+        gBoom = scene.add.graphics().setDepth(90);
+        load = img('cantiere.bancale', 0, 0, 91);
+        block = img('cantiere.bozzello', 0, 0, 92);
 
         // particelle: texture minuscole generate qui. Il Canvas2D ignora la tinta: un colore per texture.
         const tg = scene.make.graphics({}, false);
@@ -608,107 +499,113 @@ export function createUmarellScene(canvas: HTMLCanvasElement, stage: HTMLElement
         tg.destroy();
         puff = scene.add.particles(0, 0, 'uma.puff', {
             emitting: false, lifespan: 700, speed: { min: 14, max: 50 }, angle: { min: 190, max: 350 },
-            scale: { start: 0.6, end: 1.7 }, alpha: { start: 0.75, end: 0 },
-        }).setDepth(15);
+            scale: { start: 0.5, end: 1.4 }, alpha: { start: 0.75, end: 0 },
+        }).setDepth(94);
         spark = scene.add.particles(0, 0, 'uma.spark', {
             emitting: false, lifespan: 650, speed: { min: 60, max: 140 }, scale: { start: 1, end: 0 }, gravityY: 120,
-        }).setDepth(15);
+        }).setDepth(94);
         CONFETTI.forEach((_, i) => confetti.push(scene.add.particles(0, 0, `uma.conf${i}`, {
             emitting: false, lifespan: 2600, speed: { min: 120, max: 320 }, angle: { min: 200, max: 340 },
             gravityY: 260, rotate: { min: 0, max: 360 }, scale: { start: 1.4, end: 0.8 }, alpha: { start: 1, end: 0 },
-        }).setDepth(15)));
-
-        makeBubble(scene);
-        const shadow = scene.add.graphics().setDepth(12.5);
-        shadow.fillStyle(0x000000, 0.18).fillEllipse(UMA_X + 4, UMA_FEET, 70, 12);
-        scene.load.image('uma.person', opts.assetUrl('game.umarell'));
-        scene.load.once('complete', () => {
-            if (disposed || !scene.textures.exists('uma.person')) return;
-            uma = scene.add.image(UMA_X, UMA_FEET, 'uma.person').setOrigin(0.5, 1).setDepth(13);
-            uma.setScale(UMA_H / uma.height);
-        });
-        scene.load.start();
+        }).setDepth(95)));
 
         layout();
         applyState();
+        if (!reduceMotion) digger.play('cantiere.escavatore');
     }
 
     setupCanvas();
-    void loadPhaser().then(P => {
+    void Promise.all([loadPhaser(), Promise.all(SHEETS.map(id => loadSheet(id, opts.assetUrl(id))))]).then(([P, sheets]) => {
         if (disposed) return;
         game = new P.Game({
             type: hardwareWebGL() ? P.WEBGL : P.CANVAS, canvas, width: Math.round(W * dpr), height: Math.round(H * dpr),
-            backgroundColor: 0x5aa9dd, banner: false, autoFocus: false, disableContextMenu: false,
+            transparent: true, banner: false, autoFocus: false, disableContextMenu: false,
             audio: { noAudio: true },
             input: { keyboard: false, mouse: false, touch: false, gamepad: false },
             scale: { mode: P.Scale.NONE, zoom: 1 / dpr },
-            render: { antialias: true, powerPreference: 'low-power' },
+            render: { antialias: true, mipmapFilter: 'LINEAR_MIPMAP_LINEAR', powerPreference: 'low-power' },
             scene: {
                 key: 'umarell',
-                create(this: PhaserT.Scene): void { onCreate(this); },
+                create(this: PhaserT.Scene): void { if (!disposed) onCreate(this, sheets); },
                 update: (_t: number, delta: number): void => frame(game?.loop.rawDelta ?? delta),
             },
         });
-    }).catch((e: unknown) => console.error('Umarell: Phaser non avviato, resta lo sfondo del palco', e));
+    }).catch((e: unknown) => console.error('Umarell: scena non avviata, resta lo sfondo della pagina', e));
 
     return {
         resize: () => setupCanvas(),
         reset: (n: number) => {
-            setDayTarget(Math.max(0, Math.min(WALL_TOTAL, n)), true);
+            bricks = Math.max(0, Math.min(WALL_TOTAL, n));
             finished = bricks >= WALL_TOTAL;
-            if (sc) { sc.tweens.killTweensOf(bubble); bubble.setVisible(false); applyState(); }
+            day = 0;
+            if (sc) applyState();
         },
         hit: (from: number, to: number, perfect: boolean) => {
             to = Math.min(WALL_TOTAL, to);
-            setDayTarget(to, false);
+            bricks = to;
             if (!sc) return;
             sc.tweens.killTweensOf(crane);
-            for (let i = 0; i < from; i++) panels[i]?.setVisible(true).setAlpha(1).setScale(1).setPosition(bayX(i % WALL_COLS), bayY(Math.floor(i / WALL_COLS)));
-            say(perfect ? '!!' : '!', perfect ? '#c0392b' : '#222');
-            const mid = bayX(from % WALL_COLS) + BAY_W / 2, top = bayY(Math.floor(from / WALL_COLS));
+            showWall(from);          // un colpo precedente ancora in volo si dà per posato
+            if (perfect) gesture('uma.perfetta');
+            const b = BAY_LIST[from], p = project(b.x, b.y, floorH(b.floor));
             const finish = (): void => {
-                for (let i = from; i < to; i++) placePanel(i, perfect);
-                floatText(mid, top - 10, `+${to - from}`, perfect ? '#ffd34d' : '#ffffff');
+                for (let i = from; i < to; i++) placeBay(i, perfect);
+                floatText(p.x, p.y - 60, `+${to - from}`, perfect ? '#ffd34d' : '#ffffff');
+                // piano finito: arriva la struttura di quello sopra
+                for (let f = floorsFor(from); f < floorsFor(to); f++) dropIn(floors[f], 60, 420, 'Bounce.out');
+                showBars(to);
                 settleWorker(to);
-                if (to < WALL_TOTAL) craneTo(to, false);
+                if (!finished) craneTo(to, false);
             };
-            if (reduceMotion) { finish(); craneTo(to, true); return; }
-            const h = hoverFor(from);
-            crane.load = 1; crane.sway = 0;
-            sc.tweens.add({ targets: crane, tx: h.tx, duration: Math.min(200, Math.abs(crane.tx - h.tx) * 2), ease: 'Sine.out',
-                onComplete: () => {
-                    if (!sc) return;
-                    sc.tweens.add({ targets: crane, hy: dropFor(from), duration: 200, ease: 'Quad.in',
-                        onComplete: () => { crane.load = 0; finish(); },
-                    });
-                },
+            if (reduceMotion) { crane.loaded = false; finish(); return; }
+            crane.loaded = true; crane.sway = 0;
+            sc.tweens.add({
+                targets: crane, ...overBay(from), duration: 140, ease: 'Sine.out',
+                onComplete: () => sc?.tweens.add({
+                    targets: crane, h: floorH(b.floor) + LOAD_DROP, duration: 200, ease: 'Quad.in',
+                    onComplete: () => { crane.loaded = false; finish(); },
+                }),
             });
         },
         miss: () => {
             if (!sc) return;
-            say('…', '#555');
+            gesture('uma.sbaglio');
             if (reduceMotion) return;
             crane.sway = 9;
             sc.cameras.main.shake(140, 0.003);
-            puff.explode(6, crane.tx, crane.hy + PALLET_DROP + PALLET_H);
+        },
+        act: (g: VoiceGesture | null) => {
+            if (!sc) return;
+            // l'errore si gioca una volta sola e lo ha già avviato miss()
+            if (g !== 'sbaglio') gesture(g ? `uma.${g}` : finished ? 'uma.applauso' : 'uma.fermo');
         },
         complete: () => {
             finished = true;
-            setDayTarget(WALL_TOTAL, false);
+            bricks = WALL_TOTAL;
             if (!sc) return;
-            panels.forEach((p, i) => drawPanel(p, i, true));
-            flag.setVisible(true);
-            craneTo(WALL_TOTAL, false);
+            sc.tweens.killTweensOf(crane);
+            applyState();
             if (reduceMotion) return;
-            flag.setScale(1, 0.1);
-            sc.tweens.add({ targets: flag, scaleY: 1, duration: 600, ease: 'Back.out' });
-            confetti.forEach(e => e.explode(26, 0, BLD_TOP - 30));
+            crane.a = overBay(WALL_TOTAL - 1).a;
+            craneTo(WALL_TOTAL, false);
+            dropIn(roof, 120, 700, 'Bounce.out');
+            flag.setScale(1, 0);
+            sc.tweens.add({ targets: flag, scaleY: 1, duration: 600, delay: 700, ease: 'Back.out' });
+            const top = project(FACE, FACE, floorH(FLOORS) + 20);
+            sc.time.delayedCall(650, () => confetti.forEach(e => e.explode(26, top.x, top.y)));
         },
+        setInsets: (v: Insets) => {
+            const first = insetTarget.top + insetTarget.right + insetTarget.bottom + insetTarget.left === 0;
+            insetTarget = v;
+            if (first || !sc) { Object.assign(inset, v); layout(); }
+        },
+        zoomBy: (factor: number) => { userZoom = Math.max(1, Math.min(USER_ZOOM_MAX, userZoom * factor)); layout(); },
         setReduceMotion: (v: boolean) => {
+            if (v === reduceMotion) return;
             reduceMotion = v;
             if (!sc) return;
-            if (v) { sc.tweens.killTweensOf(boom); sc.tweens.killTweensOf(stick); craneTo(bricks, true); }
-            else if (!sc.tweens.isTweening(boom)) animateExcavator(sc);
+            if (v) { digger.stop(); worker.stop(); uma.stop(); } else digger.play('cantiere.escavatore');
+            applyState();
         },
         dispose: () => {
             disposed = true;

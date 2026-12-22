@@ -16,7 +16,7 @@ public record ChoiceSnapshot(string Id, string Text);
 /// <param name="SceneId">Identificatore della scena corrente.</param>
 /// <param name="SceneText">Testo della scena, già calcolato per lo stato corrente.</param>
 /// <param name="EndingTitle">Titolo del finale, valorizzato solo se <paramref name="IsEnding"/> è true.</param>
-/// <param name="EndingImageId">Asset id dell'immagine del finale, o null. Significativo solo se <paramref name="IsEnding"/> è true.</param>
+/// <param name="Image">Slug del blob con l'immagine della scena (<c>GET blob/{slug}</c>), o null.</param>
 /// <param name="Choices">Scelte visibili per lo stato corrente.</param>
 /// <param name="IsEnding">True se la scena è un finale (nessuna scelta).</param>
 /// <param name="Consequences">Testo della conseguenza dell'ultima scelta, o null.</param>
@@ -28,7 +28,7 @@ public record StorySnapshot(
     string SceneId,
     string SceneText,
     string? EndingTitle,
-    string? EndingImageId,
+    string? Image,
     List<ChoiceSnapshot> Choices,
     bool IsEnding,
     string? Consequences,
@@ -41,8 +41,9 @@ public record StorySnapshot(
 /// <param name="Slug">Slug univoco della storia.</param>
 /// <param name="Title">Titolo della storia.</param>
 /// <param name="Description">Descrizione breve, o null.</param>
+/// <param name="Cover">Slug del blob con la copertina (<c>GET blob/{slug}</c>), o null.</param>
 /// <param name="Endings">Finali della storia, nell'ordine in cui sono scritti.</param>
-public sealed record StorySummaryDto(string Slug, string Title, string? Description, IReadOnlyList<StoryEndingDto> Endings);
+public sealed record StorySummaryDto(string Slug, string Title, string? Description, string? Cover, IReadOnlyList<StoryEndingDto> Endings);
 
 /// <summary>Un finale di una storia: il client lo segna come visto quando ci arriva.</summary>
 /// <param name="Id">ID della scena finale (lo stesso <c>sceneId</c> dello snapshot).</param>

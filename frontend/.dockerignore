@@ -11,3 +11,6 @@ Dockerfile
 src/assets/files/image-cache/
 fonts-web/
 .policy-tracking/
+
+# Script Blender/Python della grafica dei giochi: servono solo a chi la rifà, il sito usa i file già pronti
+blender/

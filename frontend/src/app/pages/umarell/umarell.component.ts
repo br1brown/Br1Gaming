@@ -3,36 +3,20 @@ import { CookieConsentService } from '../../core/engine/services/cookie-consent.
 import { PageBaseComponent } from '../../core/engine/pages/page-base.component';
 import { injectPrefersReducedMotion } from '../../core/engine/utils/breakpoints';
 import { injectIsBrowser } from '../../core/engine/utils/platform';
+import { trackMapGestures } from '../../core/services/map-gestures';
 import { createUmarellScene, WALL_TOTAL, type UmarellScene } from './umarell.scene';
+import { VOICES, type Voice, type VoiceGesture, type VoiceKey } from './umarell.voices';
 
-/** Chiavi degli SFX in `mapping.json` (id `umarell.sfx.*`): richiesti i file reali sotto
- *  `assets/files/umarell/sfx/` (vedi NOTE.txt in quella cartella) — finché mancano, `playAudio`
- *  fallisce silenziosamente (stesso pattern di `duce-non-duce` / `burocrazia`). Dieci critiche
- *  diverse pescate a caso a ogni colpo riuscito, più il verso di "occasione persa". */
-const SFX_IDS = {
-    ferro: 'umarell.sfx.ferro',
-    livella: 'umarell.sfx.livella',
-    gettata: 'umarell.sfx.gettata',
-    cemento: 'umarell.sfx.cemento',
-    impalcatura: 'umarell.sfx.impalcatura',
-    orario: 'umarell.sfx.orario',
-    sicurezza: 'umarell.sfx.sicurezza',
-    rumore: 'umarell.sfx.rumore',
-    polvere: 'umarell.sfx.polvere',
-    sindacato: 'umarell.sfx.sindacato',
-    fail: 'umarell.sfx.fail',
-} as const;
+/** Critiche pescate a caso a ogni colpo riuscito (tutte tranne "fail", il verso di "occasione persa", e la
+ *  battuta finale). */
+const FINAL_QUOTE: VoiceKey = 'cemento';   // «Troppa sabbia, poco cemento…»: chiude sempre il palazzo, e solo quello
+const QUOTES = (Object.keys(VOICES) as VoiceKey[]).filter(k => k !== 'fail' && k !== FINAL_QUOTE);
 
-type SfxKey = keyof typeof SFX_IDS;
-
-/** Frasi da criticare pescate a caso a ogni colpo riuscito (tutte tranne "fail"). */
-const QUOTES: SfxKey[] = [
-    'ferro', 'livella', 'gettata', 'cemento', 'impalcatura',
-    'orario', 'sicurezza', 'rumore', 'polvere', 'sindacato',
-];
+/** Il pugno alzato della critica perfetta si vede per intero prima che parta il gesto della battuta. */
+const PERFECT_GESTURE_MS = 900;
 
 /** Quante frasi recenti restano escluse dal pool prima di ripescare: evita di sentire la stessa
- *  critica due o tre colpi di fila su un totale di 10 (`QUOTES.length`). */
+ *  critica due o tre colpi di fila su un totale di 9 (`QUOTES.length`). */
 const RECENT_QUOTES_TO_AVOID = 5;
 
 /** Tempo di percorrenza della corsia (spawn → fine), in ms: fisso, condiviso con l'animazione
@@ -65,11 +49,11 @@ const GOOD_MIN = 70;
 const GOOD_MAX = 95;
 const PERFECT_HALF = 3.5;
 
-/** Mattoni guadagnati per colpo: la critica perfetta ne vale il doppio di una buona. */
-const BRICKS_PER_PERFECT = 2;
-const BRICKS_PER_GOOD = 1;
+/** Ogni colpo vale tanti mattoni quanti sono i colpi di fila (il terzo ne posa 3, il quarto 4…): il
+ *  palazzo si finisce in una decina di colpi. La critica perfetta ne aggiunge uno. */
+const PERFECT_BONUS = 1;
 
-/** Un edificio completo = 30 mattoni (5 campate × 6 piani, vedi `umarell.scene.ts`): raggiunto il
+/** Un edificio completo = 30 mattoni (5 piani da 6 campate, vedi `umarell.scene.ts`): raggiunto il
  *  tetto il turno finisce da solo (schermata di riepilogo), niente più ciclo infinito — coerente col
  *  numero di battute vocali disponibili (una decina), che altrimenti si sentirebbero ripetere troppe
  *  volte in una sessione. */
@@ -94,7 +78,14 @@ interface RecordStats {
     combo: number | null;
     errors: number | null;
     seconds: number | null;
+    /** Regole con cui è stato fatto: un record con quelle di prima (un mattone a colpo) non è confrontabile. */
+    rules?: number;
 }
+
+const RULES = 2;
+
+type Mood = 'neutral' | 'angry' | 'smug' | 'sad' | 'joy';
+const MOODS: Readonly<Record<VoiceGesture, Mood>> = { indica: 'angry', ricordo: 'smug', furia: 'angry', polvere: 'sad', rumore: 'smug', sbaglio: 'angry' };
 
 @Component({
     selector: 'app-umarell',
@@ -113,17 +104,27 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
     private readonly reduceMotion = injectPrefersReducedMotion();
     private readonly canvasRef = viewChild<ElementRef<HTMLCanvasElement>>('cv');
     private readonly stageRef = viewChild<ElementRef<HTMLDivElement>>('stage');
+    /** Ciò che copre la scena: il plastico si inquadra nello spazio che questi pannelli lasciano libero. */
+    private readonly panelRef = viewChild<ElementRef<HTMLElement>>('panel');
+    private readonly hudRef = viewChild<ElementRef<HTMLElement>>('hud');
+    private readonly dockRef = viewChild<ElementRef<HTMLElement>>('dock');
     /** La scena del cantiere (Phaser): solo grafica, la meccanica resta qui. */
     private scene: UmarellScene | null = null;
     private sceneCanvas?: HTMLCanvasElement;
     private resizeObs?: ResizeObserver;
+    private stopGestures?: () => void;
 
     /** Costante esposta al template per bindare la durata dell'animazione CSS delle note. */
     protected readonly travelMs = TRAVEL_MS;
     /** Costante esposta al template per la schermata di riepilogo ("hai posato tutti e N i mattoni"). */
     protected readonly totalBricks = TOTAL_BRICKS;
 
+    /** Zona perfetta sulla corsia, in percentuale: la fascia più chiara dentro quella gialla. */
+    protected readonly perfectStart = SWEET_CENTER - PERFECT_HALF;
+    protected readonly perfectWidth = PERFECT_HALF * 2;
+
     readonly gameStarted = signal(false);
+    /** La vista è stata spostata o ingrandita: compare il pulsante per ricentrarla. */
     /** I punti SONO i mattoni posati: cresce a ogni colpo a tempo, il muro nella scena lo mostra;
      *  non supera mai `totalBricks` — al tetto il turno finisce (vedi `completeBuilding`). */
     readonly bricks = signal(0);
@@ -133,6 +134,11 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
     /** Errori commessi nel turno corrente (nota scaduta o colpo fuori zona). */
     readonly errors = signal(0);
     readonly feedback = signal<string | null>(null);
+    /** Quello che l'umarell sta dicendo, riga per riga insieme alla voce. */
+    readonly caption = signal<string | null>(null);
+    /** Umore della faccetta sotto il fumetto: lo decide il gesto che accompagna la battuta. */
+    readonly mood = signal<Mood>('neutral');
+    readonly facesUrl = `url("${this.asset.getUrl('uma.facce')}")`;
     /** Record personali (combo massima, errori minimi, tempo migliore): aggiornati indipendentemente
      *  l'uno dall'altro a ogni edificio completato, non "tutti insieme sullo stesso turno". */
     readonly recordCombo = signal<number | null>(null);
@@ -143,15 +149,18 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
      *  posto della normale schermata iniziale. */
     readonly turnResult = signal<TurnResult | null>(null);
 
-    /** Precaricato lato browser in afterNextRender (Audio non esiste in SSR). */
-    private readonly audioPool: Partial<Record<SfxKey, HTMLAudioElement>> = {};
+    /** Riempito al primo turno: chi apre la pagina e non gioca non scarica le voci. */
+    private readonly audioPool: Partial<Record<VoiceKey, HTMLAudioElement>> = {};
 
+    /** Palazzo finito, riepilogo in attesa che l'umarell chiuda la battuta. */
+    private finale: TurnResult | null = null;
     private nextNoteId = 0;
     private beatTimer: ReturnType<typeof setTimeout> | null = null;
+    private lineTimers: ReturnType<typeof setTimeout>[] = [];
     private feedbackTimer: ReturnType<typeof setTimeout> | null = null;
     /** Ultime frasi pescate da `pickQuote`, più recente in coda: tenute fuori dal pool finché non
      *  scorrono via (FIFO di lunghezza `RECENT_QUOTES_TO_AVOID`). */
-    private recentQuotes: SfxKey[] = [];
+    private recentQuotes: VoiceKey[] = [];
     /** Istante di inizio turno (`performance.now()`), per calcolare il tempo impiegato a riepilogo. */
     private turnStartMs = 0;
 
@@ -169,26 +178,32 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
             this.scene = createUmarellScene(canvas, stage, {
                 assetUrl: id => this.asset.getUrl(id),
                 bricks: this.bricks(),
+                playing: () => this.gameStarted(),
                 reduceMotion: this.reduceMotion(),
             });
-            this.resizeObs = new ResizeObserver(() => this.scene?.resize());
+            this.resizeObs = new ResizeObserver(() => { this.scene?.resize(); this.updateInsets(); });
             this.resizeObs.observe(stage);
+            this.stopGestures?.();
+            this.stopGestures = trackMapGestures(canvas, {
+                zoom: f => this.scene?.zoomBy(f),
+            });
+        });
+        effect(onCleanup => {
+            const covers = [this.panelRef(), this.hudRef(), this.dockRef()].filter(r => r !== undefined);
+            if (!this.isBrowser || covers.length === 0) return;
+            const obs = new ResizeObserver(() => this.updateInsets());
+            for (const c of covers) obs.observe(c.nativeElement);
+            onCleanup(() => obs.disconnect());
         });
         effect(() => {
             const v = this.reduceMotion();
             this.scene?.setReduceMotion(v);
         });
         afterNextRender(() => {
-            for (const key of Object.keys(SFX_IDS) as SfxKey[]) {
-                const audio = new Audio(this.asset.getUrl(SFX_IDS[key]));
-                audio.preload = 'auto';
-                audio.volume = VOICE_VOLUME;
-                this.audioPool[key] = audio;
-            }
             // valueType 'json' nel registro: il servizio deserializza da sé (null se corrotto). Un
             // cookie nel vecchio formato (solo mattoni, un numero) non ha i campi: ignorato.
             const parsed = this.cookies.get('umarellRecord') as Partial<RecordStats> | null;
-            if (parsed && typeof parsed === 'object') {
+            if (parsed && typeof parsed === 'object' && parsed.rules === RULES) {
                 if (typeof parsed.combo === 'number') this.recordCombo.set(parsed.combo);
                 if (typeof parsed.errors === 'number') this.recordErrors.set(parsed.errors);
                 if (typeof parsed.seconds === 'number') this.recordSeconds.set(parsed.seconds);
@@ -198,12 +213,41 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
 
     ngOnDestroy(): void {
         this.clearTimers();
+        this.stopVoices();
+        this.stopGestures?.();
         this.resizeObs?.disconnect();
         this.scene?.dispose();
         this.scene = null;
     }
 
+    // ── vista ──────────────────────────────────────────────────────────────
+    zoomIn(): void { this.scene?.zoomBy(1.3); }
+    zoomOut(): void { this.scene?.zoomBy(1 / 1.3); }
+
+    /** Misura quanto stage coprono i pannelli. Quello iniziale sta di lato sugli schermi larghi, in
+     *  basso sugli altri: lo dice la sua forma, non un breakpoint ripetuto qui. */
+    private updateInsets(): void {
+        const stage = this.stageRef()?.nativeElement.getBoundingClientRect();
+        if (!stage || !this.scene) return;
+        const v = { top: 0, right: 0, bottom: 0, left: 0 };
+        const hud = this.hudRef()?.nativeElement.getBoundingClientRect();
+        if (hud) v.top = hud.bottom - stage.top;
+        const dock = this.dockRef()?.nativeElement.getBoundingClientRect();
+        if (dock) {
+            // telefono di traverso: comandi nella metà destra, il cantiere ha tutta l'altezza della sinistra
+            if (dock.width < stage.width * 0.6) { v.right = stage.right - dock.left; v.top = 16; }
+            else v.bottom = stage.bottom - dock.top;
+        }
+        const panel = this.panelRef()?.nativeElement.getBoundingClientRect();
+        if (panel) {
+            if (panel.width < stage.width * 0.6) v.left = panel.right - stage.left;
+            else v.bottom = stage.bottom - panel.top;
+        }
+        this.scene.setInsets(v);
+    }
+
     startGame(): void {
+        this.loadVoices();
         this.gameStarted.set(true);
         this.bricks.set(0);
         this.combo.set(0);
@@ -222,7 +266,10 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
     /** Chiude il turno volontariamente (nessun record: quelli si guadagnano solo completando
      *  l'edificio) e torna alla schermata iniziale — il muro resta in vista finché non si ricomincia. */
     endTurn(): void {
+        if (this.finale) { this.stopVoices(); this.showResult(); return; }   // palazzo già finito: si salta solo la battuta
         this.clearTimers();
+        this.stopVoices();
+        this.act(null);
         this.gameStarted.set(false);
         this.notes.set([]);
     }
@@ -231,7 +278,21 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
     onSpace(event: Event): void {
         if (!this.gameStarted()) return;
         event.preventDefault();
+        // tenuto premuto, il tasto si ripete: conta solo la prima pressione
+        if ((event as KeyboardEvent).repeat) return;
         this.attemptHit();
+    }
+
+    /** Dito o mouse sulla barra: conta l'istante in cui si preme, non quello in cui si rilascia. */
+    onTrackDown(event: PointerEvent): void {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        event.preventDefault();
+        this.attemptHit();
+    }
+
+    /** Click senza puntatore (Invio, lettore di schermo): gli altri li ha già presi `onTrackDown`. */
+    onTrackClick(event: MouseEvent): void {
+        if (event.detail === 0) this.attemptHit();
     }
 
     /** Colpo tentato: da SPAZIO o dal tap sulla corsia (mobile). Premere col binario vuoto (nessuna
@@ -262,20 +323,18 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
         this.combo.set(newCombo);
         this.peakCombo.update(p => Math.max(p, newCombo));
         const perfect = bestDiff <= PERFECT_HALF;
-        const gained = perfect ? BRICKS_PER_PERFECT : BRICKS_PER_GOOD;
         const oldBricks = this.bricks();
-        const newBricks = Math.min(TOTAL_BRICKS, oldBricks + gained);
+        const newBricks = Math.min(TOTAL_BRICKS, oldBricks + newCombo + (perfect ? PERFECT_BONUS : 0));
+        const gained = newBricks - oldBricks;
         this.bricks.set(newBricks);
         this.scene?.hit(oldBricks, newBricks, perfect);
-        this.showFeedback(perfect ? `CRITICA PERFETTA! +${gained} mattoni` : `BEL COLPO! +${gained} mattone`);
+        this.showFeedback(`${perfect ? 'CRITICA PERFETTA!' : 'BEL COLPO!'} +${gained} ${gained === 1 ? 'mattone' : 'mattoni'}`);
 
-        const quote = this.pickQuote();
         if (newBricks >= TOTAL_BRICKS) {
-            this.playAudio(quote);
             this.completeBuilding();
             return;
         }
-        this.playThenScheduleNext(quote);
+        this.playThenScheduleNext(this.pickQuote(), perfect ? PERFECT_GESTURE_MS : 0);
     }
 
     /** Fine naturale dell'animazione CSS di una nota (bindato da `(animationend)` nel template):
@@ -287,9 +346,9 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
         this.registerMiss();
     }
 
-    /** Pesca una critica escludendo le ultime `RECENT_QUOTES_TO_AVOID` già uscite; con 10 frasi
+    /** Pesca una critica escludendo le ultime `RECENT_QUOTES_TO_AVOID` già uscite; con 9 frasi
      *  totali e 5 escluse il pool residuo non è mai vuoto. */
-    private pickQuote(): SfxKey {
+    private pickQuote(): VoiceKey {
         const pool = QUOTES.filter(q => !this.recentQuotes.includes(q));
         const picked = pool[Math.floor(Math.random() * pool.length)];
         this.recentQuotes.push(picked);
@@ -311,20 +370,30 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
         this.playThenScheduleNext('fail');
     }
 
-    /** Tetto dei mattoni raggiunto: il turno finisce da solo, niente nota successiva. Mostra il
-     *  riepilogo (combo massima, errori, tempo impiegato) e aggiorna i record se battuti. */
+    /** Tetto dei mattoni raggiunto: niente nota successiva, tempo fermo e record aggiornati. L'umarell dice
+     *  la battuta finale davanti al palazzo finito, poi arriva il riepilogo. */
     private completeBuilding(): void {
-        this.clearTimers();
-        this.gameStarted.set(false);
         this.notes.set([]);
         const result: TurnResult = {
             peakCombo: this.peakCombo(),
             errors: this.errors(),
             seconds: Math.round((performance.now() - this.turnStartMs) / 1000),
         };
-        this.scene?.complete();
-        this.turnResult.set(result);
         this.updateRecords(result);
+        this.scene?.complete();
+        this.playAudio(FINAL_QUOTE);
+        this.followVoice(VOICES[FINAL_QUOTE], 0);
+        this.finale = result;
+        this.beatTimer = setTimeout(() => this.showResult(), VOICES[FINAL_QUOTE].seconds * 1000);
+    }
+
+    private showResult(): void {
+        this.clearTimers();
+        this.feedback.set(null);
+        this.act(null);
+        this.gameStarted.set(false);
+        this.turnResult.set(this.finale);
+        this.finale = null;
     }
 
     /** Formatta i secondi del riepilogo come m:ss. */
@@ -341,16 +410,45 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
     /** Fa partire l'audio e pianifica già la nota successiva a `NOTE_LEAD_MS` dalla sua fine reale
      *  (nota `audio.duration`, non l'evento `ended`): la nota compare mentre la battuta sta ancora
      *  suonando, l'ultimo secondo di audio e l'inizio della corsa si sovrappongono apposta. */
-    private playThenScheduleNext(key: SfxKey): void {
+    private playThenScheduleNext(key: VoiceKey, gestureDelayMs = 0): void {
         const sound = this.audioPool[key];
         const durationMs = sound && Number.isFinite(sound.duration) && sound.duration > 0
             ? sound.duration * 1000
             : 0;
         const leadMs = durationMs > 0 ? Math.max(0, durationMs - NOTE_LEAD_MS) : FALLBACK_NOTE_DELAY_MS;
         this.playAudio(key);
+        this.followVoice(VOICES[key], gestureDelayMs);
         this.beatTimer = setTimeout(() => {
             if (this.gameStarted()) this.spawnNote();
         }, leadMs);
+    }
+
+    /** Didascalia e gesto a tempo con la voce. Vanno a orologio, non sull'audio: così la battuta si
+     *  legge anche col telefono muto o con la riproduzione bloccata. */
+    private followVoice(voice: Voice, gestureDelayMs: number): void {
+        this.clearLines();
+        for (const { at, text, gesture } of voice.lines) {
+            const ms = at * 1000;
+            if (ms === 0) this.caption.set(text);
+            else this.lineTimers.push(setTimeout(() => this.caption.set(text), ms));
+            if (!gesture) continue;
+            const wait = Math.max(ms, gestureDelayMs);
+            if (wait === 0) this.act(gesture);
+            else this.lineTimers.push(setTimeout(() => this.act(gesture), wait));
+        }
+        this.lineTimers.push(setTimeout(() => { this.caption.set(null); this.act(null); }, voice.seconds * 1000));
+    }
+
+    /** Gesto nel cantiere e faccia nel fumetto, insieme. */
+    private act(gesture: VoiceGesture | null): void {
+        this.scene?.act(gesture);
+        this.mood.set(gesture ? MOODS[gesture] : this.finale ? 'joy' : 'neutral');
+    }
+
+    private clearLines(): void {
+        this.lineTimers.forEach(clearTimeout);
+        this.lineTimers = [];
+        this.caption.set(null);
     }
 
     private showFeedback(message: string): void {
@@ -359,7 +457,21 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
         this.feedbackTimer = setTimeout(() => this.feedback.set(null), 1500);
     }
 
-    private playAudio(key: SfxKey): void {
+    private loadVoices(): void {
+        for (const key of Object.keys(VOICES) as VoiceKey[]) {
+            if (this.audioPool[key]) continue;
+            const audio = new Audio(this.asset.getUrl(VOICES[key].asset));
+            audio.preload = 'auto';
+            audio.volume = VOICE_VOLUME;
+            this.audioPool[key] = audio;
+        }
+    }
+
+    private stopVoices(): void {
+        for (const audio of Object.values(this.audioPool)) audio.pause();
+    }
+
+    private playAudio(key: VoiceKey): void {
         const sound = this.audioPool[key];
         if (!sound) return;
         sound.currentTime = 0;
@@ -387,6 +499,7 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
             combo: this.recordCombo(),
             errors: this.recordErrors(),
             seconds: this.recordSeconds(),
+            rules: RULES,
         };
         this.cookies.set('umarellRecord', payload, 60 * 60 * 24 * 365);
     }
@@ -401,5 +514,6 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
     private clearTimers(): void {
         if (this.beatTimer !== null) { clearTimeout(this.beatTimer); this.beatTimer = null; }
         if (this.feedbackTimer !== null) { clearTimeout(this.feedbackTimer); this.feedbackTimer = null; }
+        this.clearLines();
     }
 }

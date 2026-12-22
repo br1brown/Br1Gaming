@@ -57,7 +57,7 @@ public class BaseController : EngineApiController
     public IActionResult GetStoriesCatalog()
     {
         var dtos = _stories.GetCatalog()
-            .Select(s => new StorySummaryDto(s.Slug, s.Title, s.Description, _stories.GetEndings(s)))
+            .Select(s => _stories.Summarize(s))
             .ToList();
         return Ok(dtos);
     }
@@ -67,7 +67,7 @@ public class BaseController : EngineApiController
     public IActionResult GetStory(string slug)
     {
         var story = _stories.Get(slug);
-        return Ok(new StorySummaryDto(story.Slug, story.Title, story.Description, _stories.GetEndings(story)));
+        return Ok(_stories.Summarize(story));
     }
 
     /// <summary>Passo di gioco: start, resume o scelta a seconda dei campi del body (slug sconosciuto → 404).</summary>

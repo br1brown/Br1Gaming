@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Backend.Blob;
 using Backend.Models;
 using Backend.Security;
+using Backend.Stories;
 
 namespace Backend.Store;
 
@@ -21,16 +22,18 @@ public class AppBlobStore : IBlobStore<UploadDetails>
 
     private readonly IHostEnvironment _env;
     private readonly TimeProvider _clock;
+    private readonly StoryImages _storyImages;
     private readonly ConcurrentDictionary<string, DemoEntry> _files = new(StringComparer.Ordinal);
 
     /// <summary>Un file della demo: il contenuto, le informazioni arrivate con lui, chi lo ha caricato e quando.</summary>
     private sealed record DemoEntry(byte[] Content, string Extension, UploadDetails Details, string OwnerId, DateTimeOffset SavedAt);
 
-    /// <summary>Inizializza con l'ambiente (la demo vale solo in Development) e l'orologio dell'Engine.</summary>
-    public AppBlobStore(IHostEnvironment env, TimeProvider clock)
+    /// <summary>Inizializza con l'ambiente (la demo vale solo in Development), l'orologio dell'Engine e le immagini delle storie, servite in ogni ambiente.</summary>
+    public AppBlobStore(IHostEnvironment env, TimeProvider clock, StoryImages storyImages)
     {
         _env = env;
         _clock = clock;
+        _storyImages = storyImages;
     }
 
     /// <inheritdoc />
@@ -52,6 +55,9 @@ public class AppBlobStore : IBlobStore<UploadDetails>
     /// <inheritdoc />
     public Task<StoredBlob?> OpenAsync(string slug, CancellationToken cancellationToken = default)
     {
+        // Le immagini delle storie sono del sito, non caricamenti: valgono anche dove la demo è spenta.
+        if (_storyImages.Find(slug) is { } image)
+            return Task.FromResult<StoredBlob?>(new StoredBlob(image.OpenRead(), image.Length, "jpg", image.LastWriteTimeUtc));
         EnsureDemoAllowed();
         // Lo slug arriva dall'indirizzo: qui è solo la chiave cercata nel dizionario, mai un percorso.
         return Task.FromResult(_files.TryGetValue(slug, out var file)

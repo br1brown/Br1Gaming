@@ -18,15 +18,12 @@ import { SpeechActionComponent } from '../../../core/engine/components/speech-ac
 
 /**
  * Il riquadro di un generatore: il testo generato e, sotto, le azioni (ascolta, mi piace,
- * condividi). Lo stesso pezzo vive nella pagina del generatore e nella modale del citofono in home,
- * così le due cose restano uguali.
+ * condividi). La leva «Ancora!» rigenera qui.
  *
- * - `mode="pagina"`: la leva «Ancora!» rigenera qui.
- * - `mode="anteprima"`: un testo solo; al posto della leva il link alla pagina del generatore.
  * - `recovered`: una frase già piaciuta (rotta `/generatori/:slug/:id`): niente leva né «mi piace».
  *
  * `pageUrl` è l'indirizzo della pagina del generatore: il link condivisibile di un «mi piace» è
- * `pageUrl/<id>`, anche quando il riquadro sta in una modale sopra la home.
+ * `pageUrl/<id>`.
  */
 @Component({
     selector: 'app-generator-play',
@@ -77,7 +74,6 @@ export class GeneratorPlayComponent {
     readonly generator = input.required<GeneratorInfo>();
     /** Indirizzo assoluto della pagina del generatore (base del link condivisibile). */
     readonly pageUrl = input.required<string>();
-    readonly mode = input<'pagina' | 'anteprima'>('pagina');
     /** Testo già pronto (rotta della frase piaciuta, risolta in SSR): se c'è non si genera all'avvio. */
     readonly initial = input<GenerateResponse | null>(null);
     readonly recovered = input(false);

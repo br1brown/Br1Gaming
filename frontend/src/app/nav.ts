@@ -23,9 +23,9 @@ export const navResolver: ShellNavResolver = {
             api.getStories().catch((): StorySummary[] => []),
         ]);
 
-        // Prima le sezioni della home nel suo ordine, poi gli strumenti (traduttore, app finte): se lo
+        // Prima generatori, storie e giochi, poi gli strumenti (traduttore, app finte): se lo
         // spazio non basta, l'Engine sposta in «Altro» le ultime voci, e meglio loro che le sezioni.
-        // Le «televendite» restano un vezzo della home: qui gli strumenti si dividono come i loro
+        // Gli strumenti si dividono come i loro
         // indirizzi (/utility, /app). Una categoria con un solo strumento è un link diretto, una
         // tendina con una voce sola sarebbe un click in più; dal secondo torna una tendina, da sé.
         // Giochi e strumenti vengono dai registri di app.pages.ts, generatori e storie dal

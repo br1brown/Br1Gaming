@@ -75,6 +75,17 @@ main#main-content {
     --bs-btn-padding-x: 0.9rem;
 }
 
+// Un `btn-outline-*` sopra la scena di un gioco: il fondo del tema, quasi pieno, sotto la scritta.
+.btn-sopra-scena {
+    --bs-btn-bg: color-mix(in srgb, var(--bs-body-bg) 85%, transparent);
+}
+
+// Il focus si deve vedere sul chiaro della scena e sullo scuro del tema: all'anello del tema si aggiunge un bordo scuro.
+.btn-sopra-scena:focus-visible {
+    outline: 3px solid var(--bs-body-bg);
+    outline-offset: 2px;
+}
+
 .btn-primary {
     /* Il colore del testo lo dà già l'engine via --bs-btn-color = --tone-primary-color
        (tone-adaptive WCAG, riposo/hover/active), vedi engine/base/_bootstrap-theme.scss.
@@ -138,7 +149,7 @@ main#main-content {
 }
 
 .card-img-top {
-    aspect-ratio: 16 / 10;
+    aspect-ratio: 1200 / 630;   /* le proporzioni delle copertine: niente testo tagliato ai lati */
     object-fit: cover;
 }
 

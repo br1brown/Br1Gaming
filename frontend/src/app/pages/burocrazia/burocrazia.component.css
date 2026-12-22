@@ -7,8 +7,6 @@
     --buro-warning: var(--bs-warning);
     --buro-info: var(--bs-primary);   /* accento "corrente/obiettivo": il primary del tema, non il ciano di Bootstrap */
     --buro-danger: var(--bs-danger);
-    --buro-on-accent: var(--bs-dark);   /* testo scuro sopra accenti chiari (warning/ambra) — palette Bootstrap */
-    --buro-on-info: var(--tone-primary-color);   /* testo sopra l'accento: nero o bianco secondo il primary del tono */
 }
 
 /* Il layout fitViewport (flag in site.ts + .fit-viewport in base.css) dà l'altezza al root
@@ -28,16 +26,30 @@
 /* orologio/obiettivo e comandi poggiano direttamente sul colore di sfondo della
  * pagina (solido, sfumato solo verso la mappa): scritte sempre leggibili, nessun
  * blocco di colore innaturale e nessun trucco di alone. */
-.buro-top { z-index: 2; background: linear-gradient(to bottom, var(--bs-body-bg) 55%, transparent); padding-top: env(safe-area-inset-top, 0px); }
-.buro-topbtns { z-index: 3; }
-.buro-iconbtn {
-    width: 40px; height: 40px; padding: 0; border-radius: 50%; cursor: pointer;
-    display: inline-flex; align-items: center; justify-content: center;
-    border: 1px solid var(--bs-border-color); color: var(--bs-secondary-color);
-    background: color-mix(in srgb, var(--bs-body-bg) 70%, transparent);
+.buro-top { z-index: 2; background: var(--bs-body-bg); padding-top: env(safe-area-inset-top, 0px); }
+/* la sfumatura sta sotto le scritte, mai dietro: la città di giorno è chiara */
+.buro-top::after {
+    content: ""; position: absolute; left: 0; right: 0; top: calc(100% - 1px); height: 36px; pointer-events: none;
+    background: linear-gradient(to bottom, var(--bs-body-bg), transparent);
 }
-.buro-iconbtn:hover, .buro-iconbtn:focus { color: var(--buro-info); border-color: var(--buro-info); }
-
+.buro-topbtns { z-index: 3; }
+.buro-maptools { position: absolute; top: calc(100% + var(--space-2)); right: 0; }
+/* telefono di traverso: poca altezza, orologio e pratica stanno sulla stessa riga */
+@media (orientation: landscape) and (max-height: 560px) {
+    .buro-top { flex-direction: row !important; align-items: center; padding-block: var(--space-2) !important; padding-right: 224px !important; }
+    .buro-prat { padding-right: 0 !important; }
+    .buro-coach { top: 64px !important; }
+}
+/* pochissima altezza (ingrandimento al 400%): resta l'orologio, il titolo solo per i lettori di schermo */
+@media (max-height: 300px) {
+    .buro-title { position: absolute; clip-path: inset(50%); }
+    .buro-coach { max-height: calc(100% - 68px); overflow-y: auto; }
+}
+/* schermi stretti: del pulsante della vista resta l'icona, o coprirebbe l'orologio */
+@media (max-width: 379.98px), (max-height: 300px) {
+    .buro-eye { padding: 0; }
+    .buro-eye span { position: absolute; clip-path: inset(50%); }
+}
 /* ── orologio ────────────────────────────────────────────────────────────── */
 .buro-aclock .aface { fill: var(--bs-secondary-bg); stroke: var(--bs-border-color); stroke-width: 2; }
 .buro-aclock .ahand { stroke: var(--bs-body-color); stroke-width: 2.4; stroke-linecap: round; }
@@ -52,7 +64,7 @@
 
 .buro-title { color: var(--bs-body-color); letter-spacing: .01em; }
 .buro-prat { color: var(--bs-secondary-color); }
-.buro-cur { color: var(--buro-info); }
+.buro-cur { color: var(--buro-warning); }   /* giallo = dove devi andare, come la riga a terra */
 
 /* progresso timbri "pinnato": pip pieni = timbri ottenuti (chiarezza > testo, Hodent) */
 .buro-pips { flex-wrap: wrap; max-width: 168px; }
@@ -73,24 +85,24 @@
     50% { box-shadow: 0 0 0 13px rgba(0, 0, 0, 0), inset 0 -4px 0 rgba(0, 0, 0, .25); }
 }
 
+/* ── cartello ─────────────────────────────────────────────────────────────── */
+.buro-sign {
+    position: absolute; left: 50%; transform: translateX(-50%); z-index: 3; pointer-events: none;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+}
+.buro-sign svg { background: var(--bs-success); border: 3px solid #fff; border-radius: 10px; box-shadow: 0 0 0 2px rgb(6 9 15 / .8); }
+.buro-sign.wrong svg { background: var(--buro-danger); }
+
 /* ── coach / start ───────────────────────────────────────────────────────── */
 .buro-coach {
     /* sotto la barra superiore: in pre-gioco quella barra mostra titolo + orologio, più alta
        della sola riga orologio per cui era tarato il 64px originale. */
     position: absolute; left: 12px; right: 12px; top: 96px; z-index: 4;
-    background: color-mix(in srgb, var(--buro-info) 14%, var(--bs-body-bg));
-    border: 1px solid color-mix(in srgb, var(--buro-info) 45%, transparent);
-    border-radius: 11px; padding: 10px 13px; color: var(--bs-body-color); line-height: 1.4;
 }
 .buro-step { color: var(--buro-info); font-size: var(--fs-xs); letter-spacing: .12em; margin-bottom: 3px; }
 
-.buro-startbtn {
-    position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 5;
-    border: none; border-radius: 14px; padding: 14px 32px; font-weight: 800; font-size: 17px;
-    letter-spacing: .04em; color: var(--buro-on-info); background: var(--buro-info);
-    box-shadow: 0 8px 26px rgba(0, 0, 0, .4), inset 0 -4px 0 rgba(0, 0, 0, .25); cursor: pointer;
-}
-.buro-startbtn:active { transform: translateX(-50%) translateY(1px); }
+.buro-startbtn { bottom: 150px; z-index: 5; }
+
 
 /* ── overlay modali ──────────────────────────────────────────────────────── */
 .buro-overlay { z-index: 10; background: color-mix(in srgb, var(--bs-body-bg) 78%, transparent); }
@@ -99,9 +111,8 @@
  * sforare lo stage e venire tagliato sopra/sotto (vedi modali troncate su mobile). */
 .buro-panel { width: min(440px, 100%); max-height: 100%; }
 .buro-panel .card-body { overflow-y: auto; min-height: 0; }
-.buro-bigtime { font-size: 30px; color: var(--buro-info); }
+.buro-bigtime { font-size: 30px; }
 .buro-recap { max-width: 340px; }
-.buro-giro { color: var(--buro-info); font-size: var(--fs-sm); line-height: 1.45; }
 
 /* Altezze ridotte (zoom alto, finestre corte, mobile landscape): prima di rassegnarsi
  * allo scroll del corpo, comprimiamo padding e gap così la modale rientra com'è —
@@ -120,6 +131,7 @@
 
 /* ── comandi touch: joystick flottante (sinistra) + azioni (destra) ────────── */
 /* La metà sinistra è la zona-movimento: il joystick nasce dove tocchi (vedi component.ts). */
+.buro-map { touch-action: none; }
 .buro-movezone { position: absolute; left: 0; top: 78px; bottom: 0; width: 58%; z-index: 2; touch-action: none; }
 
 .buro-joy, .buro-joy-ghost {
@@ -141,26 +153,21 @@
     box-shadow: 0 3px 8px rgba(0, 0, 0, .5); transition: transform .04s linear;
 }
 
-/* azioni in basso a destra: primario grande (angolo basso = zona comoda), scendi sopra e a sinistra */
+/* scendere: dove sta il cerchio per camminare, e più quieto del pulsante verde */
+.buro-off {
+    position: absolute; z-index: 3;
+    left: calc(16px + env(safe-area-inset-left, 0px)); bottom: calc(30px + env(safe-area-inset-bottom, 0px));
+}
+
+/* azioni in basso a destra: un pulsante solo, grande, nell'angolo comodo per il pollice */
 .buro-actzone {
     position: absolute; z-index: 3;
     right: calc(16px + env(safe-area-inset-right, 0px));
     bottom: calc(22px + env(safe-area-inset-bottom, 0px));
     display: flex; flex-direction: column; align-items: flex-end; gap: 12px;
 }
-.buro-action {
-    min-width: 124px; height: 68px; padding: 0 22px; border: none; border-radius: 20px; cursor: pointer;
-    font-size: 19px; font-weight: 800; letter-spacing: .05em; color: var(--buro-on-info);
-    background: var(--buro-info); box-shadow: 0 6px 18px rgba(0, 0, 0, .4), inset 0 -4px 0 rgba(0, 0, 0, .25);
-}
-.buro-action:active { transform: translateY(1px); }
-.buro-action.dim { opacity: .42; }
-.buro-scendi {
-    height: 50px; min-width: 96px; margin-right: 26px; padding: 0 18px; border: none; border-radius: 16px; cursor: pointer;
-    font-size: 14px; font-weight: 800; letter-spacing: .04em; color: var(--buro-on-accent);
-    background: var(--buro-warning); box-shadow: 0 5px 14px rgba(0, 0, 0, .38), inset 0 -3px 0 rgba(0, 0, 0, .25);
-}
-.buro-scendi:active { transform: translateY(1px); }
+/* verde come l'auto su cui salire o saltare: verde = premi adesso */
+.buro-action { min-width: 124px; height: 68px; }
 
 /* Desktop (pointer fine): via il joystick (ci si muove da tastiera), ma i PULSANTI azione restano
    visibili — continuità mobile↔desktop — col badge del tasto; più un hint movimento in basso a sx. */
@@ -170,16 +177,22 @@
     .buro-movezone, .buro-joy, .buro-joy.show, .buro-joy-ghost { display: none; }
     .buro-key {
         display: inline-flex; align-items: center; margin-left: 9px; padding: 1px 7px; border-radius: 7px;
-        font-size: 12px; font-weight: 600; background: rgba(0, 0, 0, .28); border: 1px solid rgba(255, 255, 255, .28);
+        font-size: 12px; font-weight: 600; color: inherit; background: color-mix(in srgb, currentColor 12%, transparent); border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
     }
+    .buro-action.dim .buro-key { display: none; }
+    .buro-off { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
     .buro-movehint {
         display: flex; align-items: center; gap: 5px; z-index: 3;
         position: absolute; left: calc(20px + env(safe-area-inset-left, 0px));
         bottom: calc(26px + env(safe-area-inset-bottom, 0px));
-        font-size: 13px; color: var(--bs-secondary-color);
+        padding: 4px 10px 4px 4px; border-radius: 9px; background: color-mix(in srgb, var(--bs-body-bg) 75%, transparent);
+        font-size: 13px; color: var(--bs-body-color);
     }
     .buro-movehint kbd {
         background: var(--bs-secondary-bg); color: var(--bs-body-color); border: 1px solid var(--bs-border-color);
         border-radius: 6px; padding: 1px 7px; font-size: 12px;
     }
 }
+
+/* attribuzione della pianta: piccola ma leggibile, in basso al centro */
+.buro-credit { z-index: 2; font-size: var(--fs-xs); }

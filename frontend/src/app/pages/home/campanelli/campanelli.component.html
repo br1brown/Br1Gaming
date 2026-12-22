@@ -1,0 +1,20 @@
+<div class="card shadow">
+    <div class="row g-0">
+        <div class="col-lg-3 d-none d-lg-block position-relative">
+            <img appAsset="strada.generatori" [appAssetWidth]="640" alt="" class="position-absolute w-100 h-100 object-fit-cover">
+        </div>
+        <div class="col-lg-9 p-3 text-center">
+            <ul class="row row-cols-1 row-cols-sm-2 g-2 list-unstyled mb-2">
+                @for (g of generatori(); track g.slug) {
+                <li class="col">
+                    <a [appPage]="PageType.Generatore" [appPageParams]="{ slug: g.slug }" class="btn btn-outline-menta d-flex align-items-center gap-3 h-100 p-1 pe-3 text-start">
+                        <img [appAsset]="'generator.' + g.slug" [appAssetWidth]="125" alt="" width="52" height="52" class="rounded-circle flex-shrink-0" loading="lazy">
+                        {{ g.name }}
+                    </a>
+                </li>
+                }
+            </ul>
+            <a [appPage]="PageType.Piaciuti" class="btn btn-link"><i class="fa-solid fa-heart me-2" aria-hidden="true"></i>{{ 'condivisi' | translate }}</a>
+        </div>
+    </div>
+</div>

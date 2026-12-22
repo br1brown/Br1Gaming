@@ -8,7 +8,7 @@ import { ApiError } from '../../core/engine/services/base-api.service';
 import { StorySummary } from '../../core/dto/story.dto';
 import { TranslatePipe } from '../../core/engine/pipes/translate.pipe';
 import { MarkdownPipe } from '../../core/engine/pipes/markdown.pipe';
-import { AssetDirective } from '../../core/engine/directives/asset.directive';
+import { ImgFallbackDirective } from '../../core/engine/directives/img-fallback.directive';
 import { PageBaseComponent } from '../../core/engine/pages/page-base.component';
 import { prefersReducedMotion } from '../../core/engine/utils/breakpoints';
 import { ShareService, shareResultNotice } from '../../core/engine/services/share.service';
@@ -18,22 +18,23 @@ import { ShareService, shareResultNotice } from '../../core/engine/services/shar
     imports: [LoadingComponent,
         TranslatePipe,
         MarkdownPipe,
-        AssetDirective,
+        ImgFallbackDirective,
         NgTemplateOutlet,
     ],
     templateUrl: './story-player.component.html',
     host: { '(document:keydown)': 'onKey($event)' },
     styles: [`
-        /* Immagine rotta (AssetDirective la nasconde): via l'intero contenitore, niente banda vuota. */
+        /* Immagine rotta (ImgFallbackDirective la nasconde): via l'intero contenitore, niente banda vuota. */
         .story-cover:has(> img.asset-broken--decorative) { display: none; }
         /* Ogni paragrafo rivelato entra con una dissolvenza breve; ferma con prefers-reduced-motion. */
         .story-par { animation: storyPar .35s ease-out; }
         @keyframes storyPar { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
         @media (prefers-reduced-motion: reduce) { .story-par { animation: none; } }
         /* Cover intera: sfondo morbido (tone-adaptive Bootstrap) dietro le bande del contain;
-           altezza cappata in base alla viewport così le immagini strane si vedono tutte senza dominare. */
+           altezza cappata in base alla viewport così le immagini strane si vedono tutte senza dominare.
+           La proporzione riserva lo spazio prima che l'immagine arrivi: il testo sotto non salta. */
         .story-cover { background: var(--bs-tertiary-bg); }
-        .story-cover img { display: block; max-height: clamp(220px, 38vh, 420px); }
+        .story-cover img { display: block; aspect-ratio: 16 / 9; max-height: clamp(220px, 38vh, 420px); }
         /* Palco: fermo accanto al testo, sotto la navbar fissa; l'immagine sta tutta nella finestra. */
         .story-palco { position: sticky; top: calc(var(--navOffset, 0px) + 1rem); }
         .story-palco img { max-height: calc(100vh - var(--navOffset, 0px) - 2rem); }
@@ -60,14 +61,10 @@ export class StoryPlayerComponent extends PageBaseComponent<StorySummary> {
     readonly currentTimeline = computed(() => this.facade.timeline().slice(this.splitIndex()));
     /** Numero di scelte fatte finora (indicatore di avanzamento). */
     readonly choicesMade = computed(() => this.facade.timeline().filter(i => i.type === 'choice').length);
-    readonly coverAssetId = computed(() => {
-        const slug = this.facade.snapshot()?.storySlug;
-        return slug ? `story.${slug}` : null;
-    });
-    /** Immagine del palco (da lg): l'immagine del finale quando ce n'è una, altrimenti la copertina. */
-    readonly palco = computed(() => {
-        const snap = this.facade.snapshot();
-        return (snap?.isEnding && snap.endingImageId) || this.coverAssetId();
+    /** Immagine della scena o del finale corrente: sul palco da lg, sopra il testo sotto. */
+    readonly immagine = computed(() => {
+        const image = this.facade.snapshot()?.image;
+        return image ? this.api.getBlobUrl(image, true, 1024) : null;
     });
 
     // ── Lettore a paragrafi ───────────────────────────────────────────

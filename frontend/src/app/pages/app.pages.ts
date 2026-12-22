@@ -82,7 +82,7 @@ function storyContentLoader(): ContentLoader {
             if (!slug) return { content: null };
             const story = await nullOn404(api.getStory(slug));
             if (!story) throw new ApiError(404, null);
-            const info: Partial<PageInfo> = { title: story.title, description: story.description, ogImage: { id: `story.${slug}.og` } };
+            const info: Partial<PageInfo> = { title: story.title, description: story.description, ogImage: story.cover ? { blobGuid: story.cover } : undefined };
             return { content: story, info };
         })();
     };
@@ -183,14 +183,14 @@ export const AppPages = {
 
 /**
  * Un gioco: la sua pagina (una dichiarazione normale, top-level) più quello che serve per mostrarlo
- * in vetrina (la sala giochi della home). Un gioco nuovo si aggiunge solo qui: la rotta, la sitemap
+ * nella strada della home. Un gioco nuovo si aggiunge solo qui: la rotta, la sitemap
  * e la home lo prendono da questo elenco, nell'ordine in cui è scritto.
  */
 export type Gioco = LeafPageInput & {
     /** Chiave i18n del nome mostrato in vetrina. */
     nome: string;
-    /** Id in `assets/mapping.json` della copertina in vetrina (l'og:image del gioco: stesse proporzioni per tutti). */
-    copertina: string;
+    /** Id in `assets/mapping.json` del suo edificio nella strada della home (`blender/strada_home.py`). */
+    edificio: string;
 };
 
 export const GIOCHI: readonly Gioco[] = [
@@ -198,7 +198,7 @@ export const GIOCHI: readonly Gioco[] = [
         path: 'ducenonduce',
         title: 'ducenonduce',
         nome: 'ducenonduce',
-        copertina: 'og.ducenonduce',
+        edificio: 'strada.duce',
         description: 'Indovina se la persona è un duce o non duce',
         pageType: AppPages.GameDuceNonDuce,
         layout: { role: 'giochini' },
@@ -211,7 +211,7 @@ export const GIOCHI: readonly Gioco[] = [
         path: 'burocrazia',
         title: 'burocrazia',
         nome: 'heroBurocraziaTitolo',
-        copertina: 'og.burocrazia',
+        edificio: 'strada.burocrazia',
         description: 'Attraversa la città a colpi di passaggi in auto e chiudi la pratica prima che chiudano gli sportelli.',
         pageType: AppPages.GameBurocrazia,
         layout: { role: 'giochini' },
@@ -223,7 +223,7 @@ export const GIOCHI: readonly Gioco[] = [
         path: 'umarell',
         title: 'umarell',
         nome: 'heroUmarellTitolo',
-        copertina: 'og.umarell',
+        edificio: 'strada.umarell',
         description: 'Contempla il cantiere con le mani dietro la schiena e intervieni al momento giusto.',
         pageType: AppPages.GameUmarell,
         // "Il vecchio che guarda i cantieri": naked (niente nav/footer/pannello) + fitViewport.
@@ -236,7 +236,7 @@ export const GIOCHI: readonly Gioco[] = [
         path: 'lombroso',
         title: 'lombroso',
         nome: 'lombroso',
-        copertina: 'og.lombroso',
+        edificio: 'strada.lombroso',
         description: 'Inquadrati, scatta e scopri il tuo vero archetipo criminale secondo lo scanner antropometrico di Lombroso — scienza vera del 1876.',
         pageType: AppPages.GameLombroso,
         // 'NoFooter', non 'giochini': niente fitViewport (bloccherebbe l'altezza al viewport,
@@ -251,7 +251,7 @@ export const GIOCHI: readonly Gioco[] = [
 
 /**
  * Uno strumento o un'app: la sua pagina (sotto /utility o /app, secondo `categoria`) più quello che
- * serve alla televendita della home. Uno strumento nuovo si aggiunge solo qui: rotta, sitemap e
+ * serve per mostrarlo nella strada della home e nelle pagine indice. Uno strumento nuovo si aggiunge solo qui: rotta, sitemap e
  * home lo prendono da questo elenco, nell'ordine in cui è scritto.
  */
 export type Strumento = LeafPageInput & {
@@ -265,6 +265,8 @@ export type Strumento = LeafPageInput & {
     slogan: string;
     /** Id in `assets/mapping.json` della copertina (l'og:image: stesse proporzioni per tutti). */
     copertina: string;
+    /** Id in `assets/mapping.json` del suo edificio nella strada della home. */
+    edificio: string;
 };
 
 export const STRUMENTI: readonly Strumento[] = [
@@ -276,6 +278,7 @@ export const STRUMENTI: readonly Strumento[] = [
         nomeMenu: 'translatorMenu',
         slogan: 'televenditaTraduttoreSlogan',
         copertina: 'og.translator',
+        edificio: 'strada.translator',
         description: 'Traduttore italiano spagnolo, ma giuro che traduce le cose vere, giuste e perfette',
         pageType: AppPages.UtilityTranslator,
         // Anteprima social: OG intera, senza favicon né titolo sopra.
@@ -290,6 +293,7 @@ export const STRUMENTI: readonly Strumento[] = [
         nome: 'homeAppTitolo',
         slogan: 'televenditaEteroSlogan',
         copertina: 'app.eteroinaffitto.og',
+        edificio: 'strada.etero',
         pageType: AppPages.AppEteroInAffitto,
         // Pagina di sola lettura, tutta dal backend: il titolo/descrizione vengono dal contentLoader.
         // Anteprima social: la OG fatta a mano (col testo), intera, senza favicon né titolo sopra.
@@ -301,7 +305,7 @@ export const STRUMENTI: readonly Strumento[] = [
 ];
 
 /** La sola dichiarazione di pagina di uno strumento: via i campi della televendita. */
-function soloPagina({ categoria: _c, nome: _n, slogan: _s, copertina: _k, nomeMenu: _m, ...pagina }: Strumento): LeafPageInput {
+function soloPagina({ categoria: _c, nome: _n, slogan: _s, copertina: _k, edificio: _e, nomeMenu: _m, ...pagina }: Strumento): LeafPageInput {
     return pagina;
 }
 
@@ -315,6 +319,7 @@ export const appPagesDecl: SitePageInput[] = [
         // La home espone già Generatori/Storie/Giochi come sezioni: la navbar sarebbe ridondante.
         layout: { role: 'home' },
         description: 'Generatori casuali, avventure interattive e tanto altro da Br1.',
+        otherSEO: { ogImage: { id: 'og.home', soloSfondo: true } },
         component: () => import('./home/home.component').then(m => m.HomeComponent),
     },
 
@@ -325,8 +330,8 @@ export const appPagesDecl: SitePageInput[] = [
         path: 'generatori',
         title: 'generatori',
         children: [
-            // Index del gruppo: `/generatori` rende l'elenco di tutti i generatori (la stessa lista
-            // della home, come pagina a sé). Path vuoto → l'URL resta `/generatori`.
+            // Index del gruppo: `/generatori` rende l'elenco di tutti i generatori
+            // (la home li mostra come campanelli). Path vuoto → l'URL resta `/generatori`.
             {
                 path: '',
                 title: 'generatori',
@@ -405,7 +410,7 @@ export const appPagesDecl: SitePageInput[] = [
     },
 
     // ── Giochi (top-level): generati dal registro GIOCHI sopra ──
-    ...GIOCHI.map(({ nome: _nome, copertina: _copertina, ...pagina }) => pagina),
+    ...GIOCHI.map(({ nome: _nome, edificio: _edificio, ...pagina }) => pagina),
 
     // ── Strumenti e app: generati dal registro STRUMENTI sopra ──
     // Ogni categoria ha la sua pagina indice (/utility, /app: le televendite di quella categoria),

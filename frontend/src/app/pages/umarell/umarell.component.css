@@ -1,82 +1,184 @@
-/* Stage a tutto schermo (stessa impostazione di burocrazia): l'altezza la dà .fit-viewport +
-   flex-grow-1 sull'host della route; min-height:0 evita che il figlio flex forzi lo stage oltre
-   lo spazio disponibile. Il colore è quello del cielo della scena, visibile mentre Phaser si carica. */
+/* Stage a tutto schermo: l'altezza la dà .fit-viewport + flex-grow-1 sull'host della route;
+   min-height:0 evita che il figlio flex forzi lo stage oltre lo spazio disponibile.
+   Lo sfondo è il cielo: si vede finché la scena non è pronta. */
 .umarell-stage {
     min-height: 0;
-    background: #5aa9dd;
+    background: #8ecbef;
 }
 
-/* Schermata iniziale come vera modale: scrim scuro su tutta la scena (si legge sopra qualunque
-   disegno sotto, a differenza di uno sfondo sfumato/traslucido) + scheda opaca al centro. Il
-   resto della scena — incluso l'umarell — resta visibile intorno alla scheda, non coperto. */
-.umarell-overlay-start {
+.umarell-canvas {
+    touch-action: none;
+    cursor: grab;
+}
+
+.umarell-canvas:active { cursor: grabbing; }
+
+/* ── pannello iniziale e riepilogo ── */
+.umarell-start {
     z-index: 2;
-    background: rgba(0, 0, 0, 0.45);
+    pointer-events: none;      /* intorno al pannello la scena si tocca */
+    align-items: flex-end;
+    justify-content: center;
 }
 
 .umarell-panel {
-    max-width: 32rem;
-    background: var(--bs-body-bg);
-    border-radius: 1rem;
-    box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.35);
+    pointer-events: auto;
+    width: 100%;
+    max-width: 30rem;
+    max-height: 70%;
+    overflow-y: auto;
 }
 
-/* Due fasce sottili invece di un unico pannello, come clock/obiettivo in alto + comandi in
-   basso di burocrazia: lasciano visibile la scena (e l'umarell) sotto. */
-.umarell-hud-top {
+@media (min-width: 992px) {
+    .umarell-start {
+        align-items: center;
+        justify-content: flex-start;
+    }
+
+    .umarell-panel {
+        max-width: 25rem;
+        max-height: 100%;
+    }
+}
+
+/* telefono di traverso: poca altezza, il pannello va di lato */
+@media (max-width: 991.98px) and (orientation: landscape) and (max-height: 560px) {
+    .umarell-start { justify-content: flex-start; }
+
+    .umarell-panel {
+        max-width: 50%;
+        max-height: 100%;
+    }
+
+    /* in gioco: cantiere a sinistra, comandi e barra a destra */
+    .umarell-hud,
+    .umarell-toast,
+    .umarell-dock { margin-left: 50%; }
+
+    .umarell-hud { padding-right: 4rem !important; }
+    .umarell-view { top: 0; }
+}
+
+/* ── comandi sopra la scena ── */
+.umarell-view { z-index: 1; top: 3rem; }
+
+.umarell-hud,
+.umarell-toast {
     z-index: 2;
-    background: linear-gradient(to bottom, var(--bs-body-bg) 45%, transparent);
-    padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
-}
-
-.umarell-hud-dock {
-    z-index: 2;
-    background: linear-gradient(to top, var(--bs-body-bg) 45%, transparent);
-    padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
-}
-
-.umarell-toast-slot {
-    z-index: 3;
     pointer-events: none;
 }
 
-.umarell-rhythm {
-    width: 100%;
-    max-width: 600px;
-    margin-inline: auto;
+.umarell-hud { padding-top: max(var(--space-2), env(safe-area-inset-top, 0px)); }
+.umarell-toast { top: 3.75rem; z-index: 3; }
+
+.umarell-count {
+    font-variant-numeric: tabular-nums;
 }
+
+.umarell-meter { width: clamp(2.5rem, 14vw, 8rem); height: 0.5rem; }
+
+/* ── barra del ritmo: una transenna su cui corre il mattone ── */
+.umarell-dock {
+    z-index: 2;
+    pointer-events: none;
+    padding-bottom: max(var(--space-2), env(safe-area-inset-bottom, 0px));
+}
+
+.umarell-caption {
+    width: 100%;
+    max-width: 640px;
+    min-height: 6rem;
+}
+
+/* La faccetta di chi parla, sotto il fumetto: sei umori in fila nella stessa immagine (ordine di `STRISCE` in
+   blender/atlante.py). Mentre parla l'umore si alterna con la bocca aperta, l'ultima della fila. */
+.umarell-face {
+    --umore: 0%;
+    width: 4.5rem;
+    height: 4.5rem;
+    background-color: #ffd95a;
+    background-size: 600% 100%;
+    background-position: var(--umore) 0;
+    border: 2px solid #2b2f36;
+    border-radius: var(--bs-border-radius-xl);
+}
+
+.umarell-face[data-mood='angry'] { --umore: 20%; }
+.umarell-face[data-mood='smug'] { --umore: 40%; }
+.umarell-face[data-mood='sad'] { --umore: 60%; }
+.umarell-face[data-mood='joy'] { --umore: 80%; }
+.umarell-talks { animation: umarell-parla 0.44s step-end infinite; }
+
+@keyframes umarell-parla {
+    50% { background-position: 100% 0; }
+}
+
+/* fumetto: sta più in alto della faccia e la punta scende verso la bocca */
+.umarell-speech {
+    position: relative;
+    margin: 0 0 1.5rem 0.75rem;
+    padding: var(--space-2) var(--space-3);
+    line-height: 1.25;
+    color: #22262c;
+    background: #fff;
+    border: 2px solid #2b2f36;
+    border-radius: var(--bs-border-radius-xl);
+}
+
+.umarell-speech::before {
+    content: '';
+    position: absolute;
+    bottom: 2px;
+    left: -9px;
+    width: 14px;
+    height: 14px;
+    rotate: 20deg;
+    skew: 0 -35deg;
+    background: inherit;
+    border: solid #2b2f36;
+    border-width: 0 0 2px 2px;
+}
+
+.umarell-rhythm { pointer-events: auto; max-width: 640px; }
 
 .umarell-track {
     appearance: none;
-    -webkit-appearance: none;
     position: relative;
     display: block;
     width: 100%;
-    height: 40px;
+    height: 56px;
     padding: 0;
-    border: 2px solid var(--bs-border-color);
-    background: var(--bs-secondary-bg);
-    border-radius: 20px;
     overflow: hidden;
-    margin-bottom: 8px;
     cursor: pointer;
+    touch-action: manipulation;
+    border: 2px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-lg);
+    background: var(--bs-secondary-bg);
 }
 
 .umarell-sweet-spot {
     position: absolute;
-    top: 0;
-    left: 75%;
+    inset: 0 auto 0 75%;
     width: 15%;
-    height: 100%;
-    background: var(--bs-warning);
+    background: var(--bs-secondary);
 }
 
+.umarell-perfect {
+    position: absolute;
+    inset-block: 0;
+    background: color-mix(in srgb, var(--bs-secondary) 25%, #fff);
+    border-inline: 2px solid color-mix(in srgb, var(--bs-secondary) 55%, #000);
+}
+
+/* il mattone: il suo centro è il punto che conta */
 .umarell-note {
     position: absolute;
-    top: 0;
-    width: 12px;
-    height: 100%;
-    background: var(--bs-body-color);
+    top: 50%;
+    width: 26px;
+    height: 34px;
+    translate: -50% -50%;
+    background: linear-gradient(#e27a52 0 28%, #c4532e 28%);
+    border: 2px solid #5f2412;
     border-radius: 4px;
     animation-name: umarell-note-travel;
     animation-timing-function: linear;
@@ -84,66 +186,13 @@
 }
 
 /* Dissolvenza in ingresso sui primi 500ms della corsa (percentuale calcolata su TRAVEL_MS=2400ms
-   in umarell.component.ts — se quella costante cambia, va aggiornato anche questo 20.8%): la nota
-   si "materializza" invece di comparire di scatto, più vicino al linguaggio di un rhythm game. */
+   in umarell.component.ts — se quella costante cambia, va aggiornato anche questo 20.8%). */
 @keyframes umarell-note-travel {
     from { left: 0%; opacity: 0; }
     20.8% { opacity: 1; }
     to { left: 100%; opacity: 1; }
 }
 
-/* Punteggio in veste "carta da briscola": pura estetica, la meccanica sotto resta la stessa. */
-.umarell-card {
-    position: relative;
-    min-width: 92px;
-    padding: 10px 14px;
-    background: linear-gradient(160deg, #f8ecd2, #eeddb3);
-    border: 2px solid #7a1f1f;
-    border-radius: 8px;
-    box-shadow: inset 0 0 0 2px #d8c48f, 0 2px 4px rgba(0, 0, 0, 0.25);
-    font-family: var(--bs-body-font-family);
-    color: #3a2a1a;
-}
-
-.umarell-card-pip {
-    position: absolute;
-    top: 4px;
-    left: 6px;
-    font-size: 0.7rem;
-    line-height: 1;
-    color: #7a1f1f;
-}
-
-.umarell-card-pip-br {
-    top: auto;
-    left: auto;
-    bottom: 4px;
-    right: 6px;
-    transform: rotate(180deg);
-}
-
-.umarell-card-label {
-    font-size: 0.7rem;
-    letter-spacing: 0.03em;
-    opacity: 0.8;
-}
-
-.umarell-card-value {
-    font-size: 1.5rem;
-    font-weight: 700;
-}
-
-/* Variante compatta per l'HUD di gioco: stessa carta, meno scena coperta. */
-.umarell-card-sm {
-    min-width: 88px;
-    padding: 3px 18px;
-}
-
-.umarell-card-sm .umarell-card-label {
-    font-size: 0.65rem;
-}
-
-.umarell-card-sm .umarell-card-value {
-    font-size: 1.1rem;
-    line-height: 1.2;
+@media (prefers-reduced-motion: reduce) {
+    .umarell-talks { animation: none; }
 }

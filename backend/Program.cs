@@ -132,6 +132,8 @@ builder.Services.AddSingleton<LandingService>();
 builder.Services.AddGenerators();
 // StoryService: registro storie e motore narrativo (auto-registrazione come i generatori).
 builder.Services.AddStories();
+// Le immagini delle storie (data/stories): AppBlobStore le serve per GUID, come ogni altro file del backend.
+builder.Services.AddSingleton<StoryImages>();
 // Condivisi (raccolta pubblica): store file-based in db/ + firmatario HMAC delle generazioni.
 builder.Services.AddShares();
 

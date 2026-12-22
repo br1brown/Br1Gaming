@@ -1,7 +1,6 @@
 <!-- Testo e azioni in un'unica card: si legge, poi si agisce. L'altezza minima del corpo attutisce lo
      spostamento del piè quando la lunghezza cambia a ogni generazione. -->
-<!-- In anteprima il riquadro sta dentro una modale, che ha già il suo pannello: niente secondo bordo. -->
-<div class="card gen-card" [class.shadow-sm]="mode() === 'pagina'" [class.border-0]="mode() === 'anteprima'" [class.bg-transparent]="mode() === 'anteprima'">
+<div class="card gen-card shadow-sm">
     @if (result(); as res) {
     <div class="card-body gen-result" aria-live="polite" [attr.aria-busy]="loading() || null">
         <div [innerHTML]="res.markdown | markdown"></div>
@@ -24,11 +23,6 @@
             } @else {
             {{ 'condivisiVaiAlGeneratore' | translate }}
             }
-        </a>
-        } @else if (mode() === 'anteprima') {
-        <a class="btn btn-primary rounded-pill flex-grow-1" [appPage]="PageType.Generatore" [appPageParams]="{ slug: generator().slug }">
-            <i class="fa-solid fa-arrow-rotate-right" aria-hidden="true"></i>
-            {{ 'citofonoGeneraneAltri' | translate }}
         </a>
         } @else {
         <button type="button" class="gen-lever flex-grow-1" (click)="generate(true)" [disabled]="loading()" [attr.aria-busy]="loading() || null">

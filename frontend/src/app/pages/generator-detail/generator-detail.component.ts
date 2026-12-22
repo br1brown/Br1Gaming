@@ -18,8 +18,7 @@ import { injectIsBrowser } from '../../core/engine/utils/platform';
 
 /**
  * Pagina di un generatore: testata (copertina, nome, descrizione), le eventuali scelte delle varianti
- * (es. il segno dell'oroscopo, tono e rapporto delle buche) e il riquadro del generatore (`app-generator-play`, lo stesso della
- * modale del citofono in home), che genera, rigenera e porta le azioni.
+ * (es. il segno dell'oroscopo, tono e rapporto delle buche) e il riquadro del generatore (`app-generator-play`), che genera, rigenera e porta le azioni.
  */
 @Component({
     selector: 'app-generator-detail',

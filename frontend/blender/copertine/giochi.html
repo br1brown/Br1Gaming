@@ -1,0 +1,46 @@
+<!doctype html><meta charset="utf8">
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:1200px;height:630px;overflow:hidden;position:relative;font-family:Barlow,"Bahnschrift","Segoe UI",sans-serif}
+.scena{position:absolute;inset:0;width:100%;height:100%}
+.marca{position:absolute;display:flex;align-items:center;gap:10px;padding:8px 16px 8px 9px;border-radius:14px;background:#0d1420e0;color:#fff;font:700 20px "Segoe UI",sans-serif}
+.marca img{width:34px;height:34px;border-radius:8px}
+.nuvola{position:absolute;height:44px;border-radius:40px;background:#fff;opacity:.85}
+.nuvola:before,.nuvola:after{content:"";position:absolute;border-radius:50%;background:#fff}
+.nuvola:before{width:46%;aspect-ratio:1;left:16%;bottom:10%}.nuvola:after{width:34%;aspect-ratio:1;right:14%;bottom:12%}
+#umarell{background:linear-gradient(#58b4ea,#a9dbf5 55%,#e8f4f4)}
+#burocrazia{background:linear-gradient(#3f9fe0,#9ad4f3 50%,#fbe9c6 78%)}
+.cartello{position:absolute;right:38px;top:56px;width:486px;background:#fdfdf9;border:5px solid #14171c;transform:rotate(1.6deg);box-shadow:0 16px 34px #0007}
+.cartello header{background:#f7bb0c;border-bottom:5px solid #14171c;padding:12px 20px;font-weight:700;font-size:24px;letter-spacing:.04em;color:#14171c}
+.cartello h1{font-size:70px;line-height:.92;letter-spacing:-.02em;padding:18px 20px 10px;color:#14171c}
+.riga{display:flex;margin:0 20px;padding:9px 0;border-bottom:2px solid #14171c;font-weight:600;font-size:19px;align-items:baseline}
+.riga b{flex:0 0 226px}.mano{font-family:"Segoe Print","Ink Free",cursive;color:#1c3f9c;font-size:24px;line-height:1;font-weight:400}
+.nota{padding:14px 20px 18px;font-size:21px;line-height:1.35}
+.strisce{height:20px;background:repeating-linear-gradient(-55deg,#14171c 0 22px,#f7bb0c 22px 44px)}
+.palo{position:absolute;width:20px;background:linear-gradient(90deg,#858d96,#d6dbe0,#858d96);top:490px;bottom:0}
+.lato{position:absolute;right:34px;top:44px;width:452px;color:#fff}
+.display{background:#0c0f14;border:4px solid #39414d;border-radius:14px;padding:16px 22px 14px;box-shadow:0 12px 28px #0006;display:flex;justify-content:space-between}
+.display small{display:block;font:600 14px "Bahnschrift",sans-serif;letter-spacing:.12em;color:#b9c2cd}
+.display span{font:700 58px/1 Consolas,monospace;letter-spacing:.06em}
+.titolo{margin-top:26px;background:#fdfbf4;color:#1a1e26;padding:16px 24px 20px;transform:rotate(-2deg);box-shadow:0 14px 30px #0006;border-top:12px solid #e0342b}
+.titolo h1{font-size:88px;line-height:.95;letter-spacing:-.04em}.titolo p{font-weight:600;font-size:25px;line-height:1.2;margin-top:8px}
+.timbro{position:absolute;right:20px;top:368px;border:6px double #d8342c;color:#d8342c;font:700 40px "Courier New",monospace;letter-spacing:.06em;padding:3px 16px;transform:rotate(-13deg);background:#fdfbf4e8}
+</style>
+<body><script>
+const g = new URLSearchParams(location.search).get('g'), dir = new URLSearchParams(location.search).get('dir');
+document.body.id = g;
+const nuvole = l => l.map(([x, y, w, o]) => `<i class="nuvola" style="left:${x}px;top:${y}px;width:${w}px;opacity:${o}"></i>`).join('');
+const marca = s => `<div class="marca" style="${s}"><img src="../../src/assets/files/favicon.png">Br1Gaming</div>`;
+document.body.innerHTML = g === 'umarell'
+  ? nuvole([[30, 250, 150, .8], [560, 200, 120, .7], [250, 60, 130, .55]]) + `<img class="scena" src="${dir}/copertina.umarell.png">
+    <i class="palo" style="right:120px"></i><i class="palo" style="right:420px"></i>
+    <div class="cartello"><header>CANTIERE · LAVORI IN CORSO</header><h1>SIMULATORE<br>UMARELL</h1>
+    <div class="riga"><b>Direttore dei lavori</b><span class="mano">l'Umarell</span></div>
+    <div class="riga"><b>Inizio lavori</b><span class="mano">1987</span></div>
+    <div class="riga"><b>Fine lavori prevista</b><span class="mano">boh</span></div>
+    <p class="mano nota">Troppa sabbia, poco cemento.</p><div class="strisce"></div></div>` + marca('left:26px;top:24px')
+  : nuvole([[240, 60, 130, .7], [430, 190, 110, .6]]) + `<img class="scena" src="${dir}/copertina.burocrazia.png">
+    <div class="lato"><div class="display"><div><small>STIAMO SERVENDO</small><span style="color:#ff4438">012</span></div><div><small>IL TUO NUMERO</small><span style="color:#f5c211">847</span></div></div>
+    <div class="titolo"><h1>Burocrazia</h1><p>Chiudi la pratica prima che chiudano gli sportelli.</p></div></div>
+    <div class="timbro">RESPINTO</div>` + marca('left:26px;top:24px');
+</script>

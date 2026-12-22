@@ -6,7 +6,7 @@ import { TranslatePipe } from '../../../core/engine/pipes/translate.pipe';
 import { STRUMENTI, type Strumento } from '../../app.pages';
 
 /**
- * Le televendite della notte, dopo il palinsesto: strumenti e app presentati come in TV, col bollino
+ * Le televendite della notte: strumenti e app presentati come in TV, col bollino
  * «Chiamate ora!» e uno slogan. Vengono dal registro `STRUMENTI` (pages/app.pages.ts),
  * lo stesso che genera le pagine: uno strumento nuovo diventa una televendita da solo. Due affiancate
  * e grandi; da tre in su, tre colonne al massimo.
@@ -24,7 +24,7 @@ export class TelevenditeComponent {
     /** Chiave i18n del titolo della sezione. */
     readonly titolo = input('televenditeTitolo');
     /** true quando il componente è l'intera pagina: il titolo diventa l'h1 e spariscono i vezzi
-     *  della home (bollino «Chiamate ora!», bordo giallo, «Stasera in TV»), che restano solo lì. */
+     *  della home (bollino «Chiamate ora!», bordo giallo), che restano solo lì. */
     readonly pagina = input(false);
 
     protected readonly televendite = computed(() => {

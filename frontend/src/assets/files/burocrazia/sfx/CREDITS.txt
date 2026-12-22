@@ -7,9 +7,6 @@ SFX (board, jump, dismount, stamp, bounce, closed, shortcut, win, lose, warn):
   richiesta. Pack: Interface Sounds, UI Audio, Digital Audio, Impact Sounds.
   Rinominati per slot di gioco e convertiti da OGG a MP3.
 
-ambient (sottofondo città in loop):
-  Mixkit (https://mixkit.co) — Mixkit Sound Effects Free License: uso gratuito anche
-  commerciale, nessuna attribuzione richiesta; NON ridistribuire come file standalone
-  (qui è incorporato nel gioco, uso consentito).
+Motori delle auto e pioggia: generati dal gioco stesso (burocrazia.engine.ts), nessun file.
 
 Questa nota è solo per tracciabilità: nessuna licenza qui richiede attribuzione.

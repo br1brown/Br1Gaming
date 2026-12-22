@@ -9,6 +9,8 @@ const c = campionario({
     inchiostro: '#0b1320',   // blu notte: da qui nasce la famiglia di superfici
     ocra:       '#e3b505',   // il giallo del logo, schiarito per reggere sul buio
     fosforo:    '#39ff14',   // il verde di lombroso
+    menta:      '#7fe0a0',   // la sezione dei generatori in home
+    rosa:       '#ff9ec4',   // la sezione delle storie in home
 });
 
 /** Design system di Br1Gaming — «arcade notturno»: parte da `notte` (sito fissato scuro) con sfondo
@@ -24,6 +26,8 @@ export const br1gamingDesignSystem: DesignSystemFactory = extendDesignSystem(not
             primary: c.ghiaccio,  // azioni nel ghiaccio del brand
             secondary: c.ocra,
             fosforo: c.fosforo,   // → .btn-fosforo, .text-fosforo…
+            menta: c.menta,
+            rosa: c.rosa,
         },
     },
     font: {

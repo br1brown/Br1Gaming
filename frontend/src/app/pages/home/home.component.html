@@ -1,49 +1,28 @@
-<div class="col-12 col-md-10 offset-md-1 col-lg-10 offset-lg-1">
+<h1 class="text-center mb-4"><span class="d-inline-block bg-body text-primary border border-3 border-primary rounded-3 shadow fs-2 px-4 py-2">{{ 'stradaVia' | translate: appName }}</span></h1>
 
-    <!-- Hero: solo la firma del sito, minima — il tono lo dà subito sotto la griglia, non un
-         muro di testo introduttivo (BR1-UI §1). -->
-    <section class="text-center mb-4">
-        <h1 class="display-6 fw-bold mb-1 section-heading-scrim d-inline-block">{{ appName }}</h1>
-        <p class="text-body-secondary mb-0">{{ 'homeTagline' | translate }}</p>
+<!-- Quattro sezioni, ognuna col suo titolo, una riga che dice cosa ci si fa, il suo colore del tema e il suo formato. -->
+<section class="mb-5" aria-labelledby="home-giochi">
+    <h2 id="home-giochi" class="d-inline-block text-bg-secondary rounded-3 fs-4 px-3 py-2"><i class="fa-solid fa-gamepad me-2" aria-hidden="true"></i>{{ 'giochi' | translate }}</h2>
+    <p class="mb-2"><span class="velo-sfondo">{{ 'homeGiochi' | translate }}</span></p>
+    <app-strada colore="secondary" colonne="row-cols-2 row-cols-md-4" [edifici]="giochi" [subito]="true" />
+</section>
+
+<section class="mb-5" aria-labelledby="home-generatori">
+    <h2 id="home-generatori" class="d-inline-block text-bg-menta rounded-3 fs-4 px-3 py-2"><i class="fa-solid fa-dice me-2" aria-hidden="true"></i>{{ 'generatori' | translate }}</h2>
+    <p class="mb-2"><span class="velo-sfondo">{{ 'homeGeneratori' | translate }}</span></p>
+    <app-campanelli />
+</section>
+
+<div class="row gx-4 gy-5">
+    <section class="col-12 col-lg-7" aria-labelledby="home-storie">
+        <h2 id="home-storie" class="d-inline-block text-bg-rosa rounded-3 fs-4 px-3 py-2"><i class="fa-solid fa-book-open me-2" aria-hidden="true"></i>{{ 'storie' | translate }}</h2>
+        <p class="mb-2"><span class="velo-sfondo">{{ 'homeStorie' | translate }}</span></p>
+        <app-strada colore="rosa" colonne="row-cols-1 row-cols-lg-3" [edifici]="storie()" />
     </section>
 
-    <!-- Bento Grid: CSS Grid nativo, asimmetrico da desktop, colonna singola su mobile
-         (BR1-DEV §1 "Layout Engine"). -->
-    <div class="bento">
-
-        <!-- 0. Le televendite: strumenti e app (registro STRUMENTI), in apertura perché sono pochi
-             e d'impatto. Sopra la piega: niente @defer. -->
-        <section class="bento-cell bento-full">
-            <app-televendite />
-        </section>
-
-        <!-- 1. I generatori: il citofono, un campanello per generatore (l'ordine lo dà il backend,
-             Info.Order). -->
-        <section class="bento-cell bento-full">
-            <app-citofono />
-        </section>
-
-        <!-- 2. Il palinsesto della sera: le storie dal backend. -->
-        <section class="bento-cell bento-full">
-            @defer (hydrate on viewport) {
-            <app-palinsesto />
-            } @placeholder {
-            <div class="placeholder-glow" aria-hidden="true">
-                <span class="placeholder col-12 d-block rounded-4" style="height: 18rem"></span>
-            </div>
-            }
-        </section>
-
-        <!-- 3. La sala giochi: un cabinato per gioco (registro GIOCHI). -->
-        <section class="bento-cell bento-full">
-            @defer (hydrate on viewport) {
-            <app-sala-giochi />
-            } @placeholder {
-            <div class="placeholder-glow" aria-hidden="true">
-                <span class="placeholder col-12 d-block rounded-4" style="height: 24rem"></span>
-            </div>
-            }
-        </section>
-
-    </div>
+    <section class="col-12 col-lg-5" aria-labelledby="home-strumenti">
+        <h2 id="home-strumenti" class="d-inline-block text-bg-primary rounded-3 fs-4 px-3 py-2"><i class="fa-solid fa-mobile-screen me-2" aria-hidden="true"></i>{{ 'homeStrumentiTitolo' | translate }}</h2>
+        <p class="mb-2"><span class="velo-sfondo">{{ 'homeStrumenti' | translate }}</span></p>
+        <app-strada colore="primary" colonne="row-cols-1 row-cols-lg-2" [edifici]="strumenti" />
+    </section>
 </div>

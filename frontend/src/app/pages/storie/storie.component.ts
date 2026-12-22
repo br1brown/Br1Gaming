@@ -3,7 +3,7 @@ import { PageBaseComponent } from '../../core/engine/pages/page-base.component';
 import { PalinsestoComponent } from '../home/palinsesto/palinsesto.component';
 
 /**
- * Indice delle storie, all'URL `/avventura`: lo stesso palinsesto della home («Stasera in TV»), come
+ * Indice delle storie, all'URL `/avventura`: le schede delle storie, come
  * pagina a sé. Estende la base solo per i meta SEO: le storie le carica il palinsesto.
  */
 @Component({
