@@ -188,6 +188,13 @@ app-root:has(.cookie-reopen-btn) app-motion-pause {
 app-root:has(.cookie-reopen-btn--standard) app-motion-pause {
     --mp-lift: calc(var(--fabSize) + var(--space-2));
 }
+/* Senza footer la corsia è l'ultima cosa della pagina: dove la pausa sta ferma (motion-pause.component.scss) finirebbe sotto il
+   pulsante dei cookie, che è fisso nello stesso angolo. */
+@media (max-width: #{lib.$bp-md - 0.02px}), (max-height: 20rem) {
+    app-root:not(:has(> app-footer)) app-motion-pause {
+        margin-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--mp-lift) + var(--bottomBarOffset, 0px));
+    }
+}
 
 /* Con la pausa a schermo, la sua corsia (alta quanto il pulsante) prende il posto del respiro sotto il contenuto invece
    di sommarsi: sopra il footer restava un vuoto di quasi 110px. `!important` perché vale su ogni variante del respiro

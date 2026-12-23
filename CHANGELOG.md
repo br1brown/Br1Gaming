@@ -2,6 +2,13 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Pausa dello smoke ferma sopra il footer sul telefono
+
+- **`app-motion-pause` sotto md** non flotta più: a quella larghezza il contenuto arriva ai bordi e il pulsante copriva testo e schede. Resta nella sua corsia sopra il footer, come già nelle finestre bassissime; da md in su niente cambia. In una pagina lunga si raggiunge quindi in fondo: per averlo più a portata c'è `<app-motion-toggle />`, da mettere dove serve.
+- **Senza footer**, dove sta fermo, il pulsante finiva sotto quello dei cookie e non si poteva premere: ora gli resta sopra.
+
+**Al merge:** cambia l'aspetto sul telefono di ogni sito con lo smoke. Un override di progetto che teneva fermo `app-motion-pause` si toglie.
+
 ### Generatore di immagini nel browser: lo stile delle og:image, in ogni formato
 
 `ImgBuilderService` ha un nuovo stile, `style: 'card'`: la stessa card delle og:image del sito (tono, superfici, accento, marchio, font dei titoli, con o senza foto), nelle impaginazioni `copertina` ed `editoriale`, in sei formati, dalla storia 9:16 al post quadrato. L'impaginazione è la stessa del server, in un file solo. Si usa anche da `[appImgRender]`. Le og:image non cambiano, salvo due dettagli che ora seguono `elevazione.angoli`: la barretta d'accento è a spigolo vivo con `'vivi'`, e nella `scheda` con foto il filetto segue la curva del riquadro invece di sporgere.
