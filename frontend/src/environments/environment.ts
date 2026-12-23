@@ -39,7 +39,7 @@ export interface AppEnvironment {
 
 export const environment: AppEnvironment = {
     appName: "Br1Gaming",
-    version: "2.6.0",
+    version: "3.0.0",
     defaultLang: 'it',
     availableLanguages: ["it"],
     config: {
@@ -49,7 +49,7 @@ export const environment: AppEnvironment = {
     },
     features: {"login":false,"publicLogin":false,"mail":false,"errorReporting":false,"forms":false,"userContent":false},
     apiPrefix: "/api",
-    configFingerprint: "f6a4d72ac04d",
+    configFingerprint: "afe59aa8a5cf",
     legalFiles: {"privacy":["form","intro","login","userContent"]},
     securityExtensions: {"csp":{},"permissionsPolicy":{"camera":["self"]}}
 };
