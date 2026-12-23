@@ -8,6 +8,7 @@
 //   node br1-config.mjs project-name                nome del progetto Docker
 //   node br1-config.mjs ensure-local                crea global-settings.local.json coi segreti generati
 //   node br1-config.mjs merge <file-effettivo>      fonde base e .local, valida, scrive il file effettivo
+//   node br1-config.mjs check-settings              chiavi sconosciute e segreti nel file base (lo chiama anche generate:statics)
 //   node br1-config.mjs env <file-effettivo>        le variabili per Docker Compose, una riga NOME=valore
 //   node br1-config.mjs fingerprints <file-effettivo>   le due impronte dei file montati, separate da uno spazio
 //   node br1-config.mjs project-json                sezioni di progetto del file base, minificate
@@ -27,7 +28,8 @@ const LOCAL = 'global-settings.local.json';
 
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 const fail = msg => { console.error('[br1-config] ' + msg); process.exit(1); };
-const readJson = file => JSON.parse(readFileSync(file, 'utf-8'));
+// Il BOM di un editor Windows si toglie, come fanno il backend e il build del frontend.
+const readJson = file => JSON.parse(readFileSync(file, 'utf-8').replace(/^\uFEFF/, ''));
 const b64 = n => randomBytes(n).toString('base64');
 
 // Merge profondo: gli oggetti si fondono chiave per chiave, tutto il resto (array compresi) si sostituisce.
@@ -77,6 +79,51 @@ function ensureLocal() {
     writeFileSync(LOCAL, JSON.stringify(cfg, null, 2) + '\n', { mode: 0o600 });
 }
 
+// ── check-settings ───────────────────────────────────────────────────────────
+// Una chiave sbagliata non la legge nessuno: `Featuers` spegne il login senza dirlo. Dentro una sezione dello schema è sbagliata ogni
+// chiave che lo schema non ha; alla radice solo il refuso di una sezione nota, perché una sezione con un nome suo può essere del
+// progetto (`GetSection("PaymentProvider")` nel backend). Nel file base ferma tutto; nel
+// .local, che sta sui server e git non lo vede, è un avviso. Un segreto nel file base finisce nella storia di git: si ferma prima.
+// Senza lo schema accanto (una cartella di rilascio che non lo porta) resta il solo controllo dei segreti.
+const SCHEMA = 'global-settings.schema.json';
+const SECRETS = [['Security', 'Token', 'SecretKey'], ['Security', 'ApiConfig', 'Keys'], ['Mail', 'Password'], ['ErrorReporting', 'WebhookUrl']];
+
+/** Distanza di Levenshtein, senza maiuscole: quante lettere cambiare per passare da `a` a `b`. */
+function distance(a, b) {
+    const [x, y] = [a.toLowerCase(), b.toLowerCase()];
+    let row = Array.from({ length: y.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= x.length; i++) {
+        const next = [i];
+        for (let j = 1; j <= y.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+        row = next;
+    }
+    return row[y.length];
+}
+
+function unknownKeys(value, schema, path = '') {
+    if (!isObj(value) || !isObj(schema?.properties)) return [];
+    return Object.keys(value).flatMap(key => {
+        if (Object.hasOwn(schema.properties, key)) return unknownKeys(value[key], schema.properties[key], path + key + '.');
+        if (schema.additionalProperties !== false) return [];
+        // Due lettere di differenza, una sola per i nomi corti: `Media` e `Meta` restano due sezioni diverse.
+        const similar = Object.keys(schema.properties).find(k => distance(k, key) <= (Math.min(k.length, key.length) > 5 ? 2 : 1));
+        if (!path && !similar) return [];
+        return [path + key + (similar ? ' (si scrive ' + similar + ')' : ' (chiavi: ' + Object.keys(schema.properties).filter(k => !/^[$_]/.test(k)).join(', ') + ')')];
+    });
+}
+
+function checkSettings() {
+    const base = readJson(BASE);
+    const written = SECRETS.filter(path => { const v = path.reduce((o, k) => o?.[k], base); return Array.isArray(v) ? v.length > 0 : Boolean(v); });
+    if (written.length) fail(written.map(p => p.join('.')).join(', ') + ' in ' + BASE + ': è un segreto e il file va in git. Spostalo in ' + LOCAL + '; se l\'hai già pubblicato, generane uno nuovo.');
+    if (!existsSync(SCHEMA)) return;
+    const schema = readJson(SCHEMA);
+    const unknown = unknownKeys(base, schema);
+    if (unknown.length) fail('chiavi sconosciute in ' + BASE + ', che nessuno leggerebbe: ' + unknown.join('; ') + '. Un valore del progetto va in Custom, o in una sezione con un nome suo.');
+    const local = existsSync(LOCAL) ? unknownKeys(readJson(LOCAL), schema) : [];
+    if (local.length) console.error('[br1-config] Avviso: chiavi sconosciute in ' + LOCAL + ', che nessuno legge: ' + local.join('; ') + '.');
+}
+
 // ── merge ────────────────────────────────────────────────────────────────────
 
 // Backup (quante copie di sicurezza restano e per quanti giorni): le regole di global-settings.schema.json, controllate
@@ -107,6 +154,7 @@ function checkBackup(cfg) {
 // genera valori usa-e-getta: ApiKey sempre, e la configurazione delle funzioni accese in Features. Così git resta senza
 // segreti e lo stack parte comunque.
 function mergeConfig(effective) {
+    checkSettings();
     // data-policy(.local).json non si legge: un file rimasto avrebbe un Backup che nessuno applica più.
     for (const f of ['data-policy.json', 'data-policy.local.json'])
         if (existsSync(f))
@@ -317,6 +365,7 @@ function mailerState(effective) {
 const commands = {
     'project-name': projectName,
     'ensure-local': ensureLocal,
+    'check-settings': checkSettings,
     'merge': mergeConfig,
     'env': envVars,
     'fingerprints': fingerprints,

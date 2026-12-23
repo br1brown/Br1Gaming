@@ -2,9 +2,22 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Errori di configurazione che passavano in silenzio ora fermano il build; richieste malformate senza 500
+
+Trovati provando a rompere il template con un sito configurato male e con richieste ostili.
+
+- **`path` che non si aprirebbe mai.** Una `/` in testa o in coda (`faq/`), `//`, `.` o `..`, uno spazio ai bordi, uno fra `? # % \ ; ( ) *`, o nessun segmento per una lingua: la pagina stava nel menu e nella sitemap ma mostrava il 404, con status 200. Ora il build si ferma e dice perché. Accenti e spazi in mezzo restano ammessi.
+- **Percorsi del server.** Una pagina `sitemap.xml`, `robots.txt`, `llms.txt`, `ngsw.json`, `manifest.webmanifest` e simili, o sotto `.well-known`, era coperta dal file del server. Ferma il build, come già `assets` o `health`; il confronto non guarda le maiuscole, nemmeno per `Api.Prefix` (`/API/x` andava al backend).
+- **`slot.home` e `slot.login` con un parametro** (`login/:x`): l'Engine ci rimanda senza parametri, quindi il link era `/login/:x` alla lettera. Ferma il build.
+- **`global-settings.json`.** Il refuso di una sezione (`Featuers`, che spegneva il login) o una chiave inesistente dentro una sezione dell'Engine (`project.nome`) ferma `generate:statics`, il deploy e `public-test.sh`; nel `.local` è un avviso. Una sezione del progetto con un nome suo resta ammessa. Un segreto nel file base (`SecretKey`, `Keys`, `Mail.Password`, `WebhookUrl`) ferma tutto: il file va in git. Il controllo è `br1-config.mjs check-settings`.
+- **Server Node senza un proxy davanti.** Metodo `TRACE`, `Host` malformato o indirizzo assoluto rispondono 405 o 400; prima erano un 500 con lo stack nei log.
+
+**Al merge:** se il build si ferma su un `path` o su una chiave, il messaggio dice cosa correggere: quella pagina o quell'impostazione già non funzionava. Una chiave tua va in `Custom` o in una sezione con un nome suo.
+
 ### 404 su tutte le pagine con la home dentro un contenitore; pausa dello smoke, segmented control, controlli di accessibilità
 
 - **Contenitore con `path: ''` (corregge una regressione).** Il 404 aggiunto in coda ai contenitori prendeva anche gli indirizzi delle altre pagine quando il contenitore ha `path: ''` (la home con il suo editor accanto): ogni pagina dichiarata dopo mostrava «Pagina non trovata» con stato 200 e `noindex`. Ora il 404 del contenitore vale solo per il suo indirizzo esatto. Chi ha preso la versione precedente e dichiara la home così aggiorni prima di pubblicare.
+- **`site-builder-check.sh` prova ogni indirizzo col Router.** Ogni pagina dichiarata deve aprirsi al suo indirizzo, in ogni lingua; un contenitore senza pagina propria e un indirizzo che non c'è devono dare il 404. Lo prova sulle rotte del sito e sulle stesse con la home (`slot.home`) dentro un contenitore, anche se il sito non la tiene lì. Trova anche una pagina coperta da una dichiarata prima (`articoli/nuovo` dopo `articoli/:slug`).
 - **Pausa dello smoke.** Con la finestra alta meno di 20rem (zoom al 400%) il pulsante non flotta più: sta fermo sopra il footer. Flottando copriva il link col focus da tastiera (WCAG 2.4.11).
 - **`a11y-check.sh`.** Il controllo a banner aperto pretendeva la barra dei cookie anche sulla Cookie Policy, dove non compare più perché il pannello delle preferenze è in pagina. Ora lì non la aspetta. E non segnala più come tagliato il testo dentro un riquadro da 1px, scritto per i soli lettori di schermo (il MathML di KaTeX), né come sovrapposto un campo che scorre sotto il piè di una modale `modal-dialog-scrollable`.
 - **`app-segmented-control`.** Sotto sm le voci vanno su più righe quando non entrano affiancate: con tre etichette lunghe l'ultima usciva dallo schermo a 320px.

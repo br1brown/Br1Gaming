@@ -2,13 +2,14 @@
  *  accorgersene: `auditPaths` (Pa11y/Lighthouse) deve restare SOLO lingua default (vedi
  *  `isLiveAuditEndpoint` in siteBuilder.ts — altrimenti gli audit live raddoppiano di durata in
  *  silenzio), la sitemap l'opposto, multi-lingua (hreflang) quando il sito ne configura più di
- *  una. Uso: tsx site-builder-invariants.ts (wrapper: scripts/test/site-builder-check.sh). */
+ *  una; ogni pagina deve aprirsi al suo indirizzo (`route-invariants.ts`). Uso: tsx site-builder-invariants.ts (wrapper: scripts/test/site-builder-check.sh). */
 
 // Richiesto per importare site.ts fuori da un bundle Angular: alcuni injectable delle librerie
 // Angular (es. PlatformLocation) vanno in JIT senza il compiler già caricato.
 import '@angular/compiler';
 import { ContestoSito } from '../../../../site';
 import { environment } from '../../../../../environments/environment';
+import { checkRoutes } from './route-invariants';
 
 const { defaultLang, availableLanguages } = environment;
 const otherLangs = availableLanguages.filter(lang => lang !== defaultLang);
@@ -44,6 +45,8 @@ async function main(): Promise<void> {
         }
     }
 
+    const checkedUrls = await checkRoutes(fail);
+
     // Il controllo di integrità di security-headers.json vive in un solo posto (security-headers.ts,
     // che lo esegue al load del modulo): lo importiamo invece di riderivarlo qui, per non avere due
     // implementazioni indipendenti che possono divergere.
@@ -58,7 +61,7 @@ async function main(): Promise<void> {
         process.exit(1);
     }
 
-    console.log(`[site-builder-check] OK — ${auditPaths.length} auditPaths, sitemap copre ${availableLanguages.length} lingua/e, security-headers hash corretto`);
+    console.log(`[site-builder-check] OK — ${auditPaths.length} auditPaths, sitemap copre ${availableLanguages.length} lingua/e, ${checkedUrls} indirizzi provati col router, security-headers hash corretto`);
 }
 
 main();

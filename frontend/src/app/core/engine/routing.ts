@@ -60,12 +60,12 @@ function languageNode(lang: string): Route {
         path: lang === environment.defaultLang ? '' : lang,
         resolve: { languageSync: languageResolver },
         data: { lang },
-        children: [...buildRoutes(ContestoSito.pages, lang), notFoundRoute()],
+        children: [...buildRoutes(ContestoSito.pages, lang), notFoundRoute({ path: '**' })],
     };
 }
 
-/** Cammina l'albero pagine di site.ts e produce le Route Angular corrispondenti, per UNA lingua. */
-function buildRoutes(pages: InternalSitePage[], lang: string): Routes {
+/** Cammina l'albero pagine di site.ts e produce le Route Angular corrispondenti, per UNA lingua. Esportata per `route-invariants.ts`. */
+export function buildRoutes(pages: InternalSitePage[], lang: string): Routes {
     return pages
         .filter(page => page.enabled) // pagine disabilitate (enabled: false): fuori ovunque, anche dalle route.
         .map(page => toAngularRoute(page, lang));
@@ -111,7 +111,7 @@ function toAngularRoute(page: InternalSitePage, lang: string): Route {
         // viene prima e vince. Mai un `**` qui: sotto un contenitore con `path: ''` (la home col suo editor) prenderebbe ogni
         // altra pagina del sito. Un contenitore così non ha un indirizzo suo, quindi nessun 404.
         const children = buildRoutes(page.children.filter(isInternalPage), lang);
-        route.children = route.path ? [...children, { ...notFoundRoute(), path: '', pathMatch: 'full' }] : children;
+        route.children = route.path ? [...children, notFoundRoute({ path: '', pathMatch: 'full' })] : children;
     } else {
         // Pagina foglia (LeafPage): carica il componente lazy dichiarato in site.ts.
         route.loadComponent = page.component;
@@ -182,12 +182,13 @@ function loadErrorPage(): Promise<Type<unknown>> {
     return custom ? custom() : import('./components/error-page/error-page.component').then(m => m.ErrorPageComponent);
 }
 
-/** Il 404 di una lingua, ultimo figlio del suo nodo: la lingua la eredita dal padre. */
-function notFoundRoute(): Route {
+/** Il 404, ultimo figlio del suo nodo: la lingua la eredita dal padre. `match` dice cosa prende: tutto ciò che resta (`**`, uno
+ *  per lingua) o il solo indirizzo esatto di un contenitore (`''` con `pathMatch: 'full'`). */
+export function notFoundRoute(match: Pick<Route, 'path' | 'pathMatch'>): Route {
     return {
+        ...match,
         // Il componente e non un redirect: su una rotta solo-client il server riscrive un 3xx in 404 (SEO), e il browser,
         // vedendo 404, ignorerebbe il Location lasciando la pagina bianca.
-        path: '**',
         loadComponent: loadErrorPage,
         data: errorRouteData(),
     };
