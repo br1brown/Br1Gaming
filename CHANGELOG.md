@@ -2,6 +2,12 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Font, PDF e immagini serviti anche sotto una cartella che comincia per punto
+
+Con il progetto sotto una cartella come `.claude/` (una copia di lavoro di git) il server Node rispondeva 404 a font, PDF e immagini. I file che cominciano per punto restano comunque non raggiungibili dall'esterno. Un font chiesto oltre la sua fine (`Range`) risponde 416, come gli altri file.
+
+**Al merge:** niente da fare.
+
 ### `impaginazione.sottoNavbar`: il contenuto può partire subito sotto la navbar
 
 Senza pannello lo spazio sotto la navbar è il doppio del respiro di `densita` (48px da md con `'normale'`, 96 con `'ariosa'`), e per ridurlo si doveva stringere anche i lati. Con `impaginazione: { sottoNavbar: 'minimo' }` è 0.5rem a ogni larghezza, con o senza pannello; lati, fondo e interno del pannello restano a `densita`. Non tocca le pagine senza navbar, con un'apertura o a schermo intero. Di serie è `'densita'`: niente cambia. È del design system, non dei ruoli, come `densita`.

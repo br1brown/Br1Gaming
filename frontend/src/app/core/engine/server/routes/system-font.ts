@@ -56,11 +56,12 @@ export async function systemFontHandler(req: Request, res: Response): Promise<vo
         res.setHeader('Cache-Control', CacheControl.immutable);
         // Nessun controllo del disco per richiesta: i file non cambiano finché vive l'immagine, e uno che manca (immagine
         // mal costruita) lo dice l'invio stesso, senza gli header del font.
-        res.sendFile(webFontFile(key, index, subset), (err) => {
+        // `dotfiles`: il percorso lo decide il server, e il progetto può stare sotto una cartella che comincia per punto.
+        res.sendFile(webFontFile(key, index, subset), { dotfiles: 'allow' }, (err) => {
             if (!err || res.headersSent) return;
             res.removeHeader('Content-Type');
             res.removeHeader('Cache-Control');
-            res.status(404).end();
+            res.status((err as { status?: number }).status === 416 ? 416 : 404).end();   // 416: Range oltre la fine del file
         });
         return;
     }
@@ -86,5 +87,5 @@ export async function systemFontHandler(req: Request, res: Response): Promise<vo
         return;
     }
     res.setHeader('Content-Type', FONT_CONTENT_TYPE[extname(path).toLowerCase()] ?? 'application/octet-stream');
-    res.sendFile(path);
+    res.sendFile(path, { dotfiles: 'allow' });
 }
