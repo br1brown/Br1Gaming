@@ -40,6 +40,12 @@ import { SpeechActionComponent } from '../../../core/engine/components/speech-ac
             from { opacity: 0; transform: translateY(8px); }
             to   { opacity: 1; transform: none; }
         }
+        /* Finestra bassissima (zoom al 400%): la barra fissa ne prenderebbe metà e coprirebbe il pulsante col focus (WCAG 2.4.11).
+           Le azioni tornano nel piè del riquadro, come da md. Stessa soglia dell'Engine per la pausa dello smoke. */
+        @media (max-height: 20rem) {
+            .gen-card > .card-footer { display: flex !important; }
+            .barra-fondo { display: none !important; }
+        }
         @media (prefers-reduced-motion: reduce) {
             .gen-result { animation: none; }
         }
