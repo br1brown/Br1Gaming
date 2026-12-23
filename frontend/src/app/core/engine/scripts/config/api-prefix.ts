@@ -53,6 +53,7 @@ export function apiPrefixCollisions(prefix: string, languages: readonly string[]
     const errors: string[] = [];
     if (languages.includes(segment)) errors.push(`coincide con la lingua "${segment}"`);
     if (RESERVED_SEGMENTS.includes(segment)) errors.push(`"/${segment}" è un percorso del server (${RESERVED_SEGMENTS.join(', ')})`);
-    if (defaultLangSegments.includes(segment)) errors.push(`coincide con il primo segmento di una pagina ("/${segment}")`);
+    // Express monta il proxy senza badare alle maiuscole: anche `/API/x` finirebbe al backend.
+    if (defaultLangSegments.some(s => s.toLowerCase() === segment)) errors.push(`coincide con il primo segmento di una pagina ("/${segment}")`);
     return errors;
 }

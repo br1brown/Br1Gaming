@@ -16,6 +16,30 @@ const HOST_CHECK_EXEMPT = new Set<string>([HEALTH_PATH, InternalPaths.revalidate
 /** Una riga per host, non per richiesta: chi scandisce gli IP manda lo stesso Host di continuo. */
 const warnHostOnce = createWarnOnce();
 
+/** Metodi che `Request` di fetch, con cui Angular rappresenta la richiesta, non ammette. */
+const UNSUPPORTED_METHODS = new Set(['TRACE', 'TRACK', 'CONNECT']);
+
+/** Rifiuta le richieste da cui Angular non saprebbe costruire un URL o una `Request`, e che uscirebbero come 500: un metodo non
+ *  ammesso (405), un indirizzo che non è un percorso o un `Host` che non è un'autorità (400). Un nginx davanti le ferma già; la porta
+ *  di Node può essere raggiungibile anche senza. */
+export function malformedRequestCheck(): RequestHandler {
+    return (request, response, next) => {
+        if (UNSUPPORTED_METHODS.has(request.method)) {
+            response.setHeader('Allow', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
+            sendProblem(response, 405, 'Metodo non ammesso.');
+            return;
+        }
+        const host = request.headers.host;
+        const parsed = host ? tryParseUrl(`http://${host}`) : null;
+        const validHost = !host || (!!parsed && !parsed.username && !parsed.password && parsed.pathname === '/' && !parsed.search && !parsed.hash);
+        if (!request.url.startsWith('/') || !validHost) {
+            sendProblem(response, 400, 'Richiesta non valida.');
+            return;
+        }
+        next();
+    };
+}
+
 /** Rifiuta (421) le richieste pubbliche con un host non autorizzato. */
 export function allowedHostCheck(): RequestHandler {
     const allowed = serverEnv.server.allowedHosts.map(host => host.toLowerCase());

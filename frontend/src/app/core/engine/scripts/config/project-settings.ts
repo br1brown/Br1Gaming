@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { GlobalSettings } from '../../global-settings.types';
@@ -5,6 +6,16 @@ import { ENVIRONMENT_SECTIONS } from './config-fingerprint';
 import { ensureLocalSettings } from './local-settings';
 import { deepMergeSettings } from './settings-merge';
 import { readSettingsFile } from './settings-file';
+
+/** Chiavi sconosciute e segreti nel file base: il controllo è quello del deploy (`br1-config.mjs check-settings`), lanciato qui perché
+ *  chi sviluppa lo veda subito. Nel container gli script non ci sono, e il deploy l'ha già fatto. */
+function checkSettings(repoRoot: string): void {
+    const script = join(repoRoot, 'scripts/lib/br1-config.mjs');
+    if (!existsSync(script) || !existsSync(join(repoRoot, 'global-settings.json'))) return;
+    const { status, stderr } = spawnSync(process.execPath, [script, 'check-settings'], { cwd: repoRoot, encoding: 'utf-8' });
+    if (status !== 0) throw new Error(stderr.trim() || '[statics] br1-config.mjs check-settings non riuscito.');
+    if (stderr.trim()) console.warn(stderr.trim());
+}
 
 // Config di progetto a build-time (global-settings.json). Nel build Docker il file non è nel
 // build context, quindi deploy.sh lo passa minificato come ARG BR1_PROJECT_JSON. Tipizzato con
@@ -33,6 +44,8 @@ export function readProjectSettings(root: string): GlobalSettings {
     if (!base) {
         throw new Error('[statics] global-settings.json non trovato (né GLOBAL_SETTINGS_PATH, né la root del repository, né frontend/).');
     }
+
+    checkSettings(join(root, '..'));
 
     // Fusa con global-settings.local.json se presente, con la stessa deepMergeSettings di server-env.ts al boot.
     // Le sezioni che finiscono in environment.ts lì sono vietate (sotto): il build Docker legge il solo file

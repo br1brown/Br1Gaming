@@ -19,7 +19,7 @@ import { loadAssetMapping } from './asset-mapping';
 import { isImmutableBuildAsset } from './asset-handler';
 import { CacheControl } from './http-cache';
 import { htmlSecurityHeaders, hstsFor } from './security-headers';
-import { allowedHostCheck, canonicalRedirect } from './middleware/host';
+import { allowedHostCheck, canonicalRedirect, malformedRequestCheck } from './middleware/host';
 import { apiProxyHandler } from './routes/api-proxy';
 import { cdnAssetHandler } from './routes/cdn-asset';
 import { ogPreviewHandler } from './routes/og-preview';
@@ -108,6 +108,9 @@ app.use((request, response, next) => {
     response.setHeader('X-Request-Id', requestId);
     next();
 });
+
+/** Richieste malformate fuori subito: 400 o 405, mai un 500 (middleware/host.ts). */
+app.use(malformedRequestCheck());
 
 /** Compressione gzip per risposte testuali con esclusione di Server-Sent Events. */
 app.use(compression({

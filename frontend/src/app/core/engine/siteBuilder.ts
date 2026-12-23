@@ -28,7 +28,8 @@ export type { LegalDefinition, LegalSlot, ExtraLegalPage, LegalPageSpec } from '
 export * from './dynamic-params';
 export * from './loader-info';
 import { withoutUndefined } from './utils/object';
-import { RESERVED_SEGMENTS } from './reserved-segments';
+import { RESERVED_SEGMENTS, reservedMatch } from './reserved-segments';
+import { pagePathProblem } from './page-path';
 import { hasUnresolvedPathParam, type DynamicPageEntry, type DynamicParamsContext, type SlugNode } from './dynamic-params';
 import type { ContentLoader } from './loader-info';
 
@@ -943,6 +944,11 @@ function processPages(pages: SitePage[], acc: RaccoltaPagine, loginPageType: Pag
                 return [];
             }
 
+            const pathProblem = pagePathProblem(page.path, lang, defaultLang);
+            if (pathProblem) {
+                const chi = isParentPage(page) ? `del contenitore${page.title ? ` "${page.title}"` : ''}` : `di "${String(page.pageType)}"`;
+                throw new Error(`[SiteBuilder] Il path ${JSON.stringify(page.path) ?? 'undefined'} ${chi} ${pathProblem}: la pagina non si aprirebbe mai.`);
+            }
             const resolvedSegment = resolvePagePath(page.path, lang, defaultLang);
             const fullPath = `/${[parent, resolvedSegment].filter(Boolean).join('/')}`.replace(/\/+/g, '/');
 
@@ -953,10 +959,10 @@ function processPages(pages: SitePage[], acc: RaccoltaPagine, loginPageType: Pag
             // con uno di quei segmenti non si aprirebbe mai.
             if (lang === defaultLang) {
                 const first = fullPath.split('/').find(Boolean);
-                const riservato = first !== undefined && RESERVED_SEGMENTS.includes(first);
+                const riservato = reservedMatch(fullPath);
                 if (riservato || (first !== undefined && first !== defaultLang && environment.availableLanguages.includes(first))) {
-                    throw new Error(`[SiteBuilder] Il percorso "${fullPath}" di "${String(page.pageType)}" comincia con "${first}", `
-                        + (riservato ? `riservato all'Engine (${RESERVED_SEGMENTS.join(', ')})` : `il prefisso della lingua "${first}"`)
+                    throw new Error(`[SiteBuilder] Il percorso "${fullPath}" di "${String(page.pageType)}" ${riservato ? `è di "/${riservato}", ` : `comincia con "${first}", `}`
+                        + (riservato ? `servito dal server o dall'Engine (segmenti: ${RESERVED_SEGMENTS.join(', ')}; e i file alla radice come sitemap.xml)` : `il prefisso della lingua "${first}"`)
                         + ': la pagina non si aprirebbe mai. Scegli un altro percorso.');
                 }
             }
@@ -1044,6 +1050,13 @@ function validatePageRefs(config: SiteConfig, legalPages: readonly LegalPageSpec
             + "un componente del progetto (es. menuUtente: () => import('./components/shared/user-nav/user-nav.component').then(m => m.UserNavComponent)).");
     }
     if (config.homePage) assertSlotResolved('homePage', config.homePage, pageMap);
+    // L'Engine ci rimanda senza parametri (marchio, authGuard, ritorno dopo il login): con un `:param` il link sarebbe `/login/:x`, alla lettera.
+    for (const [slot, type] of [['loginPage', config.loginPage], ['homePage', config.homePage]] as const) {
+        const path = type ? pageMap.get(type)?.path : undefined;
+        if (path !== undefined && hasUnresolvedPathParam(path)) {
+            throw new Error(`[SiteBuilder] Slot "${slot}" punta a "${String(type)}", il cui percorso ha un parametro ("${path}"): serve una pagina con un indirizzo fisso.`);
+        }
+    }
     for (const spec of legalPages) {
         assertSlotResolved(`legal["${spec.markdown ?? spec.folder}"]`, spec.page, pageMap);
     }
