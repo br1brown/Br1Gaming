@@ -3505,6 +3505,22 @@ Esempio: autorizzare la geolocalizzazione per il proprio dominio (una pagina con
 
 Una feature assente da `frontend/security-headers.override.json` (o l'intero file assente) lascia la Permissions-Policy del template invariata (negata). Una feature che il template non nomina parte da `self`, l'allowlist che il browser le dà di serie: l'override le aggiunge origini senza togliere il sito stesso.
 
+### Cambiare la Cross-Origin-Opener-Policy (popup da un altro sito)
+
+Il template manda `Cross-Origin-Opener-Policy: same-origin-allow-popups`: un altro sito che apre il tuo in una finestra non può tenerla agganciata (`window.opener`, cambiarne l'indirizzo di nascosto), mentre i popup che apre il tuo, un pagamento o un login esterno, continuano a funzionare. È la scelta giusta per quasi tutti. L'eccezione è un sito che deve farsi aprire in un popup da un altro e rispondergli: `openerPolicy` in [`frontend/security-headers.override.json`](security-headers.override.json), accanto a `csp` e `permissionsPolicy`.
+
+```json
+{ "openerPolicy": "unsafe-none" }
+```
+
+| Valore | Effetto |
+| :--- | :--- |
+| assente, o `same-origin-allow-popups` | quello del template |
+| `same-origin` | più severo: perde il legame anche con i popup di altri siti che apri tu |
+| `unsafe-none` | spento |
+
+È l'unico header che il progetto sostituisce invece di estendere; vale per tutto il sito, non per rotta, e le risposte di `/api` tengono quello del template. Un altro valore ferma il build, come una chiave che il file non prevede (una nota comincia per `_`). Come il resto del file, vuole un nuovo build e deploy.
+
 ### X-Request-Id: Correlazione SSR ↔ Backend
 
 Ogni risposta porta un `X-Request-Id` (riusato dal reverse proxy a monte se presente e ben formato, alfanumerico + `.-_`, max 128 caratteri, altrimenti generato con `randomUUID()`), propagato al backend .NET dal proxy `/api/*` (`api-proxy.ts`). Il backend lo promuove a `TraceIdentifier` (vedi `SecurityExtensions.cs` → "Ordine della pipeline HTTP" in [backend/README.md](../backend/README.md)) e lo aggiunge a ogni `ProblemDetails`. Un log SSR e un log .NET dello stesso scambio condividono lo stesso id, senza incrociare i timestamp.

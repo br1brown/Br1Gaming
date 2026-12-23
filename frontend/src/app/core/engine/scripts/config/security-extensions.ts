@@ -8,14 +8,23 @@ import { extendPermissionsPolicy } from '../../server/permissions-policy';
 // Estensioni agli header di sicurezza del template, composte al build e scritte in environment.ts (`securityExtensions`): il server
 // SSR le applica alla CSP e alla Permissions-Policy di security-headers.json così come sono, senza leggere altri file a runtime.
 // Due fonti: frontend/security-headers.override.json del progetto (in `csp` solo sorgenti che non nominano un sito, più
-// `permissionsPolicy`) e gli host di terzi delle voci di CONSENT_MAP. Il file sta dentro frontend/ apposta: è nel build di ogni
+// `permissionsPolicy` e `openerPolicy`) e gli host di terzi delle voci di CONSENT_MAP. Il file sta dentro frontend/ apposta: è nel build di ogni
 // deploy (`npm run build`, build Docker con contesto frontend/) senza che uno script lo passi. Un host di terzi nel file ferma il build.
 
 /** Le estensioni composte: per direttiva CSP e per feature della Permissions-Policy, le sorgenti da aggiungere a quelle del template. */
 export interface SecurityExtensions {
     csp: Record<string, string[]>;
     permissionsPolicy: Record<string, string[]>;
+    /** La Cross-Origin-Opener-Policy scelta dal progetto al posto di quella del template; assente = quella del template. */
+    openerPolicy?: OpenerPolicy;
 }
+
+/** I valori ammessi per `openerPolicy`: di serie (isolato, ma i popup aperti dal sito funzionano), più severo, spento. */
+const OPENER_POLICIES = ['same-origin-allow-popups', 'same-origin', 'unsafe-none'] as const;
+export type OpenerPolicy = (typeof OPENER_POLICIES)[number];
+
+/** Le chiavi del file; quelle che cominciano per `_` sono note. Un'altra ferma il build: ignorarla lascerebbe credere che valga. */
+const CHIAVI = ['csp', 'permissionsPolicy', 'openerPolicy'];
 
 /** Una sorgente CSP che non esce dal sito: una parola chiave fra apici, o uno schema locale. Tutto il resto nomina un sito. */
 const SORGENTE_LOCALE = /^(?:'[^']+'|data:|blob:|mediastream:|filesystem:)$/i;
@@ -45,9 +54,21 @@ function sezione(data: Record<string, unknown>, nome: string, source: string): R
     return out;
 }
 
+/** `openerPolicy` dell'override: uno dei valori ammessi, scritto esatto (per il browser le maiuscole contano). */
+function openerPolicy(data: Record<string, unknown>, source: string): OpenerPolicy | undefined {
+    const raw = data['openerPolicy'];
+    if (raw === undefined) return undefined;
+    const valore = OPENER_POLICIES.find(p => p === raw);
+    if (!valore) throw new Error(`[statics] ${source}: "openerPolicy" vale ${JSON.stringify(raw)}. Valori ammessi: ${OPENER_POLICIES.map(p => `"${p}"`).join(', ')}.`);
+    return valore;
+}
+
 /** Compone le estensioni: le sorgenti locali dell'override, poi gli host della mappa, senza doppioni. Un host nell'override ferma il build. */
 export function composeSecurityExtensions(root: string, consentMap: Readonly<Record<string, ConsentEntry>>): SecurityExtensions {
     const override = readOverride(root);
+    const ignote = Object.keys(override?.data ?? {}).filter(k => !k.startsWith('_') && !CHIAVI.includes(k));
+    if (ignote.length) throw new Error(`[statics] ${override!.source}: ${ignote.map(k => `"${k}"`).join(', ')} non è una chiave del file. Chiavi ammesse: ${CHIAVI.join(', ')} (una nota comincia per "_").`);
+    const opener = override ? openerPolicy(override.data, override.source) : undefined;
     const csp = override ? sezione(override.data, 'csp', override.source) : {};
     const permissionsPolicy = override ? sezione(override.data, 'permissionsPolicy', override.source) : {};
     const errori = Object.entries(csp).flatMap(([direttiva, sorgenti]) => sorgenti.filter(s => !SORGENTE_LOCALE.test(s)).map(s =>
@@ -64,5 +85,6 @@ export function composeSecurityExtensions(root: string, consentMap: Readonly<Rec
     return {
         csp: Object.fromEntries(Object.entries(csp).filter(([, v]) => v.length > 0)),
         permissionsPolicy: Object.fromEntries(Object.entries(permissionsPolicy).filter(([, v]) => v.length > 0)),
+        ...(opener && { openerPolicy: opener }),
     };
 }

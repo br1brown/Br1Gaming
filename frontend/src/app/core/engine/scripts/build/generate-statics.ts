@@ -362,8 +362,9 @@ export interface AppEnvironment {
     /** File presenti per pagina legale (cartella → nomi senza lingua): il resolver carica solo questi. */
     legalFiles: Record<string, string[]>;
     /** Estensioni agli header di sicurezza del template, composte al build da security-headers.override.json e dagli host di CONSENT_MAP:
-     *  il server SSR le aggiunge alla CSP e alla Permissions-Policy di security-headers.json. */
-    securityExtensions: { csp: Record<string, string[]>; permissionsPolicy: Record<string, string[]> };
+     *  il server SSR le aggiunge alla CSP e alla Permissions-Policy di security-headers.json; \`openerPolicy\`, se c'è, ne sostituisce la
+     *  Cross-Origin-Opener-Policy. */
+    securityExtensions: { csp: Record<string, string[]>; permissionsPolicy: Record<string, string[]>; openerPolicy?: string };
 }
 
 export const environment: AppEnvironment = {

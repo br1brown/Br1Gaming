@@ -15,7 +15,7 @@ if (serverEnv.security.templateHash !== null && serverEnv.security.templateHash 
         'Questo file è condiviso tra progetti e si aggiorna SOLO dal merge del template: non va editato ' +
         'a mano. Un host di terzi nella Content-Security-Policy si dichiara in CONSENT_MAP ' +
         '(frontend/src/app/core/services/consent-registry.ts, campo csp della voce); le altre estensioni alla CSP e la ' +
-        'Permissions-Policy (es. geolocation per una pagina che usa il GPS) in frontend/security-headers.override.json, composte dal build.'
+        'Permissions-Policy (es. geolocation per una pagina che usa il GPS) in frontend/security-headers.override.json, composte dal build. Lì sta anche openerPolicy, per la Cross-Origin-Opener-Policy.'
     );
 }
 
@@ -81,11 +81,16 @@ const defaultPermissionsPolicy = extendPermissionsPolicy(
     serverEnv.security.permissionsPolicyExtensions
 );
 
+/** L'unico header che il progetto può sostituire (`openerPolicy` dell'override, controllato al build): tutti gli altri si estendono o
+ *  restano quelli del template. */
+const openerPolicy = serverEnv.security.openerPolicy ?? header('Cross-Origin-Opener-Policy');
+
 /** Header di sicurezza standard applicati a tutte le risposte non-API (HSTS escluso: vedi `hstsFor`). La CSP è
  *  quella senza nonce: il render SSR la sostituisce con `cspFor`. */
 export const htmlSecurityHeaders: [string, string][] = [
     ...configuredHeaders
-        .filter(([name]) => !['content-security-policy', 'permissions-policy', 'strict-transport-security'].includes(name.toLowerCase())),
+        .filter(([name]) => !['content-security-policy', 'permissions-policy', 'strict-transport-security', 'cross-origin-opener-policy'].includes(name.toLowerCase())),
+    ...(openerPolicy ? [['Cross-Origin-Opener-Policy', openerPolicy] as [string, string]] : []),
     ...(defaultPermissionsPolicy ? [['Permissions-Policy', defaultPermissionsPolicy] as [string, string]] : []),
     ...(cspDirectives.some(d => d.text.trim()) ? [['Content-Security-Policy', cspFor(null)] as [string, string]] : []),
 ];

@@ -237,6 +237,8 @@ interface SecurityEnv {
     readonly cspExtensions: CspOverride;
     /** Aggiunte alla Permissions-Policy composte al build da security-headers.override.json. */
     readonly permissionsPolicyExtensions: PermissionsPolicyOverride;
+    /** Cross-Origin-Opener-Policy scelta dal progetto (`openerPolicy` di security-headers.override.json); null = quella del template. */
+    readonly openerPolicy: string | null;
 }
 
 /** Configurazione completa dell'ambiente server Node, tipizzata e raggruppata per area. */
@@ -369,6 +371,7 @@ export const serverEnv: ServerEnv = {
                 templateHash: loaded.templateHash,
                 cspExtensions: environment.securityExtensions.csp,
                 permissionsPolicyExtensions: environment.securityExtensions.permissionsPolicy,
+                openerPolicy: environment.securityExtensions.openerPolicy ?? null,
             };
         })();
     },
