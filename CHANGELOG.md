@@ -2,6 +2,12 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Audit live: niente più `NO_NAVSTART` a caso
+
+Su GitHub Lighthouse a volte non misurava una pagina, sempre diversa, e se capitava due volte di fila il controllo falliva. Il sito manda `Cross-Origin-Opener-Policy`: partendo da `about:blank`, Chrome lo apriva in un processo nuovo, e se lì la registrazione partiva tardi mancava l'inizio della navigazione. Ora `live-test.sh` parte da una pagina vuota con la stessa origine e la stessa intestazione, e Lighthouse ha un browser suo, separato da quello di Pa11y. Il controllo avvisa se Chrome cambia processo, e di una misura fallita scrive cosa c'era nella traccia.
+
+**Al merge:** niente da fare.
+
 ### Backend: `Microsoft.Bcl.Cryptography` alla 10.0.16 (vulnerabilità DoS)
 
 La libreria arriva con l'autenticazione JWT alla 10.0.2, che ha una vulnerabilità di gravità alta (GHSA-jhxf-6qff-p2jg: una richiesta costruita apposta può occupare la CPU). Anche l'ultima `Microsoft.IdentityModel.Tokens` chiede quella versione, quindi `backend.csproj` fissa la corretta.

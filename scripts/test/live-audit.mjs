@@ -198,114 +198,184 @@ function isNoindexPath(url) {
     });
 }
 
-async function runLighthouseSweep(browser, baseUrl, paths, thresholds) {
+/** Cosa c'era nella traccia di una misura fallita: Lighthouse butta via tutto e lascia solo il codice d'errore, che non dice
+ *  perché. `NO_NAVSTART` vuol dire nessun `navigationStart` nel frame principale: qui si vede se manca del tutto, se sta in un
+ *  altro frame o processo, o se la traccia è arrivata vuota o tronca. */
+function describeTrace(runnerResult) {
+    const events = runnerResult?.artifacts?.Trace?.traceEvents;
+    if (!events) return 'nessuna traccia fra gli artefatti';
+    const short = (url) => (url === undefined ? 'senza url' : url === '' ? 'url vuoto' : String(url).slice(0, 80));
+    const count = (name) => events.filter((e) => e.name === name).length;
+    const started = events.find((e) => e.name === 'TracingStartedInBrowser');
+    const frames = (started?.args?.data?.frames ?? []).map((f) => `${f.frame}@${f.processId} ${short(f.url)}`);
+    const navs = events.filter((e) => e.name === 'navigationStart').map((e) => `${e.args?.frame}@${e.pid} ${short(e.args?.data?.documentLoaderURL)}`);
+    const commits = events.filter((e) => e.name === 'FrameCommittedInBrowser').map((e) => `${e.args?.data?.frame}@${e.args?.data?.processId ?? '?'} ${short(e.args?.data?.url)}`);
+    const times = events.map((e) => e.ts).filter((ts) => ts > 0);
+    const seconds = times.length ? ((times.reduce((a, b) => Math.max(a, b)) - times.reduce((a, b) => Math.min(a, b))) / 1e6).toFixed(1) : '0';
+    return [
+        `${events.length} eventi in ${seconds} s, ${count('ResourceSendRequest')} richieste, ${count('firstContentfulPaint')} firstContentfulPaint`,
+        `frame all'avvio: ${frames.join(' | ') || 'nessuno'}`,
+        `navigationStart: ${navs.join(' | ') || 'nessuno'}`,
+        `commit: ${commits.join(' | ') || 'nessuno'}`,
+    ].join('\n         ');
+}
+
+/** Se durante la misura la scheda è passata a un altro processo di Chrome (vedi `runLighthouseSweep`): in quel caso la traccia può
+ *  perdere l'inizio della navigazione. */
+function changedProcess(runnerResult) {
+    const events = runnerResult?.artifacts?.Trace?.traceEvents ?? [];
+    const start = events.find((e) => e.name === 'TracingStartedInBrowser')?.args?.data?.frames?.find((f) => !f.parent);
+    return Boolean(start) && events.some((e) => e.name === 'FrameCommittedInBrowser' && e.args?.data?.frame === start.frame
+        && e.args.data.processId !== undefined && e.args.data.processId !== start.processId);
+}
+
+/** Porta la scheda su una pagina vuota della stessa origine del sito, da cui parte la misura. Il sito manda Cross-Origin-Opener-Policy:
+ *  da `about:blank` Chrome lo apre in un processo nuovo, e se lì la registrazione parte un attimo tardi manca `navigationStart`
+ *  (NO_NAVSTART, a caso su qualunque pagina). Con la stessa origine e la stessa intestazione il processo resta quello. La pagina è
+ *  scritta qui, non presa dal sito: un suo file farebbe chiedere `favicon.ico`, e il 404 andrebbe in conto alla pagina misurata. */
+async function openBlankSitePage(page, baseUrl, coop) {
+    await page.setRequestInterception(true);
+    page.once('request', (request) => request.respond({
+        contentType: 'text/html',
+        headers: coop ? { 'Cross-Origin-Opener-Policy': coop } : {},
+        body: '<!doctype html><title>vuota</title><link rel="icon" href="data:,">',
+    }));
+    await page.goto(`${baseUrl}/`);
+    await page.setRequestInterception(false);
+}
+
+async function runLighthouseSweep(launchBrowser, baseUrl, paths, thresholds) {
     const lighthouse = await loadFrontendModule('lighthouse');
     if (!lighthouse) return null;
 
     const timeout = Number(process.env.LH_TIMEOUT) || 60000;
     const maxAttempts = 2;
+    let processChanges = 0;
+    const coop = (await fetch(`${baseUrl}/`).catch(() => null))?.headers.get('cross-origin-opener-policy') ?? null;
 
     console.log('');
     console.log(BOLD('══ Performance/best-practices/SEO (Lighthouse) ══'));
     log.info('Seriale per pagina — throttling method "provided", non falsato dalla concorrenza');
 
+    // Un browser suo, non quello che ha appena aperto le pagine di Pa11y; dopo un errore dello strumento se ne apre uno nuovo.
+    let browser = await launchBrowser();
+    log.info(`Browser: ${await browser.version()}`);
+    const restartBrowser = async () => {
+        await browser.close().catch(() => { /* già caduto */ });
+        browser = await launchBrowser();
+    };
+
     let failures = 0;
     const failedItems = [];
     const perPage = new Map();
-    for (const raw of paths) {
-        const path = '/' + raw.replace(/^\/+/, '');
-        const url = baseUrl + path;
-        console.log(`  Controllo ${paint('1', url)} ...`);
+    try {
+        for (const raw of paths) {
+            const path = '/' + raw.replace(/^\/+/, '');
+            const url = baseUrl + path;
+            console.log(`  Controllo ${paint('1', url)} ...`);
 
-        const isNoindex = await isNoindexPath(url);
-        // Valutazione categorie: 'seo' viene esclusa dal gating su pagine noindex
-        const onlyCategories = ['performance', 'best-practices', 'seo'];
+            const isNoindex = await isNoindexPath(url);
+            // Valutazione categorie: 'seo' viene esclusa dal gating su pagine noindex
+            const onlyCategories = ['performance', 'best-practices', 'seo'];
 
-        let attempt = 1;
-        let pageResult = 1; // 0 = ok, 1 = fallimento finale
-        let pageReason = null;
-        let pageDetail;
-        while (attempt <= maxAttempts) {
-            const page = await browser.newPage();
-            let lhr = null;
-            try {
-                const runnerResult = await lighthouse(url, {
-                    throttlingMethod: 'provided',
-                    onlyCategories,
-                    maxWaitForLoad: timeout,
-                }, undefined, page);
-                lhr = runnerResult?.lhr ?? null;
-            } catch {
-                lhr = null;
-            } finally {
-                await page.close();
-            }
-
-            if (!lhr) {
-                if (attempt < maxAttempts) {
-                    log.warn(`Lighthouse non ha completato — ${path}: ritento (tentativo ${attempt + 1}/${maxAttempts})`);
-                    attempt++;
-                    continue;
+            let attempt = 1;
+            let pageResult = 1; // 0 = ok, 1 = fallimento finale
+            let pageReason = null;
+            let pageDetail;
+            while (attempt <= maxAttempts) {
+                let lhr = null;
+                let runnerResult = null;
+                let page = null;
+                try {
+                    page = await browser.newPage();
+                    await openBlankSitePage(page, baseUrl, coop);
+                    runnerResult = await lighthouse(url, {
+                        throttlingMethod: 'provided',
+                        onlyCategories,
+                        maxWaitForLoad: timeout,
+                        skipAboutBlank: true,
+                    }, undefined, page);
+                    lhr = runnerResult?.lhr ?? null;
+                    if (changedProcess(runnerResult)) processChanges++;
+                } catch {
+                    lhr = null;
+                } finally {
+                    await page?.close().catch(() => { /* il browser è caduto: lo riapre il tentativo dopo */ });
                 }
-                log.fail(`Lighthouse non ha completato — ${path}: NON misurato, tratto come fallimento`);
-                pageResult = 1;
-                pageReason = 'non misurato: Lighthouse non ha completato';
-                pageDetail = { notMeasuredReason: 'Lighthouse non ha completato' };
+
+                if (!lhr) {
+                    await restartBrowser();
+                    if (attempt < maxAttempts) {
+                        log.warn(`Lighthouse non ha completato — ${path}: ritento (tentativo ${attempt + 1}/${maxAttempts})`);
+                        attempt++;
+                        continue;
+                    }
+                    log.fail(`Lighthouse non ha completato — ${path}: NON misurato, tratto come fallimento`);
+                    pageResult = 1;
+                    pageReason = 'non misurato: Lighthouse non ha completato';
+                    pageDetail = { notMeasuredReason: 'Lighthouse non ha completato' };
+                    break;
+                }
+
+                if (lhr.runtimeError && lhr.runtimeError.code !== 'NO_ERROR') {
+                    console.error(`    SKIP ${lhr.runtimeError.code}: ${lhr.runtimeError.message}`);
+                    console.error(`         ${describeTrace(runnerResult)}`);
+                    await restartBrowser();
+                    if (TRANSIENT_RUNTIME_ERRORS.has(lhr.runtimeError.code) && attempt < maxAttempts) {
+                        log.warn(`Errore Lighthouse transitorio — ${path}: ritento (tentativo ${attempt + 1}/${maxAttempts})`);
+                        attempt++;
+                        continue;
+                    }
+                    log.fail(`Server non raggiungibile / pagina in errore — ${path}: NON misurato, tratto come fallimento`);
+                    pageResult = 1;
+                    pageReason = `non misurato: ${lhr.runtimeError.code}`;
+                    pageDetail = { notMeasuredReason: lhr.runtimeError.code };
+                    break;
+                }
+
+                let pageFailures = 0;
+                const failingCategories = [];
+                const categoryDetails = [];
+                for (const [key, min] of Object.entries(thresholds)) {
+                    const cat = lhr.categories[key];
+                    if (!cat) continue;
+                    const score = Math.round((cat.score ?? 0) * 100);
+                    const skip = key === 'seo' && isNoindex;
+                    const pass = skip || score >= min;
+                    const status = skip ? 'skip' : (pass ? 'ok' : 'fail');
+                    const tag = skip ? 'SKIP' : (pass ? 'OK  ' : 'FAIL');
+                    const line = `    ${tag} ${key}: ${score} (min ${min})`;
+                    if (status === 'fail') console.error(line); else console.log(line);
+                    categoryDetails.push({ key, score, min, status });
+                    if (status === 'fail') {
+                        pageFailures++;
+                        failingCategories.push(`${key}: ${score}<${min}`);
+                    }
+                }
+                pageResult = pageFailures > 0 ? 1 : 0;
+                pageDetail = { categories: categoryDetails, ok: pageResult === 0 };
+                if (pageResult > 0) {
+                    log.fail(`Budget Lighthouse fallito — ${path}`);
+                    pageReason = failingCategories.join(', ');
+                }
                 break;
             }
 
-            if (lhr.runtimeError && lhr.runtimeError.code !== 'NO_ERROR') {
-                console.error(`    SKIP ${lhr.runtimeError.code}: ${lhr.runtimeError.message}`);
-                if (TRANSIENT_RUNTIME_ERRORS.has(lhr.runtimeError.code) && attempt < maxAttempts) {
-                    log.warn(`Errore Lighthouse transitorio — ${path}: ritento (tentativo ${attempt + 1}/${maxAttempts})`);
-                    attempt++;
-                    continue;
-                }
-                log.fail(`Server non raggiungibile / pagina in errore — ${path}: NON misurato, tratto come fallimento`);
-                pageResult = 1;
-                pageReason = `non misurato: ${lhr.runtimeError.code}`;
-                pageDetail = { notMeasuredReason: lhr.runtimeError.code };
-                break;
+            perPage.set(path, pageDetail);
+            if (pageResult === 0) {
+                log.ok(`Budget Lighthouse rispettato — ${path}`);
+            } else {
+                failures++;
+                failedItems.push({ path, reason: pageReason });
             }
-
-            let pageFailures = 0;
-            const failingCategories = [];
-            const categoryDetails = [];
-            for (const [key, min] of Object.entries(thresholds)) {
-                const cat = lhr.categories[key];
-                if (!cat) continue;
-                const score = Math.round((cat.score ?? 0) * 100);
-                const skip = key === 'seo' && isNoindex;
-                const pass = skip || score >= min;
-                const status = skip ? 'skip' : (pass ? 'ok' : 'fail');
-                const tag = skip ? 'SKIP' : (pass ? 'OK  ' : 'FAIL');
-                const line = `    ${tag} ${key}: ${score} (min ${min})`;
-                if (status === 'fail') console.error(line); else console.log(line);
-                categoryDetails.push({ key, score, min, status });
-                if (status === 'fail') {
-                    pageFailures++;
-                    failingCategories.push(`${key}: ${score}<${min}`);
-                }
-            }
-            pageResult = pageFailures > 0 ? 1 : 0;
-            pageDetail = { categories: categoryDetails, ok: pageResult === 0 };
-            if (pageResult > 0) {
-                log.fail(`Budget Lighthouse fallito — ${path}`);
-                pageReason = failingCategories.join(', ');
-            }
-            break;
+            console.log('');
         }
-
-        perPage.set(path, pageDetail);
-        if (pageResult === 0) {
-            log.ok(`Budget Lighthouse rispettato — ${path}`);
-        } else {
-            failures++;
-            failedItems.push({ path, reason: pageReason });
-        }
-        console.log('');
+    } finally {
+        await browser.close().catch(() => { /* già caduto */ });
     }
 
+    if (processChanges > 0) log.warn(`Chrome ha cambiato processo in ${processChanges} misure: può tornare l'errore NO_NAVSTART`);
+    else log.info('Nessun cambio di processo durante le misure');
     return { failures, total: paths.length, failedItems, perPage };
 }
 
@@ -474,20 +544,23 @@ async function main() {
     const { chromeLaunchConfig, ...pa11yOptions } = JSON.parse(readFileSync(pa11yConfigPath, 'utf8'));
     const thresholds = JSON.parse(readFileSync(join(SCRIPT_DIR, 'lighthouse.json'), 'utf8'));
 
-    const browser = await puppeteer.launch({
+    const launchBrowser = () => puppeteer.launch({
         headless: true,
         executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
         args: chromeLaunchConfig?.args ?? [],
     });
 
     const emptyResult = { failures: 0, total: 0, failedItems: [], perPage: new Map() };
-    let a11yResult, lighthouseResult;
-    try {
-        a11yResult = a11yPaths.length > 0 ? await runA11ySweep(browser, baseUrl, a11yPaths, pa11yOptions) : emptyResult;
-        lighthouseResult = lighthousePaths.length > 0 ? await runLighthouseSweep(browser, baseUrl, lighthousePaths, thresholds) : emptyResult;
-    } finally {
-        await browser.close();
+    let a11yResult = emptyResult;
+    if (a11yPaths.length > 0) {
+        const browser = await launchBrowser();
+        try {
+            a11yResult = await runA11ySweep(browser, baseUrl, a11yPaths, pa11yOptions);
+        } finally {
+            await browser.close();
+        }
     }
+    const lighthouseResult = lighthousePaths.length > 0 ? await runLighthouseSweep(launchBrowser, baseUrl, lighthousePaths, thresholds) : emptyResult;
 
     const a11yFailed = a11yResult.failures > 0;
     const lighthouseFailed = lighthouseResult.failures > 0;
