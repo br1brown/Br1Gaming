@@ -30,7 +30,7 @@
        (variabili Sass in scope lì), non duplicati qui, per non poter divergere. */
     /* Respiro di pannello e shell (--densitaRespiro/-Largo), ombre delle barre (--bs-box-shadow-sm/Up, --shadowNavbar/Footer) e
        larghezza massima dello shell (--larghezzaShell) sono scelte estetiche: le genera il design
-       system (`densita`, `sottoNavbar`, `elevazione`, `larghezza`), come movimento ed elevazione qui sopra. */
+       system (`densita`, `elevazione`, `larghezza`), come movimento ed elevazione qui sopra. */
 
     /* Tipografia oltre Bootstrap: --fs-xs il minimo (fine-print, contatori), mai sotto; --lh-relaxed
        per i testi lunghi. Sotto il corpo l'altro gradino è --fs-sm (da $font-size-sm, bootstrap.scss). */

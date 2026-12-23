@@ -1,7 +1,7 @@
 import { resolveNavColors, superficiDi, type PaletteTokens, type Tono } from '../../color-system';
 import { prefersDarkText } from '../../utils/color';
 import {
-    ANGOLI_TIERS, BREADCRUMB_SEPARATORE, CONTENT_WIDTH_OFFSET_LG, CONTENT_WIDTH_SHELL_MAX, DENSITA_TIERS, FOOTER_COLONNA_MIN_REM, FOOTER_SPAZIO_REM, MOVIMENTO_DURATA, OMBRA_TIERS, PULSAZIONE_TIERS, SOTTO_NAVBAR_TIERS,
+    ANGOLI_TIERS, BREADCRUMB_SEPARATORE, CONTENT_WIDTH_OFFSET_LG, CONTENT_WIDTH_SHELL_MAX, DENSITA_TIERS, FOOTER_COLONNA_MIN_REM, FOOTER_SPAZIO_REM, MOVIMENTO_DURATA, OMBRA_TIERS, PULSAZIONE_TIERS,
     RUOLI_FONT, toKebabCaseLabel, toPascalCaseLabel, type Tinta,
 } from '../../design-system-presets';
 import type { SiteConfig } from '../../siteBuilder';
@@ -75,7 +75,6 @@ export function buildThemeScss(
     const scalaRaggi = ANGOLI_TIERS[aspetto.elevazione.angoli];
     const pulsazione = PULSAZIONE_TIERS[aspetto.pulsazione];
     const densita = DENSITA_TIERS[aspetto.impaginazione.densita];
-    const sottoNavbar = SOTTO_NAVBAR_TIERS[aspetto.impaginazione.sottoNavbar];
     const barreStaccate = aspetto.elevazione.ombra === 'flottante' && aspetto.pannello;
     const fonts = cfg.fonts;
     // I font del design system come li legge bootstrap.scss: i tre ruoli (mono e titoli null = quello di Bootstrap) e gli aggiuntivi
@@ -139,8 +138,6 @@ export function buildThemeScss(
         // Respiro di pannello e shell (`densita`): sotto md e da md in su.
         ['densitaRespiro', densita.respiro],
         ['densitaRespiroLargo', densita.respiroLargo],
-        // Distacco sotto la navbar (`sottoNavbar`): c'è solo se il design system lo stacca da `densita` (_layout.scss).
-        ...(sottoNavbar ? [['sottoNavbar', sottoNavbar] as [string, string]] : []),
         // Larghezza massima dello shell, da `larghezza`.
         ['larghezzaShell', CONTENT_WIDTH_SHELL_MAX[aspetto.impaginazione.larghezza]],
         ['pulsazione', String(pulsazione)],
