@@ -37,7 +37,7 @@ function mockRes() {
         status(code: number) { state.statusCode = code; return res; },
         setHeader(k: string, v: string) { state.headers[k] = v; },
         removeHeader(k: string) { delete state.headers[k]; },
-        sendFile(p: string, cb?: (err?: Error) => void) {
+        sendFile(p: string, _opts: object, cb?: (err?: Error) => void) {
             if (!knownFiles.has(p)) { cb?.(Object.assign(new Error('ENOENT'), { code: 'ENOENT' })); return; }
             state.sentFile = p;
             cb?.();

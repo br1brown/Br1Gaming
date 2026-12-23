@@ -148,6 +148,8 @@ Cosa va nel file `.scss` del componente (ciò che Bootstrap non esprime):
 | :--- | :--- | :--- |
 | `--space-1` … `--space-5` | da `$spacers` (0.25 / 0.5 / 1 / 1.5 / 3rem) | Padding, gap, margini interni negli SCSS. Derivati in `bootstrap.scss` dalla mappa di Bootstrap, non ricopiati: `var(--space-3)` ≡ `.p-3` per costruzione. Nei template si usano le utility Bootstrap (`.p-N`, `.gap-N`, `.mb-5` fra sezioni) |
 | `--densitaRespiro`, `--densitaRespiroLargo` | da `impaginazione.densita` (1rem / 1.5rem con `normale`) | Respiro interno del pannello e distacco fra chrome e contenuto, sotto e da md. Generati dal design system, come `--movimento*` |
+| `--sottoNavbar` | da `impaginazione.sottoNavbar` (0.5rem con `minimo`; assente con `densita`) | Distacco fra navbar e contenuto. Una pagina che vuole toccare la barra lo annulla con `margin-top: calc(-1 * var(--sottoNavbar))` |
+| `--altezzaUtile` | `100dvh` meno `--navOffset` | Altezza dello schermo sotto la navbar agganciata, per un blocco che la riempie (`min-height: var(--altezzaUtile)`). Se la navbar scorre via con la pagina (`navbar.fissa: false`, o sganciata da zoom e finestre basse) è la finestra intera |
 | `--larghezzaShell` | da `impaginazione.larghezza` (80 / 90 / 100rem) | Larghezza massima dello shell: oltre, contenuto, navbar e footer si centrano. Senza pannello (`elevazione.pannello: 'superficie'`, o spento dal ruolo) `<main>` aggiunge anche il respiro interno del pannello, sopra e ai lati: testo e breadcrumb partono alla stessa distanza da barra e bordo in entrambi i casi. Lo decide l'Engine (`_layout.scss`), non una classe nella shell |
 | `.shell-line` | classe | La linea del contenuto per il chrome: il contenitore di navbar e footer. Logo, voci, colonne del footer partono e finiscono dove il contenuto, a ogni larghezza: il testo del foglio o della pagina su mobile, il bordo della card (o il testo senza pannello) da md, più il rientro di `larghezza` da lg, fino a `--larghezzaShell`. Legge il design system del sito (`--superficiPannello`, `--larghezzaColonne`) e la `larghezza` del ruolo della rotta, se la dichiara; non il pannello della pagina: la navbar non si sposta se un ruolo spegne il pannello |
 | `--fs-xs`, `--fs-sm` | 0.75rem; da `$font-size-sm` (0.875rem) | Sotto il corpo due soli gradini: `--fs-sm` derivato da Bootstrap (`.small`, `.btn-sm`), `--fs-xs` il minimo (fine-print, contatori), mai sotto. Il corpo è `--bs-body-font-size` |
@@ -352,7 +354,7 @@ Aggiungere un campo al profilo di sessione (es. `brandColor`) è un'unica modifi
 | `FieldErrorDirective` (Engine, `core/engine/directives/field-error.directive.ts`) | `[appFieldError]="id-errore"` | Su un campo di form: `.is-invalid`, `aria-invalid` e `aria-describedby` verso il messaggio, insieme e solo a campo toccato (o form inviato con `markAllAsTouched`). `[appFieldHint]` aggiunge l'id di un testo d'aiuto sempre letto. Il messaggio lo mostra `app-field-error`, con la stessa condizione (`touched && invalid`). |
 | `BusyIconComponent` (Engine) | `app-busy-icon` | Glifo di un bottone che diventa spinner nello stesso box (il bottone non cambia misura). Il bottone porta `[disabled]` e `[attr.aria-busy]`: è il pattern di ogni azione asincrona (bottoni azione, login, upload). |
 | `EmptyStateComponent` (Engine) | `app-empty-state` | Lista, ricerca o filtro senza risultati: icona, messaggio (`titleKey`), spiegazione (`descriptionKey`) e un'azione proiettata per uscirne. `[compact]` dentro dropdown e card piccole. |
-| `MotionPauseComponent` (Engine, `core/engine/components/motion-pause/`) | `app-motion-pause` | Pulsante pausa/riprendi dello smoke (WCAG 2.2.2), sopra quello dei cookie; `sticky-bottom` fra `<main>` e footer, quindi si ferma da solo dove il footer inizia. La shell lo monta solo dove lo smoke si vede; nascosto col banner dei cookie aperto, con `prefers-reduced-motion`, con `movimento: 'fermo'` (lo smoke è un fotogramma immobile) e con le preferenze che tolgono lo smoke (contrasto elevato, colori forzati, meno trasparenze). Nessuna configurazione. |
+| `MotionPauseComponent` (Engine, `core/engine/components/motion-pause/`) | `app-motion-pause` | Pulsante pausa/riprendi dello smoke (WCAG 2.2.2), sopra quello dei cookie; `sticky-bottom` fra `<main>` e footer, quindi si ferma da solo dove il footer inizia; sotto md e nelle finestre bassissime non flotta, per non coprire il contenuto, e sta solo lì. La shell lo monta solo dove lo smoke si vede; nascosto col banner dei cookie aperto, con `prefers-reduced-motion`, con `movimento: 'fermo'` (lo smoke è un fotogramma immobile) e con le preferenze che tolgono lo smoke (contrasto elevato, colori forzati, meno trasparenze). Nessuna configurazione. |
 | `MotionToggleComponent` (Engine, `core/engine/components/motion-toggle/`) | `app-motion-toggle` | Interruttore «Animazione di sfondo» (WCAG 2.2.2): ferma o riprende l'effetto smoke e ricorda la scelta sul dispositivo (`AppearanceService.setSmokePaused`). **Non compare se il design system non accende lo smoke, se nessuna pagina lo mostra, con `movimento: 'fermo'` e con le preferenze che lo tolgono** (contrasto elevato, colori forzati, meno trasparenze): lo si mette dove serve (impostazioni, `addCustom` del footer) senza `@if`, e un sito senza effetto non ha un controllo che non fa niente. `[hint]="false"` toglie il testo d'aiuto. |
 | `SiteMapComponent` (Engine, `core/engine/components/site-map/`) | `app-site-map` | Mappa del sito in HTML (WCAG 2.4.5): l'elenco delle pagine pubbliche nella lingua corrente, anche fuori indice (`getSiteMapPages()`; riservate, login, rotte con `:param` e pagine con `inSiteMap: false` no; una pagina nuova compare da sola). **L'Engine la monta già da sé** come pagina e link nella fascia delle policy del footer (`legal.siteMap: false` la spegne): il componente serve solo a chi la vuole dentro una pagina sua. |
 | `LoadingComponent` (Engine) | `app-loading` | Blocco di contenuto in attesa (`[loading]`): spinner con `role="status"`, poi il contenuto proiettato. Per un bottone si usa `BusyIconComponent`. |
@@ -751,6 +753,7 @@ Ogni campo è facoltativo; il default è quello che vale senza design system. Og
 | `elevazione.pannello` | `'foglio'` / `'superficie'` | `'foglio'` | Come il contenuto sta sulla pagina: su un foglio sopra la superficie, o sulla superficie stessa, su tutte le pagine (§«Colori») |
 | `impaginazione.larghezza` | `'colonna'` / `'ampio'` / `'pieno'` | `'ampio'` | Larghezza della colonna di pannello e breadcrumb |
 | `impaginazione.densita` | `'compatta'` / `'normale'` / `'ariosa'` | `'normale'` | Respiro fra chrome, pannello e contenuto: spazio interno del pannello e distacco da navbar, footer e bordi (sui gradini di `$spacers`: 0.5/1, 1/1.5, 1.5/3rem sotto e da md) |
+| `impaginazione.sottoNavbar` | `'densita'` / `'minimo'` | `'densita'` | Solo il distacco fra navbar e contenuto: `'minimo'` è 0.5rem a ogni larghezza, con o senza pannello. Lati, fondo e interno del pannello restano a `densita`; le pagine senza navbar, con un'apertura o a schermo intero non cambiano |
 | `navbar.show` | `boolean` | `true` | `false`: nessuna navbar, su nessuna pagina |
 | `navbar.fissa` | `boolean` | `false` | Navbar agganciata in cima allo scroll (sticky); si sgancia da sola oltre un quinto dell'altezza visibile |
 | `navbar.superficie` | `'brand'` / `'body'` | `'brand'` | Sfondo di navbar e footer: immersivo di brand o uguale alla pagina |
@@ -902,7 +905,7 @@ Limiti:
 
 `prefers-reduced-motion` è rispettato a prescindere dal valore. Una transizione nuova, dell'Engine o tua, usa una di queste tre variabili (mai una durata letterale) e ha la sua guardia `@media (prefers-reduced-motion: reduce) { … none }`: un solo idioma in tutto il codebase. Resta fuori solo l'effetto in loop scelto apposta (`.pulse-live`), anch'esso spento sotto reduced-motion.
 
-**Elevazione, impaginazione, FAB.** `elevazione` è il gruppo di come le superfici si staccano dalla pagina. `elevazione.ombra` dà l'ombra a pannello contenuti, dropdown, menu contestuale, FAB e barre, ed è la scala di Bootstrap (`--bs-box-shadow-sm`/`--bs-box-shadow`/`--bs-box-shadow-lg`, le `.shadow-*`). `elevazione.angoli` dà il raggio d'angolo a tutto il sito, scelto insieme: pannello, dropdown e menu (`--bs-border-radius-xl`, `.rounded-4`; i FAB restano tondi e sotto md il pannello va a filo schermo, senza raggio) e l'intera scala `$border-radius-*` di Bootstrap, quindi bottoni, campi, card, badge e `.rounded-*`. `'vivi'` è tutto a spigolo (per un sito con foto a filo), `'morbidi'` il raggio di sempre col pannello a 0.85rem e Bootstrap di serie, `'tondi'` circa il doppio. La pillola (`.rounded-pill`, `--bs-border-radius-pill`) resta tale; l'immagine ingrandita è arrotondata salvo con `'vivi'`. Ombra e angoli si combinano liberamente (ombra piatta con angoli tondi, o il contrario). `impaginazione` è la geometria del contenuto: `larghezza` la colonna di pannello e breadcrumb (senza pannello il contenuto occupa l'intera riga), `densita` il respiro attorno. `fab.tornaSuSoglia` sposta la comparsa di "torna su"; `fab.cookie` dimensiona il bottone che riporta il banner cookie, a sinistra, dal lato opposto a "torna su". `navbar.badgeNotifiche` sceglie il badge del campanellino.
+**Elevazione, impaginazione, FAB.** `elevazione` è il gruppo di come le superfici si staccano dalla pagina. `elevazione.ombra` dà l'ombra a pannello contenuti, dropdown, menu contestuale, FAB e barre, ed è la scala di Bootstrap (`--bs-box-shadow-sm`/`--bs-box-shadow`/`--bs-box-shadow-lg`, le `.shadow-*`). `elevazione.angoli` dà il raggio d'angolo a tutto il sito, scelto insieme: pannello, dropdown e menu (`--bs-border-radius-xl`, `.rounded-4`; i FAB restano tondi e sotto md il pannello va a filo schermo, senza raggio) e l'intera scala `$border-radius-*` di Bootstrap, quindi bottoni, campi, card, badge e `.rounded-*`. `'vivi'` è tutto a spigolo (per un sito con foto a filo), `'morbidi'` il raggio di sempre col pannello a 0.85rem e Bootstrap di serie, `'tondi'` circa il doppio. La pillola (`.rounded-pill`, `--bs-border-radius-pill`) resta tale; l'immagine ingrandita è arrotondata salvo con `'vivi'`. Ombra e angoli si combinano liberamente (ombra piatta con angoli tondi, o il contrario). `impaginazione` è la geometria del contenuto: `larghezza` la colonna di pannello e breadcrumb (senza pannello il contenuto occupa l'intera riga), `densita` il respiro attorno, `sottoNavbar` il solo distacco dalla navbar (senza pannello `densita` lì vale doppio: `'minimo'` lo toglie senza stringere i lati). `fab.tornaSuSoglia` sposta la comparsa di "torna su"; `fab.cookie` dimensiona il bottone che riporta il banner cookie, a sinistra, dal lato opposto a "torna su". `navbar.badgeNotifiche` sceglie il badge del campanellino.
 
 ```typescript
 export const istituzionale = extendDesignSystem(cartaDesignSystem, {
@@ -957,7 +960,7 @@ Una pagina dichiara CHE COSA è (`layout: { role }`), mai COME appare: navbar, f
 
 Un ruolo che estende un altro design system si fonde a ogni livello: `{ navbar: { fissa: true } }` aggiunto a `{ navbar: { show: false } }` li tiene entrambi.
 
-`impaginazione.larghezza` cambia la geometria di tutta la shell sulla rotta: contenuto, navbar e footer si spostano insieme (la navbar non resta sulla larghezza della pagina di prima). `impaginazione.densita` e `navbar.marchio.dimensioneIcona` restano solo del design system, per scelta: variare il respiro da pagina a pagina frammenterebbe l'aspetto senza una ragione di contenuto. Un esempio, una pagina legale stretta con logo da solo: `ruoloPagina: { legal: { impaginazione: { larghezza: 'colonna' }, navbar: { marchio: { nome: false } } } }`.
+`impaginazione.larghezza` cambia la geometria di tutta la shell sulla rotta: contenuto, navbar e footer si spostano insieme (la navbar non resta sulla larghezza della pagina di prima). `impaginazione.densita`, `impaginazione.sottoNavbar` e `navbar.marchio.dimensioneIcona` restano solo del design system, per scelta: variare il respiro da pagina a pagina frammenterebbe l'aspetto senza una ragione di contenuto. Un esempio, una pagina legale stretta con logo da solo: `ruoloPagina: { legal: { impaginazione: { larghezza: 'colonna' }, navbar: { marchio: { nome: false } } } }`.
 
 **Ruoli di serie.**
 
@@ -1290,7 +1293,7 @@ this.theme.themeTone();          // 'light' | 'dark', reattivo a prefers-color-s
 this.theme.panelTone;            // tono.pannello, o null con 'auto'
 ```
 
-`QrCodeService` e `ImgBuilderService` leggono `colorTema()`/`colorTemaText()` (il brand, come le icone) per colorare QR e immagini quando non ricevono colori espliciti; `ImgBuilderService` passa a `colorPrimary()` o `colorSecondary()` con `colorRole`.
+`QrCodeService` legge `colorTema()`/`colorTemaText()` (il brand, come le icone) per colorare i QR quando non riceve colori espliciti; `ImgBuilderService` usa la superficie e i testi del tema, come le og:image, o un colore pieno con `colorRole` (`colorTema()`, `colorPrimary()`, `colorSecondary()`), nel loro stesso tono: quello fisso del sito, altrimenti scuro se il pannello è scuro.
 
 Un riquadro che deve restare sul tono del pannello, a prescindere dalla pagina, lega `panelTone` all'attributo di Bootstrap:
 ```html
@@ -1948,7 +1951,7 @@ Varianti utili: `createSvg(config)` restituisce il QR come stringa SVG (vettoria
 
 ## 🖼️ ImgBuilderService: Generazione Immagini da Testo
 
-`ImgBuilderService` genera immagini WebP da testo (o da testo sovrapposto a un'immagine) senza SVG intermedio: l'impaginazione produce operazioni di disegno (`img-draw.ts`) che un solo pittore disegna su un canvas 2D, nel browser come sul server. Un punto d'ingresso per formato di output (`buildCanvas`/`buildBlob`/`buildFile`), che riceve uno `spec` con `style` a scegliere l'implementazione.
+`ImgBuilderService` genera immagini da testo (o da testo sovrapposto a un'immagine) senza SVG intermedio: l'impaginazione produce operazioni di disegno (`img-draw.ts`) che un solo pittore disegna su un canvas 2D, nel browser come sul server. Un punto d'ingresso per formato di output (`buildCanvas`/`buildBlob`/`buildFile`), che riceve uno `spec` con `style` a scegliere l'implementazione.
 
 **`style: 'plain'`**: testo su sfondo pieno, senza immagine di base. Quattro modalità di layout (default `'wrap'`):
 
@@ -1979,11 +1982,38 @@ const blob = await this.img.buildBlob({ style: 'plain', text: 'Titolo', opts });
 if (blob) this.share.downloadBlob(blob, 'social.webp');
 ```
 
-Senza `bgColor`/`textColor` i colori vengono dai signal del tema corrente (WCAG-conformi): sfondo il brand, o il colore del bottone con `colorRole: 'primary' | 'secondary'`. Default di layout: `ratio` `'4:3'`, `maxWidth` 1000, `fontSize` 40. Oltre alle opzioni di layout ci sono `fontFamily` (una voce di `SystemFont`, risolta nello stack CSS reale; default: il font del sito, `font.principale`) e `lineHeight` (moltiplicatore d'interlinea, default `1.4`).
+Senza `bgColor`/`textColor` i colori sono quelli delle og:image: la superficie del tema col colore dei titoli, nel tono del sito, e il brand pieno se il design system ha `og.fondo: 'brand'`. Per una sola immagine su un colore pieno c'è `colorRole: 'brand' | 'primary' | 'secondary'`. Con un `bgColor` tuo il testo è quello che si legge meglio lì sopra. Lo stesso vale per `pill` e `fittedCaption` (`scrimColor`). Default di layout: `ratio` `'4:3'`, `maxWidth` 1000, `fontSize` 40. Oltre alle opzioni di layout ci sono `fontFamily` (una voce di `SystemFont`, risolta nello stack CSS reale; default: il font dei titoli del sito) e `lineHeight` (moltiplicatore d'interlinea, default `1.4`).
 
-**`style: 'pill'`**: badge/chip di testo ancorato a un angolo sopra un'immagine esistente (`imageSrc`, URL o `Blob`): `pillOpts.text`/`subtitle`, `corner`, `margin`. **`style: 'caption'`**: fascia scrim (in alto/al centro/in basso) con titolo e sottotitolo sopra un'immagine: `captionOpts.text`/`subtitle`/`position`. Entrambe troncano con ellissi oltre `maxLines` (3 e 4 di default).
+**`style: 'card'`**: la card nello stile delle og:image del sito, nel formato che serve (post, storia, miniatura). Tono, superfici, accento, marchio, font dei titoli e `og.testo` vengono dal design system con le stesse regole («og:image generata»): un sito fissato sullo scuro dà immagini scure.
 
-**`style: 'fittedCaption'`**: come `'caption'`, per un testo non noto a priori (es. generato) quando l'ellissi non è accettabile: calcola da sé l'altezza perché `text`/`subtitle` entrino per intero, mai troncati. A differenza di `'caption'` non sovrappone il testo all'immagine: compone due zone indipendenti, immagine sopra e fascia testo sotto, con una dissolvenza fra le due (mai una riga netta). L'immagine è **nitida e a piena larghezza, mai sfocata**: se la sua altezza naturale supera `captionOpts.maxImageRatio` (frazione della larghezza canvas, default: nessun tetto) viene ritagliata dal basso, mai zoomata sui lati né deformata. `imgOpts` qui accetta `width`/`backdropColor` (niente `background`/`foreground`/`fit`: `fittedCaption` mostra l'immagine in un modo).
+```typescript
+const blob = await this.img.buildBlob({
+    style: 'card',
+    title: articolo.titolo,
+    subtitle: articolo.sommario,
+    opts: { ratio: '9:16', image: this.asset.getUrl('foto-articolo', 1920) },   // senza `image`: solo testo
+});
+```
+
+| Opzione | Default |
+| :--- | :--- |
+| `layout` (`'copertina'`, `'editoriale'`) | `og.tipo` del design system; `'editoriale'` dove è `'scheda'` |
+| `role` | nessuno: l'aspetto del sito. Con un ruolo, quello di `ruoloPagina.<ruolo>` |
+| `ratio` (`'1.91:1'`, `'16:9'`, `'4:3'`, `'1:1'`, `'4:5'`, `'9:16'`) | `'1.91:1'` |
+| `width` | 1200 px |
+| `image` | nessuna foto (anche con `null` o una stringa vuota) |
+| `imageOnly` | `og.soloFoto`: la foto senza testi |
+| `brand` | `og.marchio`: icona e nome del sito, con la loro fascia. `false` li toglie, `true` li mette anche dove il design system li spegne |
+| `lang` | la lingua corrente: verso di lettura e maiuscole |
+| `home` | `false`; con `true` la card della home, col nome del sito come titolo |
+
+Differenze dal server: la `scheda` resta delle sole og:image; una foto si ritaglia al centro (il server cerca l'area più interessante), e nella `copertina` sempre, perché lì è uno sfondo; dal 4:3 al 9:16 l'`editoriale` mette la foto sopra il testo invece che di fianco (una foto verticale in 4:3 resta di fianco), e senza foto ingrandisce i testi e li centra in altezza.
+
+Negli altri stili il testo principale è nel font dei titoli del sito, col suo maiuscolo e la sua spaziatura; `headingFont: false` (in `opts`, `pillOpts` o `captionOpts`) lo riporta al font del corpo, e un `fontFamily` esplicito vince. Un testo arabo o ebraico è disegnato da destra a sinistra.
+
+**`style: 'pill'`**: un'etichetta in un angolo di una foto che resta intera, nel suo formato (`imageSrc`, URL o `Blob`). È il riquadro della `scheda` delle og:image: superficie, angoli e ombra del tema, filetto d'accento (non con un colore scelto). `pillOpts`: `text`, `subtitle`, `corner`, `margin`, e `brand: true` per l'icona del sito accanto. Un testo lungo si riduce, poi si tronca con ellissi oltre `maxLines` (3 di default). Per un titolo sopra una foto c'è la `card` con `image`.
+
+**`style: 'fittedCaption'`**: una foto col testo sotto, per un testo non noto a priori (es. generato) quando l'ellissi non è accettabile: calcola da sé l'altezza perché `text` entri per intero, mai troncato (la subline sta su una riga). Compone due zone indipendenti, immagine sopra e fascia testo sotto, con una dissolvenza fra le due (mai una riga netta). L'immagine è **nitida e a piena larghezza, mai sfocata**: se la sua altezza naturale supera `captionOpts.maxImageRatio` (frazione della larghezza canvas, default: nessun tetto) viene ritagliata dal basso, mai zoomata sui lati né deformata. `imgOpts` qui accetta `width`/`backdropColor` (niente `background`/`foreground`/`fit`: `fittedCaption` mostra l'immagine in un modo).
 
 ```typescript
 const canvas = await this.img.buildCanvas({
@@ -1994,12 +2024,12 @@ const canvas = await this.img.buildCanvas({
 });
 ```
 
-Per allegare l'immagine a un `FormData`/upload c'è `buildFile(spec, filename?)`, che restituisce un `File` WebP pronto, o `null` come `buildBlob` (è `buildBlob` avvolto in un `new File([...])`).
+Per allegare l'immagine a un `FormData`/upload c'è `buildFile(spec, filename?)`, che restituisce un `File` pronto, o `null` come `buildBlob`. Il formato è WebP, o PNG su Safari, che non scrive WebP: tipo ed estensione del `File` sono quelli veri, e `ShareService` corregge l'estensione anche a un `Blob` che scarica o condivide.
 
-SSR-safe: le funzioni dell'impaginazione in `img-layout.ts` (`layoutPlain()`, `buildPill()`, `buildCaption()`, `fitTextBlocks()`, `wrapText()`…) non toccano DOM né Angular e girano in Node.js; il server delle og:image usa `wrapText` e `normalizeWhitespace`.
+SSR-safe: le funzioni dell'impaginazione in `img-layout.ts` (`layoutPlain()`, `buildCaption()`, `fitTextBlocks()`, `wrapText()`…) non toccano DOM né Angular e girano in Node.js; il server delle og:image usa `wrapText` e `normalizeWhitespace`, e condivide col browser l'impaginazione delle card (`og-card.ts`, `og-foto.ts`).
 
 Due limiti impliciti, nessuno dei due segnalato al chiamante:
-- **Clamp dimensionale silenzioso**: canvas finale fra 125 e 8000 px per lato (`DIMENSIONE_MIN_PX`/`DIMENSIONE_MAX_PX`). Un testo lunghissimo o un `ratio` estremo oltre il tetto viene riportato al valore massimo/minimo senza errore né warning: un layout inatteso, non un'eccezione.
+- **Limite di dimensione silenzioso**: al massimo 8000 px per lato e 12 milioni di pixel in tutto (oltre 4096×4096 iPhone lascia il canvas vuoto). Un testo lunghissimo o una misura più grande danno un'immagine rimpicciolita per intero, senza errore né warning.
 - **URL assoluti http(s)**: caricati con `crossOrigin="anonymous"`; un'immagine remota senza header CORS non si carica, e `buildCanvas`/`buildBlob`/`buildFile` rifiutano con un errore generico. Un asset servito da `AssetService`/blob dell'Engine (stessa origin) non ha questo problema.
 
 ---
@@ -2648,6 +2678,7 @@ readonly imgConfig: ImgRenderConfig = {
 readonly canvas = signal<HTMLCanvasElement | null>(null);
 ```
 
+- **Nello stile delle og:image**: `ImgCardConfig`, cioè `{ style: 'card', title, subtitle?, … }` con le opzioni di `style: 'card'`
 - **Output `canvasChange`**: emette il `HTMLCanvasElement` raw per pilotare `share.downloadCanvas()` da altri rami del template
 - **SSR-safe**: `src = null` server-side → il browser mostra `alt`
 - **Race condition**: un token monotono evita che render asincroni sovrapposti mostrino un'immagine obsoleta

@@ -1,6 +1,7 @@
 import { Injectable, Signal, computed, effect, inject, signal, DOCUMENT } from '@angular/core';
 import { ContestoSito } from '../../../site';
 import { tonoFisso } from '../design-system-presets';
+import { tonoOg, type OgPalette } from '../og-derivato';
 import { CookieConsentService } from './cookie-consent.service';
 import { injectIsBrowser } from '../utils/platform';
 import { injectMediaQuery } from '../utils/breakpoints';
@@ -40,11 +41,11 @@ export class AppearanceService {
     /** Testo leggibile su `colorTema`: lo stesso di `--tone-tema-color`. */
     readonly colorTemaText: Signal<'#000000' | '#ffffff'> = signal(getFillTextColor(ContestoSito.config.aspetto.colori.brand)).asReadonly();
     /** Primary come fill (`--bs-primary`) nel tono delle immagini generate. In SSR il brand. */
-    readonly colorPrimary: Signal<string> = computed(() => this.coloreArtefatti('--bs-primary'));
+    readonly colorPrimary: Signal<string> = computed(() => this.leggiColore('--bs-primary', this.tonoArtefatti));
     /** Testo leggibile su `colorPrimary`: lo stesso di `--tone-primary-color`. */
     readonly colorPrimaryText: Signal<'#000000' | '#ffffff'> = computed(() => getFillTextColor(this.colorPrimary()));
     /** Secondario come fill (`--bs-secondary`) nel tono delle immagini generate. In SSR il brand. */
-    readonly colorSecondary: Signal<string> = computed(() => this.coloreArtefatti('--bs-secondary'));
+    readonly colorSecondary: Signal<string> = computed(() => this.leggiColore('--bs-secondary', this.tonoArtefatti));
     /** Testo leggibile su `colorSecondary`: lo stesso di `--tone-secondary-color`. */
     readonly colorSecondaryText: Signal<'#000000' | '#ffffff'> = computed(() => getFillTextColor(this.colorSecondary()));
     /** Tono del pannello contenuti (`.content-panel`), indipendente dal tono di navbar/footer/sfondo: da `tono.pannello` del design system, `null` se `'auto'` (segue l'ambiente). Riflesso come `data-bs-theme` sul pannello. */
@@ -107,18 +108,35 @@ export class AppearanceService {
         }
     }
 
-    /** Il tono delle immagini generate (canvas, QR): quello fisso del sito, altrimenti il chiaro. Un'immagine scaricata non
-     *  cambia con il tono di chi la guarda. */
-    private readonly tonoArtefatti: 'light' | 'dark' = this._forcedThemeTone ?? 'light';
+    /** Il tono delle immagini generate (canvas, QR), lo stesso delle og:image (`tonoOg`): quello fisso del sito, altrimenti scuro
+     *  se il pannello è scuro. Un'immagine scaricata non cambia con il tono di chi la guarda. */
+    private readonly tonoArtefatti: 'light' | 'dark' = tonoOg(ContestoSito.config.aspetto);
 
-    /** Un colore del tema compilato, letto nel tono delle immagini generate; in SSR, o se la variabile non c'è, il brand.
+    /** I colori delle card nello stile delle og:image, nei due toni, dal CSS compilato; in SSR il brand. */
+    paletteOg(): OgPalette {
+        const lt = (v: string): string => this.leggiColore(v, 'light');
+        const dk = (v: string): string => this.leggiColore(v, 'dark');
+        return {
+            colorTema: this.colorTema(),
+            colorPrimary: lt('--bs-primary'), colorPrimaryFillDk: dk('--bs-primary'),
+            colorPrimaryFgLt: lt('--tone-primary-fg'), colorPrimaryFgDk: dk('--tone-primary-fg'),
+            colorBaseLt: lt('--bs-body-bg'), colorBaseDk: dk('--bs-body-bg'),
+            colorSurfaceLt: lt('--tone-surface-bg'), colorSurfaceDk: dk('--tone-surface-bg'),
+            colorHeadingLt: lt('--bs-heading-color'), colorHeadingDk: dk('--bs-heading-color'),
+            colorMutedTextLt: lt('--bs-secondary-color'), colorMutedTextDk: dk('--bs-secondary-color'),
+            colorNavBgLt: lt('--tone-nav-bg'), colorNavBgDk: dk('--tone-nav-bg'),
+            colorNavTextLt: lt('--tone-nav-color'), colorNavTextDk: dk('--tone-nav-color'),
+        };
+    }
+
+    /** Un colore del tema compilato, letto nel tono `tono`; in SSR, o se la variabile non c'è, il brand.
      *  Il browser lo risolve come `color` della sonda, quindi sempre `rgb(…)`, in qualunque forma il CSS lo scriva. */
-    private coloreArtefatti(variabile: string): string {
+    private leggiColore(variabile: string, tono: 'light' | 'dark'): string {
         const brand = ContestoSito.config.aspetto.colori.brand;
         if (!this.isBrowser) return brand;
         const sonda = this.document.createElement('span');
         sonda.hidden = true;
-        sonda.setAttribute('data-bs-theme', this.tonoArtefatti);
+        sonda.setAttribute('data-bs-theme', tono);
         sonda.style.color = `var(${variabile}, transparent)`;
         this.document.body.appendChild(sonda);
         const rgb = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(getComputedStyle(sonda).color);

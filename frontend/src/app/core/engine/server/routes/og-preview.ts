@@ -7,7 +7,7 @@ import sharp, { type OverlayOptions, type Sharp, type SharpOptions } from 'sharp
 import { ContestoSito } from '../../../../site';
 import type { OgImageRef } from '../../siteBuilder';
 import { PreviewCrypto } from '../preview-crypto.server';
-import { PreviewBuilder, type PreviewImage, type Riquadro } from '../preview-builder';
+import { PreviewBuilder, type PreviewImage } from '../preview-builder';
 import type { DrawOp } from '../../services/img-draw';
 import { choiceKey, type ResolvedFontChoice } from '../../font-system';
 import { validateOgFontOverride } from '../font-paths';
@@ -15,7 +15,10 @@ import { ensureCacheDir } from '../server-paths';
 import { resolveAssetPath } from '../asset-mapping';
 import { AssetHandler } from '../asset-handler';
 import { slugify } from '../../utils/text-fold';
-import { calcContrastRatio, calcLuminance, mixHexColors, rgbToHex, toLinearChannel } from '../../utils/color';
+import { calcContrastRatio, rgbToHex } from '../../utils/color';
+import {
+    coloreChip, misureRitagliabili, opsSchedaFoto, opsVelo, RIDUZIONE_VELO, stileEditoriale, testoCopertina, veloMinimo, zonaRidotta, zoneEditoriale, type ZonaTesto,
+} from '../../services/og-foto';
 import { BlobNotFound, fetchBlob, loadBlob, resolveBlobSource, type BlobSource } from '../backend-blob';
 import { ensureCachedImage } from '../image-cache';
 import { contentFingerprint, fileFingerprint } from '../asset-fingerprint';
@@ -24,9 +27,10 @@ import { CacheControl } from '../http-cache';
 import { sendBackendUnreachable, sendProblem } from '../problem';
 import { tipoDaCodice, troncaGrafemi, type OgStile } from '../../og-derivato';
 import type { OgTipo } from '../../design-system-presets';
-import { IMAGE_PREVIEW_VERSION, coloreChip, pixelIcona, stabile, stileOg } from '../og-design';
+import { IMAGE_PREVIEW_VERSION, pixelIcona, stabile, stileOg } from '../og-design';
 
 const OG_W = PreviewBuilder.CANVAS_WIDTH, OG_H = PreviewBuilder.CANVAS_HEIGHT;
+const TELA = { w: OG_W, h: OG_H };
 
 /** I testi e le scelte di un'og:image, come li ha composti l'SSR della pagina. */
 export interface OgRichiesta {
@@ -126,7 +130,7 @@ export async function ogPreviewHandler(req: Request, res: Response): Promise<voi
                 const faviconPath = await resolveAssetPath('favIcon');
                 // no-store: un errore transitorio non deve far cachare ai crawler social la favicon
                 // come og:image di questa pagina.
-                if (faviconPath) { res.setHeader('Cache-Control', CacheControl.none); res.sendFile(faviconPath); return; }
+                if (faviconPath) { res.setHeader('Cache-Control', CacheControl.none); res.sendFile(faviconPath, { dotfiles: 'allow' }); return; }
             } catch { /* best-effort: si cade sul 500 */ }
             sendProblem(res, 500, 'Generazione dell\'anteprima non riuscita.', { noStore: true });
         }
@@ -186,16 +190,12 @@ async function resolveImageSource(ref: PreviewImageRef): Promise<ImageSource | n
     return path ? { kind: 'path', path } : null;
 }
 
-/** Una foto si ritaglia (`copertina`, `editoriale`) solo se è opaca, almeno 1000×600 a vista, fra 1.2:1 e 2.6:1, e se il
- *  riquadro che la riceve (`rapporto`, larghezza su altezza) ne tiene almeno il 40% di lato: un logo largo, un panorama, una
- *  schermata o un PNG trasparente ritagliati perdono proprio ciò che mostrano, e vanno interi sulla loro copia sfocata. Le misure sono quelle dopo
- *  la rotazione EXIF: una foto verticale da telefono è salvata orizzontale con l'orientamento a parte. */
+/** La foto regge il ritaglio nel riquadro `rapporto` (`misureRitagliabili`), con le misure dopo la rotazione EXIF: una foto
+ *  verticale da telefono è salvata orizzontale con l'orientamento a parte. */
 export async function fotoRitagliabile(source: string | Buffer, rapporto: number): Promise<boolean> {
     const meta = await sharp(source, { autoOrient: true }).metadata();
     const { width = 0, height = 0 } = meta.autoOrient ?? meta;
-    const foto = height ? width / height : 0;
-    if (width < 1000 || height < 600 || foto < 1.2 || foto > 2.6) return false;
-    return Math.min(rapporto / foto, foto / rapporto) >= 0.4;
+    return misureRitagliabili(width, height, rapporto);
 }
 
 /** Una foto decodificata in RGB o RGBA grezzo: passa da un passo all'altro senza ricodificarla. */
@@ -217,20 +217,10 @@ function grezza(f: FotoGrezza): SharpOptions {
     return { raw: f.info };
 }
 
-/** Un riquadro allargato di `m` px e tenuto dentro l'immagine. */
-function allarga(r: Riquadro, m: number, w: number, h: number): Riquadro {
-    const x = Math.max(0, Math.floor(r.x - m)), y = Math.max(0, Math.floor(r.y - m));
-    return { x, y, w: Math.min(w, Math.ceil(r.x + r.w + m)) - x, h: Math.min(h, Math.ceil(r.y + r.h + m)) - y };
-}
-
-/** Un canale sRGB a 8 bit in luce lineare, come in `calcLuminance`. */
-const LINEARE = Float64Array.from({ length: 256 }, (_, v) => toLinearChannel(v / 255));
-
 /** Il velo `alfa` provato sull'immagine come la riceve un social: velata, in JPEG di qualità bassa col colore dimezzato, e
  *  ridotta alla scala del tratto. Sui bordi netti (una scacchiera, un testo nella foto) il JPEG sporca più di quanto il margine
  *  della stima copra: finché una zona resta sotto soglia, il velo sale. */
-async function veloVerificato(foto: FotoGrezza, velo: string, zone: { box: Riquadro; colore: string; soglia: number }[], alfa: number): Promise<number> {
-    const RIDUZIONE = 4;
+async function veloVerificato(foto: FotoGrezza, velo: string, zone: readonly ZonaTesto[], alfa: number): Promise<number> {
     const ch = foto.info.channels;
     const v = [1, 3, 5].map(i => parseInt(velo.slice(i, i + 2), 16));
     for (let prova = 0; prova < 8 && alfa < 1; prova++) {
@@ -240,10 +230,10 @@ async function veloVerificato(foto: FotoGrezza, velo: string, zone: { box: Riqua
         }
         const jpeg = await sharp(velata, { raw: { width: foto.info.width, height: foto.info.height, channels: 3 } })
             .jpeg({ quality: 70, chromaSubsampling: '4:2:0' }).toBuffer();
-        const { data, info } = await sharp(jpeg).resize(Math.round(OG_W / RIDUZIONE), Math.round(OG_H / RIDUZIONE))
+        const { data, info } = await sharp(jpeg).resize(Math.round(OG_W / RIDUZIONE_VELO), Math.round(OG_H / RIDUZIONE_VELO))
             .raw().toBuffer({ resolveWithObject: true });
         const regge = zone.every(zona => {
-            const r = allarga({ x: zona.box.x / RIDUZIONE, y: zona.box.y / RIDUZIONE, w: zona.box.w / RIDUZIONE, h: zona.box.h / RIDUZIONE }, 0, info.width, info.height);
+            const r = zonaRidotta(zona.box, 0, info.width, info.height);
             const rapporti: number[] = [];
             for (let y = r.y; y < r.y + r.h; y++) {
                 for (let x = r.x; x < r.x + r.w; x++) {
@@ -260,42 +250,11 @@ async function veloVerificato(foto: FotoGrezza, velo: string, zone: { box: Riqua
     return alfa;
 }
 
-/** Il velo minimo che porta un testo a soglia sulla foto vera. Si guarda la zona del testo ridotta alla scala del tratto e il
- *  suo pixel al 99.5° percentile nel verso peggiore (il più chiaro sotto un testo chiaro): non il pixel peggiore, che un
- *  riflesso di pochi pixel porterebbe al massimo, non un campione a passo fisso, che perde un punto bianco. Mai sotto il 25%:
- *  su una foto molto mossa il rapporto di contrasto non coglie la trama sotto i tratti sottili. */
-async function veloMisurato(foto: FotoGrezza, velo: string, zone: { box: Riquadro; colore: string; soglia: number }[]): Promise<number> {
-    const RIDUZIONE = 4;
-    const { data, info } = await sharp(foto.data, grezza(foto)).resize(Math.round(OG_W / RIDUZIONE), Math.round(OG_H / RIDUZIONE))
+/** Il velo minimo (`veloMinimo`) sulla foto ridotta alla scala del tratto. */
+async function veloMisurato(foto: FotoGrezza, velo: string, zone: readonly ZonaTesto[]): Promise<number> {
+    const { data, info } = await sharp(foto.data, grezza(foto)).resize(Math.round(OG_W / RIDUZIONE_VELO), Math.round(OG_H / RIDUZIONE_VELO))
         .removeAlpha().raw().toBuffer({ resolveWithObject: true });
-    let alfa = 0.25;
-    // Un margine sopra la soglia: il JPEG servito (e ricompresso dai social) sposta di qualche decimo i colori sotto il testo.
-    const MARGINE = 0.25;
-    for (const zona of zone) {
-        const r = allarga({ x: zona.box.x / RIDUZIONE, y: zona.box.y / RIDUZIONE, w: zona.box.w / RIDUZIONE, h: zona.box.h / RIDUZIONE }, 3, info.width, info.height);
-        // Luminanze in un array tipizzato, con la linearizzazione dei canali in tabella: l'hex si scrive solo per il pixel scelto.
-        const l = new Float64Array(r.w * r.h);
-        const pos = new Int32Array(r.w * r.h);
-        let n = 0;
-        for (let y = r.y; y < r.y + r.h; y++) {
-            for (let x = r.x; x < r.x + r.w; x++) {
-                const i = (y * info.width + x) * info.channels;
-                l[n] = 0.2126 * LINEARE[data[i]] + 0.7152 * LINEARE[data[i + 1]] + 0.0722 * LINEARE[data[i + 2]];
-                pos[n++] = i;
-            }
-        }
-        if (!n) continue;
-        // Il verso peggiore: sotto un testo più chiaro del velo conta il pixel più chiaro, e viceversa.
-        const testoChiaro = calcLuminance(zona.colore) > calcLuminance(velo);
-        const ordine = Array.from({ length: n }, (_, k) => k).sort((a, b) => testoChiaro ? l[a] - l[b] : l[b] - l[a]);
-        const scelto = pos[ordine[Math.min(n - 1, Math.floor(n * 0.995))]];
-        const peggiore = rgbToHex(data[scelto], data[scelto + 1], data[scelto + 2]);
-        let a = alfa;
-        while (a < 1 && calcContrastRatio(zona.colore, mixHexColors(peggiore, velo, a)) < zona.soglia + MARGINE) a += 0.01;
-        alfa = Math.max(alfa, a);
-    }
-    // A velo pieno il contrasto è quello garantito sulla superficie del tema.
-    return Math.min(1, alfa);
+    return veloMinimo({ data, w: info.width, h: info.height, ch: info.channels }, velo, zone);
 }
 
 /** Variante con foto: `scheda` (foto intera su fondo sfocato, marchio e badge del tema), `copertina` (foto a riempimento, velo
@@ -368,6 +327,11 @@ async function renderPreviewWithImage(res: Response, ref: PreviewImageRef, testi
 /** L'icona del sito: i suoi byte e l'impronta del file (la chiave dei suoi pixel in memoria). */
 export type Icona = { data: Buffer; impronta: string | null } | null;
 
+/** I pixel dell'icona, per la regola della sua chip; `null` senza icona. */
+async function conPixel(icona: Icona): Promise<{ pixel: string[] | null } | null> {
+    return icona && { pixel: await pixelIcona(icona.data, icona.impronta) };
+}
+
 /** Compone l'anteprima con foto nello stile chiesto, lo stesso della pagina senza foto. `stile` è l'aspetto dell'og:image,
  *  nel tono del sito. Con `plain` (solo sfondo) la foto intera sulla sua copia sfocata, senza testi. Esportata per `og-check`. */
 export async function componiFoto(
@@ -384,7 +348,7 @@ export async function componiFoto(
 /** La foto alla misura che lo stile le dà (tutta l'immagine nella `copertina`, il lato della foto nell'`editoriale`): ritagliata
  *  sull'area più interessante quando regge il ritaglio, altrimenti intera sulla sua copia sfocata. */
 export async function fotoPerTipo(src: string | Buffer, isSvg: boolean, tipo: 'copertina' | 'editoriale', title: string, fondo: string): Promise<FotoGrezza> {
-    const w = tipo === 'copertina' ? OG_W : larghezzaEditoriale(title).foto;
+    const w = tipo === 'copertina' ? OG_W : zoneEditoriale(TELA, title, false).foto.w;
     const ritagliata = !isSvg && await fotoRitagliabile(src, w / OG_H) ? await ritaglio(src, w, OG_H) : null;
     return ritagliata ?? riempimento(src, isSvg, w, OG_H, fondo);
 }
@@ -416,12 +380,6 @@ async function ingresso(src: string | Buffer, isSvg: boolean): Promise<SharpOpti
     return { density: Math.max(36, Math.min(384, Math.round(72 * 2400 / lato))) };
 }
 
-/** Larghezza del testo e della foto nell'`editoriale`: più spazio al testo quando il titolo è lungo. */
-function larghezzaEditoriale(title: string): { testo: number; foto: number } {
-    const testo = Math.round(OG_W * (Array.from(title).length > 40 ? 0.66 : 0.58));
-    return { testo, foto: OG_W - testo };
-}
-
 /** Le operazioni disegnate sopra la foto, come livello RGBA da comporre. */
 export async function livello(ops: readonly DrawOp[], testi: OgRichiesta, stile: OgStile, icone: PreviewImage[] = []): Promise<OverlayOptions> {
     const r = await PreviewBuilder.rasterize(OG_W, OG_H, ops, stile.fontCorpo, icone, testi.fontTitolo);
@@ -433,34 +391,11 @@ async function componiScheda(src: string | Buffer, isSvg: boolean, testi: OgRich
     const foto = await riempimento(src, isSvg, OG_W, OG_H, stile.fondo);
     const composites: OverlayOptions[] = [];
     if (!plain) {
-        const m = PreviewBuilder.MARGINE;
-        const iconSize = Math.round(OG_H * 0.22);
-        const pad = Math.round(iconSize * 0.14);
-        const ops: DrawOp[] = [];
-        const icone: PreviewImage[] = [];
-        const mostraIcona = stile.marchio.icona && icona;
-        const xIcona = testi.rtl ? OG_W - m - iconSize - pad : m + pad;
-        if (mostraIcona) {
-            // Sopra una foto la chip c'è sempre, del colore su cui l'icona si legge di più.
-            const chip = coloreChip(await pixelIcona(icona.data, icona.impronta), null, stile) ?? stile.superficie;
-            ops.push({ kind: 'rect', x: xIcona - pad, y: m, w: iconSize + 2 * pad, h: iconSize + 2 * pad, fill: chip, radius: Math.round(stile.raggioPiccolo * 1.5), ombra: stile.ombre.pannello });
-            icone.push({ data: icona.data, x: xIcona, y: m + pad, w: iconSize, h: iconSize });
-        }
-        const cy = m + pad + iconSize / 2;
-        const gap = Math.round(iconSize * 0.2);
-        const inizio = mostraIcona ? (testi.rtl ? xIcona - pad - gap : xIcona + iconSize + pad + gap) : (testi.rtl ? OG_W - m : m);
-        const badge = PreviewBuilder.buildBadge(stile, testi.title, testi.subtitle, testi.fontTitolo, testi.rtl,
-            { x: inizio, cy, maxW: testi.rtl ? inizio - m : OG_W - m - inizio }, testi.lang);
-        ops.push(...badge.ops);
+        const { ops, icona: box } = opsSchedaFoto(PreviewBuilder.motore, TELA, stile, testi, await conPixel(icona));
+        const icone = icona && box ? [{ data: icona.data, ...box }] : [];
         composites.push(await livello(ops, testi, stile, icone));
     }
     return composites.length ? sharp(foto.data, grezza(foto)).composite(composites) : sharp(foto.data, grezza(foto));
-}
-
-/** La soglia di contrasto di un testo in grassetto di `size` px: 3:1 se è testo grande (14pt in grassetto, 18.66px) anche
- *  nella miniatura di un feed, larga circa 500px; 4.5:1 altrimenti. */
-function sogliaTesto(size: number): number {
-    return size * 500 / OG_W >= 18.66 ? 3 : 4.5;
 }
 
 /** Il piano della `copertina` (la foto a tutta pagina, da `fotoPerTipo`, un velo del fondo del tema dosato
@@ -468,40 +403,23 @@ function sogliaTesto(size: number): number {
  *  velo deve portare a soglia. Separato dalla composizione perché il controllo `og-check` misuri il contrasto sotto il testo. */
 export async function pianoCopertina(foto: FotoGrezza, testi: OgRichiesta, icona: Icona, stile: OgStile): Promise<{
     foto: FotoGrezza; stile: OgStile; card: ReturnType<typeof PreviewBuilder.buildCard>; velo: DrawOp[];
-    zone: { box: Riquadro; colore: string; soglia: number }[];
+    zone: ZonaTesto[];
 }> {
-    // Il velo è la superficie su cui il tema ha calcolato titolo, testo e accento: il pannello se c'è (anche di un altro tono
-    // rispetto alla pagina), altrimenti il fondo.
-    const sopra: OgStile = { ...stile, riquadro: null, fascia: null, fondo: stile.superficie };
-    const chip = icona ? coloreChip(await pixelIcona(icona.data, icona.impronta), null, sopra) : null;
-    const card = PreviewBuilder.buildCard({ stile: sopra, ...testi, tipo: 'copertina', icona: !!icona, chip, sopraFoto: true });
-    const zone = [
-        ...(card.titolo ? [{ box: card.titolo, colore: sopra.titolo, soglia: sogliaTesto(card.misure.titolo) }] : []),
-        ...(card.nome ? [{ box: card.nome, colore: sopra.titolo, soglia: sogliaTesto(card.misure.nome ?? 0) }] : []),
-        ...(card.testo ? [{ box: card.testo, colore: sopra.testo, soglia: 4.5 }] : []),
-    ];
+    const { stile: sopra, card, zone } = testoCopertina(PreviewBuilder.motore, TELA, stile, testi, await conPixel(icona));
     const alfa = await veloVerificato(foto, sopra.fondo, zone, await veloMisurato(foto, sopra.fondo, zone));
-    const velo: DrawOp[] = [
-        { kind: 'rect', x: 0, y: 0, w: OG_W, h: OG_H, fill: sopra.fondo, opacity: alfa },
-        // La vignetta aggiunge velo solo verso i bordi: il contrasto può solo salire.
-        { kind: 'radial', x: 0, y: 0, w: OG_W, h: OG_H, color: sopra.fondo, from: 0, to: Math.min(0.35, 1 - alfa), r0: OG_W * 0.35, r1: OG_W * 0.75 },
-    ];
+    const velo = opsVelo(TELA, sopra.fondo, alfa);
     return { foto, stile: sopra, card, velo, zone };
 }
 
 /** `editoriale`: il testo sulla superficie del tema da un lato (più largo con un titolo lungo), la foto ritagliata dall'altro;
  *  il testo non tocca la foto. Specchiata per le lingue da destra a sinistra. */
 async function componiEditoriale(foto: FotoGrezza, testi: OgRichiesta, icona: Icona, stile: OgStile): Promise<Sharp> {
-    const { testo: larghezzaTesto, foto: larghezzaFoto } = larghezzaEditoriale(testi.title);
-    const xTesto = testi.rtl ? larghezzaFoto : 0;
-    const xFoto = testi.rtl ? 0 : larghezzaTesto;
-    // Il pannello occupa tutta la metà del testo, a filo con la foto: un riquadro staccato dai bordi lascerebbe una striscia di
-    // fondo fra pannello e foto.
-    const lato: OgStile = stile.riquadro ? { ...stile, fondo: stile.riquadro.colore, riquadro: null } : stile;
+    const zone = zoneEditoriale(TELA, testi.title, testi.rtl);
+    const lato = stileEditoriale(stile);
     const chip = icona ? coloreChip(await pixelIcona(icona.data, icona.impronta), lato.fascia?.fondo ?? lato.superficie, lato) : null;
-    const card = PreviewBuilder.buildCard({ stile: lato, ...testi, tipo: 'editoriale', icona: !!icona, chip, area: { x: xTesto, y: 0, w: larghezzaTesto, h: OG_H } });
+    const card = PreviewBuilder.buildCard({ stile: lato, ...testi, tipo: 'editoriale', icona: !!icona, chip, area: zone.testo });
     const icone = icona && card.icona ? [{ data: icona.data, ...card.icona }] : [];
     const testo = await livello(card.ops, testi, lato, icone);
     return sharp({ create: { width: OG_W, height: OG_H, channels: 4, background: stile.fondo } })
-        .composite([{ input: foto.data, raw: foto.info, left: xFoto, top: 0 }, testo]);
+        .composite([{ input: foto.data, raw: foto.info, left: zone.foto.x, top: 0 }, testo]);
 }

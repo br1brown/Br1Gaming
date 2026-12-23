@@ -3,7 +3,7 @@ import { ContestoSito } from '../../../site';
 import { paletteDi, type PaletteTokens } from '../color-system';
 import { derivaOg, type OgStile } from '../og-derivato';
 import type { Aspetto } from '../design-system-presets';
-import { calcContrastRatio, rgbToHex } from '../utils/color';
+import { coloriOpachi } from '../services/og-foto';
 import { resolveAssetPath } from './asset-mapping';
 import { contentFingerprint, fileFingerprint } from './asset-fingerprint';
 import { customFontFacePath } from './font-paths';
@@ -109,30 +109,8 @@ export async function pixelIcona(src: string | Buffer, impronta: string | null):
     try {
         const { data } = await sharp(src, { density: 96 }).resize(48, 48, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
             .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-        const out: string[] = [];
-        for (let i = 0; i < data.length; i += 4) if (data[i + 3] >= 128) out.push(rgbToHex(data[i], data[i + 1], data[i + 2]));
-        pixel = out.length ? out : null;
+        pixel = coloriOpachi(data);
     } catch { /* un'icona che sharp non legge: nessuna chip */ }
     if (chiave) pixelIcone.set(chiave, pixel);
     return pixel;
-}
-
-/** Quota di pixel dell'icona che reggono 3:1 su `fondo`. */
-export function quotaLeggibile(pixel: readonly string[], fondo: string): number {
-    let ok = 0;
-    for (const p of pixel) if (calcContrastRatio(p, fondo) >= 3) ok++;
-    return ok / pixel.length;
-}
-
-/** La chip dietro l'icona. Sopra una foto (`sotto` null) c'è sempre, del colore su cui l'icona si legge di più fra le superfici
- *  del tema, bianco e nero. Su un colore pieno serve quando meno di metà dei pixel regge 3:1 su ciò che ha sotto, e solo se
- *  un altro colore ne fa reggere almeno il 15% in più: un'icona a più colori col suo contorno (metà chiara, metà scura) si
- *  legge com'è, e una chip quasi uguale al fondo aggiungerebbe solo un quadrato. */
-export function coloreChip(pixel: readonly string[] | null, sotto: string | null, stile: OgStile): string | null {
-    if (!pixel) return sotto ? null : stile.superficie;
-    const candidati = [stile.superficie, stile.fondo, ...(stile.fascia ? [stile.fascia.fondo] : []), '#ffffff', '#111111'];
-    const migliore = candidati.reduce((a, b) => quotaLeggibile(pixel, b) > quotaLeggibile(pixel, a) ? b : a);
-    if (!sotto) return migliore;
-    const qui = quotaLeggibile(pixel, sotto);
-    return qui < 0.5 && quotaLeggibile(pixel, migliore) >= qui + 0.15 ? migliore : null;
 }

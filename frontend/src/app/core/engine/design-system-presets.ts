@@ -178,6 +178,11 @@ export const DENSITA_TIERS: Record<Densita, { respiro: string; respiroLargo: str
     ariosa: { respiro: '1.5rem', respiroLargo: '3rem' },
 };
 
+/** Distacco fra navbar e contenuto: `'densita'` lo lascia al respiro di `densita`, `'minimo'` lo riduce al primo
+ *  gradino di `$spacers` a ogni larghezza. `null`: nessun valore proprio, il CSS segue `densita`. */
+export type SottoNavbar = 'densita' | 'minimo';
+export const SOTTO_NAVBAR_TIERS: Record<SottoNavbar, string | null> = { densita: null, minimo: '0.5rem' };
+
 /** Larghezza massima dello shell (contenuto, navbar e footer si centrano oltre) per `larghezza`: la
  *  stessa scelta della colonna del pannello, portata agli schermi ultra-wide. */
 export const CONTENT_WIDTH_SHELL_MAX: Record<ContentWidth, string> = {
@@ -437,6 +442,10 @@ export interface DesignSystemPreset {
         larghezza?: ContentWidth;
         /** Respiro fra chrome, pannello e contenuto: spazio interno del pannello e distacco da navbar, footer e bordi. Default `'normale'`. */
         densita?: Densita;
+        /** Solo il distacco fra navbar e contenuto (breadcrumb, pannello o pagina): `'minimo'` fa partire il contenuto subito
+         *  sotto la barra, con lati, fondo e interno del pannello che restano a `densita`. Le pagine senza navbar e quelle con
+         *  un'apertura non cambiano. Default `'densita'`. */
+        sottoNavbar?: SottoNavbar;
     };
     /** I bottoni di Bootstrap (`.btn`, ogni variante e taglia): forma, font e stile del testo. I colori restano del tema. */
     bottoni?: {
@@ -750,7 +759,7 @@ const REGOLE_GRUPPI: { [G in Gruppo]: Record<keyof NonNullable<DesignSystemPrese
         social: valoriDi<IconeSocial>({ marchio: 1, tema: 1 }),
     },
     elevazione: { ombra: valoriDi(OMBRA_TIERS), angoli: valoriDi(ANGOLI_TIERS), pannello: valoriDi<Pannello>({ foglio: 1, superficie: 1 }) },
-    impaginazione: { larghezza: valoriDi(CONTENT_WIDTH_CLASSES), densita: valoriDi(DENSITA_TIERS) },
+    impaginazione: { larghezza: valoriDi(CONTENT_WIDTH_CLASSES), densita: valoriDi(DENSITA_TIERS), sottoNavbar: valoriDi(SOTTO_NAVBAR_TIERS) },
     bottoni: { forma: valoriDi<FormaBottoni>({ angoli: 1, pillola: 1 }), font: 'a parte', stile: 'a parte' },
     link: { sottolineatura: valoriDi<SottolineaturaLink>({ sempre: 1, passaggio: 1 }) },
     navbar: {
@@ -1290,7 +1299,7 @@ export interface Aspetto {
     /** Alone dei toggle attivi, dal movimento: spento da fermo, più ampio se morbido. */
     pulsazione: PulsazioneAttiva;
     elevazione: { ombra: Ombra; angoli: Angoli; pannello: Pannello };
-    impaginazione: { larghezza: ContentWidth; densita: Densita };
+    impaginazione: { larghezza: ContentWidth; densita: Densita; sottoNavbar: SottoNavbar };
     bottoni: {
         forma: FormaBottoni;
         font: FontBottoni;
@@ -1358,7 +1367,7 @@ export function risolviAspetto(p: DesignSystemPreset): Aspetto {
         transizioni: movimento !== 'fermo',
         pulsazione: movimento === 'fermo' ? 'assente' : movimento === 'morbido' ? 'marcata' : 'lieve',
         elevazione: { ombra: p.elevazione?.ombra ?? 'sospesa', angoli: p.elevazione?.angoli ?? 'morbidi', pannello },
-        impaginazione: { larghezza: p.impaginazione?.larghezza ?? 'ampio', densita: p.impaginazione?.densita ?? 'normale' },
+        impaginazione: { larghezza: p.impaginazione?.larghezza ?? 'ampio', densita: p.impaginazione?.densita ?? 'normale', sottoNavbar: p.impaginazione?.sottoNavbar ?? 'densita' },
         bottoni: { forma: p.bottoni?.forma ?? 'angoli', font: p.bottoni?.font ?? 'principale', stile: stileCss(p.bottoni?.stile) },
         link: { sottolineatura: p.link?.sottolineatura ?? 'sempre' },
         navbar: {

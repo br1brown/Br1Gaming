@@ -1,3 +1,5 @@
+@use 'engine/base/lib' as lib;
+
 /* Host sticky alto quanto la sua corsia: fermo sopra il footer non copre il contenuto, mentre flotta lascia passare i click.
    L'offset `bottom` conta solo mentre flotta; --mp-lift (sopra il pulsante dei cookie) lo imposta _layout.scss. */
 :host {
@@ -10,9 +12,10 @@
 /* `'standard'` (`fab.cookie`): la misura di `.btn-floating`; `'discreto'`: il target di tocco, come il pulsante dei cookie. */
 :host(.motion-pause--standard) { --mp-size: var(--fabSize); }
 
-/* Finestra bassissima (zoom al 400%): flottando, il pulsante coprirebbe il link col focus (WCAG 2.4.11), perché lo spazio per
-   scansarlo non c'è. Resta nella sua corsia sopra il footer. `!important`: `.sticky-bottom` di Bootstrap ha lo stesso peso. */
-@media (max-height: 20rem) {
+/* Fermo nella sua corsia sopra il footer dove, flottando, coprirebbe qualcosa: sotto md il contenuto arriva ai bordi e il
+   pulsante starebbe sul testo; in una finestra bassissima (zoom al 400%) starebbe sul link col focus (WCAG 2.4.11).
+   `!important`: `.sticky-bottom` di Bootstrap ha lo stesso peso. */
+@media (max-width: #{lib.$bp-md - 0.02px}), (max-height: 20rem) {
     :host { position: relative !important; bottom: auto; }
 }
 

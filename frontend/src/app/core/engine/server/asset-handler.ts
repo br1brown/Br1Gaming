@@ -77,7 +77,7 @@ export class AssetHandler {
         if (fileName) res.setHeader('Content-Disposition', inlineContentDisposition(fileName));
         // Niente Last-Modified: l'mtime della copia cambia a ogni hit (LRU sopra) e farebbe
         // sembrare nuova la risposta a ogni rivalidazione. Decide l'ETag.
-        res.sendFile(path, { lastModified: false }, err => AssetHandler.erroreInvio(res, err));
+        res.sendFile(path, { lastModified: false, dotfiles: 'allow' }, err => AssetHandler.erroreInvio(res, err));
     }
 
     /** Un invio fallito (Range fuori dal file, copia sparita dalla cache) risponde col suo stato, senza gli header
@@ -94,6 +94,7 @@ export class AssetHandler {
     static serveFile(res: Response, path: string, etag: string, fileName?: string): void {
         AssetHandler.setCacheHeaders(res, etag);
         if (fileName) res.setHeader('Content-Disposition', inlineContentDisposition(fileName));
-        res.sendFile(path, err => AssetHandler.erroreInvio(res, err));
+        // Il percorso lo decide il server: una cartella che comincia per punto (`.claude/`, `.cache/`) nel percorso del progetto è lecita.
+        res.sendFile(path, { dotfiles: 'allow' }, err => AssetHandler.erroreInvio(res, err));
     }
 }
