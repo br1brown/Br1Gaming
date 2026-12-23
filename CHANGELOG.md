@@ -2,6 +2,12 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### `openerPolicy`: la Cross-Origin-Opener-Policy si cambia dall'override
+
+Il template manda `Cross-Origin-Opener-Policy: same-origin-allow-popups`, che impedisce a un altro sito di tenere agganciata la finestra del tuo. Resta accesa di serie; un sito che deve farsi aprire in un popup da un altro e rispondergli la spegne con `"openerPolicy": "unsafe-none"` in `frontend/security-headers.override.json` (o la stringe con `"same-origin"`). Un altro valore ferma il build. Tutti gli altri header restano non sostituibili.
+
+**Al merge:** una chiave che `security-headers.override.json` non prevede ora ferma il build, prima era ignorata in silenzio: togli la chiave o, se è una nota, falla cominciare per `_`.
+
 ### Audit live: niente più `NO_NAVSTART` a caso
 
 Su GitHub Lighthouse a volte non misurava una pagina, sempre diversa, e se capitava due volte di fila il controllo falliva. Il sito manda `Cross-Origin-Opener-Policy`: partendo da `about:blank`, Chrome lo apriva in un processo nuovo, e se lì la registrazione partiva tardi mancava l'inizio della navigazione. Ora `live-test.sh` parte da una pagina vuota con la stessa origine e la stessa intestazione, e Lighthouse ha un browser suo, separato da quello di Pa11y. Il controllo avvisa se Chrome cambia processo, e di una misura fallita scrive cosa c'era nella traccia.
