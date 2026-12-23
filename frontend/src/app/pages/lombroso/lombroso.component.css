@@ -6,12 +6,12 @@
     transform: scaleX(-1);
 }
 
-/* Cancella il padding di <main> (container-fluid: gutter laterale via --bs-gutter-x; py-4: 1.5rem
- * sopra/sotto) che fitViewport toglieva da sé (vedi _layout.scss engine) e che qui torna, non
+/* Cancella il padding di <main> (container-fluid: gutter laterale via --bs-gutter-x; --sottoNavbar
+ * sopra, dal design system, e 1.5rem sotto) che fitViewport toglieva da sé (vedi _layout.scss engine) e che qui torna, non
  * essendo più fitViewport (ruolo 'NoFooter'). Solo margini negativi, non un ripensamento del
  * componente: la fotocamera resta edge-to-edge come prima, il resto (scroll normale) non cambia. */
 .lombroso-edge-to-edge {
-    margin-block: -1.5rem;
+    margin-block: calc(-1 * var(--sottoNavbar)) -1.5rem;
     margin-inline: calc(var(--bs-gutter-x, 1rem) * -0.5);
 }
 
@@ -20,14 +20,14 @@
  * contribuiscono all'altezza del genitore) restano visivamente "a schermo pieno" appoggiandosi a
  * questa altezza minima; il risultato (l'unico case NON absolute, vedi .lombroso-result-fill)
  * può invece farla crescere oltre quando il testo combinatorio è lungo.
- * calc(): 100dvh meno la stima di navbar+header di questa pagina — non serve il pixel esatto,
+ * calc(): lo schermo sotto la navbar meno la stima dell'header di questa pagina — non serve il pixel esatto,
  * solo restare "quasi schermo pieno" senza sforare oltre e generare uno scroll fittizio.
- * 7.5rem, non 7rem: da .lombroso-edge-to-edge in poi (niente più py-4 di <main> a mangiarsi
- * spazio) navbar+header misurano ~7.4rem, non 7rem — 7rem lasciava uno scroll fittizio di ~6px. */
+ * 5.25rem: header (~2.5rem) più quel che resta in fondo della corsia della pausa dello smoke,
+ * tolto il margine negativo di .lombroso-edge-to-edge — con meno resta uno scroll fittizio di ~20px. */
 .lombroso-stage {
     display: flex;
     flex-direction: column;
-    min-height: calc(100dvh - 7.5rem);
+    min-height: calc(var(--altezzaUtile) - 5.25rem);
 }
 
 /* Il case 'result': in-flow (non position-absolute, vedi HTML) così può crescere oltre

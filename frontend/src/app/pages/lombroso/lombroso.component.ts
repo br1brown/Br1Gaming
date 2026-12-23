@@ -5,7 +5,6 @@ import { ContestoSito, PageType } from '../../site';
 import { PageBaseComponent } from '../../core/engine/pages/page-base.component';
 import { TranslatePipe } from '../../core/engine/pipes/translate.pipe';
 import { ImgBuilderService } from '../../core/engine/services/img-builder.service';
-import { AppearanceService } from '../../core/engine/services/appearance.service';
 import { LightboxDirective } from '../../core/engine/directives/lightbox.directive';
 import { ShareActionComponent } from '../../core/engine/components/share-action/share-action.component';
 import { LombrosoVerdict } from '../../core/dto/lombroso.dto';
@@ -53,7 +52,6 @@ export class LombrosoComponent extends PageBaseComponent<void> implements OnDest
     protected readonly MEASURING_STEPS = MEASURING_STEPS;
 
     private readonly imgBuilder = inject(ImgBuilderService);
-    private readonly appearance = inject(AppearanceService);
 
     readonly status = signal<LombrosoStatus>('init');
     readonly errorMsg = signal('');
@@ -161,9 +159,8 @@ export class LombrosoComponent extends PageBaseComponent<void> implements OnDest
      * il `subtitle` da solo tronca a una riga, quindi non può portare il titolo del verdetto, che
      * per costruzione è battuta quanto la descrizione — condividere la card non deve perdere metà
      * della battuta rispetto a quello che si legge in pagina. `subtitle` resta solo per il branding
-     * (nome pagina + app), sempre corto, sempre entro una riga. `scrimColor` esplicito: il default
-     * (`colorPrimary`, scurito per il contrasto testo-su-pagina) darebbe una fascia blu scuro poco
-     * fedele al brand — qui il brand vero (`colorTema`, chiaro), testo adattato da sé.
+     * (nome pagina + app), sempre corto, sempre entro una riga. Colori e font
+     * della fascia li dà il design system, come nelle card dei generatori.
      */
     readonly buildShareCanvas = async (): Promise<HTMLCanvasElement> => {
         const blob = this.frozenFrameBlob();
@@ -175,7 +172,6 @@ export class LombrosoComponent extends PageBaseComponent<void> implements OnDest
             captionOpts: {
                 text: `${v.title}\n\n${v.desc}`,
                 subtitle: `${this.translate.translate('lombroso')} | ${ContestoSito.config.appName}`,
-                scrimColor: this.appearance.colorTema(),
             },
             imgOpts: { width: 1200 },
         });

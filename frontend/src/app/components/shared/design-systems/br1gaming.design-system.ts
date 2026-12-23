@@ -47,7 +47,7 @@ export const br1gamingDesignSystem: DesignSystemFactory = extendDesignSystem(not
     // Il contenuto sta sulla superficie, non su un foglio: il pannello lo accende solo il ruolo `storia`.
     elevazione: { angoli: 'tondi', ombra: 'sospesa', pannello: 'superficie' },
     movimento: 'morbido',
-    impaginazione: { densita: 'normale' },
+    impaginazione: { densita: 'normale', sottoNavbar: 'minimo' },
     // Il nome del sito in navbar come una riga di terminale.
     navbar: { superficie: 'body', fissa: true, marchio: { font: 'terminale' } },
     // Footer minimale: niente colonna del marchio, la descrizione del sito resta nella riga in fondo.

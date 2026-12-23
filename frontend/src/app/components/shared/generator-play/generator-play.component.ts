@@ -6,7 +6,6 @@ import { ContestoSito, PageType } from '../../../site';
 import { ApiService } from '../../../core/services/api.service';
 import { SpeechService } from '../../../core/engine/services/speech.service';
 import { ImgBuilderService } from '../../../core/engine/services/img-builder.service';
-import { AppearanceService } from '../../../core/engine/services/appearance.service';
 import { AssetService } from '../../../core/engine/services/asset.service';
 import { prefersReducedMotion } from '../../../core/engine/utils/breakpoints';
 import { BarraFondoDirective } from '../../../core/engine/directives/bottom-bar.directive';
@@ -52,7 +51,6 @@ export class GeneratorPlayComponent {
     private readonly document = inject(DOCUMENT);
     private readonly speech = inject(SpeechService);
     private readonly imgBuilder = inject(ImgBuilderService);
-    private readonly appearance = inject(AppearanceService);
     private readonly asset = inject(AssetService);
 
     readonly generator = input.required<GeneratorInfo>();
@@ -154,7 +152,6 @@ export class GeneratorPlayComponent {
                 captionOpts: {
                     text: res.text,
                     subtitle: `${gen.name} | ${ContestoSito.config.appName}`,
-                    scrimColor: this.appearance.colorTema(),
                 },
                 imgOpts: { width: 1200 },
             });

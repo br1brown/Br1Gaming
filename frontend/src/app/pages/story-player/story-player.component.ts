@@ -46,7 +46,7 @@ import { ShareService, shareResultNotice } from '../../core/engine/services/shar
         }
         /* Palco: fermo accanto al testo, sotto la navbar fissa; l'immagine sta tutta nella finestra. */
         .story-palco { position: sticky; top: calc(var(--navOffset, 0px) + 1rem); }
-        .story-palco img { max-height: calc(100vh - var(--navOffset, 0px) - 2rem); }
+        .story-palco img { max-height: calc(var(--altezzaUtile) - 2rem); }
     `],
 })
 export class StoryPlayerComponent extends PageBaseComponent<StorySummary> {

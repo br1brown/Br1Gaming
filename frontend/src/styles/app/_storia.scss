@@ -14,8 +14,7 @@
     }
 
     .story-testo {
-        // Finestra meno navbar e bordi della pagina.
-        height: calc(100dvh - var(--navOffset, 0px) - 2 * var(--storiaBordo));
+        height: calc(var(--altezzaUtile) - 2 * var(--storiaBordo));
         overflow-y: auto;
 
         > * { flex-shrink: 0; }
