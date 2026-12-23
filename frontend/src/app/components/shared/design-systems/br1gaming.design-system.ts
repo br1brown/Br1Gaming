@@ -47,7 +47,7 @@ export const br1gamingDesignSystem: DesignSystemFactory = extendDesignSystem(not
     // Il contenuto sta sulla superficie, non su un foglio: il pannello lo accende solo il ruolo `storia`.
     elevazione: { angoli: 'tondi', ombra: 'sospesa', pannello: 'superficie' },
     movimento: 'morbido',
-    impaginazione: { densita: 'ariosa' },
+    impaginazione: { densita: 'normale' },
     // Il nome del sito in navbar come una riga di terminale.
     navbar: { superficie: 'body', fissa: true, marchio: { font: 'terminale' } },
     // Footer minimale: niente colonna del marchio, la descrizione del sito resta nella riga in fondo.
@@ -63,6 +63,11 @@ export const br1gamingDesignSystem: DesignSystemFactory = extendDesignSystem(not
         // La home espone già tutto come sezioni.
         home: { navbar: { show: false } },
         storia: { pannello: true, smoke: false },
+        // Il singolo generatore: parametri e link stanno sulla pagina senza pannello, quindi niente dietro.
+        // Elenco e Piaciuti lo smoke ce l'hanno: lì il testo sta nelle schede.
+        generatore: { smoke: false },
+        // Etero in Affitto: ha già le sue macchie di colore dietro al titolo, e tanto testo da leggere.
+        landing: { smoke: false },
         // Minigiochi a schermo pieno con la navbar (duce-non-duce).
         giochini: { fitViewport: true },
         // Giochi senza navbar né footer, tutto lo schermo alla scena (umarell, burocrazia).

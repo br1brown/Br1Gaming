@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { LoadingComponent } from '../../core/engine/components/loading/loading.component';
-import { afterNextRender, Component, computed, inject, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectorRef, Component, computed, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router } from '@angular/router';
 import { StoryPlayerFacade } from '../../core/services/story-player.facade';
@@ -8,6 +8,7 @@ import { ApiError } from '../../core/engine/services/base-api.service';
 import { StorySummary } from '../../core/dto/story.dto';
 import { TranslatePipe } from '../../core/engine/pipes/translate.pipe';
 import { MarkdownPipe } from '../../core/engine/pipes/markdown.pipe';
+import { BarraFondoDirective } from '../../core/engine/directives/bottom-bar.directive';
 import { ImgFallbackDirective } from '../../core/engine/directives/img-fallback.directive';
 import { PageBaseComponent } from '../../core/engine/pages/page-base.component';
 import { prefersReducedMotion } from '../../core/engine/utils/breakpoints';
@@ -20,21 +21,29 @@ import { ShareService, shareResultNotice } from '../../core/engine/services/shar
         MarkdownPipe,
         ImgFallbackDirective,
         NgTemplateOutlet,
+        BarraFondoDirective,
     ],
     templateUrl: './story-player.component.html',
-    host: { '(document:keydown)': 'onKey($event)' },
+    host: { '(document:keydown)': 'onKey($event)', '(window:resize)': 'adatta()' },
     styles: [`
         /* Immagine rotta (ImgFallbackDirective la nasconde): via l'intero contenitore, niente banda vuota. */
         .story-cover:has(> img.asset-broken--decorative) { display: none; }
-        /* Ogni paragrafo rivelato entra con una dissolvenza breve; ferma con prefers-reduced-motion. */
+        /* Ogni paragrafo rivelato entra con una dissolvenza breve, senza spostarsi (lo scorrimento ne misura la posizione); ferma con prefers-reduced-motion. */
         .story-par { animation: storyPar .35s ease-out; }
-        @keyframes storyPar { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+        @keyframes storyPar { from { opacity: 0; } to { opacity: 1; } }
         @media (prefers-reduced-motion: reduce) { .story-par { animation: none; } }
         /* Cover intera: sfondo morbido (tone-adaptive Bootstrap) dietro le bande del contain;
            altezza cappata in base alla viewport così le immagini strane si vedono tutte senza dominare.
            La proporzione riserva lo spazio prima che l'immagine arrivi: il testo sotto non salta. */
         .story-cover { background: var(--bs-tertiary-bg); }
         .story-cover img { display: block; aspect-ratio: 16 / 9; max-height: clamp(220px, 38vh, 420px); }
+        /* Le risposte sono ciò che si tocca: bordo nel colore delle azioni, più forte di ogni altro in pagina. */
+        .story-risposta { border-color: var(--bs-primary); }
+        .story-titolo-breve { font-size: var(--fs-sm); letter-spacing: normal; }
+        /* Su telefono l'immagine lascia posto alle risposte. */
+        @media (max-width: 767.98px) {
+            .story-cover img { max-height: clamp(120px, 22vh, 220px); }
+        }
         /* Palco: fermo accanto al testo, sotto la navbar fissa; l'immagine sta tutta nella finestra. */
         .story-palco { position: sticky; top: calc(var(--navOffset, 0px) + 1rem); }
         .story-palco img { max-height: calc(100vh - var(--navOffset, 0px) - 2rem); }
@@ -43,6 +52,7 @@ import { ShareService, shareResultNotice } from '../../core/engine/services/shar
 export class StoryPlayerComponent extends PageBaseComponent<StorySummary> {
     private readonly router = inject(Router);
     private readonly document = inject(DOCUMENT);
+    private readonly cdr = inject(ChangeDetectorRef);
     readonly facade = inject(StoryPlayerFacade);
     private readonly share = inject(ShareService);
 
@@ -82,7 +92,9 @@ export class StoryPlayerComponent extends PageBaseComponent<StorySummary> {
     /** Quanti paragrafi della scena corrente sono visibili (Infinity = tutti). */
     readonly rivelati = signal(Number.POSITIVE_INFINITY);
     readonly tuttoRivelato = computed(() => this.rivelati() >= this.paragrafi().length);
-    readonly paragrafiVisibili = computed(() => this.paragrafi().slice(0, this.rivelati()));
+    /** Primo paragrafo in vista: da desktop la pagina è ferma e il testo che non ci sta volta pagina; altrove resta 0. */
+    readonly primo = signal(0);
+    readonly paragrafiVisibili = computed(() => this.paragrafi().slice(this.primo(), this.rivelati()));
 
     // ── Titoli di coda ────────────────────────────────────────────────
     // A fine partita: quanti finali hai scoperto su quanti ce ne sono, quelli visti col titolo e gli
@@ -104,6 +116,8 @@ export class StoryPlayerComponent extends PageBaseComponent<StorySummary> {
             void this.facade.init(slug).then(() => {
                 // Partita nuova (solo la prima scena): si legge a paragrafi. Ripresa: tutto aperto.
                 if (this.facade.timeline().length <= 1) this.rivelati.set(1);
+                this.adatta();
+                void this.document.fonts?.ready.then(() => this.adatta());   // il font vero cambia l'altezza delle righe
             }).catch(error => {
                 if (error instanceof ApiError && error.status === 404) {
                     void this.router.navigateByUrl('/error/404');
@@ -115,26 +129,65 @@ export class StoryPlayerComponent extends PageBaseComponent<StorySummary> {
     async choose(choiceId: string): Promise<void> {
         if (this.facade.loading()) return;
         await this.facade.choose(choiceId);
-        this.rivelati.set(1);
+        this.daCapo();
         this.afterRender(() => {
-            const steps = this.document.querySelectorAll('[data-step]');
-            this.scrollTo(steps[steps.length - 1] as HTMLElement | undefined, 'start');
+            // La scena nuova prende il posto della vecchia: si riparte dall'alto, o appena più giù se serve
+            // a far vedere le risposte.
+            this.mostraFinoAlleAzioni(this.document.querySelector('[data-scena]'), true);
             this.focusContinua();
         });
     }
 
     continua(): void {
         this.rivelati.update(n => n + 1);
+        this.adatta(true);
         this.afterRender(() => {
             const pars = this.document.querySelectorAll('.story-par');
-            this.scrollTo(pars[pars.length - 1] as HTMLElement | undefined, 'nearest');
+            this.mostraFinoAlleAzioni(pars[pars.length - 1]);
             if (this.tuttoRivelato()) this.focusPrimaScelta();
         });
     }
 
     mostraTutto(): void {
         this.rivelati.set(Number.POSITIVE_INFINITY);
+        this.adatta();
         this.afterRender(() => this.focusPrimaScelta());
+    }
+
+    /** Torna alla pagina di testo precedente (solo da desktop, dove la pagina non scorre). */
+    indietro(): void {
+        this.rivelati.set(this.primo());
+        this.primo.set(0);
+        this.adatta();
+        this.afterRender(() => this.focusContinua());
+    }
+
+    /** Scena nuova: si legge dal primo paragrafo. */
+    private daCapo(): void {
+        this.primo.set(0);
+        this.rivelati.set(1);
+        this.adatta();
+    }
+
+    /** Da desktop (la colonna ha `overflow-y: auto`, vedi styles/app/_storia.scss) fa stare nella finestra il testo e i
+     *  comandi, lasciando fuori i paragrafi già letti. `volta`: se non ci sta, la pagina riparte dall'ultimo paragrafo. */
+    protected adatta(volta = false): void {
+        const colonna = this.document.querySelector<HTMLElement>('.story-testo');
+        const win = this.document.defaultView;
+        if (!colonna || !win) return;
+        if (win.getComputedStyle(colonna).overflowY !== 'auto') {
+            this.primo.set(0);
+            return;
+        }
+        colonna.querySelector('details')?.removeAttribute('open');
+        const ultimo = Math.min(this.rivelati(), this.paragrafi().length) - 1;
+        const trabocca = () => {
+            this.cdr.detectChanges();
+            return colonna.scrollHeight > colonna.clientHeight + 1;
+        };
+        if (volta && trabocca()) this.primo.set(Math.max(ultimo, 0));
+        while (trabocca() && this.primo() < ultimo) this.primo.update(n => n + 1);
+        colonna.scrollTop = 0;
     }
 
     async restart(): Promise<void> {
@@ -148,14 +201,14 @@ export class StoryPlayerComponent extends PageBaseComponent<StorySummary> {
         );
         if (!confirmed) return;
         await this.facade.restart();
-        this.rivelati.set(1);
+        this.daCapo();
         this.document.defaultView?.scrollTo(0, 0);
     }
 
     /** Nuova partita dal finale: niente conferma, non c'è niente da perdere. */
     async rigioca(): Promise<void> {
         await this.facade.restart();
-        this.rivelati.set(1);
+        this.daCapo();
         this.document.defaultView?.scrollTo(0, 0);
     }
 
@@ -187,12 +240,33 @@ export class StoryPlayerComponent extends PageBaseComponent<StorySummary> {
         this.document.defaultView?.requestAnimationFrame(fn);
     }
 
-    private scrollTo(el: HTMLElement | undefined, block: ScrollLogicalPosition): void {
-        el?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block });
+    private scorrimento(): ScrollBehavior {
+        return prefersReducedMotion() ? 'auto' : 'smooth';
+    }
+
+    /** Se «Continua» o le risposte sono in vista non si muove niente. Se no volta pagina: `inizio` (il
+     *  paragrafo appena comparso) va in cima, così i prossimi ci stanno senza un altro scorrimento.
+     *  `ancheSu` (scena nuova): risale all'inizio della scena, o quel che basta a vedere le azioni, senza animazione. */
+    private mostraFinoAlleAzioni(inizio: Element | null | undefined, ancheSu = false): void {
+        const win = this.document.defaultView;
+        if (!win || !inizio) return;
+        const margini = win.getComputedStyle(this.document.documentElement);
+        const sopra = Number.parseFloat(margini.scrollPaddingTop) || 0;
+        const sotto = Number.parseFloat(margini.scrollPaddingBottom) || 0;
+        const fine = (this.visibile('[data-azioni]') ?? [...this.document.querySelectorAll('.story-par')].at(-1) ?? inizio).getBoundingClientRect().bottom;
+        const mancante = fine + sotto - win.innerHeight;
+        const inCima = inizio.getBoundingClientRect().top - sopra - 8;   // 8px: un filo d'aria sotto la navbar
+        if (ancheSu) win.scrollBy({ top: Math.min(mancante, inCima), behavior: 'instant' });
+        else if (mancante > 0 && inCima > 0) win.scrollBy({ top: inCima, behavior: this.scorrimento() });
+    }
+
+    /** Il primo elemento disegnato: «Continua» c'è due volte (sotto il testo e nella barra), una sola si vede. */
+    private visibile(selettore: string): HTMLElement | undefined {
+        return [...this.document.querySelectorAll<HTMLElement>(selettore)].find(el => el.getClientRects().length > 0);
     }
 
     private focusContinua(): void {
-        const el = this.document.querySelector<HTMLElement>('[data-continua]') ?? this.document.querySelector<HTMLElement>('[data-scelta]');
+        const el = this.visibile('[data-continua]') ?? this.document.querySelector<HTMLElement>('[data-scelta]');
         el?.focus({ preventScroll: true });
     }
 

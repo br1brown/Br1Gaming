@@ -296,6 +296,7 @@ export const STRUMENTI: readonly Strumento[] = [
         copertina: 'app.eteroinaffitto.og',
         edificio: 'strada.etero',
         pageType: AppPages.AppEteroInAffitto,
+        layout: { role: 'landing' },
         // Pagina di sola lettura, tutta dal backend: il titolo/descrizione vengono dal contentLoader.
         // Anteprima social: la OG fatta a mano (col testo), intera, senza favicon né titolo sopra.
         otherSEO: { ogImage: { id: 'app.eteroinaffitto.og', soloSfondo: true } },
@@ -357,6 +358,7 @@ export const appPagesDecl: SitePageInput[] = [
                 path: ':slug',
                 title: 'generatore',
                 pageType: AppPages.Generatore,
+                layout: { role: 'generatore' },
                 component: () => import('./generator-detail/generator-detail.component')
                     .then(m => m.GeneratorDetailComponent),
                 // Catalogo dal backend: un generatore nuovo compare in sitemap/route da solo.
@@ -373,6 +375,7 @@ export const appPagesDecl: SitePageInput[] = [
                 path: ':slug/:id',
                 title: 'generatore',
                 pageType: AppPages.GeneratoreCondiviso,
+                layout: { role: 'generatore' },
                 component: () => import('./generator-detail/generator-detail.component')
                     .then(m => m.GeneratorDetailComponent),
                 contentLoader: generatorSharedContentLoader(),

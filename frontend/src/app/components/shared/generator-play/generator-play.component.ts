@@ -1,6 +1,6 @@
 import { scelteValide } from '../../../core/services/scelte-generatore';
-import { afterNextRender, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { DOCUMENT } from '@angular/common';
+import { afterNextRender, Component, computed, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { GeneratorInfo, GenerateResponse } from '../../../core/dto/generator.dto';
 import { ContestoSito, PageType } from '../../../site';
 import { ApiService } from '../../../core/services/api.service';
@@ -8,6 +8,8 @@ import { SpeechService } from '../../../core/engine/services/speech.service';
 import { ImgBuilderService } from '../../../core/engine/services/img-builder.service';
 import { AppearanceService } from '../../../core/engine/services/appearance.service';
 import { AssetService } from '../../../core/engine/services/asset.service';
+import { prefersReducedMotion } from '../../../core/engine/utils/breakpoints';
+import { BarraFondoDirective } from '../../../core/engine/directives/bottom-bar.directive';
 import { PageDirective } from '../../../core/engine/directives/page.directive';
 import { MarkdownPipe } from '../../../core/engine/pipes/markdown.pipe';
 import { TranslatePipe } from '../../../core/engine/pipes/translate.pipe';
@@ -27,38 +29,20 @@ import { SpeechActionComponent } from '../../../core/engine/components/speech-ac
  */
 @Component({
     selector: 'app-generator-play',
-    imports: [PageDirective, MarkdownPipe, TranslatePipe, BusyIconComponent, LikeActionComponent, ShareActionComponent, SpeechActionComponent],
+    imports: [NgTemplateOutlet, BarraFondoDirective, PageDirective, MarkdownPipe, TranslatePipe, BusyIconComponent, LikeActionComponent, ShareActionComponent, SpeechActionComponent],
     templateUrl: './generator-play.component.html',
     // Il riquadro compare con un'animazione la prima volta; a ogni generazione il testo vecchio resta
     // velato (aria-busy) finché arriva il nuovo, così l'altezza non salta.
     styles: [`
+        .gen-card { scroll-margin-top: var(--space-3); }
         .gen-result { min-height: 9rem; animation: genPop .28s ease-out; transition: opacity .2s; }
         .gen-result[aria-busy="true"] { opacity: .45; }
         @keyframes genPop {
             from { opacity: 0; transform: translateY(8px); }
             to   { opacity: 1; transform: none; }
         }
-        .gen-lever {
-            display: inline-flex;
-            justify-content: center;
-            align-items: center;
-            gap: .4rem;
-            padding: .65rem 1.2rem;
-            border-radius: 999px;
-            border: none;
-            background: var(--tone-surface-bg, rgba(0, 0, 0, .65));
-            color: var(--bs-body-color, #fff);
-            font-weight: 700;
-            min-width: 0;
-            text-decoration: none;
-            transition: background-color .15s ease, transform .15s ease;
-        }
-        .gen-lever:hover:not(:disabled) { background: color-mix(in srgb, currentColor var(--velatura), var(--tone-surface-bg)); }
-        .gen-lever:active:not(:disabled) { transform: translateY(1px); }
-        .gen-lever:disabled { cursor: default; }
         @media (prefers-reduced-motion: reduce) {
             .gen-result { animation: none; }
-            .gen-lever, .gen-lever:hover, .gen-lever:active { transition: none; transform: none; }
         }
     `],
 })
@@ -80,6 +64,7 @@ export class GeneratorPlayComponent {
     /** Dizionario d'ingresso della variante (es. `{ segno: 'leone' }`); assente = a caso. */
     readonly variantInputs = input<Record<string, string> | undefined>(undefined);
 
+    private readonly riquadro = viewChild.required<ElementRef<HTMLElement>>('riquadro');
     private readonly localResult = signal<GenerateResponse | null>(null);
     /** Numero dell'ultima generazione chiesta: cambiando parametri in fretta, conta solo l'ultima risposta. */
     private richiesta = 0;
@@ -123,13 +108,20 @@ export class GeneratorPlayComponent {
             if (questa !== this.richiesta || this.generator().slug !== slug) return;
             this.savedId.set(null);
             this.localResult.set(res);
-            if (scroll) this.document.defaultView?.requestAnimationFrame(() =>
-                this.document.querySelector('.gen-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+            if (scroll) this.document.defaultView?.requestAnimationFrame(() => this.mostraInizio());
         } catch {
             if (questa === this.richiesta) this.localResult.set(null);   // l'errore l'ha già notificato l'interceptor
         } finally {
             if (questa === this.richiesta) this.loading.set(false);
         }
+    }
+
+    /** «Ancora!» si preme anche a metà di un testo lungo: se l'inizio del riquadro è uscito in alto, ci torna. */
+    private mostraInizio(): void {
+        const el = this.riquadro().nativeElement;
+        const margine = Number.parseFloat(getComputedStyle(this.document.documentElement).scrollPaddingTop) || 0;
+        if (el.getBoundingClientRect().top < margine)
+            el.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
     }
 
     /** Registra il testo mostrato tra i piaciuti (una volta sola) e ne dà il link condivisibile. */

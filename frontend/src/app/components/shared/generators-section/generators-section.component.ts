@@ -7,6 +7,7 @@ import { ApiService } from '../../../core/services/api.service';
 import { PageType } from '../../../site';
 import { TranslateService } from '../../../core/engine/services/translate.service';
 import { joinList } from '../../../core/engine/utils/list-format';
+import { vociScelte } from '../../../core/services/scelte-generatore';
 import type { GeneratorInfo } from '../../../core/dto/generator.dto';
 
 /**
@@ -24,9 +25,10 @@ export class GeneratorsSectionComponent {
     private readonly api = inject(ApiService);
     private readonly translate = inject(TranslateService);
 
-    /** Colonne della griglia: card con copertina verticale, due per riga su telefono e cinque da
-     *  desktop (dieci generatori = due righe piene). */
-    protected readonly rowClass = 'row-cols-2 row-cols-lg-5';
+    /** Colonne della griglia: card con copertina verticale, due per riga da sm e cinque da
+     *  desktop (dieci generatori = due righe piene). Su telefono una riga compatta per generatore, con la
+     *  miniatura a sinistra (content-card): l'elenco si scorre in un paio di schermate. */
+    protected readonly rowClass = 'row-cols-1 row-cols-sm-2 row-cols-lg-5';
     /** Mostra la CTA verso i Piaciuti. Default: true (vivono accanto ai generatori). */
     readonly showPiaciutiCta = input(true);
 
@@ -54,13 +56,9 @@ export class GeneratorsSectionComponent {
             }))
     );
 
-    /** «Scegli tono, rapporto e che cosa salti»: cosa si regola prima di generare, dalle etichette di
-     *  varianti e campi (iniziale minuscola, punto di domanda tolto); null per chi non ha scelte. */
+    /** «Scegli tono, rapporto e che cosa salti»: cosa si regola prima di generare, null per chi non ha scelte. */
     private notaScelte(g: GeneratorInfo): string | null {
-        const voci = [...(g.variants ?? []).map(v => v.label), ...(g.textFields ?? []).map(f => f.label)]
-            .map(l => l.replace(/\?\s*$/, '').trim())
-            .filter(l => l.length > 0)
-            .map(l => l.charAt(0).toLocaleLowerCase() + l.slice(1));
+        const voci = vociScelte(g);
         if (voci.length === 0) return null;
         const lang = this.translate.currentLang();
         return `${this.translate.translate('generatoreScegli')} ${joinList(lang, voci)}`;

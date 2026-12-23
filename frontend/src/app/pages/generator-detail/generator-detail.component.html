@@ -27,6 +27,16 @@
              è un cursore; le altre prendono forma secondo il NUMERO di opzioni (variant-buttons /
              variant-wheel / tendina oltre le dodici); sotto, gli eventuali campi di testo. -->
         <div class="col-12 col-md-5">
+            <!-- Da telefono i parametri stanno chiusi dietro una riga che dice le scelte attive: si apre la
+                 pagina e si legge subito la frase. Da md sono sempre aperti, di fianco. -->
+            <button type="button" class="btn btn-outline-secondary btn-touch w-100 d-md-none d-flex align-items-center gap-2 text-start"
+                    [attr.aria-expanded]="parametriAperti()" [attr.aria-controls]="fieldIdPrefix + '-parametri'"
+                    (click)="parametriAperti.set(!parametriAperti())">
+                <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+                <span class="flex-grow-1 small">{{ riepilogoScelte() }}</span>
+                <i class="fa-solid small" [class.fa-chevron-down]="!parametriAperti()" [class.fa-chevron-up]="parametriAperti()" aria-hidden="true"></i>
+            </button>
+            <div class="d-md-block mt-3 mt-md-0" [class.d-none]="!parametriAperti()" [id]="fieldIdPrefix + '-parametri'">
             @for (v of variants(); track v.key; let primo = $first) {
             <div [class.mt-3]="!primo">
             @if (v.slider) {
@@ -76,6 +86,7 @@
                 }
             </div>
             }
+            </div>
         </div>
         }
 

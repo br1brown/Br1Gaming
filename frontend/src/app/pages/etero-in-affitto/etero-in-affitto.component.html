@@ -28,7 +28,7 @@
     <section [id]="section.id" class="landing__section" [attr.aria-labelledby]="section.id + '-h'">
         <h2 [id]="section.id + '-h'" class="h2 fw-bold section-title">{{ section.heading }}</h2>
         @if (section.intro) { <p class="mb-4">{{ section.intro }}</p> }
-        <ul class="list-unstyled row row-cols-1 row-cols-md-2 g-3">
+        <ul class="list-unstyled row row-cols-1 row-cols-md-2 g-2 g-md-3">
             @for (item of section.items; track $index) {
             <li class="col">
                 <div class="tile lift-on-hover h-100"><strong class="d-block mb-1">{{ item.title }}</strong>{{ item.text }}</div>

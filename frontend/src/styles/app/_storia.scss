@@ -1,0 +1,50 @@
+@use 'engine/base/lib' as lib;
+
+// Storie da desktop: la pagina sta ferma, tutta nella finestra. Il footer non c'è (come nei giochi) e il testo che non ci
+// sta volta pagina (`adatta()` in story-player.component.ts, che riconosce questa vista da `overflow-y: auto`).
+// Lo scorrimento interno della colonna resta solo come rete: una scelta non deve mai finire irraggiungibile.
+// Sotto lg, o con una finestra troppo bassa (anche per lo zoom del browser), la pagina scorre come sempre.
+@media (min-width: lib.$bp-lg) and (min-height: 35em) {
+    app-root:has(app-story-player) {
+        --storiaBordo: 0.5rem;
+
+        > app-footer.d-block { display: none !important; }   // l'host porta .d-block, che è !important
+
+        #main-content > .main-corpo { padding-block: var(--storiaBordo); }
+    }
+
+    .story-testo {
+        // Finestra meno navbar e bordi della pagina.
+        height: calc(100dvh - var(--navOffset, 0px) - 2 * var(--storiaBordo));
+        overflow-y: auto;
+
+        > * { flex-shrink: 0; }
+
+        // Centrato in verticale: margini `auto` sopra il primo e sopra `.story-fondo` (che resta in basso). A differenza di
+        // `justify-content: center`, se il testo è troppo alto non ne taglia l'inizio.
+        > :first-child { margin-top: auto; }
+
+        // Lo spazio lo dà già il `gap`: niente margine in coda al testo, e riquadri un po' più stretti.
+        .story-par:last-child > :last-child,
+        [data-scena] > .border-start > :last-child { margin-bottom: 0; }
+        .story-risposta { padding-block: 0.5rem !important; }
+        .story-finale, .story-coda { padding: 1rem !important; }
+        .story-coda > ul { display: grid !important; grid-template-columns: 1fr 1fr; margin-bottom: 0.5rem !important; }
+        .story-finale > h2, .story-coda > h2 { margin-bottom: 0.5rem !important; }
+    }
+
+    // Anche il palco, accanto al testo.
+    app-story-player aside:has(> .story-palco) { align-self: center; }
+
+    // Cronologia e «Riavvia» su una riga sola, in fondo.
+    .story-fondo {
+        flex-direction: row !important;
+        align-items: flex-start;
+        justify-content: space-between;
+        margin-top: auto;
+        border-top: 1px solid var(--bs-border-color);
+        padding-top: 0.25rem;
+
+        > .story-riavvia { margin-inline-start: auto; padding-top: 0 !important; border-top: 0 !important; }
+    }
+}

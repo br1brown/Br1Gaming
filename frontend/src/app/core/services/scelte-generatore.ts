@@ -27,6 +27,15 @@ export function etichetteScelte(generatore: GeneratorInfo | undefined, scelte: R
     return etichette;
 }
 
+/** Che cosa si può scegliere, dalle etichette di varianti e campi (iniziale minuscola, punto di domanda
+ *  tolto): «tono», «rapporto», «che cosa salti». Vuoto per un generatore senza scelte. */
+export function vociScelte(generatore: GeneratorInfo | undefined): string[] {
+    return [...(generatore?.variants ?? []).map(v => v.label), ...(generatore?.textFields ?? []).map(f => f.label)]
+        .map(l => l.replace(/\?\s*$/, '').trim())
+        .filter(l => l.length > 0)
+        .map(l => l.charAt(0).toLocaleLowerCase() + l.slice(1));
+}
+
 /**
  * Le scelte che valgono ancora per il generatore, come query param della sua pagina: solo varianti e
  * opzioni che esistono e campi che ha. Serve a «Rifallo con queste scelte».

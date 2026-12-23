@@ -164,7 +164,7 @@ public sealed class AnnunciGenerator : GeneratorBase
         new($"Azienda {Aggettivo}, leader nel settore {Settore.Fissato} da {12..40} anni, cerca la persona giusta per crescere insieme", 4),
         new($"Realtà {Aggettivo} del settore {Settore.Fissato} a {City.Any.Fissato}. La nostra filosofia: _‘{Motto}’_", 4),
         new($"Il cavalier {Cognome.Any}, fondatore e titolare dal {1978..2009}, cerca personale per la sede di {City.Any.Fissato}", 3),
-        new($"{Nome.F} {Cognome.Any}, titolare (e moglie del titolare), cerca una figura di fiducia a {City.Any.Fissato}", 2),
+        new($"{Nome.F} {Cognome.Any}, moglie del titolare e quindi responsabile del personale, cerca una figura di fiducia a {City.Any.Fissato}", 2),
         new($"Azienda {Aggettivo} di {City.Any.Fissato}, con trasferte in tutta Italia, cerca risorse disponibili a partire da {Mesi.Any}", 3),
         new($"Ambiente giovane e dinamico, nel settore {Settore.Fissato}: _‘{Motto}’_", 3),
         new($"Per la nostra sede di {City.Any.Fissato} (non è proprio {City.Any.Fissato}, è fuori, ma c'è il parcheggio) cerchiamo una risorsa motivata", 2),
@@ -508,7 +508,7 @@ public sealed class AnnunciGenerator : GeneratorBase
     };
 
     /// <inheritdoc />
-    // Una moglie per annuncio: chi firma come «titolare (e moglie del titolare)» non avverte poi che
+    // Una moglie per annuncio: chi firma come «moglie del titolare» non avverte poi che
     // «la moglie del capo passa spesso», perché quella moglie è lei.
     // Lo stesso per i sognatori: «Astenersi sognatori e sognatrici che aspettano il principe» dice
     // due volte la stessa cosa.

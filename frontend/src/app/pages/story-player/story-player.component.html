@@ -1,5 +1,5 @@
 <div class="col-12">
-<div class="row g-4 g-xl-5 py-3 justify-content-center">
+<div class="row gx-4 gx-xl-5 justify-content-center">
 
 <!-- Palco (da lg): l'immagine della scena resta ferma accanto al testo mentre si legge, come in
      una visual novel, e cambia a ogni scena. Sotto lg sta sopra il testo della scena corrente. -->
@@ -11,7 +11,7 @@
 </aside>
 }
 
-<div class="col-12 col-md-10 col-lg-6 d-flex flex-column gap-4">
+<div class="story-testo col-12 col-md-10 col-lg-6 d-flex flex-column gap-3">
 
     @if (facade.error()) {
     <div class="alert alert-danger rounded-4 shadow-sm">
@@ -19,34 +19,28 @@
     </div>
     }
 
-    <header class="text-center text-lg-start">
-        <h1 class="h2 fw-bold mb-1">{{ facade.title() || storyInfo()?.title }}</h1>
+    <!-- A partita iniziata titolo e contatore stanno in una riga piccola: lo spazio va alla scena. -->
+    <header [class]="choicesMade() > 0 || primo() > 0 ? 'd-flex align-items-baseline justify-content-between gap-3' : 'text-center text-lg-start'">
+        <h1 class="h2 fw-bold mb-0" [class.story-titolo-breve]="choicesMade() > 0 || primo() > 0">{{ facade.title() || storyInfo()?.title }}</h1>
+
+        @if (primo() > 0) {
+        <button type="button" data-indietro class="btn btn-sm btn-link text-body-secondary p-0 ms-auto" (click)="indietro()">
+            <i class="fa-solid fa-chevron-left me-1" aria-hidden="true"></i>{{ 'storiaIndietro' | translate }}
+        </button>
+        }
 
         @if (choicesMade() > 0) {
-        <p class="small text-body-secondary mb-0">{{ 'storieSceltefatte' | translate }}: {{ choicesMade() }}</p>
+        <p class="small text-body-secondary mb-0 flex-shrink-0">{{ 'storieSceltefatte' | translate }}: {{ choicesMade() }}</p>
         }
     </header>
 
-    <!-- Cronologia collassabile: tutto ciò che precede l'ultima scelta. Chiusa di default così
-         la pagina resta corta; si apre per rileggere la storia. -->
-    @if (pastTimeline().length) {
-    <details class="apribile rounded-4 border px-3">
-        <summary class="d-flex align-items-center gap-2 py-3 text-body-secondary fw-semibold">
-            <i class="freccia-apri fa-solid fa-chevron-right small" aria-hidden="true"></i>
-            {{ 'storiaFinora' | translate }}
-        </summary>
-        <div class="d-flex flex-column gap-3 pb-3">
-            @for (item of pastTimeline(); track $index) {
-            <ng-container [ngTemplateOutlet]="step" [ngTemplateOutletContext]="{ $implicit: item, corrente: false }" />
-            }
-        </div>
-    </details>
-    }
-
     <!-- Blocco corrente: ultima scelta → conseguenza → scena/finale attuale, letta a paragrafi. -->
-    <div class="d-flex flex-column gap-3">
+    <div data-scena class="d-flex flex-column gap-3">
         @for (item of currentTimeline(); track $index) {
-        <ng-container [ngTemplateOutlet]="step" [ngTemplateOutletContext]="{ $implicit: item, corrente: $last }" />
+        <!-- Voltata pagina, scelta e conseguenza restano su quella di prima. -->
+        @if ($last || primo() === 0) {
+        <ng-container [ngTemplateOutlet]="step" [ngTemplateOutletContext]="{ $implicit: item, corrente: $last, conConseguenza: currentTimeline()[$index + 1]?.type === 'consequence' }" />
+        }
         }
     </div>
 
@@ -56,21 +50,21 @@
 
     @if (!facade.loading() && facade.snapshot()) {
     @if (!tuttoRivelato()) {
-    <div class="d-flex flex-wrap align-items-center gap-3">
-        <button type="button" class="btn btn-primary px-4" data-continua (click)="continua()">
-            {{ 'storiaContinua' | translate }}
-            <i class="fa-solid fa-chevron-down ms-1" aria-hidden="true"></i>
-        </button>
-        <button type="button" class="btn btn-link text-body-secondary" (click)="mostraTutto()">
-            {{ 'storiaMostraTutto' | translate }}
-        </button>
+    <!-- Da md sotto il testo; su telefono nella barra fissa in fondo, sempre nello stesso punto. -->
+    <div data-azioni class="d-none d-md-flex flex-wrap align-items-center gap-3">
+        <ng-container [ngTemplateOutlet]="avanti" />
+    </div>
+    <div appBarraFondo class="d-md-none">
+        <div class="d-flex align-items-center justify-content-between gap-3">
+            <ng-container [ngTemplateOutlet]="avanti" />
+        </div>
     </div>
     } @else if (!facade.snapshot()!.isEnding) {
     <!-- Risposte a riquadri, come in un quiz: 2×2 dove c'è spazio (md, e da xl accanto al palco). -->
-    <ol class="list-unstyled row row-cols-1 row-cols-md-2 row-cols-lg-1 row-cols-xl-2 g-2 mb-0">
+    <ol data-azioni class="list-unstyled row row-cols-1 row-cols-md-2 row-cols-lg-1 row-cols-xl-2 g-2 mb-0">
         @for (choice of facade.snapshot()!.choices; track choice.id; let i = $index) {
         <li class="col">
-            <button type="button" class="btn btn-outline-secondary w-100 h-100 text-start d-flex align-items-start gap-3 p-3 rounded-4"
+            <button type="button" class="btn btn-outline-secondary story-risposta w-100 h-100 text-start d-flex align-items-start gap-3 px-3 py-2 py-md-3 rounded-4"
                     [attr.data-scelta]="i === 0 ? '' : null"
                     (click)="choose(choice.id)">
                 <span class="h4 mb-0 lh-1" aria-hidden="true">{{ i + 1 }}</span>
@@ -85,7 +79,7 @@
     <!-- Titoli di coda: a finale letto, i finali scoperti e da qui si rigioca o si condivide. -->
     @if (!facade.loading() && facade.snapshot()?.isEnding && tuttoRivelato() && finali().length) {
     <section class="card rounded-4" aria-labelledby="titoli-coda">
-        <div class="card-body p-4">
+        <div class="story-coda card-body p-4">
             <h2 id="titoli-coda" class="h5 fw-bold mb-3">
                 {{ 'storiaFinaliScoperti' | translate }}: {{ finaliScoperti() }} / {{ finali().length }}
             </h2>
@@ -113,8 +107,25 @@
     </section>
     }
 
+    <!-- Cronologia collassabile: tutto ciò che precede l'ultima scelta. Sta in fondo e chiusa:
+         ogni scena comincia in cima alla pagina, nello stesso punto. -->
+    <div class="story-fondo d-flex flex-column gap-3">
+    @if (pastTimeline().length) {
+    <details class="apribile">
+        <summary class="d-flex align-items-center gap-2 py-2 text-body-secondary small">
+            <i class="freccia-apri fa-solid fa-chevron-right small" aria-hidden="true"></i>
+            {{ 'storiaFinora' | translate }}
+        </summary>
+        <div class="d-flex flex-column gap-3 pb-3">
+            @for (item of pastTimeline(); track $index) {
+            <ng-container [ngTemplateOutlet]="step" [ngTemplateOutletContext]="{ $implicit: item, corrente: false }" />
+            }
+        </div>
+    </details>
+    }
+
     @if (!facade.error() && !facade.snapshot()?.isEnding) {
-    <div class="text-center mt-4 pt-3 border-top">
+    <div class="story-riavvia text-center pt-2 border-top">
         <button type="button" class="btn btn-link text-body-secondary text-decoration-none px-4"
                 (click)="restart()"
                 [disabled]="facade.loading()">
@@ -122,13 +133,14 @@
         </button>
     </div>
     }
+    </div>
 </div>
 </div>
 </div>
 
 <!-- Renderer condiviso di un elemento della timeline (cronologia e blocco corrente).
      `corrente` = è la scena/il finale che si sta leggendo: allora mostra solo i paragrafi rivelati. -->
-<ng-template #step let-item let-corrente="corrente">
+<ng-template #step let-item let-corrente="corrente" let-conConseguenza="conConseguenza">
     @if (item.type === 'scene') {
     <article class="text-body">
         @if (corrente && immagine(); as img) {
@@ -141,7 +153,8 @@
     }
 
     @if (item.type === 'choice') {
-    <div data-step class="border-start border-3 border-primary ps-3 py-1">
+    <!-- Appena scelta basta la conseguenza: la risposta l'hai premuta un attimo fa e resta nella cronologia. -->
+    <div class="border-start border-3 border-primary ps-3 py-1" [class.d-none]="conConseguenza">
         <small class="text-body-secondary">{{ 'haiscelta' | translate }}</small>
         <div class="text-body-emphasis">{{ item.text }}</div>
     </div>
@@ -162,7 +175,7 @@
                  class="w-100 object-fit-contain">
         </div>
         }
-        <div class="p-4">
+        <div class="story-finale p-4">
             @if (item.title) {
             <h2 class="fw-bold mb-3 text-center">{{ item.title }}</h2>
             }
@@ -185,4 +198,15 @@
     } @else {
     <div [innerHTML]="item.text | markdown"></div>
     }
+</ng-template>
+
+<!-- Il ritmo di lettura: il paragrafo dopo, o tutti. -->
+<ng-template #avanti>
+        <button type="button" class="btn btn-primary px-4" data-continua (click)="continua()">
+            {{ 'storiaContinua' | translate }}
+            <i class="fa-solid fa-chevron-down ms-1" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="btn btn-link text-body-secondary" (click)="mostraTutto()">
+            {{ 'storiaMostraTutto' | translate }}
+        </button>
 </ng-template>

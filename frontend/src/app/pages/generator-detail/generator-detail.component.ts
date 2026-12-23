@@ -13,7 +13,8 @@ import { SegmentedControlComponent, type SegmentedOption } from '../../core/engi
 import { VariantButtonsComponent } from '../../components/shared/variant-buttons/variant-buttons.component';
 import { VariantSliderComponent } from '../../components/shared/variant-slider/variant-slider.component';
 import { GeneratorPlayComponent } from '../../components/shared/generator-play/generator-play.component';
-import { etichetteScelte } from '../../core/services/scelte-generatore';
+import { joinList } from '../../core/engine/utils/list-format';
+import { etichetteScelte, vociScelte } from '../../core/services/scelte-generatore';
 import { injectIsBrowser } from '../../core/engine/utils/platform';
 
 /**
@@ -86,6 +87,16 @@ export class GeneratorDetailComponent extends PageBaseComponent<GeneratorPageCon
         for (const campo of this.textFields())
             if (scritti[campo.key]) inputs[campo.key] = scritti[campo.key];
         return Object.keys(inputs).length ? inputs : undefined;
+    });
+
+    /** Parametri aperti su telefono (da md si vedono sempre). */
+    protected readonly parametriAperti = signal(false);
+    /** Le scelte attive in una riga, per il bottone che apre i parametri («Tono: Neutro · Rapporto: Amico»);
+     *  se nessuna dice qualcosa («Qualsiasi»), che cosa si può scegliere («Scegli settore»). */
+    protected readonly riepilogoScelte = computed(() => {
+        const gen = this.generator() ?? undefined;
+        return etichetteScelte(gen, this.variantInputs()).join(' · ')
+            || `${this.translate.translate('generatoreScegli')} ${joinList(this.translate.currentLang(), vociScelte(gen))}`;
     });
 
     /** Conferma il testo di un campo; il riquadro rigenera da sé se è cambiato. */

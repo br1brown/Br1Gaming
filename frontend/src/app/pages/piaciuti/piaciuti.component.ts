@@ -66,6 +66,9 @@ interface PiaciutoGroup {
             line-clamp: 4;
             overflow: hidden;
         }
+        /* Titoli dentro l'anteprima: poco più del testo, se no si mangiano le righe e gareggiano col nome del generatore. */
+        .piaciuti-preview ::ng-deep :is(h1, h2, h3, h4) { font-size: 1.15rem; line-height: 1.25; margin-bottom: .25rem; }
+        @media (max-width: 767.98px) { .piaciuti-preview { -webkit-line-clamp: 3; line-clamp: 3; } }
         /* Sfumatura sull'ultima riga: segnala che il testo continua oltre il taglio,
            altrimenti il troncamento sembra un contenuto interrotto per errore. */
         .piaciuti-preview::after {

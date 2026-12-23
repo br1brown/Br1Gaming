@@ -12,9 +12,10 @@ interface Wedge {
     anchor: 'start' | 'middle' | 'end';
 }
 
+// ALTO: il viewBox è basso quanto basta alle etichette in cima e in fondo, senza fasce vuote sopra e sotto.
 // VIEW abbastanza più largo di CX/CY*2 da lasciare margine alle etichette più lunghe
 // ("Capricorno", "Sagittario") che sporgono oltre R_LABEL: altrimenti il viewBox le taglia ai bordi.
-const CX = 200, CY = 200, R = 100, R_LABEL = 122, VIEW = 400;
+const CX = 200, CY = 200, R = 100, R_LABEL = 122, VIEW = 400, ALTO = 276;
 
 /** Un punto sulla circonferenza di raggio `r`, ad angolo `deg` misurato da ORE 12 in senso orario
  *  (coerente con l'occhio: spicchio 0 in cima, si gira come le lancette). */
@@ -38,7 +39,7 @@ function point(deg: number, r: number): { x: number; y: number } {
     templateUrl: './variant-wheel.component.html',
     styles: [`
         :host { display: block; width: 100%; }
-        svg { width: 100%; max-width: 360px; height: auto; display: block; margin: 0 auto; overflow: visible; }
+        svg { width: 100%; max-width: 400px; height: auto; display: block; margin: 0 auto; overflow: visible; }
         .wedge { cursor: pointer; }
         .wedge path {
             fill: var(--bs-tertiary-bg, #eee);
@@ -49,7 +50,7 @@ function point(deg: number, r: number): { x: number; y: number } {
         .wedge:hover:not(.disabled) path { fill: color-mix(in srgb, var(--bs-primary) 30%, var(--bs-tertiary-bg, #eee)); }
         .wedge.active path { fill: var(--bs-primary); }
         .wedge text {
-            font-size: 11px;
+            font-size: 15px;
             fill: currentColor;
             dominant-baseline: central;
         }
@@ -69,7 +70,7 @@ export class VariantWheelComponent {
     /** Chiamata con la chiave scelta: il parent decide cosa farne (tipicamente rigenerare). */
     readonly onPick = input.required<(key: string) => void>();
 
-    protected readonly viewBox = `0 0 ${VIEW} ${VIEW}`;
+    protected readonly viewBox = `0 ${CY - ALTO / 2} ${VIEW} ${ALTO}`;
 
     protected readonly wedges = computed<Wedge[]>(() => {
         const opts = this.options();

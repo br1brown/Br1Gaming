@@ -66,6 +66,16 @@
     color: var(--bs-secondary-color);
 }
 
+/* Su telefono la card è una riga: miniatura a sinistra, testo a destra, freccia a metà altezza. */
+@media (max-width: 575.98px) {
+    .content-card { flex-direction: row; }
+    .content-card-media { flex: 0 0 5.5rem; aspect-ratio: auto; position: relative; min-height: 5.5rem; }
+    .content-card-img { position: absolute; inset: 0; }
+    .content-card-body { justify-content: center; position: relative; min-width: 0; padding: var(--space-2) var(--space-5) var(--space-2) var(--space-3); }
+    .content-card-desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+    .content-card-arrow { position: absolute; right: var(--space-3); top: 50%; transform: translateY(-50%); padding: 0; margin: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .content-card, .content-card-img { transition: none; }
 }

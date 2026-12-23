@@ -1,4 +1,4 @@
-<div class="col-12 col-md-8 offset-md-2 d-flex flex-column justify-content-center gap-3 py-2 flex-grow-1">
+<div class="col-12 col-md-8 offset-md-2 d-flex flex-column justify-content-center gap-3 py-2 px-3 px-md-0 flex-grow-1">
 
     @if (!gameActive()) {
     <div class="text-center mb-2">
@@ -6,7 +6,8 @@
         <p class="text-body-secondary fst-italic mb-0">Da un'idea di Valerio Lundini</p>
     </div>
 
-    <div class="card border-0 shadow-sm">
+    <!-- Il riquadro serve solo a raccogliere il record: senza, dietro al pulsante resterebbe una fascia vuota. -->
+    <div [class]="record() ? 'card border-0 shadow-sm' : ''">
         <div class="card-body text-center py-3">
             <button class="btn btn-primary btn-lg" (click)="startGame()">
                 Inizia il gioco
@@ -50,11 +51,11 @@
                 }
             </div>
 
-            <div class="d-grid gap-2 d-sm-flex justify-content-sm-center mt-1">
-                <button class="btn btn-success btn-lg flex-sm-fill" (click)="answer(true)">
+            <div class="d-flex gap-2 mt-1">
+                <button class="btn btn-success btn-lg w-100" (click)="answer(true)">
                     DUCE
                 </button>
-                <button class="btn btn-danger btn-lg flex-sm-fill" (click)="answer(false)">
+                <button class="btn btn-danger btn-lg w-100" (click)="answer(false)">
                     NON DUCE
                 </button>
             </div>

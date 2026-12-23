@@ -16,7 +16,7 @@ import { injectUniqueId } from '../../../core/engine/services/unique-id.service'
     templateUrl: './variant-slider.component.html',
     styles: [`
         :host { display: block; }
-        .variant-slider-estremi { font-size: var(--fs-xs); }
+        .variant-slider-estremi { font-size: var(--fs-sm); }
     `],
 })
 export class VariantSliderComponent {
