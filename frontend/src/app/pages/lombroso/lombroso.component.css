@@ -6,12 +6,12 @@
     transform: scaleX(-1);
 }
 
-/* Cancella il padding di <main> (container-fluid: gutter laterale via --bs-gutter-x; --sottoNavbar
- * sopra, dal design system, e 1.5rem sotto) che fitViewport toglieva da sé (vedi _layout.scss engine) e che qui torna, non
+/* Cancella il padding di <main> (container-fluid: gutter laterale via --bs-gutter-x; --corpoInizio
+ * sopra, dall'Engine, e 1.5rem sotto) che fitViewport toglieva da sé (vedi _layout.scss engine) e che qui torna, non
  * essendo più fitViewport (ruolo 'NoFooter'). Solo margini negativi, non un ripensamento del
  * componente: la fotocamera resta edge-to-edge come prima, il resto (scroll normale) non cambia. */
 .lombroso-edge-to-edge {
-    margin-block: calc(-1 * var(--sottoNavbar)) -1.5rem;
+    margin-block: calc(-1 * var(--corpoInizio, 0px)) -1.5rem;
     margin-inline: calc(var(--bs-gutter-x, 1rem) * -0.5);
 }
 

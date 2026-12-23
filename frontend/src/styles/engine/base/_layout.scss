@@ -9,10 +9,17 @@ main#main-content {
     width: 100%;
 }
 
-/* `impaginazione.sottoNavbar`: il distacco sopra il contenuto, solo dove sopra c'è davvero la navbar (non un'apertura, né il
-   bordo dello schermo). Senza --sottoNavbar nel tema --corpoInizio non è valida, e vale il respiro di `densita` qui sotto. */
+/* Il distacco sopra il contenuto dove sopra c'è davvero la navbar (non un'apertura, né il bordo dello schermo): un respiro di
+   `densita`, lo stesso con o senza pannello. Senza pannello il doppio respiro resta ai lati e in fondo: sopra, senza il
+   bordo di un foglio, si vedrebbe come un vuoto. */
 app-navbar ~ #main-content:not(:has(> .apertura)) {
-    --corpoInizio: var(--sottoNavbar);
+    --corpoInizio: var(--densitaRespiro);
+}
+
+@include lib.da(lib.$bp-md) {
+    app-navbar ~ #main-content:not(:has(> .apertura)) {
+        --corpoInizio: var(--densitaRespiroLargo);
+    }
 }
 
 #main-content > .main-corpo {
