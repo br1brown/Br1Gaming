@@ -2,6 +2,12 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Backend: `Microsoft.Bcl.Cryptography` alla 10.0.16 (vulnerabilità DoS)
+
+La libreria arriva con l'autenticazione JWT alla 10.0.2, che ha una vulnerabilità di gravità alta (GHSA-jhxf-6qff-p2jg: una richiesta costruita apposta può occupare la CPU). Anche l'ultima `Microsoft.IdentityModel.Tokens` chiede quella versione, quindi `backend.csproj` fissa la corretta.
+
+**Al merge:** niente da fare; il sito online va ripubblicato per averla.
+
 ### Errori di configurazione che passavano in silenzio ora fermano il build; richieste malformate senza 500
 
 Trovati provando a rompere il template con un sito configurato male e con richieste ostili.
