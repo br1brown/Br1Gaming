@@ -2,6 +2,12 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### `impaginazione.sottoNavbar`: il contenuto può partire subito sotto la navbar
+
+Senza pannello lo spazio sotto la navbar è il doppio del respiro di `densita` (48px da md con `'normale'`, 96 con `'ariosa'`), e per ridurlo si doveva stringere anche i lati. Con `impaginazione: { sottoNavbar: 'minimo' }` è 0.5rem a ogni larghezza, con o senza pannello; lati, fondo e interno del pannello restano a `densita`. Non tocca le pagine senza navbar, con un'apertura o a schermo intero. Di serie è `'densita'`: niente cambia. È del design system, non dei ruoli, come `densita`.
+
+**Al merge:** niente da fare. Chi riduceva quello spazio con una regola sua su `.main-corpo` può toglierla e usare il campo; il valore è in `--sottoNavbar`.
+
 ### `openerPolicy`: la Cross-Origin-Opener-Policy si cambia dall'override
 
 Il template manda `Cross-Origin-Opener-Policy: same-origin-allow-popups`, che impedisce a un altro sito di tenere agganciata la finestra del tuo. Resta accesa di serie; un sito che deve farsi aprire in un popup da un altro e rispondergli la spegne con `"openerPolicy": "unsafe-none"` in `frontend/security-headers.override.json` (o la stringe con `"same-origin"`). Un altro valore ferma il build. Tutti gli altri header restano non sostituibili.

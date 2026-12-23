@@ -9,29 +9,35 @@ main#main-content {
     width: 100%;
 }
 
+/* `impaginazione.sottoNavbar`: il distacco sopra il contenuto, solo dove sopra c'è davvero la navbar (non un'apertura, né il
+   bordo dello schermo). Senza --sottoNavbar nel tema --corpoInizio non è valida, e vale il respiro di `densita` qui sotto. */
+app-navbar ~ #main-content:not(:has(> .apertura)) {
+    --corpoInizio: var(--sottoNavbar);
+}
+
 #main-content > .main-corpo {
     width: 100%;
     max-width: var(--larghezzaShell);
     margin-inline: auto;
-    padding-block: calc(2 * var(--densitaRespiro));
+    padding-block: var(--corpoInizio, calc(2 * var(--densitaRespiro))) calc(2 * var(--densitaRespiro));
     padding-inline: var(--densitaRespiro);
 }
 
 @include lib.da(lib.$bp-md) {
     #main-content > .main-corpo {
-        padding-block: calc(2 * var(--densitaRespiroLargo));
+        padding-block: var(--corpoInizio, calc(2 * var(--densitaRespiroLargo))) calc(2 * var(--densitaRespiroLargo));
         padding-inline: calc(2 * var(--densitaRespiroLargo));
     }
 }
 
 #main-content > .main-corpo:has(> .row > .content-panel) {
-    padding-block: var(--densitaRespiro);
+    padding-block: var(--corpoInizio, var(--densitaRespiro)) var(--densitaRespiro);
     padding-inline: 0;
 }
 
 @include lib.da(lib.$bp-md) {
     #main-content > .main-corpo:has(> .row > .content-panel) {
-        padding-block: var(--densitaRespiroLargo);
+        padding-block: var(--corpoInizio, var(--densitaRespiroLargo)) var(--densitaRespiroLargo);
         padding-inline: var(--densitaRespiroLargo);
     }
 }
