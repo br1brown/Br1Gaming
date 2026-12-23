@@ -124,6 +124,8 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
     protected readonly perfectWidth = PERFECT_HALF * 2;
 
     readonly gameStarted = signal(false);
+    /** A che punto è la scena: finché non è pronta il canvas è vuoto, e sopra lo sfondo c'è un messaggio. */
+    readonly sceneState = signal<'loading' | 'ready' | 'failed'>('loading');
     /** La vista è stata spostata o ingrandita: compare il pulsante per ricentrarla. */
     /** I punti SONO i mattoni posati: cresce a ogni colpo a tempo, il muro nella scena lo mostra;
      *  non supera mai `totalBricks` — al tetto il turno finisce (vedi `completeBuilding`). */
@@ -175,11 +177,14 @@ export class UmarellComponent extends PageBaseComponent<void> implements OnDestr
             this.sceneCanvas = canvas;
             this.resizeObs?.disconnect();
             this.scene?.dispose();
+            this.sceneState.set('loading');
             this.scene = createUmarellScene(canvas, stage, {
                 assetUrl: id => this.asset.getUrl(id),
                 bricks: this.bricks(),
                 playing: () => this.gameStarted(),
                 reduceMotion: this.reduceMotion(),
+                onReady: () => this.sceneState.set('ready'),
+                onFail: () => this.sceneState.set('failed'),
             });
             this.resizeObs = new ResizeObserver(() => { this.scene?.resize(); this.updateInsets(); });
             this.resizeObs.observe(stage);

@@ -7,6 +7,21 @@
          non può fare il gesto ci sono i pulsanti qui sotto. -->
     <canvas #cv class="umarell-canvas position-absolute top-0 start-0 w-100 h-100" aria-hidden="true"></canvas>
 
+    <!-- Finché la scena non è pronta il canvas è vuoto. La regione resta nel DOM: così un lettore di schermo ne annuncia i cambi. -->
+    <div class="umarell-loading position-absolute d-flex justify-content-center" role="status">
+        @if (sceneState() !== 'ready') {
+        <div class="d-flex align-items-center gap-2 rounded-4 shadow-sm fw-semibold text-body bg-body px-3 py-2">
+            @if (sceneState() === 'loading') {
+            <span class="spinner-border spinner-border-sm flex-shrink-0" aria-hidden="true"></span>
+            <span>Sto montando il cantiere…</span>
+            } @else {
+            <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+            <span>Il cantiere non si è caricato: prova a ricaricare la pagina.</span>
+            }
+        </div>
+        }
+    </div>
+
     <div class="umarell-view position-absolute end-0 d-flex flex-column gap-2 p-2">
         <button type="button" class="btn btn-outline-primary btn-sopra-scena btn-touch p-0" aria-label="Avvicinati" (click)="zoomIn()">
             <i class="fa-solid fa-plus" aria-hidden="true"></i>

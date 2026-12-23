@@ -31,6 +31,10 @@ export interface UmarellSceneOptions {
     /** Il turno è in corso: solo allora la giornata va avanti. */
     playing(): boolean;
     reduceMotion: boolean;
+    /** Il cantiere è in piedi: da qui in poi il canvas mostra qualcosa. */
+    onReady(): void;
+    /** Phaser o le immagini non sono arrivati: resta solo lo sfondo della pagina. */
+    onFail(): void;
 }
 
 export interface UmarellScene {
@@ -526,11 +530,14 @@ export function createUmarellScene(canvas: HTMLCanvasElement, stage: HTMLElement
             render: { antialias: true, mipmapFilter: 'LINEAR_MIPMAP_LINEAR', powerPreference: 'low-power' },
             scene: {
                 key: 'umarell',
-                create(this: PhaserT.Scene): void { if (!disposed) onCreate(this, sheets); },
+                create(this: PhaserT.Scene): void { if (!disposed) { onCreate(this, sheets); opts.onReady(); } },
                 update: (_t: number, delta: number): void => frame(game?.loop.rawDelta ?? delta),
             },
         });
-    }).catch((e: unknown) => console.error('Umarell: scena non avviata, resta lo sfondo della pagina', e));
+    }).catch((e: unknown) => {
+        console.error('Umarell: scena non avviata, resta lo sfondo della pagina', e);
+        if (!disposed) opts.onFail();
+    });
 
     return {
         resize: () => setupCanvas(),

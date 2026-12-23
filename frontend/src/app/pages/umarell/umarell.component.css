@@ -59,6 +59,21 @@
     .umarell-view { top: 0; }
 }
 
+/* ── messaggio finché la scena non è pronta: nello spazio libero dal pannello e dai pulsanti dello zoom ── */
+.umarell-loading {
+    z-index: 1;
+    inset: 7rem 4rem auto;
+    pointer-events: none;
+}
+
+@media (min-width: 992px) {
+    .umarell-loading { top: 40%; left: 27rem; }
+}
+
+@media (max-width: 991.98px) and (orientation: landscape) and (max-height: 560px) {
+    .umarell-loading { left: 50%; }
+}
+
 /* ── comandi sopra la scena ── */
 .umarell-view { z-index: 1; top: 3rem; }
 
