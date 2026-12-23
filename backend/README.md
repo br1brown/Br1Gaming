@@ -93,7 +93,7 @@ Si lancia un'eccezione (`throw new NotFoundException("utente")`) e l'`ApiExcepti
 
 - Legge file JSON da `data/` con `DataFileReader` (Engine, iniettabile: `ReadAsync("social")`), che li tiene in `IMemoryCache` (TTL 1h). `FileContentStore` è Dominio (`Store/`, demo): la lettura e la cache sono dell'Engine, la forma dei dati è del progetto.
 - I contenuti di `data/` sono **parte del codice** (richiedono un deploy per cambiare). Dati mutabili vivono in `db/` o `uploads/` (il contenuto è ignorato da git tramite `!.gitignore`).
-- Sostituibile agilmente da un DB reale implementando `IContentStore`. La cartella `db/` fa già da mount point in Docker. Per un sito dove il dato è il prodotto (molte righe, filtri, storico) il database c'è già (EF Core + SQLite) e la ricetta con le scelte che reggono la scala e il metodo di test è in [AGENTS.md](../AGENTS.md#un-sito-con-molti-dati-database-ricerca-test).
+- Sostituibile agilmente da un DB reale implementando `IContentStore`. La cartella `db/` fa già da mount point in Docker. Per un sito dove il dato è il prodotto (molte righe, filtri, storico) i pacchetti EF Core + SQLite sono già nel progetto (contesto, migrazioni e registrazione li scrivi tu) e la ricetta con le scelte che reggono la scala e il metodo di test è in [AGENTS.md](../AGENTS.md#un-sito-con-molti-dati-database-ricerca-test).
 
 #### `LocalizedJson` — regole dettagliate della risoluzione i18n
 
