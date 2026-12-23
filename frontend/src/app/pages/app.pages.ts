@@ -214,7 +214,8 @@ export const GIOCHI: readonly Gioco[] = [
         edificio: 'strada.burocrazia',
         description: 'Attraversa la città a colpi di passaggi in auto e chiudi la pratica prima che chiudano gli sportelli.',
         pageType: AppPages.GameBurocrazia,
-        layout: { role: 'giochini' },
+        // Come Umarell: naked (niente nav/footer) + fitViewport, così la città ha tutto lo schermo.
+        layout: { role: 'cantiere' },
         otherSEO: { ogImage: { id: 'og.burocrazia', soloSfondo: true } },
         component: () => import('./burocrazia/burocrazia.component')
             .then(m => m.BurocraziaComponent),

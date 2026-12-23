@@ -63,9 +63,9 @@ export const br1gamingDesignSystem: DesignSystemFactory = extendDesignSystem(not
         // La home espone già tutto come sezioni.
         home: { navbar: { show: false } },
         storia: { pannello: true, smoke: false },
-        // Minigiochi a schermo pieno (duce-non-duce, burocrazia).
+        // Minigiochi a schermo pieno con la navbar (duce-non-duce).
         giochini: { fitViewport: true },
-        // Umarell.
+        // Giochi senza navbar né footer, tutto lo schermo alla scena (umarell, burocrazia).
         cantiere: { ...NAKED_CHROME, fitViewport: true },
         // Lombroso: senza footer ma senza fitViewport, perché il verdetto ha lunghezza variabile e la pagina
         // deve scorrere da sé invece di bloccarsi all'altezza del viewport.
