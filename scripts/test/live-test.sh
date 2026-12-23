@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # live-test.sh  —  Audit live: Pa11y (WCAG 2.1 AA) + Lighthouse (performance/
-#                   best-practices/SEO) su un server in esecuzione, un browser condiviso.
+#                   best-practices/SEO) su un server in esecuzione, ciascuno col suo browser.
 #
 # Wrapper attorno a live-audit.mjs: rileva dipendenze Chrome e gestisce l'exit code.
 #
