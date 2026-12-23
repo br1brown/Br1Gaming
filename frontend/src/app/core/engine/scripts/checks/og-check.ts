@@ -17,7 +17,8 @@ import { MIN_TEXT_CONTRAST, MIN_UI_CONTRAST, computePaletteCached, siteOverrides
 import { extendDesignSystem, risolviAspetto, type Aspetto, type DesignSystemFactory, type OgTipo } from '../../design-system-presets';
 import { componiTestiOg, derivaOg, type OgStile, type OgTono } from '../../og-derivato';
 import { PreviewBuilder, type Riquadro } from '../../server/preview-builder';
-import { coloreChip, pixelIcona, quotaLeggibile } from '../../server/og-design';
+import { pixelIcona } from '../../server/og-design';
+import { coloreChip, quotaLeggibile } from '../../services/og-foto';
 import { componiFoto, fotoPerTipo, livello, pianoCopertina, type OgRichiesta } from '../../server/routes/og-preview';
 import { SystemFont, type ResolvedFontChoice } from '../../font-system';
 import { registerCanvasFonts } from '../../server/canvas-fonts';

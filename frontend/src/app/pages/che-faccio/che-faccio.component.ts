@@ -17,7 +17,8 @@ import { TranslatePipe } from '../../core/engine/pipes/translate.pipe';
 import { ContextMenuOption } from '../../core/engine/components/context-menu/context-menu.models';
 import { ContextMenuDirective } from '../../core/engine/directives/context-menu.directive';
 import { QrRenderDirective } from '../../core/engine/directives/qr-render.directive';
-import { ImgRenderDirective, ImgRenderConfig } from '../../core/engine/directives/img-render.directive';
+import { ImgRenderDirective, type ImgCardConfig, type ImgRenderConfig } from '../../core/engine/directives/img-render.directive';
+import type { CardLayout, CardRatio } from '../../core/engine/services/img-builder.service';
 import { AssetDirective } from '../../core/engine/directives/asset.directive';
 import { LightboxDirective } from '../../core/engine/directives/lightbox.directive';
 import { PageBaseComponent } from '../../core/engine/pages/page-base.component';
@@ -144,10 +145,19 @@ export class CheFaccioComponent extends PageBaseComponent<void> {
     // --- Demo immagini ---
     imgText = 'Hello World';
     imgFontSize = 60;
+    imgStile: 'plain' | CardLayout = 'plain';
+    imgFormato: CardRatio = '1.91:1';
+    imgFoto = false;
+    imgMarchio = true;
+    readonly imgStili = [
+        { value: 'plain', labelKey: 'imgStilePlain' }, { value: 'copertina', labelKey: 'imgStileCopertina' },
+        { value: 'editoriale', labelKey: 'imgStileEditoriale' },
+    ] as const;
+    readonly imgFormati: readonly CardRatio[] = ['1.91:1', '16:9', '4:3', '1:1', '4:5', '9:16'];
 
     /** Config corrente del builder: aggiornata da ngModelChange e letta dalla
      *  directive [appImgRender] sull'<img> di anteprima. */
-    readonly imgConfig = signal<ImgRenderConfig>(this.buildImgConfig());
+    readonly imgConfig = signal<ImgRenderConfig | ImgCardConfig>(this.buildImgConfig());
 
     // --- QR Code playground ---
     qrType: QrConfig['type'] = 'text';
@@ -261,10 +271,20 @@ export class CheFaccioComponent extends PageBaseComponent<void> {
     resetImgDemo(): void {
         this.imgText = 'Hello World';
         this.imgFontSize = 60;
+        this.imgStile = 'plain';
+        this.imgFormato = '1.91:1';
+        this.imgFoto = false;
+        this.imgMarchio = true;
         this.onImageInputChange();
     }
 
-    private buildImgConfig(): ImgRenderConfig {
+    private buildImgConfig(): ImgRenderConfig | ImgCardConfig {
+        if (this.imgStile !== 'plain') {
+            return {
+                style: 'card', title: this.imgText || 'Hello World', layout: this.imgStile, ratio: this.imgFormato,
+                image: this.imgFoto ? this.asset.getUrl('img4k', 1920) : undefined, brand: this.imgMarchio,
+            };
+        }
         return {
             text: this.imgText || 'Hello World',
             fontSize: this.imgFontSize,

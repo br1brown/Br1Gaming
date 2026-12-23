@@ -13,9 +13,10 @@ export type DrawWeight = 400 | 700;
 
 /** Un'operazione di disegno, in pixel del canvas. */
 export type DrawOp =
-    /** Rettangolo pieno, con angoli arrotondati se `radius` è dato: un numero per tutti, o uno per angolo
-     *  (in alto a sinistra, in alto a destra, in basso a destra, in basso a sinistra). */
-    | { kind: 'rect'; x: number; y: number; w: number; h: number; fill: string; opacity?: number; radius?: number | readonly [number, number, number, number];
+    /** Rettangolo pieno, con gli angoli arrotondati di `radius`. `filetto`: una striscia di un altro colore lungo un lato, che segue
+     *  la curva degli angoli. */
+    | { kind: 'rect'; x: number; y: number; w: number; h: number; fill: string; opacity?: number; radius?: number;
+        filetto?: { w: number; fill: string; destra: boolean } | null;
         ombra?: { y: number; blur: number; colore: string } | null }
     /** Rettangolo sfumato in verticale: lo stesso colore, dall'opacità `from` (in alto) a `to` (in basso). */
     | { kind: 'fade'; x: number; y: number; w: number; h: number; color: string; from: number; to: number }
@@ -51,6 +52,7 @@ export interface DrawContext {
     restore(): void;
     beginPath(): void;
     fill(): void;
+    clip(): void;
     fillRect(x: number, y: number, w: number, h: number): void;
     roundRect(x: number, y: number, w: number, h: number, radii?: number | number[]): void;
     fillText(text: string, x: number, y: number): void;
@@ -93,7 +95,7 @@ export function paintOps(ctx: DrawContext, ops: readonly DrawOp[], font: DrawFon
             }
             if (op.radius) {
                 ctx.beginPath();
-                ctx.roundRect(op.x, op.y, op.w, op.h, typeof op.radius === 'number' ? op.radius : [...op.radius]);
+                ctx.roundRect(op.x, op.y, op.w, op.h, op.radius);
                 ctx.fill();
             } else {
                 ctx.fillRect(op.x, op.y, op.w, op.h);
@@ -102,6 +104,14 @@ export function paintOps(ctx: DrawContext, ops: readonly DrawOp[], font: DrawFon
                 ctx.shadowColor = 'transparent';
                 ctx.shadowBlur = 0;
                 ctx.shadowOffsetY = 0;
+            }
+            if (op.filetto) {
+                ctx.beginPath();
+                ctx.roundRect(op.x, op.y, op.w, op.h, op.radius ?? 0);
+                ctx.clip();
+                ctx.globalAlpha = 1;
+                ctx.fillStyle = op.filetto.fill;
+                ctx.fillRect(op.filetto.destra ? op.x + op.w - op.filetto.w : op.x, op.y, op.filetto.w, op.h);
             }
         } else if (op.kind === 'fade') {
             const gradient = ctx.createLinearGradient(0, op.y, 0, op.y + op.h);
@@ -133,7 +143,19 @@ export function paintOps(ctx: DrawContext, ops: readonly DrawOp[], font: DrawFon
     }
 }
 
-/** Il contenuto di un canvas del DOM come `Blob` (PNG di serie), o null se il browser non lo produce: `toBlob` in forma di Promise. */
+/** Il contenuto di un canvas del DOM come `Blob` (PNG di serie), o null se il browser non lo produce: `toBlob` in forma di Promise.
+ *  Un `type` che il browser non sa scrivere (WebP su Safari) dà un PNG: vale il `type` del blob, non quello chiesto. */
 export function canvasToBlob(canvas: HTMLCanvasElement, type = 'image/png', quality?: number): Promise<Blob | null> {
     return new Promise(resolve => canvas.toBlob(resolve, type, quality));
+}
+
+const ESTENSIONI_IMMAGINE: Readonly<Record<string, readonly string[]>> = {
+    'image/png': ['png'], 'image/webp': ['webp'], 'image/jpeg': ['jpg', 'jpeg'],
+};
+
+/** `filename` con l'estensione del formato vero di un'immagine: «social.webp» con dentro un PNG diventa «social.png». Ogni altro
+ *  tipo o estensione resta com'è. */
+export function nomeImmagine(filename: string, type: string): string {
+    const giuste = Object.hasOwn(ESTENSIONI_IMMAGINE, type) ? ESTENSIONI_IMMAGINE[type] : null;
+    return giuste ? filename.replace(/\.(png|webp|jpe?g)$/i, (tutta, ext: string) => giuste.includes(ext.toLowerCase()) ? tutta : `.${giuste[0]}`) : filename;
 }

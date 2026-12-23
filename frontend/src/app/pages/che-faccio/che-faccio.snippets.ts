@@ -18,7 +18,18 @@ imports: [MarkdownEditorComponent, FormsModule, MarkdownPipe]`,
 config: ImgRenderConfig = {
   text: 'Testo',
   fontSize: 60,
-  renderMode: 'wrap', // 'wrap'|'fit'|'single'
+  renderMode: 'wrap', // 'wrap'|'fit'|'fixedRatio'|'exactInLine'
+  // colorRole: 'brand', per il brand pieno invece dei colori del tema
+};
+
+// Nello stile delle og:image del sito
+card: ImgCardConfig = {
+  style: 'card',
+  title: 'Testo',
+  layout: 'copertina', // o 'editoriale'
+  ratio: '9:16',
+  image: asset.getUrl('img4k', 1920), // facoltativa
+  brand: false, // senza icona e nome del sito
 };
 
 // Template

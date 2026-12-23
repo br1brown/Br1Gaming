@@ -2,6 +2,27 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Generatore di immagini nel browser: lo stile delle og:image, in ogni formato
+
+`ImgBuilderService` ha un nuovo stile, `style: 'card'`: la stessa card delle og:image del sito (tono, superfici, accento, marchio, font dei titoli, con o senza foto), nelle impaginazioni `copertina` ed `editoriale`, in sei formati, dalla storia 9:16 al post quadrato. L'impaginazione è la stessa del server, in un file solo. Si usa anche da `[appImgRender]`. Le og:image non cambiano, salvo due dettagli che ora seguono `elevazione.angoli`: la barretta d'accento è a spigolo vivo con `'vivi'`, e nella `scheda` con foto il filetto segue la curva del riquadro invece di sporgere.
+
+- **Tono.** Immagini e QR generati seguono la regola delle og:image: il tono fisso del sito, altrimenti scuro se il pannello è scuro.
+- **`caption` non c'è più:** il titolo sopra una foto è la `card` in `copertina` con `image`, che vela la foto quanto basta a leggere invece di coprirla con una fascia.
+- **`plain`, `pill` e `fittedCaption` seguono il design system.** Di serie erano sul brand pieno, nel font del corpo: ora stanno sulla superficie del tema, coi colori dei titoli e del testo, nel tono del sito, e il testo principale è nel font dei titoli col suo stile. `og.fondo: 'brand'` vale anche qui.
+- **`pill` è l'etichetta della `scheda` delle og:image**, in un angolo a scelta: riquadro con gli angoli e l'ombra del sito e filetto d'accento, non più una pillola tonda. `brand: true` aggiunge l'icona del sito. Un testo lungo si riduce prima di troncarsi, e il sottotitolo può stare su due righe.
+- **Un `bgColor` senza `textColor`** prendeva il colore del testo del brand, a volte illeggibile: ora quello che si legge meglio su quello sfondo.
+- **`fittedCaption` con un testo lungo** lasciava una striscia vuota fra l'immagine e la fascia, e rimpiccioliva il testo: ora il testo resta alla sua grandezza e la fascia tocca l'immagine. L'opzione `position`, che fuori da `'bottom'` lasciava un vuoto sotto la foto, non c'è più: il testo sta sempre sotto.
+- **Arabo ed ebraico** erano disegnati da sinistra a destra; un testo con caratteri fuori dal latino di base poteva uscire nel font di ripiego al primo disegno.
+- **`[appImgRender]`** con un'immagine che non si carica mostra l'`alt`, e non lascia un errore non gestito. Svuotato o tolto dalla pagina mentre disegna, non fa ricomparire l'immagine.
+- **Safari** non sfoca nel canvas: `background: 'blurred'` lì mostrava la copia nitida, ora è sfocata anche lì.
+- **Safari non scrive WebP:** al suo posto dà un PNG, che `buildFile` chiamava comunque `.webp`, e il backend rifiutava il caricamento (`error_invalid_image`). Ora nome e tipo sono quelli veri, e anche `ShareService` (condivisione e download) corregge l'estensione di un'immagine PNG, WebP o JPEG quando non è quella del contenuto.
+- **Misure non valide** (zero, negative, `NaN`) e formati sconosciuti valgono quelli di serie: prima usciva un'immagine vuota o un errore.
+- **Area massima 12 milioni di pixel**, oltre agli 8000 px per lato: sopra 4096×4096 iPhone lascia l'immagine vuota, senza errore. Oltre i limiti l'immagine si rimpicciolisce intera, testo compreso, invece di perdere pezzi; vale anche per `fittedCaption`, che non aveva un tetto complessivo. Una foto più grande, senza una `width`, esce ridotta.
+- **Un font che non risponde** non blocca più l'immagine: dopo 5 secondi si disegna col font di ripiego.
+- **`plain` in modalità `fit`:** un testo che non entrava nemmeno rimpicciolito usciva dall'immagine, puntini compresi. Ora le righe sono al massimo quelle che ci stanno, e un font troppo grande per il riquadro parte da una misura che ci sta.
+
+**Al merge:** `{ style: 'caption', imageSrc, captionOpts: { text, subtitle } }` diventa `{ style: 'card', title: text, subtitle, opts: { layout: 'copertina', image: imageSrc, brand: false } }` (con un `ratio` a scelta), e `position` si toglie da `fittedCaption`: li segnala `tsc`. Le immagini generate senza colori espliciti cambiano aspetto. Per tenere quello di prima, `colorRole: 'brand'` e `headingFont: false` nelle opzioni (nel `pill` tornano colori e font, non la forma). In un sito con `tono.sito` `'auto'` o `'scelta'` e `tono.pannello: 'dark'`, `colorPrimary()` e `colorSecondary()` di `AppearanceService` danno il colore del tono scuro. Chi disegna immagini o QR con quei colori li guarda una volta.
+
 ### Font, PDF e immagini serviti anche sotto una cartella che comincia per punto
 
 Con il progetto sotto una cartella come `.claude/` (una copia di lavoro di git) il server Node rispondeva 404 a font, PDF e immagini. I file che cominciano per punto restano comunque non raggiungibili dall'esterno. Un font chiesto oltre la sua fine (`Range`) risponde 416, come gli altri file.

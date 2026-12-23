@@ -69,24 +69,35 @@ export function tonoOg(aspetto: Aspetto): OgTono {
     return tonoFisso(aspetto.tono.sito) ?? (aspetto.tono.pannello === 'dark' ? 'dark' : 'light');
 }
 
+/** I colori del tema che l'aspetto usa: il server li ha dal motore colore, il browser li legge dal CSS compilato. */
+export type OgPalette = Pick<PaletteTokens,
+    'colorTema' | 'colorPrimary' | 'colorPrimaryFillDk' | 'colorPrimaryFgLt' | 'colorPrimaryFgDk' | 'colorBaseLt' | 'colorBaseDk'
+    | 'colorSurfaceLt' | 'colorSurfaceDk' | 'colorHeadingLt' | 'colorHeadingDk' | 'colorMutedTextLt' | 'colorMutedTextDk'
+    | 'colorNavBgLt' | 'colorNavBgDk' | 'colorNavTextLt' | 'colorNavTextDk'>;
+
+/** `font.stile.titoli` tradotto per il canvas. */
+export function stileTitoliDi(aspetto: Aspetto): OgStile['stileTitoli'] {
+    const stile = aspetto.font.stile['titoli'] ?? {};
+    const trasforma = stile['text-transform'];
+    return {
+        trasforma: trasforma === 'uppercase' || trasforma === 'lowercase' || trasforma === 'capitalize' ? trasforma : null,
+        spaziatura: spaziatura(stile['letter-spacing']),
+    };
+}
+
 /** L'aspetto dell'og:image. Puro: lo stesso ingresso dà la
  *  stessa uscita, ed è l'uscita che entra nell'URL e nella chiave della cache. */
-export function derivaOg(aspetto: Aspetto, palette: PaletteTokens): OgStile {
+export function derivaOg(aspetto: Aspetto, palette: OgPalette): OgStile {
     const t = tonoOg(aspetto);
     const lt = (chiaro: string, scuro: string): string => t === 'light' ? chiaro : scuro;
     const angoli = ANGOLI_TIERS[aspetto.elevazione.angoli];
-    const stile = aspetto.font.stile['titoli'] ?? {};
-    const trasforma = stile['text-transform'];
     const comune = {
         tono: t,
         marchio: { ...aspetto.og.marchio },
         ombre: { pannello: ombra(OMBRA_TIERS[aspetto.elevazione.ombra].ombra), barra: ombra(OMBRA_TIERS[aspetto.elevazione.ombra].ombraBarraGiu) },
         raggioPiccolo: lunghezza(angoli.base),
         fontTitoli: aspetto.font.titoli ?? aspetto.font.principale,
-        stileTitoli: {
-            trasforma: trasforma === 'uppercase' || trasforma === 'lowercase' || trasforma === 'capitalize' ? trasforma : null,
-            spaziatura: spaziatura(stile['letter-spacing']),
-        },
+        stileTitoli: stileTitoliDi(aspetto),
         fontCorpo: aspetto.font.principale,
     } as const;
 

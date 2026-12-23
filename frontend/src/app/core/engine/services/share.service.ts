@@ -1,6 +1,6 @@
 import { DOCUMENT, Injectable, inject } from '@angular/core';
 import { injectIsBrowser } from '../utils/platform';
-import { canvasToBlob } from './img-draw';
+import { canvasToBlob, nomeImmagine } from './img-draw';
 import type { ToastIcon } from './notification.service';
 
 /** Esito di un'operazione di condivisione: il servizio si limita a fare, il componente decide se avvisare l'utente (vedi `shareResultNotice`). 'shared'/'cancelled' hanno già un feedback dell'OS. */
@@ -89,7 +89,7 @@ export class ShareService {
      * Condivide un Blob convertendolo prima in File.
      */
     async shareBlob(blob: Blob, filename: string, title?: string): Promise<ShareResult> {
-        const file = new File([blob], filename, { type: blob.type });
+        const file = new File([blob], nomeImmagine(filename, blob.type), { type: blob.type });
         return this.shareFile(file, title);
     }
 
@@ -133,7 +133,7 @@ export class ShareService {
         const url = URL.createObjectURL(blob);
         const link = this.document.createElement('a');
         link.href = url;
-        link.download = filename;
+        link.download = nomeImmagine(filename, blob.type);
         link.click();
         URL.revokeObjectURL(url);
     }

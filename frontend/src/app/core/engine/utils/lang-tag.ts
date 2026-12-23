@@ -31,3 +31,9 @@ export function isRtlLang(tag: unknown): boolean {
     const lang = normalizeLangTag(tag);
     return lang !== null && RTL_LANGUAGES.has(lang);
 }
+
+/** `true` se la prima lettera di `text` è di una scrittura da destra a sinistra: la regola di `dir="auto"`, per un testo di cui non si sa la lingua. */
+export function isRtlText(text: string): boolean {
+    const first = /\p{L}/u.exec(text)?.[0];
+    return first !== undefined && /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(first);
+}

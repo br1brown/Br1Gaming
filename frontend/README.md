@@ -1292,7 +1292,7 @@ this.theme.themeTone();          // 'light' | 'dark', reattivo a prefers-color-s
 this.theme.panelTone;            // tono.pannello, o null con 'auto'
 ```
 
-`QrCodeService` e `ImgBuilderService` leggono `colorTema()`/`colorTemaText()` (il brand, come le icone) per colorare QR e immagini quando non ricevono colori espliciti; `ImgBuilderService` passa a `colorPrimary()` o `colorSecondary()` con `colorRole`.
+`QrCodeService` legge `colorTema()`/`colorTemaText()` (il brand, come le icone) per colorare i QR quando non riceve colori espliciti; `ImgBuilderService` usa la superficie e i testi del tema, come le og:image, o un colore pieno con `colorRole` (`colorTema()`, `colorPrimary()`, `colorSecondary()`), nel loro stesso tono: quello fisso del sito, altrimenti scuro se il pannello è scuro.
 
 Un riquadro che deve restare sul tono del pannello, a prescindere dalla pagina, lega `panelTone` all'attributo di Bootstrap:
 ```html
@@ -1950,7 +1950,7 @@ Varianti utili: `createSvg(config)` restituisce il QR come stringa SVG (vettoria
 
 ## 🖼️ ImgBuilderService: Generazione Immagini da Testo
 
-`ImgBuilderService` genera immagini WebP da testo (o da testo sovrapposto a un'immagine) senza SVG intermedio: l'impaginazione produce operazioni di disegno (`img-draw.ts`) che un solo pittore disegna su un canvas 2D, nel browser come sul server. Un punto d'ingresso per formato di output (`buildCanvas`/`buildBlob`/`buildFile`), che riceve uno `spec` con `style` a scegliere l'implementazione.
+`ImgBuilderService` genera immagini da testo (o da testo sovrapposto a un'immagine) senza SVG intermedio: l'impaginazione produce operazioni di disegno (`img-draw.ts`) che un solo pittore disegna su un canvas 2D, nel browser come sul server. Un punto d'ingresso per formato di output (`buildCanvas`/`buildBlob`/`buildFile`), che riceve uno `spec` con `style` a scegliere l'implementazione.
 
 **`style: 'plain'`**: testo su sfondo pieno, senza immagine di base. Quattro modalità di layout (default `'wrap'`):
 
@@ -1981,11 +1981,38 @@ const blob = await this.img.buildBlob({ style: 'plain', text: 'Titolo', opts });
 if (blob) this.share.downloadBlob(blob, 'social.webp');
 ```
 
-Senza `bgColor`/`textColor` i colori vengono dai signal del tema corrente (WCAG-conformi): sfondo il brand, o il colore del bottone con `colorRole: 'primary' | 'secondary'`. Default di layout: `ratio` `'4:3'`, `maxWidth` 1000, `fontSize` 40. Oltre alle opzioni di layout ci sono `fontFamily` (una voce di `SystemFont`, risolta nello stack CSS reale; default: il font del sito, `font.principale`) e `lineHeight` (moltiplicatore d'interlinea, default `1.4`).
+Senza `bgColor`/`textColor` i colori sono quelli delle og:image: la superficie del tema col colore dei titoli, nel tono del sito, e il brand pieno se il design system ha `og.fondo: 'brand'`. Per una sola immagine su un colore pieno c'è `colorRole: 'brand' | 'primary' | 'secondary'`. Con un `bgColor` tuo il testo è quello che si legge meglio lì sopra. Lo stesso vale per `pill` e `fittedCaption` (`scrimColor`). Default di layout: `ratio` `'4:3'`, `maxWidth` 1000, `fontSize` 40. Oltre alle opzioni di layout ci sono `fontFamily` (una voce di `SystemFont`, risolta nello stack CSS reale; default: il font dei titoli del sito) e `lineHeight` (moltiplicatore d'interlinea, default `1.4`).
 
-**`style: 'pill'`**: badge/chip di testo ancorato a un angolo sopra un'immagine esistente (`imageSrc`, URL o `Blob`): `pillOpts.text`/`subtitle`, `corner`, `margin`. **`style: 'caption'`**: fascia scrim (in alto/al centro/in basso) con titolo e sottotitolo sopra un'immagine: `captionOpts.text`/`subtitle`/`position`. Entrambe troncano con ellissi oltre `maxLines` (3 e 4 di default).
+**`style: 'card'`**: la card nello stile delle og:image del sito, nel formato che serve (post, storia, miniatura). Tono, superfici, accento, marchio, font dei titoli e `og.testo` vengono dal design system con le stesse regole («og:image generata»): un sito fissato sullo scuro dà immagini scure.
 
-**`style: 'fittedCaption'`**: come `'caption'`, per un testo non noto a priori (es. generato) quando l'ellissi non è accettabile: calcola da sé l'altezza perché `text`/`subtitle` entrino per intero, mai troncati. A differenza di `'caption'` non sovrappone il testo all'immagine: compone due zone indipendenti, immagine sopra e fascia testo sotto, con una dissolvenza fra le due (mai una riga netta). L'immagine è **nitida e a piena larghezza, mai sfocata**: se la sua altezza naturale supera `captionOpts.maxImageRatio` (frazione della larghezza canvas, default: nessun tetto) viene ritagliata dal basso, mai zoomata sui lati né deformata. `imgOpts` qui accetta `width`/`backdropColor` (niente `background`/`foreground`/`fit`: `fittedCaption` mostra l'immagine in un modo).
+```typescript
+const blob = await this.img.buildBlob({
+    style: 'card',
+    title: articolo.titolo,
+    subtitle: articolo.sommario,
+    opts: { ratio: '9:16', image: this.asset.getUrl('foto-articolo', 1920) },   // senza `image`: solo testo
+});
+```
+
+| Opzione | Default |
+| :--- | :--- |
+| `layout` (`'copertina'`, `'editoriale'`) | `og.tipo` del design system; `'editoriale'` dove è `'scheda'` |
+| `role` | nessuno: l'aspetto del sito. Con un ruolo, quello di `ruoloPagina.<ruolo>` |
+| `ratio` (`'1.91:1'`, `'16:9'`, `'4:3'`, `'1:1'`, `'4:5'`, `'9:16'`) | `'1.91:1'` |
+| `width` | 1200 px |
+| `image` | nessuna foto (anche con `null` o una stringa vuota) |
+| `imageOnly` | `og.soloFoto`: la foto senza testi |
+| `brand` | `og.marchio`: icona e nome del sito, con la loro fascia. `false` li toglie, `true` li mette anche dove il design system li spegne |
+| `lang` | la lingua corrente: verso di lettura e maiuscole |
+| `home` | `false`; con `true` la card della home, col nome del sito come titolo |
+
+Differenze dal server: la `scheda` resta delle sole og:image; una foto si ritaglia al centro (il server cerca l'area più interessante), e nella `copertina` sempre, perché lì è uno sfondo; dal 4:3 al 9:16 l'`editoriale` mette la foto sopra il testo invece che di fianco (una foto verticale in 4:3 resta di fianco), e senza foto ingrandisce i testi e li centra in altezza.
+
+Negli altri stili il testo principale è nel font dei titoli del sito, col suo maiuscolo e la sua spaziatura; `headingFont: false` (in `opts`, `pillOpts` o `captionOpts`) lo riporta al font del corpo, e un `fontFamily` esplicito vince. Un testo arabo o ebraico è disegnato da destra a sinistra.
+
+**`style: 'pill'`**: un'etichetta in un angolo di una foto che resta intera, nel suo formato (`imageSrc`, URL o `Blob`). È il riquadro della `scheda` delle og:image: superficie, angoli e ombra del tema, filetto d'accento (non con un colore scelto). `pillOpts`: `text`, `subtitle`, `corner`, `margin`, e `brand: true` per l'icona del sito accanto. Un testo lungo si riduce, poi si tronca con ellissi oltre `maxLines` (3 di default). Per un titolo sopra una foto c'è la `card` con `image`.
+
+**`style: 'fittedCaption'`**: una foto col testo sotto, per un testo non noto a priori (es. generato) quando l'ellissi non è accettabile: calcola da sé l'altezza perché `text` entri per intero, mai troncato (la subline sta su una riga). Compone due zone indipendenti, immagine sopra e fascia testo sotto, con una dissolvenza fra le due (mai una riga netta). L'immagine è **nitida e a piena larghezza, mai sfocata**: se la sua altezza naturale supera `captionOpts.maxImageRatio` (frazione della larghezza canvas, default: nessun tetto) viene ritagliata dal basso, mai zoomata sui lati né deformata. `imgOpts` qui accetta `width`/`backdropColor` (niente `background`/`foreground`/`fit`: `fittedCaption` mostra l'immagine in un modo).
 
 ```typescript
 const canvas = await this.img.buildCanvas({
@@ -1996,12 +2023,12 @@ const canvas = await this.img.buildCanvas({
 });
 ```
 
-Per allegare l'immagine a un `FormData`/upload c'è `buildFile(spec, filename?)`, che restituisce un `File` WebP pronto, o `null` come `buildBlob` (è `buildBlob` avvolto in un `new File([...])`).
+Per allegare l'immagine a un `FormData`/upload c'è `buildFile(spec, filename?)`, che restituisce un `File` pronto, o `null` come `buildBlob`. Il formato è WebP, o PNG su Safari, che non scrive WebP: tipo ed estensione del `File` sono quelli veri, e `ShareService` corregge l'estensione anche a un `Blob` che scarica o condivide.
 
-SSR-safe: le funzioni dell'impaginazione in `img-layout.ts` (`layoutPlain()`, `buildPill()`, `buildCaption()`, `fitTextBlocks()`, `wrapText()`…) non toccano DOM né Angular e girano in Node.js; il server delle og:image usa `wrapText` e `normalizeWhitespace`.
+SSR-safe: le funzioni dell'impaginazione in `img-layout.ts` (`layoutPlain()`, `buildCaption()`, `fitTextBlocks()`, `wrapText()`…) non toccano DOM né Angular e girano in Node.js; il server delle og:image usa `wrapText` e `normalizeWhitespace`, e condivide col browser l'impaginazione delle card (`og-card.ts`, `og-foto.ts`).
 
 Due limiti impliciti, nessuno dei due segnalato al chiamante:
-- **Clamp dimensionale silenzioso**: canvas finale fra 125 e 8000 px per lato (`DIMENSIONE_MIN_PX`/`DIMENSIONE_MAX_PX`). Un testo lunghissimo o un `ratio` estremo oltre il tetto viene riportato al valore massimo/minimo senza errore né warning: un layout inatteso, non un'eccezione.
+- **Limite di dimensione silenzioso**: al massimo 8000 px per lato e 12 milioni di pixel in tutto (oltre 4096×4096 iPhone lascia il canvas vuoto). Un testo lunghissimo o una misura più grande danno un'immagine rimpicciolita per intero, senza errore né warning.
 - **URL assoluti http(s)**: caricati con `crossOrigin="anonymous"`; un'immagine remota senza header CORS non si carica, e `buildCanvas`/`buildBlob`/`buildFile` rifiutano con un errore generico. Un asset servito da `AssetService`/blob dell'Engine (stessa origin) non ha questo problema.
 
 ---
@@ -2650,6 +2677,7 @@ readonly imgConfig: ImgRenderConfig = {
 readonly canvas = signal<HTMLCanvasElement | null>(null);
 ```
 
+- **Nello stile delle og:image**: `ImgCardConfig`, cioè `{ style: 'card', title, subtitle?, … }` con le opzioni di `style: 'card'`
 - **Output `canvasChange`**: emette il `HTMLCanvasElement` raw per pilotare `share.downloadCanvas()` da altri rami del template
 - **SSR-safe**: `src = null` server-side → il browser mostra `alt`
 - **Race condition**: un token monotono evita che render asincroni sovrapposti mostrino un'immagine obsoleta

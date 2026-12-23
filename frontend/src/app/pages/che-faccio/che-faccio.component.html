@@ -201,6 +201,25 @@
                                               [(ngModel)]="imgText"
                                               (ngModelChange)="onImageInputChange()"></textarea>
 
+                                    <label class="form-label" for="imgStile">{{ 'imgStile' | translate }}</label>
+                                    <select class="form-select mb-3" id="imgStile" [(ngModel)]="imgStile" (ngModelChange)="onImageInputChange()">
+                                        @for (s of imgStili; track s.value) { <option [value]="s.value">{{ s.labelKey | translate }}</option> }
+                                    </select>
+
+                                    @if (imgStile !== 'plain') {
+                                    <label class="form-label" for="imgFormato">{{ 'imgFormato' | translate }}</label>
+                                    <select class="form-select mb-3" id="imgFormato" [(ngModel)]="imgFormato" (ngModelChange)="onImageInputChange()">
+                                        @for (f of imgFormati; track f) { <option [value]="f">{{ f }}</option> }
+                                    </select>
+                                    <div class="form-check mb-3">
+                                        <input type="checkbox" class="form-check-input" id="imgFoto" [(ngModel)]="imgFoto" (ngModelChange)="onImageInputChange()">
+                                        <label class="form-check-label" for="imgFoto">{{ 'imgConFoto' | translate }}</label>
+                                    </div>
+                                    <div class="form-check mb-3">
+                                        <input type="checkbox" class="form-check-input" id="imgMarchio" [(ngModel)]="imgMarchio" (ngModelChange)="onImageInputChange()">
+                                        <label class="form-check-label" for="imgMarchio">{{ 'imgConMarchio' | translate }}</label>
+                                    </div>
+                                    } @else {
                                     <div class="mb-3">
                                         <label class="form-label" for="imgFontSize">
                                             {{ 'imageSize' | translate }}: {{ imgFontSize }}px
@@ -210,6 +229,7 @@
                                                [(ngModel)]="imgFontSize"
                                                (input)="onImageInputChange()">
                                     </div>
+                                    }
 
                                     <button class="btn btn-outline-secondary btn-sm" (click)="resetImgDemo()">
                                         {{ 'resetAction' | translate }}
