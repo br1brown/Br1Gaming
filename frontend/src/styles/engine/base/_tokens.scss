@@ -51,6 +51,10 @@
     /* Pulsante flottante (.btn-floating: «torna su», cookie standard): sopra il target di tocco, più grande sotto md (_utilities.scss). */
     --fabSize: 3rem;
 
+    /* Altezza dello schermo sotto la navbar agganciata. Se la navbar scorre via con la pagina (`navbar.fissa: false`, o sganciata
+       da zoom e finestre basse) --navOffset manca, e la misura è la finestra intera. */
+    --altezzaUtile: calc(100dvh - var(--navOffset, 0px));
+
     /* Icone: glifo in un controllo (sm in .btn-sm, md in .btn), lg per icone di stato isolate.
        --iconBadgeSize è la pastiglia tonda dei contatti/social: pari al target di tocco. */
     --iconSize-sm: 1rem;

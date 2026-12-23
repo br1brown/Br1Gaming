@@ -2,6 +2,12 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### `--altezzaUtile`: l'altezza dello schermo sotto la navbar
+
+Variabile CSS su `:root`, `100dvh` meno la navbar agganciata, per un blocco che riempie lo schermo. Se la navbar scorre via con la pagina è la finestra intera.
+
+**Al merge:** niente da fare. Un `calc(100dvh - var(--navOffset, 0px))` scritto a mano diventa `var(--altezzaUtile)`.
+
 ### Pausa dello smoke ferma sopra il footer sul telefono
 
 - **`app-motion-pause` sotto md** non flotta più: a quella larghezza il contenuto arriva ai bordi e il pulsante copriva testo e schede. Resta nella sua corsia sopra il footer, come già nelle finestre bassissime; da md in su niente cambia. In una pagina lunga si raggiunge quindi in fondo: per averlo più a portata c'è `<app-motion-toggle />`, da mettere dove serve.
