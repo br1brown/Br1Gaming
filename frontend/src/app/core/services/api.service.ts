@@ -7,6 +7,7 @@ import { GeneratorInfo, GenerateResponse, ShareEntry, ShareSaveResult } from '..
 import { TranslateResult } from '../dto/translator.dto';
 import { LombrosoVerdict } from '../dto/lombroso.dto';
 import { LandingPage } from '../dto/landing.dto';
+import { Modulistica } from '../dto/modulistica.dto';
 
 /** Endpoint backend. Aggiungere il path qui, poi il metodo pubblico sotto. */
 const API = {
@@ -22,6 +23,7 @@ const API = {
     translate: 'translate',
     lombrosoVerdict: 'lombroso/verdict',
     landingEteroInAffitto: 'landing/etero-in-affitto',
+    modulistica: 'burocrazia/modulistica',
 } as const;
 
 /**
@@ -143,6 +145,13 @@ export class ApiService extends BaseApiService {
         let params = new HttpParams().set('hash', hash);
         if (nome?.trim()) params = params.set('nome', nome.trim());
         return this.api_get<LombrosoVerdict>(API.lombrosoVerdict, params, { silent: true });
+    }
+
+    // ─── Burocrazia ───────────────────────────────────────────────────────
+
+    /** I nomi generati per una partita nuova di Burocrazia. */
+    getModulistica(): Promise<Modulistica> {
+        return this.api_get<Modulistica>(API.modulistica);
     }
 
     // ─── Landing parodia ──────────────────────────────────────────────────

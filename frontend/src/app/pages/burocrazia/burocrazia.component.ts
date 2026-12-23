@@ -172,6 +172,8 @@ export class BurocraziaComponent extends PageBaseComponent<void> implements OnDe
             onPause: p => { this.paused.set(p); if (p) void this.openPauseDialog(); },
             savedZoom: () => this.cookies.get('burocraziaZoom'),
             onZoom: z => this.persistZoom(z),
+            // Senza nomi non c'è pratica da aprire: l'errore lo mostra già l'interceptor, e PRONTO ci riprova.
+            modulistica: () => this.api.getModulistica().catch(() => null),
             // Progresso partita ↔ cookie (categoria Technical, gating GDPR gestito dal servizio del framework).
             savedRun: () => (this.cookies.get('burocraziaRun') as SavedRun | null),
             onRunSave: run => this.cookies.set('burocraziaRun', run, SAVED_RUN_TTL),

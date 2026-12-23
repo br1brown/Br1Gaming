@@ -20,6 +20,7 @@ import type { Ground, Placed, StreetView } from './burocrazia.street';
 import { createDaylight, type Daylight } from '../../core/services/daylight';
 import type * as PhaserT from 'phaser';
 import { addSheet, hardwareWebGL, loadPhaser, loadSheet, type Sheet } from '../../core/services/phaser-loader';
+import type { Modulistica } from '../../core/dto/modulistica.dto';
 
 // ─── tipi condivisi col componente ──────────────────────────────────────────
 export type ClockTone = 'none' | 'warn' | 'crit';
@@ -45,7 +46,7 @@ export interface WelcomeData { title: string; lines: string[]; cta: string; }
  * riparte da casa, le auto si rigenerano), abbastanza per restituire timbri, coda e orario.
  */
 export interface SavedRun {
-    item: number;          // pratica scelta (indice dell'oggetto del permesso)
+    item: string;          // pratica scelta (l'oggetto del permesso, generato: si salva il testo)
     queue: number[];       // uffici ancora da fare (il primo è il prossimo)
     served: number[];      // uffici già timbrati
     stamps: number;        // timbri ottenuti
@@ -102,6 +103,8 @@ export interface GameHooks {
     onZoom: (zoom: number) => void;
     /** Il device è risultato troppo lento: la grafica è stata alleggerita → avvisa l'utente (una volta). */
     onPerfNotice: () => void;
+    /** I nomi generati per una partita nuova; `null` se il server non risponde (l'avviso lo dà il componente). */
+    modulistica: () => Promise<Modulistica | null>;
     /** Partita in corso salvata in precedenza (cookie), o null. Letta all'avvio per riprenderla. */
     savedRun: () => SavedRun | null;
     /** Salva lo stato della partita (il componente lo scrive nei cookie). Chiamato a ogni timbro. */
@@ -165,7 +168,7 @@ interface Player { x: number; y: number; riding: Car | null; }
 interface FloatTxt { text: string; color: string; x: number; y: number; born: number; }
 interface Ring { x: number; y: number; born: number; }
 interface OfficeEvent { idx: number; m: number; shortcut?: boolean; closed?: boolean; }
-interface Pratica { item: number; q: number[]; }
+interface Pratica { item: string; q: number[]; }
 
 export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLElement, hooks: GameHooks, streetEls: StreetCanvases): GameController {
     const t = hooks.t;
@@ -750,8 +753,6 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         { idx: 0, m: 5 }, { idx: 1, m: 6 }, { idx: 2, m: 4 }, { idx: 3, m: 8 },
         { idx: 4, m: 5 }, { idx: 5, m: 0, shortcut: true }, { idx: 6, m: 6 }, { idx: 7, m: 12, closed: true },
     ];
-    const ITEM_COUNT = 8;
-    const DOC_COUNT = 8;   // documenti "mancanti" (buroDoc0..N) pescati a caso quando ti rimandano a casa
 
     function queueWait(min: number): { lo: number; hi: number; label: string } {
         const h = min / 60;
@@ -777,7 +778,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
     // ---- stato ----
     let cars!: Car[], player!: Player, clockMin!: number, paused!: boolean, won!: boolean, lost!: boolean, winPending!: boolean;
     let queue!: number[], served!: Set<number>, atCounter!: boolean, stamps!: number, totalStamps = 7;
-    let bounceFlag!: Record<number, boolean>, bounceCount!: number, item!: number;
+    let bounceFlag!: Record<number, boolean>, bounceCount!: number, item = '';
     let homeFlag!: Record<number, boolean>, homeCount!: number;   // "torna a casa a prendere il documento": una volta per ufficio, con tetto
     let routePath: number[] = [], recalc = 0, lure: number | null = null, routeNext = new Map<number, number>();
     let strolled = 0, footWarned = false; const met = new Set<number>();   // carrozzerie già provate: la prima volta si dice come guida
@@ -796,6 +797,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
     let crowd = 0;    // auto dirette a non più di due incroci dal giocatore
     let streak = 0;   // salti giusti di fila, azzerati quando si prende la strada sbagliata
     let pendingOptions: Pratica[] = [];
+    let nomi: Modulistica | null = null, nomiInArrivo = false;   // permessi e moduli della partita, dal server
 
     // flag dei pannelli (il motore è la fonte di verità: il componente renderizza da onServe/onIntro/onResult)
     let introOpen = false, serveOpen = false, overlayOpen = false, userPaused = false, welcomeOpen = false, welcomeSeen = false;
@@ -817,9 +819,22 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         hooks.onCoach({ label: c.label, text: c.text, pulse: c.pulse }, c.showStart, c.startPulse);
     }
 
+    /** Chiede al server i nomi della partita. Se non risponde, ci riprova PRONTO (vedi `confirmStart`). */
+    async function caricaNomi(): Promise<void> {
+        if (nomiInArrivo) return;
+        nomiInArrivo = true;
+        const arrivati = await hooks.modulistica();
+        nomiInArrivo = false;
+        if (!disposed) nomi = arrivati;
+    }
+    /** PRONTO: apre la scelta della pratica, appena ci sono i nomi. */
+    async function pronto(): Promise<void> {
+        if (!nomi) await caricaNomi();
+        if (!disposed && tut === 3) openIntro();
+    }
     function openIntro(): void {
-        if (tut >= 4 || introOpen) return;
-        const a = randInt(ITEM_COUNT); let b: number; do { b = randInt(ITEM_COUNT); } while (b === a);
+        if (tut >= 4 || introOpen || !nomi) return;
+        const [a, b] = nomi.permessi;
         const opts: Pratica[] = [{ item: a, q: ROUND_LONG }, { item: b, q: ROUND_SHORT }];
         if (Math.random() < 0.5) opts.reverse();
         pendingOptions = opts;
@@ -827,7 +842,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         hooks.onIntro({
             question: t('buroIntroQuestion'),
             body: t('buroIntroBody'),
-            options: opts.map(o => ({ label: t('buroPermessoPer', t(`buroItem${o.item}`)), stamps: t('buroIntroStamps', o.q.length, hhmm(o.q.length > ROUND_SHORT.length ? START_MIN : START_SHORT)) })),
+            options: opts.map(o => ({ label: t('buroPermessoPer', o.item), stamps: t('buroIntroStamps', o.q.length, hhmm(o.q.length > ROUND_SHORT.length ? START_MIN : START_SHORT)) })),
         });
     }
     function choosePratica(index: number): void {
@@ -860,7 +875,9 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         // ripristina la pratica e va dritto in gioco — niente welcome/tutorial/scelta pratica.
         // Il giocatore riparte da casa e le auto si rigenerano: si conserva il PROGRESSO, non la scena.
         const sr = resume ? hooks.savedRun() : null;
-        if (sr && sr.queue.length > 0 && sr.clockMin < CLOSE_MIN) {
+        nomi = null; void caricaNomi();
+        // Una partita salvata prima dei permessi generati ha un numero al posto del testo: non si riprende.
+        if (sr && typeof sr.item === 'string' && sr.queue.length > 0 && sr.clockMin < CLOSE_MIN) {
             item = sr.item; queue = sr.queue.slice(); totalStamps = sr.total;
             served = new Set(sr.served); stamps = sr.stamps;
             bounceFlag = { ...sr.bounceFlag }; bounceCount = sr.bounceCount;
@@ -879,7 +896,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         setCarCount(Math.round(desiredCars(START_MIN) * perfScale));
         clockMin = START_MIN;
         queue = ROUND_LONG.slice(); served = new Set(); stamps = 0;
-        bounceFlag = {}; bounceCount = 0; homeFlag = {}; homeCount = 0; item = randInt(ITEM_COUNT);
+        bounceFlag = {}; bounceCount = 0; homeFlag = {}; homeCount = 0; item = '';
         strolled = 0; footWarned = false; met.clear();
         hops = 0; ridingMin = 0; footMin = 0; queueMin = 0; routeLog = [];
         tut = tutorialSeen ? 3 : 0;
@@ -902,7 +919,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
     function updatePrat(): void {
         if (tut < 4) { hooks.onPrat(null); return; }
         const cur = queue[0];
-        hooks.onPrat({ item: t(`buroItem${item}`), nextOffice: cur == null ? null : isHome(cur) ? t('buroLabelHome') : officeShort(cur), stamps, total: totalStamps });
+        hooks.onPrat({ item, nextOffice: cur == null ? null : isHome(cur) ? t('buroLabelHome') : officeShort(cur), stamps, total: totalStamps });
     }
 
     function addFloat(text: string, color: string, sx: number, sy: number): void {
@@ -1048,11 +1065,11 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
             lines.push({ text: t('buroClerk', officeClerk(oid)), tone: 'normal' });
             lines.push({ text: t('buroQueueInfo', qw.label), tone: 'muted' });
             lines.push({ text: t(`buroEvent${ev.idx}`), tone: 'normal' });
-            if (detours && !homeFlag[oid] && Math.random() < 0.2) {
-                // Documento sbagliato: torna a CASA a prenderlo, poi rientra in QUESTO ufficio (oid resta in coda dopo HOME).
+            if (detours && nomi && !homeFlag[oid] && Math.random() < 0.2) {
+                // Manca il modulo di questo ufficio: torna a CASA a prenderlo, poi rientra in QUESTO ufficio (oid resta in coda dopo HOME).
                 homeFlag[oid] = true; homeCount++;
                 queue.unshift(HOME_ID);
-                lines.push({ text: t('buroWrongDoc', t(`buroDoc${randInt(DOC_COUNT)}`)), tone: 'red' });
+                lines.push({ text: t('buroWrongDoc', nomi.moduli[oid]), tone: 'red' });
                 addFloat(t('buroFloatHome'), pal.warning, W / 2, midY() - 60); next = t('buroNextGoHome'); Sound.play('bounce');
             }
             else if (detours && served.size > 0 && !bounceFlag[oid] && Math.random() < (oid === 7 ? 0.5 : 0.25)) {
@@ -1108,7 +1125,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         const dur = (m: number): string => { m = Math.round(m); return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`; };
         const giro = routeLog.length ? routeLog.map(id => officeShort(id)).join(' → ') : '—';
         const flav = win
-            ? t('buroWinFlavor', t(`buroItem${item}`), stamps, totalStamps)
+            ? t('buroWinFlavor', item, stamps, totalStamps)
             : t('buroLoseFlavor', hhmm(clockMin), stamps, totalStamps) + (footMin > ridingMin ? t('buroLoseWalked') : '');
         hooks.onResult({
             won: win,
@@ -1999,7 +2016,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
         stepOff,
         canTap: (x: number, y: number) => carAt(x, y) !== null,
         tapMap: (x: number, y: number) => { Sound.unlock(); return tapMap(x, y); },
-        confirmStart: () => { Sound.unlock(); if (tut === 3) openIntro(); },
+        confirmStart: () => { Sound.unlock(); if (tut === 3) void pronto(); },
         choosePratica: (i: number) => { Sound.unlock(); choosePratica(i); },
         dismissServe,
         dismissWelcome: () => { Sound.unlock(); dismissWelcome(); },
@@ -2011,7 +2028,7 @@ export function createBurocraziaGame(canvas: HTMLCanvasElement, stageEl: HTMLEle
             if (e.code === 'Space' && e.target instanceof Element && e.target.closest('button, a')) return;   // su un pulsante Spazio preme quel pulsante
             if (e.code === 'Space' && e.repeat) { e.preventDefault(); return; }
             if (e.code === 'KeyE') { stepOff(); return; }
-            if (e.code === 'Space') { e.preventDefault(); if (tut === 3) openIntro(); else doAction(); return; }   // NB: Tab NON è azione → resta libero per la navigazione da tastiera (a11y)
+            if (e.code === 'Space') { e.preventDefault(); if (tut === 3) void pronto(); else doAction(); return; }   // NB: Tab NON è azione → resta libero per la navigazione da tastiera (a11y)
             if (!street && (e.code === 'KeyQ' || e.code === 'KeyE')) { if (!e.repeat) rotateView(e.code === 'KeyE' ? 1 : -1); return; }
             if (MOVE[e.code]) { pressed.add(e.code); syncHeld(); e.preventDefault(); }
         },

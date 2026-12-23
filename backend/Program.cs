@@ -127,6 +127,8 @@ builder.Services.AddSingleton<LombrosoScanner>();
 // Frasi «acquirenti in questo momento» della landing: generatore NASCOSTO (come Lombroso), fuori da GET /generators.
 builder.Services.AddSingleton<AcquirentiFeed>();
 builder.Services.AddSingleton<LandingService>();
+// Permessi e moduli del gioco Burocrazia: altro generatore NASCOSTO.
+builder.Services.AddSingleton<ModulisticaFeed>();
 // Generatori: factory di registrazione che auto-scopre gli IGenerator dell'assembly e li indicizza
 // (vedi GeneratorRegistration). Aggiungere un generatore = creare la classe.
 builder.Services.AddGenerators();

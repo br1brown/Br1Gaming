@@ -26,6 +26,7 @@ public class BaseController : EngineApiController
     private readonly FintoSpagnoloTranslator _translator;
     private readonly LombrosoScanner _lombroso;
     private readonly LandingService _landing;
+    private readonly ModulisticaFeed _modulistica;
 
     /// <summary>Inizializza il controller con i servizi di dominio, il validator del play e il logger.</summary>
     public BaseController(
@@ -37,6 +38,7 @@ public class BaseController : EngineApiController
         FintoSpagnoloTranslator translator,
         LombrosoScanner lombroso,
         LandingService landing,
+        ModulisticaFeed modulistica,
         ILogger<BaseController> logger)
         : base(logger)
     {
@@ -48,6 +50,7 @@ public class BaseController : EngineApiController
         _translator = translator;
         _lombroso = lombroso;
         _landing = landing;
+        _modulistica = modulistica;
     }
 
     // ── Storie ───────────────────────────────────────────────────────
@@ -147,6 +150,12 @@ public class BaseController : EngineApiController
     [HttpGet("landing/etero-in-affitto")]
     public async Task<IActionResult> GetEteroInAffitto(CancellationToken ct)
         => Ok(await _landing.GetEteroInAffittoAsync(CurrentLanguage, ct));
+
+    // ── Burocrazia (gioco) ────────────────────────────────────────────
+
+    /// <summary>I nomi per una partita nuova: i permessi fra cui scegliere e il modulo di ogni ufficio.</summary>
+    [HttpGet("burocrazia/modulistica")]
+    public IActionResult GetModulistica() => Ok(_modulistica.PerUnaPartita());
 
     // ── Condivisi (raccolta pubblica) ──────────────────────────────────
 
