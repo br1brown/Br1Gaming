@@ -432,7 +432,7 @@ code {
 }
 // Il resto del popup: gli angoli del tema, e i valori che la libreria scrive fissi (interlinea, peso 300, segnaposto #ccc,
 // rosso #f27474) riportati a quelli dei campi e dei messaggi del sito.
-.swal2-popup[data-swal2-theme] {   // il CSS della libreria si carica dopo: qui serve più specificità
+[data-swal2-theme][data-swal2-theme] {   // il CSS della libreria si carica dopo: qui serve più specificità
     --swal2-border-radius: #{$modal-content-border-radius};
     --swal2-input-border-radius: #{$input-border-radius};
 }
