@@ -41,6 +41,9 @@ const CAMPI_INFO_DEL_LOADER: Record<string, (valore: unknown) => boolean> = {
     isExternal: v => typeof v === 'boolean',
     noindex: v => typeof v === 'boolean',
     structuredData: v => typeof v === 'object' && v !== null,
+    canonicalQuery: v => Array.isArray(v) && v.every(x => typeof x === 'string'),
+    languages: v => Array.isArray(v) && v.every(x => typeof x === 'string'),
+    head: v => Array.isArray(v) && v.every(x => typeof x === 'object' && x !== null),
 };
 
 /** Un `ogImage` di loader ammesso: `false` (nessuna immagine) o un oggetto con `id`/`blobGuid` stringhe e `soloSfondo` booleano. */

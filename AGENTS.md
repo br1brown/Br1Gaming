@@ -748,6 +748,7 @@ contentLoader: withApi(async ({ lang, query }, api) => {
   const elenco = await api.getArticoli(lang, Number(query['pagina'] ?? 1));
   return { content: elenco, info: {
     canonicalQuery: ['pagina'],          // `?pagina=2` resta nel canonical e in og:url; `?utm_source=…` e i filtri no
+    languages: elenco.lingueDisponibili, // ['it'] per un contenuto non tradotto: nessun hreflang verso una traduzione che non c'è
     head: [
       { link: { rel: 'alternate', type: 'application/rss+xml', href: '/api/feed.xml', title: 'Feed' } },
       { meta: { property: 'og:audio', content: elenco.audio } },
@@ -756,6 +757,8 @@ contentLoader: withApi(async ({ lang, query }, api) => {
 })
 ```
 `head` accetta `link` con `rel` fra `alternate`, `prev`, `next`, `author`, `license`, `me`, `search`, `help` (e `href` `http(s)` o un percorso del sito) e `meta` con `name` o `property`: il resto (uno `stylesheet`, un `http-equiv`) è scartato con un avviso, perché i valori possono arrivare dal backend. I tag spariscono al cambio pagina e una pagina d'errore non li eredita.
+
+`languages` vale per la pagina; perché anche la sitemap elenchi il contenuto solo nelle sue lingue, lo stesso elenco sta sulla voce di `dynamicParams`: `{ slug: a.slug, lastModified: a.modificatoIl, languages: a.lingue }`. Senza, la voce entra in sitemap in tutte le lingue del sito. All'indirizzo di una lingua in cui il contenuto non c'è il `contentLoader` risponde 404 (il backend non trova l'articolo in quella lingua, o `throw new ApiError(404, null)`): l'Engine non lo deduce da `languages`.
 
 #### Markdown come contenuto di una pagina (articolo, guida, scheda)
 `[innerHTML]="testo | markdown"` rende il testo e rende raggiungibili i suoi titoli: mai un `id` aggiunto a mano, perché il sanitizer di Angular li toglie, e con `<base href="/">` un `[vai](#orari)` porterebbe alla home.

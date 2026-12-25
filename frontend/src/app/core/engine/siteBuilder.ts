@@ -577,6 +577,17 @@ export type ServerRenderEntry = {
     noindex: boolean;
 };
 
+/** Un tag in più nell'`<head>` di una pagina, per ciò che l'Engine non scrive da sé: il feed del blog, l'audio di un episodio,
+ *  la pagina precedente e successiva di un elenco.
+ *  - `{ link: { rel: 'alternate', type: 'application/rss+xml', href: '/api/feed.xml', title: 'Feed' } }`: `rel` fra `alternate`,
+ *    `prev`, `next`, `author`, `license`, `me`, `search`, `help`; `href` un indirizzo `http(s)` o un percorso del sito.
+ *  - `{ meta: { property: 'og:audio', content: 'https://…' } }`: `name` o `property`, e `content`.
+ *  Un tag con altro (uno `stylesheet`, un `http-equiv`) è scartato con un avviso: i valori possono arrivare dal backend. Titolo,
+ *  descrizione, canonical, `og:image` e gli altri tag dell'Engine non si riscrivono da qui. */
+export type HeadTag =
+    | { link: { rel: string; href: string; type?: string; title?: string; hreflang?: string } }
+    | { meta: { name?: string; property?: string; content: string } };
+
 /** Metadati di una singola pagina esposti da ContestoSito. */
 export type PageInfo = {
     /** Chiave i18n o testo del titolo. */
@@ -598,6 +609,16 @@ export type PageInfo = {
     /** Ultimo aggiornamento REALE del contenuto (ISO 8601), per `og:updated_time` e `dateModified` del JSON-LD.
      *  Lo porta solo l'`info` di un `contentLoader` (vedi {@link ContentLoaderInfo}); assente = data di build. */
     updatedOn?: string;
+    /** I parametri di query che fanno parte dell'indirizzo della pagina (`['pagina']` per un elenco a pagine): restano nel
+     *  canonical e in `og:url`, nell'ordine scritto qui. Ogni altro parametro (un filtro, un tracciamento) ne resta fuori, come
+     *  di serie. Lo porta l'`info` di un `contentLoader`. */
+    canonicalQuery?: readonly string[];
+    /** Le lingue in cui QUESTO contenuto esiste (`['it']` per un articolo non tradotto): gli `hreflang` dichiarano solo quelle.
+     *  Assente = tutte le lingue del sito. Lo porta l'`info` di un `contentLoader`; per la sitemap lo stesso elenco sta sulla
+     *  voce di `dynamicParams` (`SlugNode.languages`). */
+    languages?: readonly string[];
+    /** Tag in più per l'`<head>` di questa pagina, vedi {@link HeadTag}. Lo porta l'`info` di un `contentLoader`. */
+    head?: readonly HeadTag[];
     /** La pagina chiede il login (anche implicito in `requiresRole`): il menu la mostra solo a chi è loggato. */
     requiresAuth?: boolean;
     /** Ruoli della pagina (`requiresRole`), in elenco: il menu la mostra solo a chi ne ha uno. */

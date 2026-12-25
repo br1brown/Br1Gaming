@@ -63,7 +63,9 @@ async function computeDynamicEntries(): Promise<SitemapEntry[]> {
         const tree = await page.dynamicParams(ctx);
         const entries: SitemapEntry[] = [];
         for (const [lang, template] of Object.entries(page.pathByLang)) {
-            for (const { params, lastModified } of flattenDynamicParams(template, tree)) {
+            for (const { params, lastModified, languages } of flattenDynamicParams(template, tree)) {
+                // Un contenuto che dichiara le sue lingue (`SlugNode.languages`) entra solo con quelle.
+                if (Array.isArray(languages) && !languages.includes(lang)) continue;
                 entries.push({
                     path: applyPathParams(template, params, `dynamicSitemap("${String(page.pageType)}")`),
                     description: page.description,

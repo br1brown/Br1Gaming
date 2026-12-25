@@ -94,12 +94,14 @@ function renderer(entries: readonly SitemapEntry[], cfg: SitemapBuildConfig) {
         if (multiLang) {
             // Blocchi hreflang incrociati verso ogni variante-lingua della stessa pagina
             // (raccomandazione Google per sitemap multilingua URL-based) + x-default.
+            // Come nell'`<head>` della pagina (`PageMetaService`): una pagina che esiste in una lingua sola non ha niente da
+            // alternare, e senza la lingua di default `x-default` è la prima delle sue.
             const siblings = groups.get(groupOf(entry)) ?? [entry];
-            for (const sibling of siblings) {
-                lines.push(`    <xhtml:link rel="alternate" hreflang="${escapeXml(sibling.lang)}" href="${urlOf(sibling)}" />`);
-            }
-            const defaultSibling = siblings.find(s => s.lang === defaultLang);
-            if (defaultSibling) {
+            if (siblings.length > 1) {
+                for (const sibling of siblings) {
+                    lines.push(`    <xhtml:link rel="alternate" hreflang="${escapeXml(sibling.lang)}" href="${urlOf(sibling)}" />`);
+                }
+                const defaultSibling = siblings.find(s => s.lang === defaultLang) ?? siblings[0];
                 lines.push(`    <xhtml:link rel="alternate" hreflang="x-default" href="${urlOf(defaultSibling)}" />`);
             }
         }

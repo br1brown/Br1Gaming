@@ -3373,6 +3373,8 @@ dynamicParams: async (ctx) => {
 },
 ```
 
+**Un contenuto che non esiste in tutte le lingue.** Di serie ogni voce di `dynamicParams` entra in sitemap in tutte le lingue del sito. Una voce con `languages` (`{ slug, languages: ['it'] }`) entra solo con quelle, e i suoi `<xhtml:link>` nominano solo quelle (nessuno, se la lingua è una; `x-default` è la lingua di default o, se manca, la prima). Lo stesso elenco va in `info.languages` del `contentLoader`, che regola gli `hreflang` nell'`<head>` della pagina: i due posti dicono la stessa cosa a chi li riempie dallo stesso dato. L'indirizzo della lingua che manca resta una rotta valida: a rispondere 404 è il `contentLoader` (il backend non trova il contenuto in quella lingua).
+
 ### Icone del sito automatiche (`generate-icons.ts`)
 
 Un secondo script, `generate-icons.ts`, deriva **quattro** file da un asset, `favIcon` dichiarato in `mapping.json` (ridimensiona con `sharp`, dipendenza di produzione: un suo errore ferma il build, senza ripiegare su copie del favicon):

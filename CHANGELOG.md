@@ -31,7 +31,9 @@ La pipe `markdown` ora dà un `id` a ogni titolo, già nell'HTML del server (da 
 
 **Al merge:** ogni `| markdown` del progetto ora mette `id` sui titoli. Dove una pagina rende più testi Markdown (titoli uguali darebbero `id` doppi, che Pa11y segnala) o ha un elemento con lo stesso `id` di un titolo, si passa a `| markdownNoId` (import `MarkdownNoIdPipe`) o si dà un prefisso (`| markdown: 'faq'`). In TypeScript la pipe ora restituisce un `SafeHtml` e non più una `string` (serve perché `[innerHTML]` tenga gli `id`): chi la usa in un template con `[innerHTML]` non cambia niente; chi ne concatenava il risultato passa a `MarkdownPipe.render(testo)`, che resta una stringa.
 
+### SEO dal `contentLoader`: `canonicalQuery`, `languages`, `head`
 
+Tre campi nuovi di `info`. `canonicalQuery: ['pagina']` tiene quel parametro nel canonical e in `og:url` (prima il canonical toglieva ogni query, e le pagine 2, 3… di un elenco dichiaravano tutte la prima). `languages: ['it']` limita gli `hreflang` alle lingue in cui il contenuto esiste (prima un articolo non tradotto dichiarava una versione inglese che rispondeva 404); lo stesso campo sulla voce di `dynamicParams` (`{ slug, languages: ['it'] }`) fa entrare il contenuto in sitemap solo con quelle lingue. `head` aggiunge tag all'`<head>` della pagina: il feed RSS, `og:audio`, `prev`/`next`; i `rel` ammessi sono un elenco chiuso, perché i valori possono arrivare dal backend. Senza questi campi non cambia niente.
 
 ### CSP: moduli verso un altro sito e WebSocket di terzi
 
