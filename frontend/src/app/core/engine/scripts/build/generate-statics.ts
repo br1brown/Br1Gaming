@@ -6,6 +6,8 @@
 import '@angular/compiler';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'fs';
 import { join } from 'path';
+// Prima di site.ts: allinea environment.ts (che site.ts importa) alla configurazione di adesso. Vedi il file.
+import './environment-seed';
 import { ContestoSito } from '../../../../site';
 import { auditPaletteContrast, auditTextContrast, coloreSmoke, computePalette, siteOverrides, veloSmoke, type PaletteTokens } from '../../color-system';
 import { buildThemeScss, paletteDegenerata } from './theme-scss';
