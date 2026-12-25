@@ -22,6 +22,12 @@ Un componente dell'Engine per una serie di foto in dissolvenza, nato da due figl
 
 **Al merge:** niente da fare.
 
+### Lightbox di una serie: comandi al loro posto anche mentre la foto arriva
+
+Finché la foto non era scaricata il riquadro non aveva misura, e chiusura, frecce e contatore si sovrapponevano al centro. Ora una serie parte da un riquadro minimo; un'immagine singola resta com'era.
+
+**Al merge:** niente da fare.
+
 ### Accessibilità: `a11y-check.sh` prova anche i popup SweetAlert
 
 I dialoghi di `NotificationService` (`success`, `alert`, `confirm`, `choose`, `prompt`) restavano fuori da ogni audit. Ora un pulsante con `aria-haspopup="dialog"` che ne apre uno lo fa provare come una modale: nome, comandi di chiusura, axe, focus visibile che non passa alla pagina dietro, Escape e focus di ritorno. Tutti i dialoghi si provano nei due temi, prima solo in chiaro. I pulsanti dei popup sono alti almeno 44px (erano 38).

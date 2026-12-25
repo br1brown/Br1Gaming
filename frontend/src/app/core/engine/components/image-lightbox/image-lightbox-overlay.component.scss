@@ -7,6 +7,14 @@
     max-height: 92vh;
 }
 
+/* In una serie i comandi stanno sul bordo del riquadro: finché la foto non è arrivata non ha misura, e si ammasserebbero al centro. */
+.image-lightbox:has(.image-lightbox-nav) {
+    align-items: center;
+    justify-content: center;
+    min-width: min(20rem, 80vw);
+    min-height: 12rem;
+}
+
 .image-lightbox-img {
     max-width: 92vw;
     max-height: 92vh;
@@ -77,6 +85,7 @@
     background: rgba(0, 0, 0, 0.6);
     color: #fff;
     font-size: var(--fs-sm);
+    white-space: nowrap;
 }
 
 .image-lightbox-close:hover,
