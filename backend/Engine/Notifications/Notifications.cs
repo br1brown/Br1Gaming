@@ -97,35 +97,33 @@ public sealed record NotificationMessage
 /// <summary>Una connessione SSE in ascolto: <see cref="ConnectionId"/>, <see cref="GroupKey"/> e il canale (buffer per-connessione) da cui l'endpoint legge.</summary>
 public sealed class NotificationSubscriber
 {
-    internal NotificationSubscriber(string connectionId, IEnumerable<string> groupKeys, Channel<NotificationMessage> channel)
+    // Concorrente: Publish legge mentre la connessione entra in un altro gruppo.
+    private readonly ConcurrentDictionary<string, byte> _groups = new(StringComparer.Ordinal);
+
+    internal NotificationSubscriber(string connectionId, string? groupKey, Channel<NotificationMessage> channel)
     {
         ConnectionId = connectionId;
-        GroupKeys = NotificationGroups.Normalize(groupKeys);
-        GroupKey = GroupKeys.FirstOrDefault();
+        GroupKey = groupKey;
         Channel = channel;
+        if (groupKey is not null) Join(groupKey);
     }
 
     /// <summary>Identificativo univoco della connessione, comunicato al client al primo frame SSE.</summary>
     public string ConnectionId { get; }
 
-    /// <summary>Il primo dei gruppi della connessione, o <c>null</c> se non è raggruppata. Con più gruppi vale <see cref="GroupKeys"/>.</summary>
+    /// <summary>Il gruppo con cui la connessione è stata aperta, o <c>null</c>. Per sapere se sta in un gruppo: <see cref="IsIn"/>.</summary>
     public string? GroupKey { get; }
 
-    /// <summary>Tutti i gruppi della connessione (l'utente, il suo ruolo, la sua sede…): riceve ciò che è pubblicato a uno qualunque.</summary>
-    public IReadOnlyList<string> GroupKeys { get; }
+    /// <summary>Se la connessione sta nel gruppo, quello di apertura o uno aggiunto dopo.</summary>
+    public bool IsIn(string? groupKey) => groupKey is not null && _groups.ContainsKey(groupKey);
+
+    internal void Join(string groupKey) => _groups.TryAdd(groupKey, 0);
 
     /// <summary>Canale interno: il publisher ci scrive i messaggi destinati a questa connessione.</summary>
     internal Channel<NotificationMessage> Channel { get; }
 
     /// <summary>Lato lettura del canale, consumato dall'endpoint SSE.</summary>
     public ChannelReader<NotificationMessage> Reader => Channel.Reader;
-}
-
-/// <summary>I gruppi di una connessione come elenco: senza vuoti né doppi, nell'ordine dato.</summary>
-internal static class NotificationGroups
-{
-    public static IReadOnlyList<string> Normalize(IEnumerable<string?>? keys) =>
-        keys is null ? [] : keys.Where(k => !string.IsNullOrEmpty(k)).Select(k => k!).Distinct(StringComparer.Ordinal).ToArray();
 }
 
 /// <summary>Canale di notifiche realtime server → client (SSE), singleton: registro connessioni + pubblicazione mirata.</summary>
@@ -135,9 +133,8 @@ public interface INotificationStream
     /// <param name="groupKey">Chiave di gruppo (dal resolver) o <c>null</c> se la connessione non è raggruppata.</param>
     NotificationSubscriber Subscribe(string? groupKey);
 
-    /// <summary>Come <see cref="Subscribe(string?)"/>, per una connessione in più gruppi: è quella che l'endpoint SSE chiama.
-    /// Di serie tiene solo il primo gruppo, così un'implementazione scritta prima continua a funzionare; chi vuole più gruppi la ridefinisce.</summary>
-    NotificationSubscriber Subscribe(IReadOnlyList<string> groupKeys) => Subscribe(groupKeys.Count > 0 ? groupKeys[0] : null);
+    /// <summary>Aggiunge una connessione aperta a un altro gruppo, uno per volta. Senza effetto se la connessione non c'è più.</summary>
+    void Join(string connectionId, string groupKey);
 
     /// <summary>Rimuove una connessione e ne chiude il canale.</summary>
     void Unsubscribe(string connectionId);
@@ -147,11 +144,6 @@ public interface INotificationStream
 
     /// <summary>Storico recuperabile (broadcast + eventuale gruppo, mai le notifiche per-connessione). Con <paramref name="afterId"/> restituisce solo i messaggi successivi (replay da Last-Event-ID).</summary>
     IReadOnlyList<NotificationMessage> GetHistory(string? groupKey, string? afterId = null);
-
-    /// <summary>Come <see cref="GetHistory(string?, string?)"/>, per una connessione in più gruppi: broadcast e messaggi di uno
-    /// qualunque dei gruppi, nell'ordine di pubblicazione. Di serie guarda solo il primo gruppo.</summary>
-    IReadOnlyList<NotificationMessage> GetHistory(IReadOnlyList<string> groupKeys, string? afterId = null) =>
-        GetHistory(groupKeys.Count > 0 ? groupKeys[0] : null, afterId);
 
     /// <summary>Se esiste almeno una connessione viva che il target raggiungerebbe. Per pubblicare e sapere se è arrivato basta <see cref="Publish"/>.</summary>
     bool IsReachable(NotificationTarget target);
@@ -173,7 +165,7 @@ public sealed class NotificationStream : INotificationStream
     private readonly ConcurrentDictionary<string, NotificationSubscriber> _subscribers = new();
 
     private readonly Lock _historyLock = new();
-    private readonly LinkedList<HistoryEntry> _history = new();
+    private readonly List<HistoryEntry> _history = new();
 
     private readonly record struct HistoryEntry(NotificationTarget Target, NotificationMessage Message);
 
@@ -181,10 +173,7 @@ public sealed class NotificationStream : INotificationStream
     public int ConnectionCount => _subscribers.Count;
 
     /// <inheritdoc />
-    public NotificationSubscriber Subscribe(string? groupKey) => Subscribe(NotificationGroups.Normalize([groupKey]));
-
-    /// <inheritdoc />
-    public NotificationSubscriber Subscribe(IReadOnlyList<string> groupKeys)
+    public NotificationSubscriber Subscribe(string? groupKey)
     {
         var channel = Channel.CreateBounded<NotificationMessage>(new BoundedChannelOptions(PerConnectionBuffer)
         {
@@ -193,9 +182,16 @@ public sealed class NotificationStream : INotificationStream
             SingleWriter = false
         });
 
-        var subscriber = new NotificationSubscriber(Guid.NewGuid().ToString("N"), groupKeys, channel);
+        var subscriber = new NotificationSubscriber(Guid.NewGuid().ToString("N"), groupKey, channel);
         _subscribers[subscriber.ConnectionId] = subscriber;
         return subscriber;
+    }
+
+    /// <inheritdoc />
+    public void Join(string connectionId, string groupKey)
+    {
+        if (_subscribers.TryGetValue(connectionId, out var subscriber))
+            subscriber.Join(groupKey);
     }
 
     /// <inheritdoc />
@@ -224,9 +220,9 @@ public sealed class NotificationStream : INotificationStream
         {
             lock (_historyLock)
             {
-                _history.AddLast(new HistoryEntry(target, message));
+                _history.Add(new HistoryEntry(target, message));
                 while (_history.Count > HistoryCapacity)
-                    _history.RemoveFirst();
+                    _history.RemoveAt(0);
             }
         }
 
@@ -234,29 +230,19 @@ public sealed class NotificationStream : INotificationStream
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<NotificationMessage> GetHistory(string? groupKey, string? afterId = null) =>
-        GetHistory(NotificationGroups.Normalize([groupKey]), afterId);
-
-    /// <inheritdoc />
-    public IReadOnlyList<NotificationMessage> GetHistory(IReadOnlyList<string> groupKeys, string? afterId = null)
+    public IReadOnlyList<NotificationMessage> GetHistory(string? groupKey, string? afterId = null)
     {
-        var groups = NotificationGroups.Normalize(groupKeys);
         lock (_historyLock)
         {
-            var relevant = _history
+            // Il punto si cerca in tutto lo storico, non solo nella parte del gruppo: l'ultimo messaggio visto può essere di un altro
+            // gruppo della stessa connessione. Id sconosciuto o già troncato: si restituisce tutto, il client toglie i doppi per id.
+            var seen = string.IsNullOrEmpty(afterId) ? -1 : _history.FindIndex(entry => entry.Message.Id == afterId);
+            return _history
+                .Skip(seen + 1)
                 .Where(entry => entry.Target.Kind == NotificationTargetKind.All
-                             || (entry.Target.Kind == NotificationTargetKind.Group
-                                 && groups.Contains(entry.Target.Value, StringComparer.Ordinal)))
+                             || (entry.Target.Kind == NotificationTargetKind.Group && groupKey is not null && entry.Target.Value == groupKey))
                 .Select(entry => entry.Message)
                 .ToList();
-
-            if (string.IsNullOrEmpty(afterId))
-                return relevant;
-
-            // Replay: solo i messaggi dopo l'ultimo id visto. Se non è più in storico (troncato o
-            // sconosciuto), restituiamo tutto il rilevante — il client deduplica comunque per id.
-            var index = relevant.FindIndex(message => message.Id == afterId);
-            return index >= 0 ? relevant.GetRange(index + 1, relevant.Count - index - 1) : relevant;
         }
     }
 
@@ -267,9 +253,36 @@ public sealed class NotificationStream : INotificationStream
     {
         NotificationTargetKind.All => true,
         NotificationTargetKind.Connection => subscriber.ConnectionId == target.Value,
-        NotificationTargetKind.Group => subscriber.GroupKeys.Contains(target.Value, StringComparer.Ordinal),
+        NotificationTargetKind.Group => subscriber.IsIn(target.Value),
         _ => false
     };
+}
+
+/// <summary>Una connessione in più gruppi: ogni operazione è la sua versione a gruppo singolo, ripetuta. Vale quindi per qualunque
+/// <see cref="INotificationStream"/>, anche per quello di un progetto.</summary>
+public static class NotificationStreamExtensions
+{
+    /// <summary>Apre una connessione e la fa entrare in ogni gruppo; un elenco vuoto è una connessione senza gruppo.</summary>
+    public static NotificationSubscriber Subscribe(this INotificationStream stream, IReadOnlyList<string> groupKeys)
+    {
+        var keys = Valid(groupKeys);
+        var subscriber = stream.Subscribe(keys.FirstOrDefault());
+        foreach (var groupKey in keys.Skip(1))
+            stream.Join(subscriber.ConnectionId, groupKey);
+        return subscriber;
+    }
+
+    /// <summary>Lo storico di ogni gruppo, unito: un messaggio una volta sola (i broadcast sono in tutti), dal più vecchio.</summary>
+    public static IReadOnlyList<NotificationMessage> GetHistory(this INotificationStream stream, IReadOnlyList<string> groupKeys, string? afterId = null)
+    {
+        var keys = Valid(groupKeys);
+        if (keys.Count <= 1) return stream.GetHistory(keys.FirstOrDefault(), afterId);
+        return keys.SelectMany(groupKey => stream.GetHistory(groupKey, afterId))
+            .DistinctBy(message => message.Id).OrderBy(message => message.Timestamp).ToList();
+    }
+
+    // Un resolver può dare una chiave vuota (un campo di sessione che manca): non è un gruppo.
+    private static List<string> Valid(IReadOnlyList<string> groupKeys) => groupKeys.Where(key => !string.IsNullOrEmpty(key)).ToList();
 }
 
 /// <summary>Punto di estensione: decide a quale gruppo appartiene una connessione SSE, senza che l'engine conosca la forma della sessione del progetto (es. l'id utente della sessione).</summary>
@@ -290,10 +303,8 @@ public interface INotificationGroupResolver
     /// login spento. Di serie delega a <see cref="Resolve"/>.</summary>
     ValueTask<string?> ResolveAsync(HttpContext context, ClaimsPrincipal? user) => ValueTask.FromResult(Resolve(context));
 
-    /// <summary>Per una connessione in più gruppi (l'utente E il suo ruolo E la sua sede): quella che l'Engine chiama davvero.
-    /// Stesse garanzie di <see cref="ResolveAsync"/> su <paramref name="user"/>. Di serie è il solo gruppo di
-    /// <see cref="ResolveAsync"/>: chi ha un gruppo per connessione non tocca niente. Un gruppo che dipende da chi è loggato va
-    /// restituito solo con <paramref name="user"/> non nullo.</summary>
+    /// <summary>Quella che l'Engine chiama davvero: tutti i gruppi della connessione (l'utente, il suo ruolo, la sua sede). Di serie il
+    /// solo gruppo di <see cref="ResolveAsync"/>. Un gruppo che dipende da chi è loggato va dato solo con <paramref name="user"/> non nullo.</summary>
     async ValueTask<IReadOnlyList<string>> ResolveGroupsAsync(HttpContext context, ClaimsPrincipal? user) =>
         await ResolveAsync(context, user) is { Length: > 0 } key ? [key] : [];
 }

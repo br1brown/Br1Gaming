@@ -89,26 +89,27 @@ public sealed class EngineNotificationStreamController : EngineApiController
                 using var beat = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 beat.CancelAfter(_heartbeat);
 
+                var hasMessages = true;
                 try
                 {
                     if (!await reader.WaitToReadAsync(beat.Token))
                         break; // canale completato (unsubscribe)
-
-                    while (reader.TryRead(out var message))
-                        await WriteFrameAsync("notification", JsonSerializer.Serialize(message, Json), cancellationToken, message.Id);
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
-                    // Timeout del solo heartbeat (non il client): manda un commento keep-alive.
-                    await Response.WriteAsync(": keep-alive\n\n", cancellationToken);
+                    hasMessages = false; // scaduto il solo heartbeat, non il client
                 }
 
-                // Lo stream di chi era loggato all'apertura vale finché vale la sua sessione: dopo un logout, una revoca (un ban)
-                // o la scadenza del token si chiude, e il browser si ricollega da sé con la sessione che ha in quel momento.
-                // Senza, continuerebbe a ricevere le notifiche del gruppo dell'utente fino alla chiusura della scheda.
-                // Si controlla a ogni giro, cioè al più tardi a ogni heartbeat.
+                // Prima di scrivere: dopo un logout, una revoca (un ban) o la scadenza del token lo stream si chiude senza consegnare ciò
+                // che è in coda, e il browser si ricollega con la sessione che ha in quel momento.
                 if (user is not null && !await SessionStillValidAsync(user, cancellationToken))
                     break;
+
+                if (hasMessages)
+                    while (reader.TryRead(out var message))
+                        await WriteFrameAsync("notification", JsonSerializer.Serialize(message, Json), cancellationToken, message.Id);
+                else
+                    await Response.WriteAsync(": keep-alive\n\n", cancellationToken);
 
                 await Response.Body.FlushAsync(cancellationToken);
             }

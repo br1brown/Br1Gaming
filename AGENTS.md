@@ -934,7 +934,7 @@ public sealed class AppNotificationGroups : INotificationGroupResolver
 builder.Services.AddSingleton<INotificationGroupResolver, AppNotificationGroups>();
 // poi: Notifications.Publish(NotificationTarget.Group($"ruolo:{Ruoli.Admin}"), messaggio);
 ```
-Chi ha un gruppo solo per connessione continua a ridefinire `ResolveAsync`.
+Chi ha un gruppo solo per connessione continua a ridefinire `ResolveAsync`. Un messaggio per più gruppi è un `Publish` per gruppo, con lo **stesso** `NotificationMessage`: chi sta in due di quei gruppi lo vede una volta sola, perché il client toglie i doppi per `Id`.
 
 #### Task lungo con notifica a fine lavoro (email o realtime)
 ```csharp
