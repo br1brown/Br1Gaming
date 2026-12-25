@@ -1,4 +1,5 @@
-import { computed, Directive, inject, input, signal } from '@angular/core';
+import { computed, Directive, effect, ElementRef, inject, input, Renderer2, signal } from '@angular/core';
+import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 import { AssetService } from '../services/asset.service';
 import { ALLOWED_WIDTHS, type AssetWidth } from '../asset-config';
 import { LightboxActivatable } from './lightbox-activatable';
@@ -18,7 +19,6 @@ import { BROKEN_IMAGE_PLACEHOLDER } from './img-fallback.directive';
         '[attr.sizes]': 'sizes()',
         '[attr.decoding]': 'decoding()',
         '[attr.loading]': 'loading()',
-        '[attr.fetchpriority]': 'fetchPriority()',
         '[class.asset-broken]': 'isBroken()',
         '[class.asset-broken--decorative]': 'isBroken() && isDecorative()',
         '(error)': 'onError()',
@@ -28,6 +28,22 @@ export class AssetDirective extends LightboxActivatable {
     private readonly asset = inject(AssetService);
     /** L'host è un <img>? Solo lì hanno senso srcset/sizes/decoding/loading/fetchpriority/lightbox. */
     private readonly isImg = this.hostEl.tagName === 'IMG';
+    /** `<iframe>` ed `<embed>` caricano un documento: lì Angular vuole un URL dichiarato sicuro, o il binding lancia NG0904.
+     *  Lo è: un percorso di questo sito (`/cdn-cgi/asset?id=…`) con l'id codificato, mai un indirizzo scritto da chi usa il sito. */
+    private readonly isDocumento = this.hostEl.tagName === 'IFRAME' || this.hostEl.tagName === 'EMBED';
+    private readonly sanitizer = inject(DomSanitizer);
+    private readonly renderer = inject(Renderer2);
+
+    constructor() {
+        super();
+        // `fetchpriority` non è un binding dell'host: su un `<iframe>` Angular li rifiuta tutti (NG0910, anche a valore nullo) e
+        // l'errore ferma il disegno del componente intero. Serve solo alle immagini, quindi lo si scrive a mano e solo lì.
+        if (this.isImg) effect(() => {
+            const priorita = this.fetchPriority();
+            if (priorita) this.renderer.setAttribute(this.hostEl, 'fetchpriority', priorita);
+            else this.renderer.removeAttribute(this.hostEl, 'fetchpriority');
+        });
+    }
 
     readonly appAsset = input.required<string>();
     readonly appAssetWidth = input<AssetWidth>();
@@ -63,9 +79,11 @@ export class AssetDirective extends LightboxActivatable {
         return this.isImg && this.hostEl.getAttribute('alt') === '';
     }
 
-    protected readonly src = computed(() => this.isBroken()
-        ? BROKEN_IMAGE_PLACEHOLDER
-        : this.asset.getUrl(this.appAsset(), this.appAssetWidth()));
+    protected readonly src = computed((): string | SafeResourceUrl => {
+        if (this.isBroken()) return BROKEN_IMAGE_PLACEHOLDER;
+        const url = this.asset.getUrl(this.appAsset(), this.appAssetWidth());
+        return this.isDocumento ? this.sanitizer.bypassSecurityTrustResourceUrl(url) : url;
+    });
 
     /** srcset responsive: solo su <img>, solo se `appAssetSizes` è valorizzato e la width non è fissata. */
     protected readonly srcset = computed(() => {
@@ -94,9 +112,15 @@ export class AssetDirective extends LightboxActivatable {
 })
 export class AssetHrefDirective {
     private readonly asset = inject(AssetService);
+    private readonly sanitizer = inject(DomSanitizer);
+    /** `<link href>` carica una risorsa: come `<iframe src>`, Angular lo accetta solo dichiarato sicuro (un percorso di questo sito). */
+    private readonly isLink = (inject(ElementRef).nativeElement as HTMLElement).tagName === 'LINK';
 
     readonly appAssetHref = input.required<string>();
     readonly appAssetWidth = input<AssetWidth>();
 
-    protected readonly href = computed(() => this.asset.getUrl(this.appAssetHref(), this.appAssetWidth()));
+    protected readonly href = computed((): string | SafeResourceUrl => {
+        const url = this.asset.getUrl(this.appAssetHref(), this.appAssetWidth());
+        return this.isLink ? this.sanitizer.bypassSecurityTrustResourceUrl(url) : url;
+    });
 }

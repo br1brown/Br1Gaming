@@ -37,9 +37,18 @@ function opensWithTitle(file: string): boolean {
 
 /** Link `policy:<slot>` con uno slot che non esiste (errore di battitura: il link non si risolverebbe mai). */
 function badLegalLinks(file: string, label: string, errors: string[]): void {
-    for (const [, , slot] of readFileSync(file, 'utf-8').matchAll(LEGAL_LINK)) {
+    const testo = readFileSync(file, 'utf-8');
+    for (const [, , slot] of testo.matchAll(LEGAL_LINK)) {
         if (!(STANDARD_SLOTS as readonly string[]).includes(slot)) {
             errors.push(`${label}: link policy:${slot} non valido (slot: ${STANDARD_SLOTS.join(', ')})`);
+        }
+    }
+    // Un bersaglio `policy:` che `LEGAL_LINK` non riconosce (`policy:cookie-policy`, `policy: cookie`, `POLICY:cookie`, un titolo dopo
+    // lo slot) resterebbe nel testo come un link verso un indirizzo che il browser non sa aprire.
+    const riconosciuti = new Set([...testo.matchAll(LEGAL_LINK)].map(m => m.index));
+    for (const m of testo.matchAll(/\[[^\]]*\]\(\s*policy:[^)]*\)/gi)) {
+        if (!riconosciuti.has(m.index)) {
+            errors.push(`${label}: link ${m[0]} scritto male: la forma è [testo](policy:<slot>), senza spazi né altro (slot: ${STANDARD_SLOTS.join(', ')})`);
         }
     }
 }

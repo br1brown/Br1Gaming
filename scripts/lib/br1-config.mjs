@@ -220,6 +220,11 @@ function mergeConfig(effective) {
 function envVars(effective) {
     const s = readJson(effective);
     const h = (s.frontend?.hostname || '').trim();
+    // Un dominio nudo: con lo schema o una barra FRONTEND_BASE_URL diventerebbe «https://https://…» e il deploy
+    // riuscirebbe lo stesso, con un sito che rifiuta il suo dominio.
+    if (h && !/^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/i.test(h)) {
+        fail(`frontend.hostname "${h}" non è un dominio: scrivilo senza https://, senza porta e senza barre (es. "miodominio.it").`);
+    }
     const hosting = (s.frontend?.hostingInfo || '').trim();
     // NG_ALLOWED_HOSTS già nell'ambiente (es. www e dominio nudo) resta, con l'hostname aggiunto se manca.
     const allowed = (process.env.NG_ALLOWED_HOSTS || '').split(',').map(x => x.trim()).filter(Boolean);

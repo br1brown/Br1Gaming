@@ -1534,7 +1534,7 @@ Immagini responsive + hint moderni (per `<img>`): su ogni `<img appAsset>` la di
 <img appAsset="card" appAssetSizes="(min-width: 768px) 50vw, 100vw" alt="..." class="img-fluid">
 ```
 
-Non soltanto `<img>` e `<a>`: `appAsset` accetta i tag con `src` (`img`, `video`, `audio`, `source`, `iframe`, `embed`), mentre `appAssetHref` vale su `a` e `link` (utile per un `<link rel="preload">`). `appAssetWidth` ha senso per le immagini raster: il server lo ignora per video / PDF / SVG (restituisce lo stream originale), e lasciarlo non valorizzato su quei tag è sicuro.
+Non soltanto `<img>` e `<a>`: `appAsset` accetta i tag con `src` (`img`, `video`, `audio`, `source`, `iframe`; anche `embed`, che però la CSP di serie blocca con `object-src 'none'`: per un PDF o un documento si usa `iframe`), mentre `appAssetHref` vale su `a` e `link` (utile per un `<link rel="preload">`). `appAssetWidth` ha senso per le immagini raster: il server lo ignora per video / PDF / SVG (restituisce lo stream originale), e lasciarlo non valorizzato su quei tag è sicuro.
 
 ```html
 <video appAsset="intro" controls></video>

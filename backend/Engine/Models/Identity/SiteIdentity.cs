@@ -234,8 +234,13 @@ public sealed class HourMinuteTimeOnlyConverter : JsonConverter<TimeOnly>
     private static readonly string[] Formats = ["HH:mm", "H:mm", "HH:mm:ss"];
 
     /// <inheritdoc />
-    public override TimeOnly Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-        TimeOnly.ParseExact(reader.GetString() ?? string.Empty, Formats, CultureInfo.InvariantCulture);
+    public override TimeOnly Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        // JsonException e non FormatException: chi legge il log trova il valore e il formato atteso, non un errore di parsing anonimo.
+        var raw = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+        if (TimeOnly.TryParseExact(raw, Formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)) return time;
+        throw new JsonException($"Orario non valido: '{raw}' (atteso \"HH:mm\", da 00:00 a 23:59).");
+    }
 
     /// <inheritdoc />
     public override void Write(Utf8JsonWriter writer, TimeOnly value, JsonSerializerOptions options) =>
