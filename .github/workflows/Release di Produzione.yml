@@ -225,7 +225,8 @@ jobs:
           RELEASE_IMAGE_BACKEND=${IMAGE_BACKEND}
           EOF
           chmod +x "${BUNDLE_DIR}/deploy-release.sh"
-          tar -C "${BUNDLE_DIR}" -czf "deploy-bundle-${VERSION}.tar.gz" .
+          # Proprietario root nell'archivio: estratto da root sul server, i file non restano dell'uid del runner.
+          tar -C "${BUNDLE_DIR}" --owner=0 --group=0 --numeric-owner -czf "deploy-bundle-${VERSION}.tar.gz" .
           echo "BUNDLE_FILE=deploy-bundle-${VERSION}.tar.gz" >> "$GITHUB_ENV"
 
       - name: Crea la GitHub Release con il bundle allegato
@@ -252,7 +253,9 @@ jobs:
           \`\`\`bash
           # pubblica (repo pubblica: curl; privata: gh release download del bundle)
           curl -fsSL ${RELEASES_URL}/${TAG}/${BUNDLE_FILE} | tar xz
-          cp global-settings.local.example.json global-settings.local.json && \$EDITOR global-settings.local.json
+          # solo la prima volta: a un aggiornamento il file c'è già e non va sovrascritto
+          [ -f global-settings.local.json ] || cp global-settings.local.example.json global-settings.local.json
+          \$EDITOR global-settings.local.json
           ./deploy-release.sh            # fa docker compose pull + preflight + swap
           \`\`\`
 
