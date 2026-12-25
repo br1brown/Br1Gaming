@@ -28,11 +28,11 @@
          [attr.aria-label]="'titoloPannelloCookie' | translate"
          aria-live="polite">
         <div class="cookie-banner__shell cookie-banner__shell--detailed surface-elevated align-items-center mx-auto">
-            <!-- X di chiusura (Linee guida cookie Garante 10/06/2021): chiude mantenendo i default,
-                 cioè equivale a Rifiuta tutto. Una colonna sua accanto al testo, non sopra: nessuno switch le scorre sotto. -->
+            <!-- X di chiusura (Linee guida cookie Garante 10/06/2021): alla prima visita chiude mantenendo i default,
+                 cioè equivale a Rifiuta tutto; su una barra riaperta lascia le scelte salvate. Una colonna sua accanto al testo, non sopra: nessuno switch le scorre sotto. -->
             <button class="cookie-banner__close btn btn-link btn-touch text-reset p-0"
                     type="button"
-                    (click)="reject()"
+                    (click)="close()"
                     [attr.aria-label]="'chiudiAzione' | translate">
                 <i class="fa-solid fa-xmark icon-md" aria-hidden="true"></i>
             </button>

@@ -264,7 +264,20 @@ export class CookieBannerComponent {
         const saved = this.savedConsent();
         for (const { key } of this.optionalCategories) this.pending[key].set(saved[key]);
         this.cookieConsent.reopen();
+        this.reopened = true;
         this.focusPending.set('bar');
+    }
+
+    /** Barra riaperta dal pulsante flottante, con una scelta già salvata. */
+    private reopened = false;
+
+    /** La X. Alla prima visita vale «Rifiuta tutto» (Linee guida cookie del Garante: chiudere mantiene i default). Su una
+     *  barra riaperta per guardare chiude e basta: le scelte restano quelle salvate, o la X ritirerebbe un consenso già dato. */
+    close(): void {
+        if (!this.reopened) { this.reject(); return; }
+        const saved = this.savedConsent();
+        for (const { key } of this.optionalCategories) this.pending[key].set(saved[key]);
+        this.saveSelected();
     }
 
     /** Alla chiusura della barra il focus, se era dentro, va al pulsante flottante che compare al suo posto: senza,
@@ -291,6 +304,7 @@ export class CookieBannerComponent {
     }
 
     saveSelected(): void {
+        this.reopened = false;
         this.returnFocusAfterClose();
         this.cookieConsent.saveSelected(this.pending.technicalOptional(), this.pending.analytics(), this.pending.profiling());
         this.justSaved.set(true);
