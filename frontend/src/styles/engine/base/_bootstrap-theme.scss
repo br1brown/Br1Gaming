@@ -108,8 +108,9 @@
     --swal2-toast-border: var(--bs-border-width) solid var(--bs-border-color);
 }
 
-/* La X di SweetAlert (toast persistenti e dialoghi con chiusura): area di tocco da 44px, come ogni controllo (di serie è 26px). */
-.swal2-container .swal2-close {
+/* I comandi di SweetAlert (la X, di serie da 26px, e i pulsanti dei dialoghi): area di tocco da 44px, come ogni controllo. */
+.swal2-container .swal2-close,
+.swal2-modal .swal2-actions .btn {
     min-width: var(--touchTarget);
     min-height: var(--touchTarget);
 }

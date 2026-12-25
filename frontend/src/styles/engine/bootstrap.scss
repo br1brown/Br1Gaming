@@ -427,8 +427,27 @@ code {
 // peso 600: qui riprende il peso dei titoli e lo stile di `font.stile.titoli`, come gli altri titoli del sito.
 .swal2-title {
     font-weight: $headings-font-weight;
+    color: var(--bs-heading-color);
     @if map.has-key($theme-font-stili, 'titoli') { @include _font-stile(map.get($theme-font-stili, 'titoli')); }
 }
+// Il resto del popup: gli angoli del tema, e i valori che la libreria scrive fissi (interlinea, peso 300, segnaposto #ccc,
+// rosso #f27474) riportati a quelli dei campi e dei messaggi del sito.
+[data-swal2-theme] {
+    --swal2-border-radius: #{$modal-content-border-radius};
+    --swal2-input-border-radius: #{$input-border-radius};
+}
+.swal2-html-container { line-height: $line-height-base; }
+.swal2-validation-message { font-weight: $font-weight-base; }
+.swal2-input, .swal2-textarea {
+    &::placeholder { color: $input-placeholder-color; }
+}
+.swal2-container .swal2-inputerror {
+    border-color: var(--bs-form-invalid-border-color) !important;
+    box-shadow: none !important;
+    &:focus { box-shadow: var(--swal2-input-focus-box-shadow) !important; }
+}
+.swal2-container .swal2-validation-message::before { background-color: var(--bs-danger); }
+.swal2-container .swal2-close:hover { color: var(--bs-emphasis-color); }
 @if map.has-key($theme-font-stili, 'mono') {
     // Gli elementi a cui il reboot di Bootstrap dà $font-family-code, più la sua utility .font-monospace.
     pre, code, kbd, samp, .font-monospace { @include _font-stile(map.get($theme-font-stili, 'mono')); }
