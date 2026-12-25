@@ -1550,6 +1550,12 @@ Lightbox su `<img appAsset>`: `[appAssetLightbox]="true"` mostra l'immagine ingr
 <img appAsset="galleria-1" [appAssetWidth]="640" [appAssetLightbox]="true" alt="...">
 ```
 
+Più immagini da sfogliare: lo stesso `appLightboxGroup` su ognuna (vale per `appAsset` e per `appLightbox`). Il lightbox aperto da una mostra le frecce, risponde ai tasti ← e →, gira in tondo e dice la posizione («Immagine 2 di 5», annunciata a chi usa uno screen reader); l'ordine è quello della pagina, e alla chiusura il focus torna sull'immagine da cui si è partiti.
+
+```html
+@for (f of foto; track f.id) { <img [appAsset]="f.id" [appAssetWidth]="320" [appAssetLightbox]="true" appLightboxGroup="galleria" [alt]="f.descrizione"> }
+```
+
 Per un'immagine non gestita da `AssetService` (es. un `Blob` locale, canvas/anteprima) usa `LightboxDirective` (`[appLightbox]`): l'opt-in è la presenza del `Blob`, niente flag booleano separato.
 
 ```html
@@ -1697,6 +1703,17 @@ const html = MarkdownPipe.render('**Grassetto** e [link](https://example.com)');
 ```
 
 La usano `PolicyComponent` per le pagine legali e `app-markdown-editor` per l'anteprima (vedi «Editor Markdown»); vale in qualsiasi componente per contenuto rich text.
+
+Le caselle di una checklist (`- [x] fatto`) escono come ☑ e ☐: un `<input>` non passerebbe il sanitizer di `[innerHTML]`.
+
+### Pipe `localDate`, `localNumber`, `localCurrency`
+
+Date, numeri e prezzi nella lingua della pagina, da `LocalizationService.formatter` (`Intl`): `{{ articolo.data | localDate }}` → «25 dicembre 2026», `{{ 1234.5 | localNumber }}` → «1.234,5», `{{ prezzo | localCurrency: 'EUR' }}` → «12,50 €». Il secondo argomento sono le opzioni di `Intl` (`| localDate: { dateStyle: 'short' }`, `| localNumber: { style: 'percent' }`). Le pipe `date`, `number` e `currency` di Angular conoscono solo l'inglese finché non si registrano i dati di ogni lingua, e non seguono il cambio di lingua del sito: queste sì. `localDate` accetta `Date`, stringa ISO o millisecondi; di serie legge in UTC, giusto per una data senza ora, e per un istante con l'ora si dichiara il fuso (`{ dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Rome' }`). Un valore assente o non valido dà una stringa vuota.
+
+
+
+| :--- | :--- |
+
 
 Per una stringa con un link e un grassetto e nient'altro (es. un testo i18n in un componente montato a ogni pagina) c'è la pipe `markdownLite` (`MarkdownLitePipe`): riconosce soltanto `[testo](url)` e `**grassetto**`, con gli stessi controlli sui link, e fa l'escape del resto. Non porta `marked` nel bundle iniziale.
 
@@ -3189,6 +3206,12 @@ Funzioni pure per i reactive forms, con i codici d'errore che `app-field-error` 
 | `emailPlausible` | `email` | `a@dominio.it` con estensione di almeno due lettere (più severo di `Validators.email`, che accetta `a@b`). |
 | `phone` | `phone` | Un solo numero (`isPhone` di `utils/validation.ts`: cifre e separatori, 6-15 cifre, niente lettere). Il prefisso e la normalizzazione di un Paese restano al progetto. |
 | `sameAs('altroCampo', { ignoreCase? })` | `sameAs` | Uguale a un altro campo dello stesso gruppo (conferma di email o password), messaggio sul campo di conferma. |
+| `codiceFiscale({ anchePersonaGiuridica? })` | `codiceFiscale` | Codice fiscale italiano scritto bene: 16 caratteri col carattere di controllo, omocodie comprese; con l'opzione anche le 11 cifre di un ente o una società. Non dice che è di chi lo scrive. |
+| `partitaIva` | `partitaIva` | Partita IVA italiana: 11 cifre con la cifra di controllo, `IT` davanti facoltativo. Non dice che esiste (quello lo sa il VIES). |
+| `iban` | `iban` | IBAN con le cifre di controllo giuste (mod 97), spazi ammessi. |
+| `date({ min?, max? })` | `date`, `dateMin`, `dateMax` | Una data `AAAA-MM-GG` che esiste (il valore di un `<input type="date">`), entro i limiti compresi: una data o `'today'` (il giorno di chi compila). Il messaggio scrive il limite nella lingua della pagina. |
+
+Le stesse regole senza un form: `isCodiceFiscale`, `isPartitaIva`, `isIban`, `isIsoDate` in `core/engine/utils/validation.ts`.
 
 **Una regola**: un campo **vuoto è valido** per tutti tranne `requiredTrimmed`. Un campo facoltativo si scrive `[integer()]`, uno obbligatorio `[requiredTrimmed, integer({ min: 1 })]`. `min`/`max` rendono la stessa forma di `Validators.min`/`max` (`{ min: { min, actual } }`): hanno già un testo.
 

@@ -214,7 +214,7 @@ Una domanda con 2-6 risposte visibili non è un `<select>` né tre bottoni scrit
 <input id="tel" class="form-control" formControlName="tel" appFieldError="tel-error" />
 <app-field-error id="tel-error" [control]="form.controls.tel" [messages]="{ telefono: 'formTelefono' }" />   <!-- required/email/min/max… di serie -->
 ```
-Un validatore non si scrive a mano per un numero, una coordinata, un telefono o una conferma: `core/engine/components/field-error/form-validators.ts` (`requiredTrimmed`, `integer`, `decimal`, `latitude`/`longitude`, `emailPlausible`, `phone`, `sameAs`), con i codici che `app-field-error` già spiega. Regola: un campo vuoto è valido per tutti tranne `requiredTrimmed`. All'invio di un form non valido, in cima, `app-error-summary`:
+Un validatore non si scrive a mano per un numero, una coordinata, un telefono o una conferma: `core/engine/components/field-error/form-validators.ts` (`requiredTrimmed`, `integer`, `decimal`, `latitude`/`longitude`, `emailPlausible`, `phone`, `sameAs`, `codiceFiscale()`, `partitaIva`, `iban`, `date({ min, max })` per un `<input type="date">`, con `'today'` come limite), con i codici che `app-field-error` già spiega. Regola: un campo vuoto è valido per tutti tranne `requiredTrimmed`. All'invio di un form non valido, in cima, `app-error-summary`:
 ```typescript
 form = this.fb.group({ email: ['', [requiredTrimmed, emailPlausible]], conferma: ['', [requiredTrimmed, sameAs('email')]], posti: ['', [integer({ min: 1 })]] });
 protected async invia() { this.errori.set(await showFormErrors(this.form, this.host.nativeElement)); if (this.form.valid) … }   // <app-error-summary [items]="errori()" />
@@ -353,7 +353,6 @@ Un componente (Engine o di progetto) non sceglie padding, taglie di testo, altez
 <!-- Layout di pagina: classi Bootstrap (la demo le usa apposta), niente utility parallele -->
 <section class="mb-5"> <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3"> … </div> </section>
 ```
-Modifiche non salvate in un editor: `LeaveGuardService.registerDirty` (ricetta «Modifiche non salvate» sopra). Tempo relativo ("2 ore fa"): `localization.formatter.relativeTime(iso)`. Animazioni JS (canvas, timer): `injectPrefersReducedMotion()` da `core/engine/utils/breakpoints.ts`. Link a una mappa: `ContactUrl.maps(indirizzo)`. Card/tile che si sollevano al passaggio: classe `lift-on-hover`, mai un `:hover { transform }` a mano. Un testo scritto dalle persone che deve tenere i suoi a capo: `testo-righe`; un markdown o un `ng-content` in un riquadro che lascia spazio sotto l'ultimo blocco: `ultimo-a-filo` sul contenitore, mai un `> :last-child { margin-bottom: 0 }` a mano. Un `<details>` con la freccia che gira: `apribile` sul `<details>` e `freccia-apri` sul glifo, mai un `summary::-webkit-details-marker` e una rotazione a mano. Una barra fissa in fondo (carrello, totale, azioni): `<div appBarraFondo>`, mai un `position: fixed; bottom: 0` a mano (la direttiva somma la sua altezza a `--bottomBarOffset`, e FAB e focus le restano sopra). Un testo sopra lo smoke o un'immagine: `<span class="velo-sfondo">`, un velo del fondo del tema dietro al solo testo, mai un `background: rgba(…)` scritto a mano. Sopra lo smoke la copertura la calcola il build. Una media query da seguire in JS (non solo nel CSS): `injectMediaQuery(query)` da `utils/breakpoints.ts`.
 Per un pannello a comparsa tuo (dropdown, popover non-CDK): `injectDismiss({ open, close, returnFocus })` da `core/engine/utils/dismiss.ts` dà Escape "a pila" (chiude solo il più interno) e click fuori, con focus di ritorno al trigger. Aprire un pannello chiude gli altri aperti che non lo contengono (un dropdown della navbar chiude il campanellino, non il menu mobile che lo ospita): il contenitore è l'host del componente, e se lo stesso host ospita due pannelli indipendenti lo stringi con `region: () => this.pannello()?.nativeElement` (l'elemento che tiene pannello e trigger).
 
 #### Caricare file da un form (upload)
@@ -885,6 +884,25 @@ Notifications.Publish(NotificationTarget.Connection(ConnectionId!),
     new NotificationMessage { Type = "toast",
         Payload = new { messageKey = "fatto", icon = "success" } });
 ```
+
+Per notificare un utente, un ruolo o una sede serve un resolver del progetto, che dice in quali gruppi sta una connessione; l'utente arriva dal token già validato, mai da un cookie letto a mano:
+```csharp
+// Store/AppNotificationGroups.cs — una connessione sta in più gruppi: riceve ciò che è pubblicato a uno qualunque
+public sealed class AppNotificationGroups : INotificationGroupResolver
+{
+    public string? Resolve(HttpContext context) => null;   // qui il token non è validato: nessun gruppo che dipenda da chi è loggato
+    public ValueTask<IReadOnlyList<string>> ResolveGroupsAsync(HttpContext context, ClaimsPrincipal? user)
+    {
+        var session = user?.GetSession<SessionInfo>();
+        if (session is null) return ValueTask.FromResult<IReadOnlyList<string>>([]);
+        return ValueTask.FromResult<IReadOnlyList<string>>([$"utente:{session.UserId}", .. session.Roles.Select(r => $"ruolo:{r}")]);
+    }
+}
+// Program.cs, blocco "── SERVIZI APPLICATIVI ──"
+builder.Services.AddSingleton<INotificationGroupResolver, AppNotificationGroups>();
+// poi: Notifications.Publish(NotificationTarget.Group($"ruolo:{Ruoli.Admin}"), messaggio);
+```
+Chi ha un gruppo solo per connessione continua a ridefinire `ResolveAsync`.
 
 #### Task lungo con notifica a fine lavoro (email o realtime)
 ```csharp

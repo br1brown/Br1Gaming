@@ -2,6 +2,19 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Validatori italiani, pipe di formato, lightbox a serie, più gruppi di notifica
+
+- **Validatori** (`form-validators.ts`): `codiceFiscale()`, `partitaIva`, `iban`, `date({ min, max })`, coi messaggi di serie in `app-field-error`. Le regole da sole sono `isCodiceFiscale`, `isPartitaIva`, `isIsoDate` in `utils/validation.ts`. `isIban` ora controlla anche le cifre di controllo: prima passava qualunque sequenza con la forma giusta, e il QR di un bonifico si generava anche da un IBAN con un errore di battitura.
+- **Pipe** `localDate`, `localNumber`, `localCurrency`: date, numeri e prezzi nella lingua della pagina, senza iniettare il formatter in ogni componente.
+- **Lightbox a serie**: lo stesso `appLightboxGroup` su più immagini ingrandibili le fa sfogliare dal lightbox (frecce, tasti ← →, contatore annunciato). Senza l'attributo non cambia niente.
+- **Notifiche**: una connessione può stare in più gruppi (`INotificationGroupResolver.ResolveGroupsAsync`): l'utente, il suo ruolo, la sua sede. Prima un gruppo solo, e per notificare «tutti gli admin» e «questo utente» servivano due meccanismi.
+
+**Al merge:** niente da fare. Un `INotificationGroupResolver` o un `INotificationStream` del progetto compilano come prima (i metodi nuovi hanno un'implementazione di serie). Chi ha una terza lingua aggiunge al suo `basic.<lingua>.json` `fieldErrorCodiceFiscale`, `fieldErrorPartitaIva`, `fieldErrorIban`, `fieldErrorDate`, `fieldErrorDateMin`, `fieldErrorDateMax`, `lightboxPrecedente`, `lightboxSuccessiva`, `lightboxPosizione`. Un IBAN salvato con le cifre di controllo sbagliate non genera più il QR.
+
+
+
+
+
 ### CSP: moduli verso un altro sito e WebSocket di terzi
 
 Una voce di `CONSENT_MAP` può dichiarare `csp: { 'form-action': ['https://pay.esempio.it'] }` e, in `connect-src`, una sorgente `wss://host`. Prima la CSP restava `form-action 'self'` senza modo di estenderla dal progetto (il messaggio dell'override rimandava a `CONSENT_MAP`, che rifiutava la direttiva): un modulo inviato alla pagina di un gateway di pagamento, una donazione o un accesso con SPID erano bloccati. Lo stesso per il WebSocket di una chat o di un servizio realtime, che `https://` non copre. Nella Privacy l'host compare con l'uso «invio di moduli» (`terziUso_moduli`).
@@ -29,6 +42,7 @@ Una voce di `CONSENT_MAP` può dichiarare `csp: { 'form-action': ['https://pay.e
 - **Parametri di rotta nei link:** un valore con accenti o spazi (`[appPageParams]="{ slug: 'caffè latte' }"`) usciva codificato due volte e portava a un 404, anche nel menu, nel breadcrumb e nel cambio lingua.
 - **Titolo di SweetAlert:** finestre e avvisi brevi non seguivano `font.stile.titoli` (il CSS della libreria riportava il titolo a `text-transform: none` e peso 600). Ora ha lo stile e il peso degli altri titoli: in ogni sito passa dal peso 600 a quello dei titoli di Bootstrap.
 - **Controlli che dicevano OK a torto:** `i18n-check` non guardava le chiavi del DSL (campi `titleKey`/`descriptionKey`/`labelKey`/`durationKey`, titoli dei gruppi di menu, titolo e descrizione delle pagine nei file `*.pages.ts`): il sito mostrava la chiave nuda in un menu o nella Cookie Policy a controllo superato. `ruoli-check` ora ferma anche un `requiresRole: 'Admin'` scritto a mano che non è un valore di `Ruoli` (compilava, e a runtime dava 403 a tutti).
+- **Moduli:** il riepilogo degli errori elencava `app-segmented-control` e `app-markdown-editor` con un nome inventato («fe-1») e un link che non portava il focus da nessuna parte: ora prende il nome del gruppo o dell'etichetta e porta al controllo dentro. `parseLooseInteger` (e il validatore `integer`) leggeva «- 5» come 5, perdendo il segno in silenzio: ora non è un numero, come «-5» (un intero qui è non negativo).
 - **Budget degli stili:** lo stile della barra dei cookie dell'Engine superava da solo l'avviso di 6 kB a ogni build di ogni figlio; la soglia di avviso per stile di componente è 8 kB.
 - **Ricette corrette:** `[Authorize(Roles = …)]` su un `EngineApiController` risponde 403 a tutti (vuole anche `Policy = SecurityDefaults.RequireLoginPolicy`); due controller blob con lo stesso DTO ricevono lo stesso store. Le ricette con `notify.modal` e `ref` dichiarano il tipo (non compilavano); quella del webhook dice cosa cambia con un corpo `form-urlencoded`; una policy di rate limiting propria si registra nel blocco del progetto.
 
