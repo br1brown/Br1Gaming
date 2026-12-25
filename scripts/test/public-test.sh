@@ -16,8 +16,11 @@
 # Poi:
 #   bash scripts/test/live-test.sh http://localhost:8088
 #
-# Teardown manuale:
-#   COMPOSE_PROJECT_NAME=<slug> docker compose -f docker-compose.yml -f docker-compose.public-test.yml down
+# Teardown:
+#   bash scripts/test/public-test.sh --down          # spegne lo stack di test e basta
+#
+# Lo stack di test è un progetto Compose a sé (nome del progetto + "-pt", con i suoi volumi e il suo file di
+# configurazione): lanciato nella cartella di un sito pubblicato non tocca né i container né la config di produzione.
 # =============================================================================
 
 set -euo pipefail
@@ -29,6 +32,7 @@ source "${ROOT}/scripts/lib/log.sh"
 
 NO_CACHE=false
 DOWN_AFTER=false
+DOWN_ONLY=false
 PUBLIC_HOST="localhost"
 PUBLIC_PORT="8088"
 
@@ -36,9 +40,10 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --no-cache) NO_CACHE=true; shift ;;
         --down-after) DOWN_AFTER=true; shift ;;
+        --down) DOWN_ONLY=true; shift ;;
         --public-host) PUBLIC_HOST="$2"; shift 2 ;;
         --public-port) PUBLIC_PORT="$2"; shift 2 ;;
-        *) warn "opzione sconosciuta ignorata: $1" >&2; shift ;;
+        *) die "opzione sconosciuta: $1" ;;
     esac
 done
 
@@ -47,7 +52,10 @@ command -v node >/dev/null 2>&1 || die "Node.js non trovato"
 
 # shellcheck source=scripts/lib/br1-config.sh
 source "${ROOT}/scripts/lib/br1-config.sh"
-br1_load_config || die "Lettura/merge della config fallito"
+# File di configurazione e nome di progetto propri: quelli di default sono della produzione (il file montato dai
+# container pubblicati, il nome dei loro container e volumi), e uno stack di test non deve né riscriverli né ricrearli.
+br1_load_config ./.br1-settings.public-test.json || die "Lettura/merge della config fallito"
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME}-pt"
 
 compose_files=(-f docker-compose.yml)
 [[ "${EXPOSE_BACKEND:-no}" == "yes" && -f docker-compose.backend-exposed.yml ]] && compose_files+=(-f docker-compose.backend-exposed.yml)
@@ -71,6 +79,14 @@ cleanup() {
         compose_test down
     fi
 }
+
+# --down: solo lo spegnimento, con le stesse variabili dell'avvio (Compose le vuole anche per `down`).
+if [[ "$DOWN_ONLY" == true ]]; then
+    info "Arresto dello stack di test..."
+    compose_test down
+    exit 0
+fi
+
 trap cleanup EXIT
 
 echo

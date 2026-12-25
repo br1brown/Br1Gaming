@@ -413,6 +413,5 @@ jobs:
 
       - name: Butta giù
         if: always()
-        run: |
-          COMPOSE_PROJECT_NAME="$(source scripts/lib/br1-config.sh && br1_compose_project_name)" \
-          docker compose -f docker-compose.yml -f docker-compose.public-test.yml down
+        # Dallo script, che ricarica la configurazione: docker-compose.yml vuole FRONTEND_PORT anche per `down`.
+        run: bash scripts/test/public-test.sh --down

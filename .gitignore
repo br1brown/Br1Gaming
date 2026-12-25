@@ -39,6 +39,7 @@ global-settings.local.json
 # File di config effettivo generato dal merge (montato nei container) e candidato del deploy in corso.
 .br1-settings.effective.json
 .br1-settings.candidate.json
+.br1-settings.public-test.json
 # Backup dei volumi dati prodotti da scripts/backup.sh
 /backups/
 
