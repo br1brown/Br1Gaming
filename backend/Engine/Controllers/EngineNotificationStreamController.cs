@@ -50,7 +50,8 @@ public sealed class EngineNotificationStreamController : EngineApiController
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(requestAborted, _lifetime.ApplicationStopping);
         var cancellationToken = stopping.Token;
 
-        var groupKey = await _groupResolver.ResolveAsync(HttpContext, await OptionalUserAsync());
+        var user = await OptionalUserAsync();
+        var groupKey = await _groupResolver.ResolveAsync(HttpContext, user);
         var subscriber = _stream.Subscribe(groupKey);
 
         Response.Headers.ContentType = "text/event-stream";
@@ -102,6 +103,13 @@ public sealed class EngineNotificationStreamController : EngineApiController
                     await Response.WriteAsync(": keep-alive\n\n", cancellationToken);
                 }
 
+                // Lo stream di chi era loggato all'apertura vale finché vale la sua sessione: dopo un logout, una revoca (un ban)
+                // o la scadenza del token si chiude, e il browser si ricollega da sé con la sessione che ha in quel momento.
+                // Senza, continuerebbe a ricevere le notifiche del gruppo dell'utente fino alla chiusura della scheda.
+                // Si controlla a ogni giro, cioè al più tardi a ogni heartbeat.
+                if (user is not null && !await SessionStillValidAsync(user, cancellationToken))
+                    break;
+
                 await Response.Body.FlushAsync(cancellationToken);
             }
         }
@@ -113,6 +121,16 @@ public sealed class EngineNotificationStreamController : EngineApiController
         {
             _stream.Unsubscribe(subscriber.ConnectionId);
         }
+    }
+
+    /// <summary><c>false</c> quando il token con cui lo stream è stato aperto è scaduto o la sua sessione è stata revocata.</summary>
+    private async ValueTask<bool> SessionStillValidAsync(System.Security.Claims.ClaimsPrincipal user, CancellationToken ct)
+    {
+        var services = HttpContext.RequestServices;
+        var now = services.GetRequiredService<TimeProvider>().GetUtcNow();
+        if (SessionClaims.ReadUnix(user, System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Exp) is { } expires && now >= expires)
+            return false;
+        return !await SessionRevocation.IsRevokedAsync(services.GetService<LoginRevocation>(), services.GetService<ISessionRevocation>(), user, ct);
     }
 
     /// <summary>Storico recente (broadcast + eventuale gruppo, mai le notifiche per-connessione) per popolare il campanellino al primo caricamento.</summary>

@@ -2,6 +2,25 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Correzioni da una revisione dell'intero template
+
+- **`setup.mjs`, cerimonia:** falliva il proprio controllo i18n («NIENTE commit») e lasciava l'albero a metà, perché l'elenco delle chiavi da tenere negli `addon` era rimasto indietro rispetto alla pagina `che-faccio`. Ora tiene anche ogni chiave che quella pagina nomina.
+- **`setup.mjs`, rinomina:** un nome di progetto con le virgolette (`Bar "Da Gino"`) corrompeva `global-settings.json` alla rinomina successiva. Un argomento che comincia con `-` (`--help`) non battezza più il progetto con quel nome.
+- **Proxy `/api`:** con `Expect: 100-continue` (curl lo aggiunge a un corpo sopra 1 MB) la chiave API e gli `X-Forwarded-*` non venivano riscritti: l'upload rispondeva 403 e al backend arrivavano gli header scritti dal client.
+- **Sessione dietro HTTP Basic:** con un `Authorization` che non è `Bearer` (lo staging protetto da un reverse proxy) il cookie di sessione veniva ignorato e nessuno restava loggato.
+- **`sameAs`:** in un form precompilato la conferma restava valida anche con un valore diverso dall'altro campo, finché non veniva toccata. Una conferma vuota ora è valida, come per gli altri validatori (l'obbligo lo dà `requiredTrimmed`).
+- **`public-test.sh`:** lanciato nella cartella di un sito pubblicato riscriveva il file di configurazione della produzione e ne ricreava i container con l'indirizzo di test. Ora lo stack di test è un progetto Compose a sé (nome + `-pt`, file `.br1-settings.public-test.json`), `--down` lo spegne e un'opzione sconosciuta ferma lo script. In CI lo step «Butta giù» falliva sempre per `FRONTEND_PORT` mancante.
+
+- **`generate:statics`:** costruiva il sito con l'`environment.ts` del giro precedente. Dopo un cambio a `Features` i controlli che ne dipendono scattavano solo al secondo giro (UserContent senza Termini, login pubblico senza Cookie Policy), e spegnere il login togliendo insieme `shell.menuUtente` o `legal.cookie` fermava lo script a ogni giro. Ora allinea lingue, `Features` e prefisso delle API prima di caricare `site.ts`.
+
+- **Barra dei cookie riaperta:** la X valeva «Rifiuta tutto» anche su una barra riaperta dal pulsante flottante, e ritirava un consenso già dato. Ora lì chiude lasciando le scelte salvate; alla prima visita resta il rifiuto.
+
+- **Release:** le istruzioni di ogni release (e `RELEASE.md`) copiavano l'esempio sopra `global-settings.local.json` senza condizione: seguite per un aggiornamento cancellavano i segreti del server. Ora la copia avviene solo se il file manca. Il bundle è archiviato con proprietario root, non con l'uid del runner.
+
+- **Revoca della sessione per utente:** la chiave della revoca era il payload di sessione intero, e il `SessionInfo` del template ci mette nome e ruoli. Dopo un cambio di nome o di ruolo, un token emesso prima sopravviveva a «esci dagli altri dispositivi» e a ogni altra revoca, e si rinnovava fino al tetto di durata. Un payload che implementa `ISessionSubject` dichiara l'identificativo stabile dell'utente: `AuthService.SignIn` lo scrive nel token e la revoca usa quello. `SessionRevocation.ForSubject(id)` chiude le sessioni di un altro utente (un ban, un cambio di ruolo).
+- **Stream delle notifiche dopo il logout:** lo stream aperto da un utente loggato restava nel suo gruppo dopo un logout, una revoca o la scadenza del token, e continuava a ricevere le notifiche private. Ora si chiude al primo controllo (al più tardi un heartbeat dopo) e il browser si ricollega con la sessione che ha.
+
+
 ### Sotto la navbar lo stesso spazio, con o senza pannello
 
 Senza pannello il contenuto partiva a due respiri di `densita` dalla navbar, col pannello a uno: senza il bordo del foglio quello spazio si vedeva come un vuoto. Ora è un respiro in entrambi i casi (con `'normale'` 16px, 24 da md; prima, senza pannello, 32 e 48). Lati e fondo non cambiano, né le pagine col pannello, senza navbar, con un'apertura o a schermo intero. La misura è in `--corpoInizio`.
