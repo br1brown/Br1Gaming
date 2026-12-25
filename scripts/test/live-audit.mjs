@@ -72,7 +72,9 @@ async function runPool(items, limit, worker) {
 async function openSettledPage(browser, url, timeout) {
     const page = await browser.newPage();
     try {
-        await page.goto(url, { waitUntil: 'networkidle2', timeout });
+        await page.goto(url, { waitUntil: 'load', timeout });
+        // La rete ferma si aspetta a parte e con un tetto: un'animazione pesante senza scheda video (la CI) non la fa mai segnalare.
+        await page.waitForNetworkIdle({ idleTime: 500, timeout: Math.min(timeout, 15000) }).catch(() => {});
         await page.waitForFunction(() => document.getAnimations().length === 0, { timeout: Math.min(timeout, 5000), polling: 100 })
             .catch(() => { /* animazione infinita (es. spinner): si audita comunque, a tempo scaduto */ });
     } catch (err) {

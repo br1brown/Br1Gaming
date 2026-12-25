@@ -16,6 +16,12 @@ Un componente dell'Engine per una serie di foto in dissolvenza, nato da due figl
 
 **Al merge:** niente da fare. Solo se `AccountKey` rende una chiave diversa dall'identificativo di `ISessionSubject` (un prefisso, un tenant), ridefinire anche `AccountKeyForSubject`.
 
+### Audit dal vivo: una pagina animata non lo fa più scadere
+
+`live-audit.mjs` e `a11y-checks.mjs` aspettavano la rete ferma come condizione per aprire la pagina: con un canvas pesante e senza scheda video (la CI) il segnale non arrivava, e dopo 30 secondi la pagina risultava «non misurata». Ora aspettano il caricamento, poi la rete ferma per 15 secondi al massimo.
+
+**Al merge:** niente da fare.
+
 ### Accessibilità: `a11y-check.sh` prova anche i popup SweetAlert
 
 I dialoghi di `NotificationService` (`success`, `alert`, `confirm`, `choose`, `prompt`) restavano fuori da ogni audit. Ora un pulsante con `aria-haspopup="dialog"` che ne apre uno lo fa provare come una modale: nome, comandi di chiusura, axe, focus visibile che non passa alla pagina dietro, Escape e focus di ritorno. Tutti i dialoghi si provano nei due temi, prima solo in chiaro. I pulsanti dei popup sono alti almeno 44px (erano 38).

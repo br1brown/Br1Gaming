@@ -301,9 +301,10 @@ async function main() {
                 await page.setViewport({ width: 1280, height: 900 });
                 await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: scheme }]);
                 await page.setBypassCSP(true);
-                const response = await page.goto(baseUrl + path, { waitUntil: 'networkidle2', timeout: 30000 });
+                const response = await page.goto(baseUrl + path, { waitUntil: 'load', timeout: 30000 });
                 // Una pagina che non c'è non ha niente da controllare e passerebbe «a posto» con zero elementi: è un errore, non un successo.
                 if (!response || response.status() >= 400) { fail(`${scheme.padEnd(5)} ${path}: HTTP ${response?.status() ?? 'nessuna risposta'}`); continue; }
+                await page.waitForNetworkIdle({ idleTime: 500, timeout: 15000 }).catch(() => {});
                 await page.waitForFunction(() => document.getAnimations().length === 0, { timeout: 5000, polling: 100 }).catch(() => {});
                 // Il banner dei cookie, se c'è, si chiude nel giro della pagina; nel giro del banner resta aperto, con le tendine aperte.
                 if (banner) {
@@ -418,8 +419,9 @@ async function main() {
                         await page.setViewport(vp);
                         await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
                         await page.setBypassCSP(true);
-                        const response = await page.goto(baseUrl + path, { waitUntil: 'networkidle2', timeout: 30000 });
+                        const response = await page.goto(baseUrl + path, { waitUntil: 'load', timeout: 30000 });
                         if (!response || response.status() >= 400) { fail(`${tag}: HTTP ${response?.status() ?? 'nessuna risposta'}`); continue; }
+                        await page.waitForNetworkIdle({ idleTime: 500, timeout: 15000 }).catch(() => {});
                         await page.waitForFunction(() => document.getAnimations().length === 0, { timeout: 5000, polling: 100 }).catch(() => {});
                         if (banner) {
                             const aperto = await page.evaluate(bannerOpen);
