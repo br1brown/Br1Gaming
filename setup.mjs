@@ -127,11 +127,8 @@ function stripDemoBlocks(filePath, style, label) {
     });
 }
 
-// Chiavi addon.*.json ancora usate dopo l'eject: solo "che faccio" (tenuta viva, fuori menu) +
-// login-form (pezzo pronto ma non ricablato di default, resta sul disco). Tutto il resto — home
-// demo, Social, footer/nav della demo, impostazioni — sparisce con le pagine che lo usavano.
-// La lista è la base; pruneAddonI18n tiene in più ogni chiave che i file di "che faccio" nominano al momento
-// dell'eject: una chiave aggiunta alla pagina e non qui non fa fallire il controllo i18n della cerimonia.
+// Chiavi addon.*.json ancora usate dopo l'eject: "che faccio" (tenuta viva, fuori menu) e login-form (resta sul disco, non cablato).
+// È la base: pruneAddonI18n tiene anche ogni chiave che i file di "che faccio" nominano al momento dell'eject.
 const CHE_FACCIO_ADDON_KEYS = [
     'cheFaccioNav',
     'sectionActions', 'sectionGenerators', 'sectionQr', 'sectionNotify', 'sectionSystem',

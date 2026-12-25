@@ -39,10 +39,9 @@ public static class SessionRevocation
         return string.IsNullOrEmpty(session) ? null : $"session-revoked:{CanonicalPayload(session)}";
     }
 
-    /// <summary>Un utente indicato dal solo identificativo stabile (<see cref="ISessionSubject"/>), da passare a
-    /// <see cref="ISessionRevocation.RevokeAsync"/> per chiudere le sessioni di un ALTRO utente (un ban, un cambio di ruolo, un account
-    /// disattivato): <c>await revocation.RevokeAsync(SessionRevocation.ForSubject(id), ct)</c>. Vale per i token che portano
-    /// <see cref="SessionClaims.Subject"/>, cioè con un payload che implementa <see cref="ISessionSubject"/>.</summary>
+    /// <summary>Un ALTRO utente, dal suo identificativo stabile, per chiuderne le sessioni (un ban, un cambio di ruolo):
+    /// <c>await revocation.RevokeAsync(SessionRevocation.ForSubject(id), ct)</c>. Vale per i token di un payload che implementa
+    /// <see cref="ISessionSubject"/>.</summary>
     public static ClaimsPrincipal ForSubject(string subject)
     {
         ArgumentException.ThrowIfNullOrEmpty(subject);

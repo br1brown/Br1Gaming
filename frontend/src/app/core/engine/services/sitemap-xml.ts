@@ -92,10 +92,8 @@ function renderer(entries: readonly SitemapEntry[], cfg: SitemapBuildConfig) {
     const renderUrl = (entry: SitemapEntry): string => {
         const lines = ['  <url>', `    <loc>${urlOf(entry)}</loc>`];
         if (multiLang) {
-            // Blocchi hreflang incrociati verso ogni variante-lingua della stessa pagina
-            // (raccomandazione Google per sitemap multilingua URL-based) + x-default.
-            // Come nell'`<head>` della pagina (`PageMetaService`): una pagina che esiste in una lingua sola non ha niente da
-            // alternare, e senza la lingua di default `x-default` è la prima delle sue.
+            // hreflang incrociati verso ogni lingua della stessa pagina, più x-default, come nell'`<head>` (`PageMetaService`): una
+            // pagina in una lingua sola non ne ha, e senza la lingua di default `x-default` è la prima delle sue.
             const siblings = groups.get(groupOf(entry)) ?? [entry];
             if (siblings.length > 1) {
                 for (const sibling of siblings) {

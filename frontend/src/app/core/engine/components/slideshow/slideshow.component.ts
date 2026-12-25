@@ -9,16 +9,9 @@ import { injectIsBrowser } from '../../utils/platform';
 /** Una foto della presentazione: l'id di `mapping.json` o lo slug di un file caricato nel backend, e la sua descrizione. */
 export interface SlideshowSlide { image: string; alt: string }
 
-/** Una serie di foto che si danno il cambio in dissolvenza, dentro lo spazio che le dà chi la ospita (riempie l'host, `object-fit: cover`).
- *  `<app-slideshow [slides]="foto" [lightbox]="true" />` per una galleria; dietro un blocco di testo (una hero) `[controls]="false"`
- *  e `[(paused)]` legato a un pulsante di chi la ospita.
- *
- *  Cosa garantisce:
- *  - la prima foto è nell'HTML del server (`priority` per quella sopra la piega); delle altre si carica solo la successiva;
- *  - con due o più foto c'è il pulsante pausa/riprendi (WCAG 2.2.2), e con «riduci movimento» parte ferma;
- *  - un lettore di schermo sente solo la foto mostrata;
- *  - con `lightbox` un click la ingrandisce, e dal lightbox si sfoglia tutta la serie: intanto la presentazione è ferma, e alla
- *    chiusura riparte dalla foto a cui si è arrivati. */
+/** Una serie di foto in dissolvenza che riempie lo spazio di chi la ospita: `<app-slideshow [slides]="foto" [lightbox]="true" />` per
+ *  una galleria, `[controls]="false"` e `[(paused)]` dietro una hero. Si carica solo la foto successiva; pausa (WCAG 2.2.2), «riduci
+ *  movimento», lettori di schermo e ripresa dal lightbox sono suoi. Uso: frontend/README.md, «Presentazione di foto». */
 @Component({
     selector: 'app-slideshow',
     imports: [ImgFallbackDirective, TranslatePipe],

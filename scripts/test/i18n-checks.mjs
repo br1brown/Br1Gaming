@@ -57,10 +57,8 @@ const walk = (d) => readdirSync(d, { withFileTypes: true })
 const KEY = String.raw`['"]([A-Za-z][A-Za-z0-9_.]*)['"]`;
 const PIPE = new RegExp(KEY + String.raw`\s*\|\s*translate\b`, 'g');
 const CALL = new RegExp(String.raw`\b(?:translate|instant)\(\s*` + KEY, 'g');
-// Le chiavi del DSL, che nessuno passa a translate() a mano: le traduce l'Engine. Senza, il controllo direbbe OK e il sito
-// mostrerebbe la chiave nuda in un menu, in un titolo o nella Cookie Policy. I campi `…Key` di un oggetto (CONSENT_MAP,
-// `legal.extra`, azioni) o di un tag (`titleKey="…"`), il titolo di un gruppo di menu, e titolo e descrizione di una pagina
-// nei file di area (`*.pages.ts`).
+// Le chiavi del DSL, che nessuno passa a translate() a mano: i campi `…Key` di un oggetto o di un tag, il titolo di un gruppo di
+// menu, titolo e descrizione di una pagina (`*.pages.ts`). Senza, il controllo direbbe OK e il sito mostrerebbe la chiave nuda.
 const CAMPI = String.raw`(?:titleKey|descriptionKey|descKey|labelKey|defaultLabelKey|durationKey)`;
 const CAMPO = new RegExp(String.raw`\b` + CAMPI + String.raw`\s*[:=]\s*` + KEY, 'g');
 const GRUPPO = new RegExp(String.raw`\.addGroup\(\s*` + KEY, 'g');

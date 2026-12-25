@@ -8,11 +8,9 @@ function toDate(value: Date | string | number | null | undefined): Date | null {
     return Number.isNaN(d.getTime()) ? null : d;
 }
 
-/** `{{ articolo.data | localDate }}` → «25 dicembre 2026» / «December 25, 2026», nella lingua della pagina (non in quella del
- *  browser, come farebbe la pipe `date` di Angular senza i dati di ogni locale registrati). Opzioni di `Intl.DateTimeFormat` per un
- *  altro formato: `| localDate: { dateStyle: 'short' }`, o con l'ora `{ dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Rome' }`.
- *  Di serie il fuso è UTC, giusto per una data senza ora (`2026-12-25` resta il 25 ovunque): per un istante con l'ora, dichiara il
- *  `timeZone` in cui va letto. Valore assente o non valido = stringa vuota. `pure: false`: segue il cambio di lingua. */
+/** `{{ articolo.data | localDate }}` → «25 dicembre 2026», nella lingua della pagina; opzioni di `Intl.DateTimeFormat` come argomento.
+ *  Legge in UTC, giusto per una data senza ora: per un istante si dichiara il `timeZone`. Valore assente o non valido = stringa vuota.
+ *  `pure: false`: segue il cambio di lingua. */
 @Pipe({ name: 'localDate', pure: false })
 export class LocalDatePipe implements PipeTransform {
     private readonly localization = inject(LocalizationService);

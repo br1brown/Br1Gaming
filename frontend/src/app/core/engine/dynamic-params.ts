@@ -99,10 +99,8 @@ export function applyPathParams(path: string, params: Record<string, string> | u
         .join('/');
 }
 
-/** Un path interno già composto, come comandi per il Router (`[routerLink]`, `router.navigate`). {@link applyPathParams} scrive i
- *  valori dei parametri percent-encoded, come vanno in un indirizzo (sitemap, hreflang, canonical); il Router però codifica da sé
- *  ogni segmento, e una stringa già codificata uscirebbe codificata due volte (`caffè latte` → `caff%25C3%25A8%2520latte`, un 404).
- *  Qui ogni segmento torna in chiaro e viaggia come comando a sé, così anche un valore con uno `/` resta un segmento solo.
+/** Un path interno già composto, come comandi per il Router. {@link applyPathParams} codifica i valori, e il Router lo rifarebbe
+ *  (`caffè` → `caff%25C3%25A8`, un 404): qui ogni segmento torna in chiaro, a sé, e può contenere anche uno `/`.
  *  Un path che non parte da `/` (un URL esterno) resta com'è. */
 export function toRouterCommands(path: string): string[] {
     if (!path.startsWith('/')) return [path];

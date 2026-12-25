@@ -49,16 +49,9 @@ const MARKDOWN_OPTIONS = {
     renderer: safeRenderer
 } as const;
 
-/** Converte Markdown in HTML sicuro (`marked`, GFM + breaks): `<div [innerHTML]="testo | markdown">`.
- *  HTML grezzo e URL pericolosi bloccati dal renderer custom sopra, poi la stessa pulizia di `[innerHTML]` (il sanitizer di Angular).
- *  Ogni titolo ha un `id` (il titolo in forma di indirizzo: `orari-di-apertura`, `-2` ai doppi), anche nell'HTML del server:
- *  `[vai agli orari](#orari)` e un indirizzo condiviso con `#orari` arrivano al titolo (da solo `[innerHTML]` toglie gli `id`),
- *  e un link `#ancora` punta alla pagina corrente (con `<base href="/">` porterebbe alla home).
- *  Più testi nella stessa pagina con titoli uguali: `testo | markdown: 'faq'` mette il prefisso agli `id` (`faq-orari`).
- *  Senza `id` (un frammento, un'anteprima accanto a un form): la pipe `markdownNoId`, lo stesso HTML e nient'altro.
- *  I titoli per un indice: `MarkdownPipe.headings(testo)`. Da TypeScript, senza `id`: `MarkdownPipe.render(value)`.
- *  `pure: false`: le àncore seguono l'indirizzo della pagina, che può cambiare a testo uguale; il risultato resta in memoria
- *  finché testo, prefisso e indirizzo non cambiano. */
+/** Markdown in HTML sicuro, con un `id` su ogni titolo e i link `#ancora` sulla pagina corrente: `<div [innerHTML]="testo | markdown">`.
+ *  `| markdown: 'faq'` mette un prefisso agli `id`; senza `id` c'è `markdownNoId`. Uso: frontend/README.md, «Pipe `markdown`».
+ *  `pure: false`: le àncore seguono l'indirizzo della pagina; il risultato resta in memoria finché niente cambia. */
 @Pipe({ name: 'markdown', pure: false })
 export class MarkdownPipe implements PipeTransform {
     private readonly sanitizer = inject(DomSanitizer);

@@ -473,10 +473,9 @@ code {
     @return escape-svg(url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' #{$svg}</svg>"));
 }
 
-// `$bootstrap`: le immagini che Bootstrap sceglie col modo (freccia della select, pallino dello switch spento, frecce
-// dell'accordion), già calcolate sopra per questo tono. Bootstrap le assegna con `[data-bs-theme=dark] .form-select`, che
-// prende anche un blocco chiaro dentro una pagina scura (il pannello contenuti chiaro di serie col dispositivo in scuro):
-// freccia chiara su campo chiaro. Come custom property del tono, le eredita l'elemento dal `data-bs-theme` più vicino.
+// `$bootstrap`: freccia della select, pallino dello switch spento e frecce dell'accordion, già calcolate per questo tono. Bootstrap
+// le sceglie con `[data-bs-theme=dark] .form-select`, che prende anche un blocco chiaro dentro una pagina scura: come custom
+// property del tono, l'elemento le eredita dal `data-bs-theme` più vicino.
 @mixin tone-form-images($t, $bootstrap) {
     @each $nome, $immagine in $bootstrap {
         --tone-#{$nome}: #{escape-svg($immagine)};

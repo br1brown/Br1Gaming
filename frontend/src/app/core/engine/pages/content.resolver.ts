@@ -22,10 +22,9 @@ export const OFFLINE_ERROR_PATH = '/error/offline';
 /** Query param, su una pagina di {@link availabilityErrorPath}, con l'URL interno da ritentare. */
 export const RETRY_QUERY_PARAM = 'retry';
 
-/** Un errore di caricamento che diventa una pagina d'errore vera (redirect in `contentLoaderResolver`): ogni risposta d'errore
- *  del backend (404, 410, 500…) o un problema di disponibilità. Senza, la pagina uscirebbe vuota con status 200, e un motore
- *  di ricerca la indicizzerebbe (soft-404). Non un 401, che è una sessione respinta e lo gestisce l'interceptor; non un backend
- *  non configurato in SSR: lì la pagina esce senza contenuto. */
+/** Un errore di caricamento che diventa una pagina d'errore vera: una risposta d'errore del backend o un problema di disponibilità.
+ *  Senza, la pagina uscirebbe vuota con status 200 (soft-404). Non un 401, che gestisce l'interceptor, né un backend non
+ *  configurato in SSR: lì la pagina esce senza contenuto. */
 function isRedirectableLoadError(error: unknown): error is ApiError {
     return error instanceof ApiError && !(error instanceof SsrBackendUnconfiguredError)
         && error.status !== 401 && (error.status >= 400 || isAvailabilityError(error.status));

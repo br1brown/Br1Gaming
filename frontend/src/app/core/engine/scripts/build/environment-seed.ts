@@ -1,13 +1,6 @@
-/** Primo passo di `generate:statics`, importato PRIMA di `site.ts`: porta in `environment.ts` i valori che `buildSite` legge
- *  (lingue, `Features`, prefisso delle API) così come sono ora in `global-settings.json`.
- *
- *  `site.ts` importa `environment.ts`, che è scritto più avanti dallo stesso script: senza questo passo il sito si
- *  costruirebbe con la configurazione del giro precedente. I controlli che dipendono da `Features` scatterebbero un giro
- *  dopo (UserContent senza Termini, login pubblico senza Cookie Policy), e una modifica fatta insieme in `global-settings.json`
- *  e in `site.ts` (spegnere il login e togliere `shell.menuUtente`) fermerebbe lo script a ogni giro, prima della riscrittura.
- *
- *  Tocca solo le righe già presenti: un file che manca o in un'altra forma resta com'è, e lo riscrive per intero il passo
- *  che segue. Se cambia qualcosa, rilancia lo script in un processo nuovo (vedi sotto). Modulo a solo effetto: nessun export. */
+/** Importato PRIMA di `site.ts`, che legge `environment.ts`: ne allinea lingue, `Features` e prefisso delle API a `global-settings.json`.
+ *  Senza, il sito si costruirebbe con la configurazione del giro precedente e i controlli scatterebbero un giro dopo.
+ *  Tocca solo le righe già presenti: un file che manca o in un'altra forma lo riscrive il passo che segue. */
 import { spawnSync } from 'child_process';
 import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';

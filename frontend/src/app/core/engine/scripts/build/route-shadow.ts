@@ -19,12 +19,8 @@ const esempio = (pattern: string[]): string[] => pattern.map(s => s.startsWith('
 const prende = (pattern: string[], url: string[]): boolean =>
     pattern.length === url.length && pattern.every((s, i) => s.startsWith(':') || s === url[i]);
 
-/**
- * Le pagine che nessuno può aprire perché una rotta dichiarata PRIMA ne prende l'indirizzo: il Router si ferma alla prima che
- * corrisponde, e una `:sezione/:slug` alla radice si porta via `/policy/privacy`, la mappa del sito e ogni pagina a due segmenti
- * dichiarata dopo. Chi arriva lì trova il 404 del loader dell'altra pagina, e il build non diceva niente.
- * Un errore per pagina oscurata, con la rotta che la copre.
- */
+/** Le pagine che nessuno può aprire, perché una rotta dichiarata PRIMA ne prende l'indirizzo: una `:sezione/:slug` alla radice si
+ *  porta via `/policy/privacy` e ogni pagina a due segmenti dichiarata dopo. Un errore per pagina, con la rotta che la copre. */
 export function shadowedPages(pages: readonly InternalSitePage[], lang: string, defaultLang: string): string[] {
     const tutte = foglie(pages, lang, defaultLang);
     const errori: string[] = [];
