@@ -10,6 +10,12 @@ Un componente dell'Engine per una serie di foto in dissolvenza, nato da due figl
 
 **Al merge:** niente da fare. Un figlio con una presentazione scritta a mano può sostituirla; se ha già `slideshowPausa`/`slideshowRiprendi` in `addon.<lang>.json`, vincono i suoi testi.
 
+### Revoca delle sessioni nel database: `ForSubject` ora funziona
+
+`RevokeAsync(SessionRevocation.ForSubject(id))` chiude le sessioni di un altro utente (un ban, un cambio di ruolo). Con una revoca nel database (`CachedSessionRevocation`) non faceva niente e non dava errore. Ora vale come con il default in memoria, e una sessione da cui non si risale a un account dà `InvalidOperationException`.
+
+**Al merge:** niente da fare. Solo se `AccountKey` rende una chiave diversa dall'identificativo di `ISessionSubject` (un prefisso, un tenant), ridefinire anche `AccountKeyForSubject`.
+
 ### Accessibilità: `a11y-check.sh` prova anche i popup SweetAlert
 
 I dialoghi di `NotificationService` (`success`, `alert`, `confirm`, `choose`, `prompt`) restavano fuori da ogni audit. Ora un pulsante con `aria-haspopup="dialog"` che ne apre uno lo fa provare come una modale: nome, comandi di chiusura, axe, focus visibile che non passa alla pagina dietro, Escape e focus di ritorno. Tutti i dialoghi si provano nei due temi, prima solo in chiaro. I pulsanti dei popup sono alti almeno 44px (erano 38).

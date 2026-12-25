@@ -1220,6 +1220,8 @@ public sealed class AccountSessionRevocation : CachedSessionRevocation
 builder.Services.AddSingleton<AccountSessionRevocation>();
 builder.Services.AddSingleton<ISessionRevocation>(sp => sp.GetRequiredService<AccountSessionRevocation>());   // vince sul default; lo stesso oggetto serve anche ad AccountService
 ```
+Per chiudere le sessioni di un altro utente vale la stessa chiamata del default, `RevokeAsync(SessionRevocation.ForSubject(id), ct)`: se il tuo `AccountKey` non è l'identificativo così com'è, ridefinisci anche `AccountKeyForSubject`. Dopo aver cambiato lo stato di un account senza revocare (riabilitarlo) chiama `Forget(chiave)`. Se da una sessione non si risale a un account `RevokeAsync` lancia `InvalidOperationException`: una revoca mancata non passa per riuscita.
+
 Cosa garantisce la base: `IsRevokedAsync` (a ogni richiesta autenticata) legge lo stato in cache per `CacheDuration` (30 s, `virtual`) e, con lo stato in cache, risponde senza attese; lo stato letto resta in cache 30 secondi per account; un token senza payload di sessione non è un login del progetto e non si revoca; un token con payload ma senza account noto, o di un account inesistente o disabilitato, è respinto; un token emesso fino a `ValidFrom` (compreso) è respinto, e uno senza `loginTime` non può dimostrare di essere successivo. Chi cambia un account dall'app chiama `Forget(key)` (o `await RevokeAccountAsync(key, ct)`, che scrive e dimentica) e l'effetto è immediato; un cambio fatto da fuori (uno script, un altro nodo) vale entro la durata.
 
 ---
