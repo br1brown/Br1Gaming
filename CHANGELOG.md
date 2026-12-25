@@ -14,7 +14,7 @@ Un componente dell'Engine per una serie di foto in dissolvenza, nato da due figl
 
 I dialoghi di `NotificationService` (`success`, `alert`, `confirm`, `choose`, `prompt`) restavano fuori da ogni audit. Ora un pulsante con `aria-haspopup="dialog"` che ne apre uno lo fa provare come una modale: nome, comandi di chiusura, axe, focus visibile che non passa alla pagina dietro, Escape e focus di ritorno. Tutti i dialoghi si provano nei due temi, prima solo in chiaro. I pulsanti dei popup sono alti almeno 44px (erano 38).
 
-Il popup segue il tema in ogni parte, non solo nel titolo (che già riprendeva `font.stile.titoli`): interlinea del testo, angoli del popup e del campo, segnaposto, messaggio ed errore del campo. La libreria li scriveva fissi, e il segnaposto `#ccc` su un campo chiaro non si leggeva.
+Il popup segue il tema in ogni parte, non solo nel titolo (che già riprendeva `font.stile.titoli`): interlinea del testo, angoli del popup e del campo, segnaposto, messaggio ed errore del campo. La libreria li scriveva fissi, e il segnaposto `#ccc` su un campo chiaro non si leggeva. Un testo che non va a capo (un'email, un nome di file) resta dentro il popup, più errori insieme vanno uno per riga, i pulsanti impilati sul telefono hanno uno spazio fra loro, la X non copre il titolo e, col testo al 200%, resta raggiungibile anche negli avvisi brevi.
 
 **Al merge:** aggiungere `aria-haspopup="dialog"` ai pulsanti che aprono un dialogo: lo dice anche a chi usa un lettore di schermo. Senza, non cambia niente.
 
