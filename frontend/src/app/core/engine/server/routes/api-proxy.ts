@@ -100,5 +100,9 @@ function buildProxy(): RequestHandler {
  * Delega all'istanza lazy creata alla prima richiesta.
  */
 export const apiProxyHandler: RequestHandler = (req, res, next) => {
+    // `Expect: 100-continue` (curl lo aggiunge da solo a un corpo sopra 1 MB) non va inoltrato: con quell'header la
+    // libreria del proxy non emette `proxyReq`, e la chiave API e gli X-Forwarded-* riscritti lì sopra non partirebbero
+    // (al backend arriverebbero quelli scritti dal client). Il 100 Continue al client lo manda già Node, qui non serve più.
+    delete req.headers.expect;
     (proxy ??= buildProxy())(req, res, next);
 };

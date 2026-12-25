@@ -74,9 +74,12 @@ public static class SecurityExtensions
                 options.Events = new JwtBearerEvents
                 {
                     // Dal browser il token arriva nel cookie HttpOnly; un client che manda Authorization: Bearer usa quello.
+                    // Un Authorization di un altro schema (il Basic di un reverse proxy che protegge lo staging) non è un
+                    // token di sessione: senza il ripiego sul cookie, dietro quel proxy nessuno resterebbe loggato.
                     OnMessageReceived = context =>
                     {
-                        if (string.IsNullOrEmpty(context.Request.Headers.Authorization))
+                        var authorization = context.Request.Headers.Authorization.ToString();
+                        if (!authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
                             context.Token = SessionCookie.Read(context.Request);
                         return Task.CompletedTask;
                     },
