@@ -10,6 +10,14 @@ Un componente dell'Engine per una serie di foto in dissolvenza, nato da due figl
 
 **Al merge:** niente da fare. Un figlio con una presentazione scritta a mano può sostituirla; se ha già `slideshowPausa`/`slideshowRiprendi` in `addon.<lang>.json`, vincono i suoi testi.
 
+### Accessibilità: `a11y-check.sh` prova anche i popup SweetAlert
+
+I dialoghi di `NotificationService` (`success`, `alert`, `confirm`, `choose`, `prompt`) restavano fuori da ogni audit. Ora un pulsante con `aria-haspopup="dialog"` che ne apre uno lo fa provare come una modale: nome, comandi di chiusura, axe, focus visibile che non passa alla pagina dietro, Escape e focus di ritorno. Tutti i dialoghi si provano nei due temi, prima solo in chiaro. I pulsanti dei popup sono alti almeno 44px (erano 38).
+
+Il popup segue il tema in ogni parte, non solo nel titolo (che già riprendeva `font.stile.titoli`): interlinea del testo, angoli del popup e del campo, segnaposto, messaggio ed errore del campo. La libreria li scriveva fissi, e il segnaposto `#ccc` su un campo chiaro non si leggeva.
+
+**Al merge:** aggiungere `aria-haspopup="dialog"` ai pulsanti che aprono un dialogo: lo dice anche a chi usa un lettore di schermo. Senza, non cambia niente.
+
 ### Validatori italiani, pipe di formato, lightbox a serie, più gruppi di notifica
 
 - **Validatori** (`form-validators.ts`): `codiceFiscale()`, `partitaIva`, `iban`, `date({ min, max })`, coi messaggi di serie in `app-field-error`. Le regole da sole sono `isCodiceFiscale`, `isPartitaIva`, `isIsoDate` in `utils/validation.ts`. `isIban` ora controlla anche le cifre di controllo: prima passava qualunque sequenza con la forma giusta, e il QR di un bonifico si generava anche da un IBAN con un errore di battitura.

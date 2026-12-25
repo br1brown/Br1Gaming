@@ -98,10 +98,20 @@ function measureFocus() {
     return { label, best, type: a.getAttribute('type') };
 }
 
-/** Il dialogo aperto adesso (Bootstrap `.modal.show` o un `role=dialog` che non sia un popup SweetAlert), con nome, X e misure. */
-function inspectDialog() {
-    const dlg = document.querySelector('.modal.show, [role="dialog"][aria-modal="true"]:not(.swal2-popup)');
+/** Il dialogo aperto: un popup SweetAlert (sta sopra una modale), Bootstrap `.modal.show` o un altro `role=dialog`. Non i toast, che sono avvisi. */
+const DIALOG = ['.swal2-popup[aria-modal="true"]', '.modal.show', '[role="dialog"][aria-modal="true"]'];
+
+/** Nome, comando di chiusura e misure del dialogo aperto. SweetAlert si chiude coi suoi pulsanti e di serie non ha la X: vale il pulsante che lo chiude. */
+function inspectDialog(selectors) {
+    const dlg = selectors.map((q) => document.querySelector(q)).find(Boolean);
     if (!dlg) return null;
+    if (dlg.matches('.swal2-popup')) {
+        const title = document.getElementById(dlg.getAttribute('aria-labelledby') || '')?.textContent?.trim() || dlg.getAttribute('aria-label') || '';
+        const buttons = [...dlg.querySelectorAll('button')].filter((b) => b.getClientRects().length);
+        const smallest = Math.min(...buttons.map((b) => { const q = b.getBoundingClientRect(); return Math.round(Math.min(q.width, q.height)); }));
+        const unnamed = buttons.some((b) => !(b.getAttribute('aria-label') || b.textContent || '').trim());
+        return { name: title, hasX: buttons.length > 0, xName: unnamed ? '' : 'ok', xSize: buttons.length ? smallest : 0 };
+    }
     const nameOf = (el) => el.getAttribute('aria-label')
         || (el.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => document.getElementById(id)?.textContent?.trim()).filter(Boolean).join(' ')
         || '';
@@ -331,33 +341,53 @@ async function main() {
                 if (low.length) { fail(`focus ${tag}: ${low.length} elementi sotto ${FOCUS_MIN_RATIO}:1 — ${low.slice(0, 4).join('; ')}`); }
                 else log.ok(`focus ${tag}: ${seen.size} elementi, indicatore ≥ ${FOCUS_MIN_RATIO}:1`);
 
-                // 3. dialoghi (solo una volta per pagina: nel tema chiaro e a banner chiuso; il tema scuro lo copre axe)
-                if (scheme === 'light' && !banner) {
+                // 3. dialoghi, nei due temi e a banner chiuso: axe sulla pagina non li vede, finché sono chiusi non ci sono
+                if (!banner) {
                     const triggers = await page.$$('[aria-haspopup="dialog"]');
-                    for (let t = 0; t < Math.min(triggers.length, 6); t++) {
+                    for (let t = 0; t < Math.min(triggers.length, 12); t++) {
                         const trigger = (await page.$$('[aria-haspopup="dialog"]'))[t];
                         if (!trigger || !(await trigger.isIntersectingViewport().catch(() => false)) && !(await trigger.boundingBox())) continue;
                         const triggerLabel = await trigger.evaluate((el) => (el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 24));
                         await trigger.evaluate((el) => el.scrollIntoView({ block: 'center' }));
                         await trigger.click().catch(() => {});
                         await sleep(900);
-                        const d = await page.evaluate(inspectDialog);
-                        const dtag = `dialogo "${triggerLabel}" ${path}`;
+                        const d = await page.evaluate(inspectDialog, DIALOG);
+                        const dtag = `dialogo ${scheme} "${triggerLabel}" ${path}`;
                         if (!d) { log.warn(`${dtag}: non si è aperto`); continue; }
                         const problems = [];
                         if (!d.name) problems.push('senza nome accessibile');
-                        if (!d.hasX) problems.push('senza X di chiusura');
+                        if (!d.hasX) problems.push('senza un comando di chiusura');
                         else {
-                            if (!d.xName) problems.push('X senza nome');
-                            if (d.xSize < TAP_MIN_PX) problems.push(`X di ${d.xSize}px (minimo ${TAP_MIN_PX}px)`);
-                            else if (d.xSize < TAP_ENGINE_PX) log.warn(`${dtag}: X di ${d.xSize}px (l'Engine dà ${TAP_ENGINE_PX}px ai suoi controlli)`);
+                            if (!d.xName) problems.push('comando di chiusura senza nome');
+                            if (d.xSize < TAP_MIN_PX) problems.push(`comando di chiusura di ${d.xSize}px (minimo ${TAP_MIN_PX}px)`);
+                            else if (d.xSize < TAP_ENGINE_PX) log.warn(`${dtag}: comando di chiusura di ${d.xSize}px (l'Engine dà ${TAP_ENGINE_PX}px ai suoi controlli)`);
                         }
                         await page.evaluate(axeSource);
-                        const dax = await page.evaluate(() => globalThis.axe.run(document.querySelector('.modal.show, [role="dialog"][aria-modal="true"]:not(.swal2-popup)'), { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'], resultTypes: ['violations'] }));
+                        const dax = await page.evaluate((sel) => globalThis.axe.run(sel.map((q) => document.querySelector(q)).find(Boolean), { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'], resultTypes: ['violations'] }), DIALOG);
                         if (dax.violations.length) problems.push(`axe: ${dax.violations.map((v) => v.id).join(', ')}`);
+                        // Il focus nel dialogo: ogni comando ha un indicatore visibile, e Tab non finisce sulla pagina dietro. Sul `body` sì: è il
+                        // giro dalla barra del browser, e il Tab dopo rientra.
+                        const inDialog = new Set(); const weak = [];
+                        for (let i = 0; i < 12; i++) {
+                            if (i) await page.keyboard.press('Tab');
+                            await sleep(200);   // i pulsanti di Bootstrap cambiano ombra con una transizione
+                            const where = await page.evaluate((sel) => {
+                                const a = document.activeElement;
+                                if (!a || a === document.body) return 'body';
+                                return sel.map((q) => document.querySelector(q)).find(Boolean)?.contains(a) ? 'dentro' : 'fuori';
+                            }, DIALOG);
+                            if (where === 'fuori' || (where === 'body' && !i)) { problems.push(i ? 'il focus esce dal dialogo' : 'il focus non entra nel dialogo'); break; }
+                            const m = i ? await page.evaluate(measureFocus) : null;   // all'apertura col mouse l'indicatore può non esserci
+                            if (!m) continue;
+                            if (inDialog.has(m.label)) break;
+                            inDialog.add(m.label);
+                            if (m.best < FOCUS_MIN_RATIO) weak.push(`${m.label} ${m.best.toFixed(2)}:1`);
+                        }
+                        if (weak.length) problems.push(`focus sotto ${FOCUS_MIN_RATIO}:1: ${weak.join('; ')}`);
+                        if (await page.evaluate(() => document.activeElement === document.body)) await page.keyboard.press('Tab');
                         await page.keyboard.press('Escape');
                         await sleep(800);
-                        const closed = await page.evaluate(() => !document.querySelector('.modal.show'));
+                        const closed = await page.evaluate((sel) => !sel.some((q) => document.querySelector(q)), DIALOG);
                         if (!closed) problems.push('non si chiude con Escape');
                         else {
                             const back = await trigger.evaluate((el) => el === document.activeElement).catch(() => false);

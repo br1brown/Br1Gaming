@@ -240,7 +240,7 @@ Tredici controlli di qualità, zero da ricordare a mano: la CI (GitHub Actions) 
 | `webopt-sizes-check.sh` | Larghezze delle immagini ridimensionate uguali fra frontend (`ALLOWED_WIDTHS`) e backend (`AllowedWebOptSizes`) |
 | `color-check.sh` | Motore colore su ogni preset dell'Engine, spinto con brand difficili, tinte, sfondi e toni: le garanzie di contrasto reggono e gli avvisi sui colori duri scattano |
 | `og-check.sh` | og:image generata su ogni preset dell'Engine, con brand difficili e testi di prova |
-| `a11y-check.sh` | Accessibilità che Pa11y non vede: `axe` in tema chiaro e scuro, contrasto del focus da tastiera ≥ 3:1, dialoghi con nome, X, Escape e focus di ritorno; a 320×256 niente scorrimento orizzontale, focus mai coperto e bersagli non sovrapposti, e nessun testo tagliato con la spaziatura di WCAG 1.4.12 |
+| `a11y-check.sh` | Accessibilità che Pa11y non vede: `axe` in tema chiaro e scuro, contrasto del focus da tastiera ≥ 3:1, dialoghi aperti da un `aria-haspopup="dialog"` (modali e popup SweetAlert) con nome, comando di chiusura, focus visibile, Escape e focus di ritorno; a 320×256 niente scorrimento orizzontale, focus mai coperto e bersagli non sovrapposti, e nessun testo tagliato con la spaziatura di WCAG 1.4.12 |
 
 | `consent-network-check.sh` | Prima visita senza consenso: un browser senza cookie apre le pagine degli audit in ogni lingua e nessuna richiesta va a un host dichiarato a consenso |
 

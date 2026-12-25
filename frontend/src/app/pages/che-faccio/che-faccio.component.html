@@ -411,22 +411,22 @@
                     <p class="text-body-secondary small mb-3">{{ 'modalDemoDesc' | translate }}</p>
 
                     <div class="d-flex flex-wrap gap-2 mb-3">
-                        <button class="btn btn-outline-primary" (click)="showAlert()">
+                        <button type="button" aria-haspopup="dialog" class="btn btn-outline-primary" (click)="showAlert()">
                             <i class="fa-solid fa-bell me-1" aria-hidden="true"></i>{{ 'modalAlertBtn' | translate }}
                         </button>
-                        <button class="btn btn-outline-warning" (click)="showConfirm()">
+                        <button type="button" aria-haspopup="dialog" class="btn btn-outline-warning" (click)="showConfirm()">
                             <i class="fa-solid fa-question me-1" aria-hidden="true"></i>{{ 'modalConfirmBtn' | translate }}
                         </button>
-                        <button class="btn btn-outline-danger" (click)="showChoose()">
+                        <button type="button" aria-haspopup="dialog" class="btn btn-outline-danger" (click)="showChoose()">
                             <i class="fa-solid fa-code-branch me-1" aria-hidden="true"></i>{{ 'modalChooseBtn' | translate }}
                         </button>
-                        <button class="btn btn-outline-info" (click)="showFormModal()">
+                        <button type="button" aria-haspopup="dialog" class="btn btn-outline-info" (click)="showFormModal()">
                             <i class="fa-solid fa-pen-to-square me-1" aria-hidden="true"></i>{{ 'modalFormBtn' | translate }}
                         </button>
                         <button class="btn btn-outline-secondary" (click)="showPromiseToast()">
                             <i class="fa-solid fa-hourglass-half me-1" aria-hidden="true"></i>{{ 'modalPromiseBtn' | translate }}
                         </button>
-                        <button class="btn btn-outline-danger" (click)="showDangerConfirm()">
+                        <button type="button" aria-haspopup="dialog" class="btn btn-outline-danger" (click)="showDangerConfirm()">
                             <i class="fa-solid fa-trash me-1" aria-hidden="true"></i>{{ 'modalDangerBtn' | translate }}
                         </button>
                         <button class="btn btn-outline-secondary" (click)="showBottomToast()">
