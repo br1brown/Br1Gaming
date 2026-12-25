@@ -1,3 +1,4 @@
+import { isDevMode } from '@angular/core';
 import type { AbstractControl } from '@angular/forms';
 import { nextPaint } from '../../utils/scroll';
 import { prefersReducedMotion } from '../../utils/breakpoints';
@@ -87,10 +88,17 @@ export function focusFirstInvalid(root: ParentNode): HTMLElement | null {
 }
 
 /** All'invio di un form non valido: tocca ogni campo, aspetta che i messaggi siano disegnati e rende l'elenco per `<app-error-summary>`.
- *  Con il form valido rende `[]`. */
+ *  Con il form valido rende `[]`. Lo rende anche con un errore del solo gruppo (`form.errors`): quel messaggio va in `[general]`. */
 export async function showFormErrors(form: AbstractControl, root: HTMLElement): Promise<FieldErrorItem[]> {
     if (form.valid) return [];
     form.markAllAsTouched();
     await nextPaint();
-    return collectFieldErrors(root);
+    const items = collectFieldErrors(root);
+    // Form non valido e nessun campo che lo mostra: l'errore è del gruppo (`form.errors`, un validatore su due campi insieme) o di
+    // un campo senza `appFieldError`. Il riepilogo resterebbe vuoto e chi compila non saprebbe perché l'invio non parte.
+    if (items.length === 0 && isDevMode()) {
+        console.warn('[showFormErrors] Il form non è valido ma nessun campo mostra un errore. Un errore del gruppo va detto con ' +
+            '<app-error-summary [general]="[messaggio]">; un campo va collegato con appFieldError.', form.errors);
+    }
+    return items;
 }

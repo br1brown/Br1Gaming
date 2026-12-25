@@ -67,6 +67,12 @@ export function consentMapErrors(map: ConsentMapLike): string[] {
                 if (e[campo] !== undefined) errori.push(`${where}: "${campo}" vale solo per una voce che scrive sul dispositivo, non con storage "none".`);
             }
         }
+        // Un cookie che non scrive il sito (la famiglia di un SDK di terzi, un nome «vero» scritto da altri) dura quanto decide chi lo
+        // scrive: senza `durationKey` la Cookie Policy direbbe «1 anno», che vale solo per i cookie scritti da `consent.set`.
+        if ((e.storage === undefined || e.storage === 'cookie') && (e.match === 'prefix' || e.rawName === true) && !e.durationKey) {
+            errori.push(`${where}: un cookie con ${e.match === 'prefix' ? 'match "prefix"' : 'rawName'} lo scrive qualcun altro (un SDK, il server): ` +
+                'serve "durationKey", la chiave i18n della sua durata vera (dall\'informativa di chi lo scrive), o la Cookie Policy ne inventerebbe una.');
+        }
         if (e.providerCountry !== undefined) {
             if (!paeseIso(e.providerCountry)) errori.push(`${where}.providerCountry "${String(e.providerCountry)}" non è un codice paese ISO 3166-1 (es. "FR", "US").`);
             else if (!inSee(e.providerCountry) && e.transferSafeguard === undefined) {

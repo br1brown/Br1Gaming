@@ -20,6 +20,7 @@ import { apiPrefixCollisions, readApiPrefixStrict } from '../config/api-prefix';
 import { pickLocaleText, resolvePagePath, type SitePage } from '../../siteBuilder';
 import { chiaveSmoke, chiaveVelo, type SmokeSettings } from '../../smoke';
 import { checkLegalFolders, listLegalFiles } from './legal-check';
+import { shadowedPages } from './route-shadow';
 import { buildWebFonts, ensureSystemFontSources } from './system-font-files';
 import { activeLegalPartials } from '../../legal/legal-pages';
 import { readProjectSettings } from '../config/project-settings';
@@ -187,6 +188,15 @@ const _apiPrefixErrors = apiPrefixCollisions(
 );
 if (_apiPrefixErrors.length > 0) {
     throw new Error(`[statics] Api.Prefix "${API_PREFIX}" ${_apiPrefixErrors.join('; ')}: scegline un altro in global-settings.json.`);
+}
+
+// Rotte che ne oscurano un'altra: il Router apre la prima che corrisponde, e una rotta a soli parametri dichiarata prima di una
+// pagina con lo stesso numero di segmenti la rende irraggiungibile, in silenzio.
+const _rotteOscurate = [...new Set(AVAILABLE_LANGS.flatMap(lang => shadowedPages(ContestoSito.pages, lang, DEFAULT_LANG)))];
+if (_rotteOscurate.length > 0) {
+    throw new Error(`[statics] Pagine irraggiungibili in site.ts:\n${_rotteOscurate.map(e => `  - ${e}`).join('\n')}\n` +
+        'Dichiara la rotta coi parametri DOPO le pagine a indirizzo fisso, o dalle un primo segmento suo (es. "blog/:sezione/:slug"). ' +
+        'Le pagine legali e la mappa del sito le aggiunge l\'Engine in coda: una rotta a soli parametri alla radice le copre sempre.');
 }
 
 // Pagine legali: cartelle assets/legal/<pagina>/<parte>/<lingua>.md (intro, outro, parti della ricetta),
