@@ -3379,7 +3379,7 @@ Il builder è `@angular/build:application` (`angular.json → architect.build.bu
 
 | Leva | Dove | Effetto |
 | :--- | :--- | :--- |
-| `budgets` (`configurations.production`) | `angular.json` | Soglia sul peso del bundle iniziale (`1200kB` warning, `1250kB` errore, uguali in tutti i figli, vedi sotto il perché di questi numeri) e per stile di componente (`6kB`/`10kB`). **`maximumError` è il gate anti-regressione**: fa fallire `ng build` (e la CI); `maximumWarning` stampa un avviso e il build riesce |
+| `budgets` (`configurations.production`) | `angular.json` | Soglia sul peso del bundle iniziale (`1200kB` warning, `1250kB` errore, uguali in tutti i figli, vedi sotto il perché di questi numeri) e per stile di componente (`8kB`/`10kB`). **`maximumError` è il gate anti-regressione**: fa fallire `ng build` (e la CI); `maximumWarning` stampa un avviso e il build riesce |
 | `allowedCommonJsDependencies` | `angular.json` | Whitelist delle dipendenze CommonJS (niente tree-shaking; fuori elenco, un avviso a ogni build). Qui va una libreria di terze parti che non spedisce ESM (`qrcode` c'è già per il template) |
 | `styles` / `scripts` | `angular.json` | CSS/JS globali caricati prima del bundle applicativo: Bootstrap compilato dall'Engine (`styles/engine/bootstrap.scss`), FontAwesome e SweetAlert2 da `node_modules` |
 | `assets` | `angular.json` | Glob di file copiati così come sono, fuori dal bundle JS |

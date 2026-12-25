@@ -65,6 +65,8 @@ export const phone: ValidatorFn = (c: AbstractControl): ValidationErrors | null 
 
 // I controlli già collegati: un `sameAs` si ricalcola da solo quando cambia l'altro campo, ma si collega una volta sola per controllo.
 const linked = new WeakSet<AbstractControl>();
+// I controlli costruiti fuori da un gruppo che aspettano il giro di validazione a gruppo fatto.
+const pending = new WeakSet<AbstractControl>();
 // I controlli che un `sameAs` sta ricontrollando adesso.
 const inRecheck = new WeakSet<AbstractControl>();
 
@@ -73,7 +75,19 @@ const inRecheck = new WeakSet<AbstractControl>();
 export function sameAs(otherName: string, options: { ignoreCase?: boolean } = {}): ValidatorFn {
     return (c: AbstractControl): ValidationErrors | null => {
         const other = c.parent?.get(otherName);
-        if (!other) return null;
+        if (!other) {
+            // La prima validazione gira alla costruzione del controllo, prima che il gruppo esista, e il gruppo non rilancia
+            // i validatori dei figli: senza un secondo giro un form precompilato resterebbe valido con due valori diversi
+            // finché qualcuno non tocca la conferma. Un giro solo, a gruppo costruito.
+            if (!c.parent && !pending.has(c)) {
+                pending.add(c);
+                queueMicrotask(() => {
+                    pending.delete(c);
+                    if (c.parent?.get(otherName)) c.updateValueAndValidity();
+                });
+            }
+            return null;
+        }
         if (!linked.has(c)) {
             linked.add(c);
             // Con gli eventi: il messaggio sotto il campo e `aria-invalid` seguono `control.events`, e senza resterebbero quelli
@@ -88,6 +102,8 @@ export function sameAs(otherName: string, options: { ignoreCase?: boolean } = {}
             const s = v === null || v === undefined ? '' : String(v);
             return options.ignoreCase ? s.toLowerCase() : s;
         };
+        // Vuoto = valido, come ogni validatore tranne `requiredTrimmed`: una conferma obbligatoria li ha entrambi.
+        if (isEmpty(c.value)) return null;
         return norm(c.value) === norm(other.value) ? null : { sameAs: true };
     };
 }

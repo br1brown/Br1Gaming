@@ -164,7 +164,7 @@ constructor() {
 // il testo di serie non dice cosa si perde davvero? `message: 'Quello che hai scritto dopo l'ultimo «Salva bozza» andrà perso.'`
 
 // modale: solo le proprie modifiche, non quelle del resto della pagina
-this.notify.modal(MioEditor, { canClose: () => this.leaveGuard.confirmDiscard([{ dirty: () => ref.instance?.haModifiche() ?? false }]) });
+const ref: ModalRef<MioEditor> = this.notify.modal(MioEditor, { canClose: () => this.leaveGuard.confirmDiscard([{ dirty: () => ref.instance?.haModifiche() ?? false }]) });   // il tipo va scritto: `ref` si usa dentro la sua stessa dichiarazione
 // cambio scheda (non è una navigazione): if (!(await this.leaveGuard.confirmDiscard())) return;
 ```
 
@@ -862,15 +862,15 @@ async cambiaPassword(attuale: string, nuova: string): Promise<void> {
     const stato = await this.api_post<SessionState | null>('account/password', { attuale, nuova }, { silent: true });
     if (!this.sessionState.store(stato)) this.sessionState.clear();   // null = tetto di durata: si rientra dal login
 }
-// la modale: this.notify.modal(CambioPasswordComponent, { title, actions: [{ label: 'Salva', variant: 'primary', closes: true, action: () => ref.instance?.invia() }] })
+// la modale: const ref: ModalRef<CambioPasswordComponent> = this.notify.modal(CambioPasswordComponent, { title, actions: [{ label: 'Salva', variant: 'primary', closes: true, action: () => ref.instance?.invia() }] })
 // un'azione che restituisce false tiene aperta la modale (password attuale sbagliata, errore sotto il campo)
 ```
 
 #### Personalizzare il rate limiting
-Soglie in `Security.ApiConfig.RateLimiting` (nel `.local`, come il resto di `Security`): `Global.PermitLimit`/`WindowSeconds` per il limite generale per IP, `Login.PermitLimit`/`WindowSeconds` per `POST /auth/login`, `StreamConnections` per gli stream di notifiche aperti insieme da un IP (20 di serie, oltre 429), `Enabled: false` per disattivarlo del tutto (le policy restano registrate, senza effetto — utile dietro un WAF/reverse proxy che applica già le proprie soglie). Per andare oltre i numeri (partizionare per utente invece che per IP, un algoritmo diverso, policy proprie per un endpoint di dominio), `AddTemplateSecurity` accetta un `Action<RateLimiterOptions>` opzionale invocato per ultimo — vince lui:
+Soglie in `Security.ApiConfig.RateLimiting` (nel `.local`, come il resto di `Security`): `Global.PermitLimit`/`WindowSeconds` per il limite generale per IP, `Login.PermitLimit`/`WindowSeconds` per `POST /auth/login`, `StreamConnections` per gli stream di notifiche aperti insieme da un IP (20 di serie, oltre 429), `Enabled: false` per disattivarlo del tutto (le policy restano registrate, senza effetto — utile dietro un WAF/reverse proxy che applica già le proprie soglie). Per andare oltre i numeri (partizionare per utente invece che per IP, un algoritmo diverso, policy proprie per un endpoint di dominio), una policy tua si aggiunge nel blocco del progetto, senza toccare la chiamata dell'Engine:
 ```csharp
-// Program.cs
-builder.Services.AddTemplateSecurity(security, options =>
+// Program.cs, blocco "── SERVIZI APPLICATIVI ──"
+builder.Services.Configure<RateLimiterOptions>(options =>
 {
     options.AddPolicy("mio-endpoint", ctx => RateLimitPartition.GetSlidingWindowLimiter(
         ctx.User.Identity?.Name ?? "anon", _ => new SlidingWindowRateLimiterOptions { /* ... */ }));
@@ -992,6 +992,9 @@ Inbound: firma sul body grezzo, non sul DTO. L'Engine non porta un helper di fir
 ```csharp
 [HttpPost, AllowAnonymous]   // pubblico per forza: il chiamante è il servizio terzo, non il tuo frontend
 public async Task<IActionResult> Receive(CancellationToken ct) {
+    // Un provider che manda application/x-www-form-urlencoded (Twilio, PayPal IPN, Mailgun, Slack): MVC legge il form prima
+    // dell'azione e qui il corpo arriverebbe vuoto, con la firma sempre sbagliata. Per quelli: [Consumes] non serve, si firma
+    // ciò che il provider documenta (di solito i campi del form in un ordine dato, da Request.Form), non il corpo grezzo.
     var rawBody = await new StreamReader(Request.Body).ReadToEndAsync(ct);
     var hash = HMACSHA256.HashData(Encoding.UTF8.GetBytes(_secret), Encoding.UTF8.GetBytes(rawBody));
     var expected = Encoding.ASCII.GetBytes(Convert.ToHexString(hash).ToLowerInvariant());
