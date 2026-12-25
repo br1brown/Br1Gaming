@@ -23,25 +23,21 @@ function testoDi(html: string): string {
         .replace(/\s+/g, ' ').trim();
 }
 
-/**
- * Dà un `id` a ogni titolo di un HTML GIÀ RIPULITO (l'uscita del sanitizer: tag senza attributi pericolosi) e riscrive i link
- * `href="#ancora"` sul percorso della pagina. Serve a due cose che il Markdown reso con `innerHTML` non ha da sé:
- * - un titolo si può raggiungere con un link (`[vai](#orari)`, un indice, un indirizzo condiviso con `#orari`): il sanitizer di
- *   Angular toglie gli `id`, quindi vanno rimessi dopo. L'`id` è il titolo in forma di indirizzo (`slugify`), con `-2`, `-3` ai doppi;
- * - con `<base href="/">` un `href="#orari"` porterebbe alla home: diventa `<percorso>#orari`.
- * Gli `id` sono solo lettere minuscole, cifre e trattini: niente di ciò che il testo contiene entra in un attributo.
- */
+/** Dà un `id` a ogni titolo di un HTML GIÀ RIPULITO dal sanitizer (che gli `id` li toglie) e porta i link `href="#ancora"` sul
+ *  percorso della pagina: con `<base href="/">` andrebbero alla home. L'`id` è il titolo passato da `slugify`, con `-2`, `-3` ai
+ *  doppi: solo lettere minuscole, cifre e trattini, quindi niente del testo entra in un attributo. */
 export function addHeadingAnchors(html: string, opts: { path?: string; idPrefix?: string } = {}): { html: string; headings: MarkdownHeading[] } {
     const headings: MarkdownHeading[] = [];
     // `main-content` è già della pagina (il bersaglio di «Vai al contenuto»): un titolo «Main content» diventa `main-content-2`.
-    const usati = new Map<string, number>([['main-content', 1]]);
+    const usati = new Set<string>(['main-content']);
     const prefisso = slugify(opts.idPrefix ?? '', 40);
     let uscita = html.replace(/<h([1-6])>([\s\S]*?)<\/h\1>/g, (_tutto, livello: string, dentro: string) => {
         const text = testoDi(dentro);
         const base = (prefisso ? `${prefisso}-` : '') + slugify(text, 60, 'sezione');
-        const n = (usati.get(base) ?? 0) + 1;
-        usati.set(base, n);
-        const id = n === 1 ? base : `${base}-${n}`;
+        // Il suffisso si prova contro gli `id` già dati: «Orari», «Orari», «Orari 2» non danno due volte `orari-2`.
+        let id = base;
+        for (let n = 2; usati.has(id); n++) id = `${base}-${n}`;
+        usati.add(id);
         headings.push({ id, text, level: Number(livello) });
         return `<h${livello} id="${id}">${dentro}</h${livello}>`;
     });
