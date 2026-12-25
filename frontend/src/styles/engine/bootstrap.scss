@@ -423,6 +423,12 @@ code {
     }
     #{$_display} { @include _font-stile(map.get($theme-font-stili, 'titoli')); }
 }
+// Il titolo di SweetAlert (finestre e avvisi brevi) è un h2, ma il CSS della libreria lo riporta a `text-transform: none` e
+// peso 600: qui riprende il peso dei titoli e lo stile di `font.stile.titoli`, come gli altri titoli del sito.
+.swal2-title {
+    font-weight: $headings-font-weight;
+    @if map.has-key($theme-font-stili, 'titoli') { @include _font-stile(map.get($theme-font-stili, 'titoli')); }
+}
 @if map.has-key($theme-font-stili, 'mono') {
     // Gli elementi a cui il reboot di Bootstrap dà $font-family-code, più la sua utility .font-monospace.
     pre, code, kbd, samp, .font-monospace { @include _font-stile(map.get($theme-font-stili, 'mono')); }
