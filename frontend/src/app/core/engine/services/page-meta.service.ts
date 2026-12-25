@@ -42,6 +42,16 @@ export interface PageMetaInput {
     og?: { home: boolean; lang: string; titleFromLoader: boolean };
 }
 
+/** I meta che scrive l'Engine, o che cambiano come il sito si indicizza e si comporta: `info.head` non li può riscrivere. */
+const META_RISERVATI = new RegExp('^(?:robots|\\w*bot(?:-\\w+)?|referrer|viewport|description|theme-color|color-scheme|format-detection'
+    + '|application-name|app-version|(?:apple-)?mobile-web-app-.+|og:(?:title|description|type|url|site_name|locale|updated_time|image)(?::.+)?'
+    + '|twitter:(?:title|description|card|site|image)(?::.+)?)$', 'i');
+
+/** `true` se il meta con questo `name` o `property` è dell'Engine (vedi {@link META_RISERVATI}). */
+export function isReservedMeta(nome: string): boolean {
+    return META_RISERVATI.test(nome.trim());
+}
+
 /** Titolo del tag `<title>` (riusato da og:title/twitter:title/og:image:alt): applica `configSEO.formatBrowserTitle` se dichiarato, altrimenti `"${pageTitle} | ${appName}"`. Funzione pura, testabile senza TestBed. */
 export function resolveBrowserTitle(
     pageTitle: string,
@@ -510,6 +520,7 @@ export class PageMetaService {
         if ('meta' in tag && tag.meta) {
             const { name, property, content } = tag.meta;
             if (typeof content !== 'string' || testo(name) === testo(property)) return null;   // uno e uno solo fra name e property
+            if (isReservedMeta(testo(name) ? name : property!)) return null;
             const meta = this.document.createElement('meta');
             if (testo(name)) meta.setAttribute('name', name); else meta.setAttribute('property', property!);
             meta.setAttribute('content', content);

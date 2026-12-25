@@ -756,7 +756,7 @@ contentLoader: withApi(async ({ lang, query }, api) => {
   } };
 })
 ```
-`head` accetta `link` con `rel` fra `alternate`, `prev`, `next`, `author`, `license`, `me`, `search`, `help` (e `href` `http(s)` o un percorso del sito) e `meta` con `name` o `property`: il resto (uno `stylesheet`, un `http-equiv`) è scartato con un avviso, perché i valori possono arrivare dal backend. I tag spariscono al cambio pagina e una pagina d'errore non li eredita.
+`head` accetta `link` con `rel` fra `alternate`, `prev`, `next`, `author`, `license`, `me`, `search`, `help` (e `href` `http(s)` o un percorso del sito) e `meta` con `name` o `property`: il resto (uno `stylesheet`, un `http-equiv`) è scartato con un avviso, perché i valori possono arrivare dal backend. Scartati anche i meta che scrive già l'Engine o che cambiano come il sito si indicizza: `robots` (e quelli dei singoli bot), `description`, `referrer`, `viewport`, `og:title`, `og:url`, `og:image`, `twitter:card`… Per quelli ci sono i campi loro: `title`, `description`, `noindex`, `ogType`, `ogImage`. I tag spariscono al cambio pagina e una pagina d'errore non li eredita.
 
 `languages` vale per la pagina; perché anche la sitemap elenchi il contenuto solo nelle sue lingue, lo stesso elenco sta sulla voce di `dynamicParams`: `{ slug: a.slug, lastModified: a.modificatoIl, languages: a.lingue }`. Senza, la voce entra in sitemap in tutte le lingue del sito. All'indirizzo di una lingua in cui il contenuto non c'è il `contentLoader` risponde 404 (il backend non trova l'articolo in quella lingua, o `throw new ApiError(404, null)`): l'Engine non lo deduce da `languages`.
 

@@ -33,7 +33,7 @@ La pipe `markdown` ora dà un `id` a ogni titolo, già nell'HTML del server (da 
 
 ### SEO dal `contentLoader`: `canonicalQuery`, `languages`, `head`
 
-Tre campi nuovi di `info`. `canonicalQuery: ['pagina']` tiene quel parametro nel canonical e in `og:url` (prima il canonical toglieva ogni query, e le pagine 2, 3… di un elenco dichiaravano tutte la prima). `languages: ['it']` limita gli `hreflang` alle lingue in cui il contenuto esiste (prima un articolo non tradotto dichiarava una versione inglese che rispondeva 404); lo stesso campo sulla voce di `dynamicParams` (`{ slug, languages: ['it'] }`) fa entrare il contenuto in sitemap solo con quelle lingue. `head` aggiunge tag all'`<head>` della pagina: il feed RSS, `og:audio`, `prev`/`next`; i `rel` ammessi sono un elenco chiuso, perché i valori possono arrivare dal backend. Senza questi campi non cambia niente.
+Tre campi nuovi di `info`. `canonicalQuery: ['pagina']` tiene quel parametro nel canonical e in `og:url` (prima il canonical toglieva ogni query, e le pagine 2, 3… di un elenco dichiaravano tutte la prima). `languages: ['it']` limita gli `hreflang` alle lingue in cui il contenuto esiste (prima un articolo non tradotto dichiarava una versione inglese che rispondeva 404); lo stesso campo sulla voce di `dynamicParams` (`{ slug, languages: ['it'] }`) fa entrare il contenuto in sitemap solo con quelle lingue. `head` aggiunge tag all'`<head>` della pagina: il feed RSS, `og:audio`, `prev`/`next`; i `rel` ammessi sono un elenco chiuso e i meta dell'Engine (`robots`, `og:title`…) non si riscrivono, perché i valori possono arrivare dal backend. Senza questi campi non cambia niente.
 
 ### CSP: moduli verso un altro sito e WebSocket di terzi
 

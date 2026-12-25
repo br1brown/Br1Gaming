@@ -577,13 +577,9 @@ export type ServerRenderEntry = {
     noindex: boolean;
 };
 
-/** Un tag in più nell'`<head>` di una pagina, per ciò che l'Engine non scrive da sé: il feed del blog, l'audio di un episodio,
- *  la pagina precedente e successiva di un elenco.
- *  - `{ link: { rel: 'alternate', type: 'application/rss+xml', href: '/api/feed.xml', title: 'Feed' } }`: `rel` fra `alternate`,
- *    `prev`, `next`, `author`, `license`, `me`, `search`, `help`; `href` un indirizzo `http(s)` o un percorso del sito.
- *  - `{ meta: { property: 'og:audio', content: 'https://…' } }`: `name` o `property`, e `content`.
- *  Un tag con altro (uno `stylesheet`, un `http-equiv`) è scartato con un avviso: i valori possono arrivare dal backend. Titolo,
- *  descrizione, canonical, `og:image` e gli altri tag dell'Engine non si riscrivono da qui. */
+/** Un tag in più nell'`<head>` di una pagina: il feed del blog, l'audio di un episodio, `prev`/`next` di un elenco. I valori possono
+ *  arrivare dal backend, quindi `rel` è un elenco chiuso e i meta dell'Engine (`robots`, `og:title`…) non si riscrivono: un tag non
+ *  ammesso è scartato con un avviso. Elenchi ed esempi: AGENTS.md, «SEO: canonical con la pagina». */
 export type HeadTag =
     | { link: { rel: string; href: string; type?: string; title?: string; hreflang?: string } }
     | { meta: { name?: string; property?: string; content: string } };
