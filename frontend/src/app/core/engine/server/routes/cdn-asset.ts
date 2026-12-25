@@ -138,7 +138,8 @@ export async function cdnAssetHandler(req: Request, res: Response): Promise<void
                     await sharp(source, { autoOrient: true })
                         .timeout(SHARP_TIMEOUT)
                         .resize(finalWidth, null, { withoutEnlargement: true, fastShrinkOnLoad: true })
-                        .toFormat(format, { quality: format === 'avif' ? 55 : 80 })
+                        // effort 2: molto più veloce del 4 di serie, a 1920 px con lo stesso peso.
+                        .toFormat(format, format === 'avif' ? { quality: 55, effort: 2 } : { quality: 80 })
                         .toFile(tmpFile);
                 } catch (err) {
                     // Solo i byte di un blob, e non per un timeout (può essere solo il carico del momento).

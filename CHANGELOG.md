@@ -34,6 +34,12 @@ Finché la foto non era scaricata il riquadro non aveva misura, e chiusura, frec
 
 **Al merge:** chi ridefinisce `backend.blobUrl` in `site.ts` aggiunge `&size=1920` al proprio indirizzo, se l'endpoint lo accetta. Altrimenti niente da fare.
 
+### Copie AVIF: a 1920 px la prima generazione è da 4 a 7 volte più veloce
+
+`/cdn-cgi/asset` codifica in AVIF con `effort: 2` invece del 4 di serie. A 1920 px il peso resta quello, con una differenza di qualità minima; le copie piccole pesano circa il 20% in più. Le copie già in cache restano valide.
+
+**Al merge:** niente da fare.
+
 ### Accessibilità: `a11y-check.sh` prova anche i popup SweetAlert
 
 I dialoghi di `NotificationService` (`success`, `alert`, `confirm`, `choose`, `prompt`) restavano fuori da ogni audit. Ora un pulsante con `aria-haspopup="dialog"` che ne apre uno lo fa provare come una modale: nome, comandi di chiusura, axe, focus visibile che non passa alla pagina dietro, Escape e focus di ritorno. Tutti i dialoghi si provano nei due temi, prima solo in chiaro. I pulsanti dei popup sono alti almeno 44px (erano 38).
