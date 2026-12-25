@@ -3,7 +3,8 @@
 // del progetto (addon.*.json) che nessun file nomina.
 //
 // Le chiavi usate si cercano dove si vedono: `'chiave' | translate` nei template (file .html e
-// `template:` inline) e `translate.translate('chiave')` / `.instant('chiave')` nel TypeScript. Una
+// `template:` inline), `translate.translate('chiave')` / `.instant('chiave')` nel TypeScript, e nel DSL (campi `…Key`,
+// titoli dei gruppi di menu, titolo e descrizione delle pagine). Una
 // chiave composta a runtime non si vede e non si controlla. Commenti ed esempi di codice dentro
 // stringhe con backtick che non sono un `template:` vengono saltati: non sono usi veri.
 //
@@ -56,6 +57,14 @@ const walk = (d) => readdirSync(d, { withFileTypes: true })
 const KEY = String.raw`['"]([A-Za-z][A-Za-z0-9_.]*)['"]`;
 const PIPE = new RegExp(KEY + String.raw`\s*\|\s*translate\b`, 'g');
 const CALL = new RegExp(String.raw`\b(?:translate|instant)\(\s*` + KEY, 'g');
+// Le chiavi del DSL, che nessuno passa a translate() a mano: le traduce l'Engine. Senza, il controllo direbbe OK e il sito
+// mostrerebbe la chiave nuda in un menu, in un titolo o nella Cookie Policy. I campi `…Key` di un oggetto (CONSENT_MAP,
+// `legal.extra`, azioni) o di un tag (`titleKey="…"`), il titolo di un gruppo di menu, e titolo e descrizione di una pagina
+// nei file di area (`*.pages.ts`).
+const CAMPI = String.raw`(?:titleKey|descriptionKey|descKey|labelKey|defaultLabelKey|durationKey)`;
+const CAMPO = new RegExp(String.raw`\b` + CAMPI + String.raw`\s*[:=]\s*` + KEY, 'g');
+const GRUPPO = new RegExp(String.raw`\.addGroup\(\s*` + KEY, 'g');
+const PAGINA = new RegExp(String.raw`\b(?:title|description)\s*:\s*` + KEY, 'g');
 
 /** Toglie i commenti e i backtick che non sono un `template:` (esempi di codice in stringa). */
 function codice(ts) {
@@ -87,7 +96,8 @@ for (const f of walk(appDir)) {
     if (!/\.(html|ts)$/.test(f) || f.endsWith('.spec.ts')) continue;
     let s = readFileSync(f, 'utf8');
     s = f.endsWith('.html') ? s.replace(/<!--[\s\S]*?-->/g, '') : codice(s);
-    for (const re of f.endsWith('.html') ? [PIPE] : [PIPE, CALL]) {
+    const regole = f.endsWith('.html') ? [PIPE, CAMPO] : [PIPE, CALL, CAMPO, GRUPPO, ...(f.endsWith('.pages.ts') ? [PAGINA] : [])];
+    for (const re of regole) {
         for (const m of s.matchAll(re)) {
             if (note.has(m[1])) continue;
             const r = relative(appDir, f);

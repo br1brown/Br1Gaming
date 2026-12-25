@@ -13,7 +13,7 @@
 #
 # Exit code:
 #   0  Stesse coppie dai due lati (o un progetto senza uno dei due file: niente da confrontare)
-#   1  Un ruolo manca da un lato, o ha un valore diverso
+#   1  Un ruolo manca da un lato, ha un valore diverso, o un requiresRole scritto a mano non è un valore di Ruoli
 #   2  Node.js non disponibile — test saltato
 # =============================================================================
 
@@ -59,6 +59,21 @@ for (const nome of new Set([...backend.keys(), ...frontend.keys()])) {
     diversi++;
     console.error('    Ruoli.' + nome + ': backend ' + (b === undefined ? 'assente' : JSON.stringify(b)) + ', frontend ' + (f === undefined ? 'assente' : JSON.stringify(f)));
 }
+
+// Un ruolo scritto a mano nel frontend (\`requiresRole: 'Admin'\`, anche in un elenco) che non è un valore di Ruoli: compila,
+// e a runtime la pagina o la voce di menu risponde 403 a tutti. Vale per le stringhe scritte lì; \`Ruoli.Admin\` è già giusto.
+const valori = new Set(frontend.values());
+const app = process.env.ROOT + '/frontend/src/app';
+const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name]);
+for (const file of fs.existsSync(app) ? walk(app).filter(f => f.endsWith('.ts') && !f.includes('/core/engine/')) : []) {
+    for (const m of fs.readFileSync(file, 'utf8').matchAll(/\brequiresRole\s*:\s*(\[[^\]]*\]|['\"][^'\"]*['\"])/g)) {
+        for (const r of m[1].matchAll(/['\"]([^'\"]*)['\"]/g)) {
+            if (valori.has(r[1])) continue;
+            diversi++;
+            console.error('    requiresRole ' + JSON.stringify(r[1]) + ' in ' + file.slice(app.length + 1) + ': non è un valore di Ruoli (' + [...valori].join(', ') + ')');
+        }
+    }
+}
 if (!diversi) console.log('  ' + backend.size + ' ruoli, uguali dai due lati');
 process.exit(diversi ? 1 : 0);
 " 2>&1 | tee "$RUOLI_LOG"
@@ -72,7 +87,7 @@ if [[ $code -eq 0 ]]; then
     exit 0
 fi
 
-fail "Ruoli diversi fra backend/Models/Ruoli.cs e frontend/src/app/core/dto/session.dto.ts"
+fail "Ruoli non allineati: backend/Models/Ruoli.cs, frontend/src/app/core/dto/session.dto.ts o un requiresRole scritto a mano"
 gh_summary_append "### 🔑 Ruoli backend / frontend
 ❌ Nomi o valori diversi fra i due lati
 
