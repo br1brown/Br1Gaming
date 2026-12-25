@@ -739,7 +739,7 @@ Ogni campo è facoltativo; il default è quello che vale senza design system. Og
 | :--- | :--- | :--- | :--- |
 | `tono.sito` | `'auto'` / `'light'` / `'dark'` / `'scelta'` | `'auto'`: segue l'OS | Il tono del sito: quello dell'OS, uno fisso, o scelto da chi legge (§«Tono») |
 | `tono.pannello` | `'light'` / `'dark'` / `'auto'` | `'light'`; `'auto'` con un tono fisso | Tono del pannello contenuti; `'auto'` = quello del sito |
-| `colori.tinta` | `'neutra'` / `'tenue'` / `'piena'` | `'neutra'` | Quanto le superfici prendono il colore del brand (§«Colori») |
+| `colori.tinta` | `'neutra'` / `'tenue'` / `'piena'`, o `{ chiaro, scuro }` | `'neutra'` | Quanto le superfici prendono il colore del brand (§«Colori») |
 | `colori.brand` | hex | `'#0d6efd'` (il blu di Bootstrap) | Il colore del brand: da qui nascono superfici, link, testo attenuato e il primary (salvo `colori.palette.primary`); tale e quale è il colore d'identità di QR, icone dell'app e `theme_color` del manifest, e il fondo dell'og:image con `og.fondo: 'brand'` |
 | `colori.sfondo` | hex | assente: dal brand | Tinta di sfondi e testo al posto del brand, contrasto garantito |
 | `colori.testo` | hex | assente: calcolato | Colore esatto di testo e titoli, senza correzione: il build avvisa sotto 4.5:1 |
@@ -814,7 +814,7 @@ Gli overlay CDK (menu contestuale, dropdown montati in `.cdk-overlay-container`)
 
 Il gruppo `colori` ha sei campi: `brand`, `tinta`, `sfondo`, `campioni`, `palette` e `testo`.
 
-**`colori.tinta`** decide quanto le superfici (sfondo, card, hover, muted, tertiary) si avvicinano al colore del brand: `'neutra'` (default) quasi bianco o quasi nero appena tinto, `'tenue'` a metà strada, `'piena'` la lucentezza del brand. Se il contenuto stia su un pannello o sulla superficie lo decide invece **`elevazione.pannello`**: è come il contenuto è disegnato sulla pagina, non un colore.
+**`colori.tinta`** decide quanto le superfici (sfondo, card, hover, muted, tertiary) si avvicinano al colore del brand: `'neutra'` (default) quasi bianco o quasi nero appena tinto, `'tenue'` a metà strada, `'piena'` la lucentezza del brand. Se il contenuto stia su un pannello o sulla superficie lo decide invece **`elevazione.pannello`**: è come il contenuto è disegnato sulla pagina, non un colore. Un brand scuro spesso regge la tinta in un tono solo (un bel fondo blu notte nel tono scuro, un grigio-azzurro carico in quello chiaro): lì la tinta si dà per tono, `tinta: { chiaro: 'neutra', scuro: 'tenue' }`, sempre con entrambi i toni, come `palette.primary`. La navbar segue la tinta del suo tono.
 
 | | `elevazione.pannello: 'foglio'` (default) | `elevazione.pannello: 'superficie'` |
 | :--- | :--- | :--- |
@@ -1327,7 +1327,7 @@ site.aspetto.tono.sito;             // 'auto' | 'light' | 'dark' | 'scelta'
 site.aspetto.tono.visibili;         // i toni che il sito mostra da sé (da tono.sito e dal tono del foglio): quelli che il build controlla
 site.aspetto.transizioni;           // tutto tranne movimento 'fermo'
 site.aspetto.pulsazione;            // 'assente' | 'lieve' | 'marcata' (da movimento)
-site.aspetto.colori.vividezza;      // 0 | 0.5 | 1 (da colori.tinta)
+site.aspetto.colori.vividezza;      // 0 | 0.5 | 1 (da colori.tinta), o { light, dark } con una tinta per tono
 // fuori da aspetto
 site.appName; site.version;
 site.colorTema;                     // deprecato: alias di site.aspetto.colori.brand, usa quello

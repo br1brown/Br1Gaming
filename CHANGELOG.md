@@ -11,6 +11,14 @@ Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspetta
 
 **Al merge:** niente da fare. Un `INotificationGroupResolver` o un `INotificationStream` del progetto compilano come prima (i metodi nuovi hanno un'implementazione di serie). Chi ha una terza lingua aggiunge al suo `basic.<lingua>.json` `fieldErrorCodiceFiscale`, `fieldErrorPartitaIva`, `fieldErrorIban`, `fieldErrorDate`, `fieldErrorDateMin`, `fieldErrorDateMax`, `lightboxPrecedente`, `lightboxSuccessiva`, `lightboxPosizione`. Un IBAN salvato con le cifre di controllo sbagliate non genera più il QR.
 
+### Design system: tinta per tono, frecce e interruttori nel tono giusto
+
+`colori.tinta` accetta anche `{ chiaro, scuro }`: un brand scuro che in `'tenue'` dà un buon fondo scuro ma un fondo chiaro troppo carico tiene la tinta in un tono solo (`tinta: { chiaro: 'neutra', scuro: 'tenue' }`). Prima la tinta era una per i due toni, e l'unica via era rinunciarvi in entrambi. Un valore solo vale come prima, senza differenze nel tema compilato.
+
+In un blocco col suo `data-bs-theme` dentro una pagina dell'altro tono (anche il pannello contenuti chiaro di serie, col dispositivo in scuro) la freccia di `.form-select`, il pallino dello switch spento e le frecce di `.accordion-button` restavano quelli della pagina: chiari su chiaro. Bootstrap li sceglie con `[data-bs-theme=dark] .form-select`, che prende anche i blocchi chiari annidati. Ora sono immagini del tono, come già spunte, radio e switch acceso, e vince il tono più vicino all'elemento. Fuori dagli annidamenti il CSS dà gli stessi colori di prima.
+
+**Al merge:** niente da fare. Chi legge `aspetto.colori.vividezza` in codice suo: con una tinta per tono è `{ light, dark }` e non un numero.
+
 
 
 

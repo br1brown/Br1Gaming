@@ -473,7 +473,14 @@ code {
     @return escape-svg(url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' #{$svg}</svg>"));
 }
 
-@mixin tone-form-images($t) {
+// `$bootstrap`: le immagini che Bootstrap sceglie col modo (freccia della select, pallino dello switch spento, frecce
+// dell'accordion), già calcolate sopra per questo tono. Bootstrap le assegna con `[data-bs-theme=dark] .form-select`, che
+// prende anche un blocco chiaro dentro una pagina scura (il pannello contenuti chiaro di serie col dispositivo in scuro):
+// freccia chiara su campo chiaro. Come custom property del tono, le eredita l'elemento dal `data-bs-theme` più vicino.
+@mixin tone-form-images($t, $bootstrap) {
+    @each $nome, $immagine in $bootstrap {
+        --tone-#{$nome}: #{escape-svg($immagine)};
+    }
     $on-primary: color-contrast(lib.required($t, 'primary'));
     $focus: lib.required($t, 'link');
     --tone-form-check-checked-bg-image: #{_svg("viewBox='0 0 20 20'><path fill='none' stroke='#{$on-primary}' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/>")};
@@ -556,7 +563,9 @@ code {
     color-scheme: #{$_polarity-lt};
     @include engine-tone-tokens($_lt);
     @include tone-browser-ui;
-    @include tone-form-images($_lt);
+    @include tone-form-images($_lt, (
+        'form-select-bg-img': $form-select-indicator, 'form-switch-bg': $form-switch-bg-image,
+        'accordion-btn-icon': $accordion-button-icon, 'accordion-btn-active-icon': $accordion-button-active-icon));
     @each $chiave, $toni in $theme-smoke {
         --tone-smoke-#{$chiave}: #{map.get($toni, 'light')};
     }
@@ -571,13 +580,25 @@ code {
     color-scheme: #{$_polarity-dk};
     @include engine-tone-tokens($_dk);
     @include tone-browser-ui;
-    @include tone-form-images($_dk);
+    @include tone-form-images($_dk, (
+        'form-select-bg-img': $form-select-indicator-dark, 'form-switch-bg': $form-switch-bg-image-dark,
+        'accordion-btn-icon': $accordion-button-icon-dark, 'accordion-btn-active-icon': $accordion-button-active-icon-dark));
     @each $chiave, $toni in $theme-smoke {
         --tone-smoke-#{$chiave}: #{map.get($toni, 'dark')};
     }
     @each $name, $tones in $_tone-colors {
         @include tone-color-vars($name, list.nth(lib.required($tones, 'dark'), 1), list.nth(lib.required($tones, 'dark'), 2));
     }
+}
+
+// Stessa specificità delle regole `[data-bs-theme=dark] …` di Bootstrap (color-mode), e dopo di loro (`:root` al posto
+// dell'attributo: vale anche senza `data-bs-theme` sulla pagina): vince il tono più vicino all'elemento, non il primo
+// antenato scuro. Vale per ogni annidamento, nei due versi.
+:root .form-select { --#{$prefix}form-select-bg-img: var(--tone-form-select-bg-img); }
+:root .form-switch .form-check-input:not(:checked):not(:focus) { --#{$prefix}form-switch-bg: var(--tone-form-switch-bg); }
+:root .accordion-button::after {
+    --#{$prefix}accordion-btn-icon: var(--tone-accordion-btn-icon);
+    --#{$prefix}accordion-btn-active-icon: var(--tone-accordion-btn-active-icon);
 }
 
 // Il velo (`.velo-sfondo`) dove c'è uno smoke: lo smoke scrive la sua chiave in `data-smoke` su `<html>` (`chiaveVelo`), e

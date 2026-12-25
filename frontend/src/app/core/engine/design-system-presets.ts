@@ -331,6 +331,15 @@ export type Palette = { primary?: string | ColorePerTono }
  *  bianco appena tinto, `'tenue'` a metà strada, `'piena'` la lucentezza del brand. Default (assente) `'neutra'`. */
 export type Tinta = 'neutra' | 'tenue' | 'piena';
 
+/** Una tinta diversa per tono: un brand scuro che in `'tenue'` dà un bel fondo scuro ma un fondo chiaro troppo carico
+ *  (`{ chiaro: 'neutra', scuro: 'tenue' }`). Entrambi i toni, come `palette.primary`. */
+export interface TintaPerTono { chiaro: Tinta; scuro: Tinta }
+
+/** La tinta di un tono, da un valore unico o per tono. */
+export function tintaDi(tinta: Tinta | TintaPerTono, tono: 'light' | 'dark'): Tinta {
+    return typeof tinta === 'string' ? tinta : tono === 'light' ? tinta.chiaro : tinta.scuro;
+}
+
 /** Come il contenuto sta sulla pagina: `'foglio'` su un pannello, un foglio sopra la superficie della pagina;
  *  `'superficie'` direttamente sulla superficie, su ogni pagina e qualunque ruolo. Default (assente) `'foglio'`. */
 export type Pannello = 'foglio' | 'superficie';
@@ -397,8 +406,9 @@ export interface DesignSystemPreset {
          *  `'#0d6efd'`, il blu di serie di Bootstrap. Con un campionario dev'esserne parte (`brand: c.bordeaux`). */
         brand?: string;
         /** Quanto le superfici prendono il colore del brand. Default `'neutra'`. Con `'piena'` di solito il contenuto sta
-         *  sulla superficie (`elevazione.pannello: 'superficie'`): un foglio di qualunque tono sopra copre la tinta. */
-        tinta?: Tinta;
+         *  sulla superficie (`elevazione.pannello: 'superficie'`): un foglio di qualunque tono sopra copre la tinta.
+         *  Un valore per i due toni, o `{ chiaro: 'neutra', scuro: 'tenue' }` quando il brand regge la tinta in un tono solo. */
+        tinta?: Tinta | TintaPerTono;
         /** Il campionario dei colori del brand (da `campionario()`): nomi camelCase, valori hex. Da solo non
          *  genera classi, solo le variabili `--campione<Nome>` per lo SCSS di progetto; gli altri campi colore
          *  lo usano per riferimento (`testo: c.sabbia`). Estendendo un design system si fonde con quello della base. */
@@ -734,6 +744,25 @@ type RegolaCampo = readonly string[] | 'boolean' | 'function' | 'a parte' | { re
 const GRUPPI = ['tono', 'colori', 'elevazione', 'impaginazione', 'bottoni', 'link', 'navbar', 'footer', 'social', 'breadcrumb', 'fab', 'font', 'og'] as const;
 type Gruppo = typeof GRUPPI[number];
 
+const TINTE = valoriDi<Tinta>({ neutra: 1, tenue: 1, piena: 1 });
+
+/** `colori.tinta`: una delle tre, o `{ chiaro, scuro }` con entrambi i toni. */
+function checkTinta(name: string, value: unknown): void {
+    if (value === undefined) return;
+    const ammessi = TINTE.map(v => `'${v}'`).join(', ');
+    if (typeof value === 'string') {
+        if (!TINTE.includes(value)) throw new Error(`[DesignSystem] "${name}".colori.tinta=${JSON.stringify(value)} non valido: valori ammessi ${ammessi}, o { chiaro, scuro }.`);
+        return;
+    }
+    if (!isPlainObject(value)) throw new Error(`[DesignSystem] "${name}".colori.tinta=${JSON.stringify(value)}: atteso ${ammessi} o { chiaro: …, scuro: … }.`);
+    checkCampiNoti(name, 'colori.tinta.', value, ['chiaro', 'scuro']);
+    for (const tono of ['chiaro', 'scuro'] as const) {
+        if (typeof value[tono] !== 'string' || !TINTE.includes(value[tono])) {
+            throw new Error(`[DesignSystem] "${name}".colori.tinta.${tono}=${JSON.stringify(value[tono])} non valido: la forma per tono vuole entrambi, ognuno fra ${ammessi}.`);
+        }
+    }
+}
+
 /** Campi di ogni gruppo e loro regola: i tipi obbligano a elencarli tutti, e solo quelli. */
 const REGOLE_GRUPPI: { [G in Gruppo]: Record<keyof NonNullable<DesignSystemPreset[G]>, RegolaCampo> } = {
     tono: {
@@ -741,7 +770,7 @@ const REGOLE_GRUPPI: { [G in Gruppo]: Record<keyof NonNullable<DesignSystemPrese
         pannello: valoriDi<'light' | 'dark' | 'auto'>({ light: 1, dark: 1, auto: 1 }),
     },
     colori: {
-        tinta: valoriDi<Tinta>({ neutra: 1, tenue: 1, piena: 1 }),
+        tinta: 'a parte',
         brand: 'a parte',
         campioni: 'a parte',
         sfondo: 'a parte',
@@ -929,6 +958,7 @@ export function validateDesignSystemPreset(name: string, preset: DesignSystemPre
     for (const campo of ['brand', 'sfondo', 'testo'] as const) {
         if (colori[campo] != null) checkHex(name, `colori.${campo}`, colori[campo], ', es. "#131e55" — niente canale alpha');
     }
+    checkTinta(name, colori.tinta);
     checkPalette(name, colori.palette);
     checkCampioni(name, colori.campioni);
     checkColoriDalCampionario(name, preset);
@@ -1272,15 +1302,15 @@ export interface Aspetto {
      *  Decide solo i controlli di build (contrasto, palette degenere, ripieghi): il CSS porta sempre i due toni. */
     tono: { sito: TonoSito; pannello: 'light' | 'dark' | 'auto'; visibili: readonly ('light' | 'dark')[] };
     colori: {
-        tinta: Tinta;
+        tinta: Tinta | TintaPerTono;
         brand: string;
         campioni: Readonly<Record<string, Hex>>;
         sfondo?: string;
         testo?: string;
         palette: Palette;
         social: IconeSocial;
-        /** Quanto le superfici prendono la lucentezza del brand (0-1), da `tinta`. */
-        vividezza: number;
+        /** Quanto le superfici prendono la lucentezza del brand (0-1), da `tinta`: un numero, o uno per tono con `tinta: { chiaro, scuro }`. */
+        vividezza: number | { light: number; dark: number };
     };
     /** C'è il pannello contenuti: `elevazione.pannello` è `'foglio'`. */
     pannello: boolean;
@@ -1352,7 +1382,7 @@ export function risolviAspetto(p: DesignSystemPreset): Aspetto {
     const movimento = p.movimento ?? 'svelto';
     return {
         tono: { sito, pannello: tonoPannello, visibili: toniVisibili },
-        colori: { brand: p.colori?.brand ?? BRAND_DEFAULT, tinta, campioni: { ...p.colori?.campioni }, sfondo: p.colori?.sfondo, testo: p.colori?.testo, palette: { ...p.colori?.palette }, social: p.colori?.social ?? 'marchio', vividezza: VIVIDEZZA[tinta] },
+        colori: { brand: p.colori?.brand ?? BRAND_DEFAULT, tinta, campioni: { ...p.colori?.campioni }, sfondo: p.colori?.sfondo, testo: p.colori?.testo, palette: { ...p.colori?.palette }, social: p.colori?.social ?? 'marchio', vividezza: typeof tinta === 'string' ? VIVIDEZZA[tinta] : { light: VIVIDEZZA[tinta.chiaro], dark: VIVIDEZZA[tinta.scuro] } },
         pannello: pannello === 'foglio',
         movimento,
         transizioni: movimento !== 'fermo',
@@ -1407,7 +1437,7 @@ export function risolviAspetto(p: DesignSystemPreset): Aspetto {
 
 /** Campi che una patch sostituisce interi anche quando sono oggetti: un font (`CustomFontDef`) e un colore per tono
  *  (`{ chiaro, scuro }`) non si fondono campo per campo con quelli della base. `*` = ogni chiave a quel livello. */
-const FOGLIE_DEL_MERGE = new Set(['font.principale', 'font.mono', 'font.titoli', 'font.aggiuntivi.*', 'colori.palette.*']);
+const FOGLIE_DEL_MERGE = new Set(['font.principale', 'font.mono', 'font.titoli', 'font.aggiuntivi.*', 'colori.palette.*', 'colori.tinta']);
 
 function fogliaDelMerge(percorso: string): boolean {
     return FOGLIE_DEL_MERGE.has(percorso) || FOGLIE_DEL_MERGE.has(percorso.replace(/\.[^.]+$/, '.*'));

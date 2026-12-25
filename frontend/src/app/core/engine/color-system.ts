@@ -141,7 +141,7 @@ export interface PaletteOverrides {
     /** `link.sottolineatura: 'passaggio'`: cerca per ogni tono un link distinguibile dal testo senza sottolineatura. */
     linkSenzaSottolineatura?: boolean;
     /** Quanto le superfici si avvicinano alla lucentezza (L, OKLCH) del colore di riferimento invece di restare neutre: 0 (default) = near-black/white appena tinto, 1 = sfondo visibilmente quel colore, interpolato in mezzo. Testo, titoli e bordi sono ricercati contro le superfici reali risultanti. */
-    vividezza?: number;
+    vividezza?: number | { light: number; dark: number };
 }
 
 /** Gli override di un design system risolto (default: quello attivo in site.ts), unica fonte per
@@ -275,26 +275,31 @@ function calcolaPalette(colorTema: string, overrides: PaletteOverrides | undefin
     // I tetti di chroma delle superfici sono tarati sul brand: una tinta scelta apposta (override) li
     // moltiplica ×16, altrimenti resterebbe invisibile; con la sola vividness il boost cresce con lei.
     const OVERRIDE_CHROMA_BOOST = 16;
-    const vividness = Math.max(0, Math.min(1, overrides?.vividezza ?? 0));
-    const bgBoost = overrides?.background
+    // Una per tono: un brand scuro può reggere la tinta nel tono scuro e non in quello chiaro (`tinta: { chiaro, scuro }`).
+    const vividezza = overrides?.vividezza ?? 0;
+    const vividnessOf = (tone: 'light' | 'dark'): number =>
+        Math.max(0, Math.min(1, typeof vividezza === 'number' ? vividezza : vividezza[tone]));
+    const bgBoostOf = (tone: 'light' | 'dark'): number => overrides?.background
         ? OVERRIDE_CHROMA_BOOST
-        : 1 + (OVERRIDE_CHROMA_BOOST - 1) * vividness;
+        : 1 + (OVERRIDE_CHROMA_BOOST - 1) * vividnessOf(tone);
     const [L_bg] = hexToOklch(overrides?.background ?? colorTema);
     // `L_t` (sempre il brand, mai `background`) alza solo la lucentezza della navbar, mai la
     // chroma (il tetto di colorNavBg* non è tarato per il boost x16, saturerebbe troppo).
     const [L_t] = hexToOklch(colorTema);
-    const liftBg = (defaultL: number): number => defaultL + (L_bg - defaultL) * vividness;
-    const liftNav = (defaultL: number): number => defaultL + (L_t - defaultL) * vividness;
+    const liftBg = (defaultL: number, tone: 'light' | 'dark'): number => defaultL + (L_bg - defaultL) * vividnessOf(tone);
+    const liftNav = (defaultL: number, tone: 'light' | 'dark'): number => defaultL + (L_t - defaultL) * vividnessOf(tone);
 
     // Le cinque superfici di contenuto di un tono (base, card, hover, muted, tertiary) per un dato
     // fattore di separazione. La base è l'ANCORA: lo scarto da se stessa è sempre 0. Tutti i primi
     // piani (testo, titoli, link, bordo...) sono poi tarati contro queste superfici reali.
     const surfacesAt = (tone: 'light' | 'dark', factor: number): string[] => {
+        const bgBoost = bgBoostOf(tone);
+        const vividness = vividnessOf(tone);
         // Per card, hover, muted, tertiary: [L a vividness 0, quota della chroma di sfondo, tetto].
         const [anchor, baseHex, steps]: [number, string, [number, number, number][]] = tone === 'light'
-            ? [0.970, computeBaseLt(C_bg, H_bg, bgBoost, liftBg(0.970)),
+            ? [0.970, computeBaseLt(C_bg, H_bg, bgBoost, liftBg(0.970, tone)),
                 [[0.985, 0.02, 0.003], [0.950, 0.04, 0.006], [0.942, 0.08, 0.011], [0.967, 0.05, 0.007]]]
-            : [0.140, computeBaseDk(C_bg, H_bg, bgBoost, liftBg(0.140)),
+            : [0.140, computeBaseDk(C_bg, H_bg, bgBoost, liftBg(0.140, tone)),
                 [[0.180, 0.12, 0.014], [0.220, 0.10, 0.012], [0.295, 0.18, 0.022], [0.248, 0.20, 0.025]]];
         // Con la vividness le superfici convergono sulla lucentezza della base: si staccano per luce,
         // verso il lato opposto al testo, e mai più sature della base (sembrerebbero un errore).
@@ -311,7 +316,7 @@ function calcolaPalette(colorTema: string, overrides: PaletteOverrides | undefin
             const C = Math.min(C_bg * ratio, cap) * bgBoost;
             return vividness > 0
                 ? byLight(L_base + away * Math.abs(defaultL - anchor) * factor, C)
-                : oklchToHex(liftBg(anchor + (defaultL - anchor) * factor), C, H_bg);
+                : oklchToHex(liftBg(anchor + (defaultL - anchor) * factor, tone), C, H_bg);
         })];
     };
     // Con vividness e separazione alte le superfici possono stare a cavallo della luminanza media:
@@ -395,11 +400,11 @@ function calcolaPalette(colorTema: string, overrides: PaletteOverrides | undefin
     // sempre ≥4.58:1 (AA); sotto TARGET_TEXT resta bianco (nessun colore fa meglio) e in dev lo segnala.
     // Brand chiaro/acceso: pieno sarebbe aggressivo, si usa un pastello con testo scuro tintato.
     const navBrandPieno = getReadableTextColor(colorTema) === '#ffffff';
-    const colorNavBgLt = navBrandPieno ? colorTema : oklchToHex(liftNav(0.965), Math.min(C_t * 0.20, 0.020), H_t);
+    const colorNavBgLt = navBrandPieno ? colorTema : oklchToHex(liftNav(0.965, 'light'), Math.min(C_t * 0.20, 0.020), H_t);
     // In dark mode, we always want a very dark background to respect the dark theme,
     // but elegantly tinted with the brand color. `liftNav`: la navbar resta legata al brand
     // (mai a `background`), quindi il target del lift è sempre colorTema, non C_bg/H_bg.
-    const colorNavBgDk = oklchToHex(liftNav(0.150), Math.min(C_t * 0.25, 0.030), H_t);
+    const colorNavBgDk = oklchToHex(liftNav(0.150, 'dark'), Math.min(C_t * 0.25, 0.030), H_t);
     // Prima dei testi della navbar: il ripiego di un testo si zittisce solo se il suo fondo è già fra i muti.
     if (nascosto) contesto.fondiMuti = new Set([...contesto.fondiMuti, nascosto === 'light' ? colorNavBgLt : colorNavBgDk]);
     const colorNavTextLt = navBrandPieno
@@ -429,8 +434,8 @@ function calcolaPalette(colorTema: string, overrides: PaletteOverrides | undefin
     const colorHeadingDk = testo ?? colorEmphasisDk;
     // Bordo neutro Lt L=0.570 / Dk L=0.600, portato da liftBg come le superfici: a vividness 0 ≥3:1
     // sulla superficie peggiore (≈3.75 e ≈3.47:1); dove non regge 3:1 su tutte si sposta in L.
-    const colorSurfaceBorderLt = findContrastOnSurfaces(0, 0, surfacesLt, MIN_UI_CONTRAST, liftBg(0.570), -0.01);
-    const colorSurfaceBorderDk = findContrastOnSurfaces(0, 0, surfacesDk, MIN_UI_CONTRAST, liftBg(0.600), +0.01);
+    const colorSurfaceBorderLt = findContrastOnSurfaces(0, 0, surfacesLt, MIN_UI_CONTRAST, liftBg(0.570, 'light'), -0.01);
+    const colorSurfaceBorderDk = findContrastOnSurfaces(0, 0, surfacesDk, MIN_UI_CONTRAST, liftBg(0.600, 'dark'), +0.01);
     // Link, testo secondario, primary come testo, secondario derivato: tarati prima sulla sola
     // superficie muted, che a vividness 0 è la più estrema. Con la vividness l'ordine fra superfici
     // non è più quello: restano identici se reggono già su tutte, altrimenti si spostano in L.

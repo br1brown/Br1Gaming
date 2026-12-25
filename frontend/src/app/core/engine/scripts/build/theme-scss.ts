@@ -2,7 +2,7 @@ import { resolveNavColors, superficiDi, type PaletteTokens, type Tono } from '..
 import { prefersDarkText } from '../../utils/color';
 import {
     ANGOLI_TIERS, BREADCRUMB_SEPARATORE, CONTENT_WIDTH_OFFSET_LG, CONTENT_WIDTH_SHELL_MAX, DENSITA_TIERS, FOOTER_COLONNA_MIN_REM, FOOTER_SPAZIO_REM, MOVIMENTO_DURATA, OMBRA_TIERS, PULSAZIONE_TIERS,
-    RUOLI_FONT, toKebabCaseLabel, toPascalCaseLabel, type Tinta,
+    RUOLI_FONT, tintaDi, toKebabCaseLabel, toPascalCaseLabel, type Tinta, type TintaPerTono,
 } from '../../design-system-presets';
 import type { SiteConfig } from '../../siteBuilder';
 import { EMOJI_WEB_FAMILIES } from '../../font-system';
@@ -13,11 +13,13 @@ type ThemeScssConfig = Pick<SiteConfig, 'aspetto' | 'fonts'>;
 /** Motivo per cui la palette non è utilizzabile, o `null`: in uno dei toni che il sito mostra (`toni`) le cinque superfici
  *  sono collassate su un colore solo (nessun testo le distinguerebbe) — il build si ferma qui invece di compilare un sito
  *  monocromo con avvisi a raffica. Un tono che il sito non mostra mai non conta. */
-export function paletteDegenerata(p: PaletteTokens, colorTema: string, tinta: Tinta, toni: readonly Tono[]): string | null {
+export function paletteDegenerata(p: PaletteTokens, colorTema: string, tinta: Tinta | TintaPerTono, toni: readonly Tono[]): string | null {
     for (const tone of toni) {
         const set = new Set(superficiDi(p, tone));
         if (set.size > 1) continue;
-        const rimedioTinta = tinta === 'neutra' ? '' : `, o \`colori.tinta: 'neutra'\` (ora è '${tinta}')`;
+        const diTono = tintaDi(tinta, tone);
+        const campo = typeof tinta === 'string' ? 'colori.tinta' : `colori.tinta.${tone === 'light' ? 'chiaro' : 'scuro'}`;
+        const rimedioTinta = diTono === 'neutra' ? '' : `, o \`${campo}: 'neutra'\` (ora è '${diTono}')`;
         return `Tono ${tone === 'light' ? 'chiaro' : 'scuro'}: le cinque superfici coincidono (${[...set][0]}). Con il brand (colori.brand) ${colorTema} ` +
             'e queste superfici del design system nessun testo resta leggibile e la palette degenera in un colore solo: ' +
             `scegli un brand più chiaro o più scuro, un altro \`colori.sfondo\`${rimedioTinta}.`;
