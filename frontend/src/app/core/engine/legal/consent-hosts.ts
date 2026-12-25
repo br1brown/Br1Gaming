@@ -10,12 +10,12 @@ import { fornitoreEmbedDiHost } from './embed-consent';
 
 type ConsentMapLike = Readonly<Record<string, ConsentEntry>>;
 
-/** `https://host` o `https://*.dominio`: un nome host con almeno un punto, senza porta, percorso, query né maiuscole. */
-const SORGENTE = /^https:\/\/(\*\.)?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
+/** `https://host` o `https://*.dominio` (`wss://` per un WebSocket): un nome host con almeno un punto, senza porta, percorso, query né maiuscole. */
+const SORGENTE = /^(?:https|wss):\/\/(\*\.)?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
 /** I campi che hanno senso solo con un'archiviazione: su una voce `storage: 'none'` sono un errore. */
 const SOLO_ARCHIVIAZIONE = ['valueType', 'match', 'rawName', 'durationKey'] as const;
 
-const hostDi = (sorgente: string): string => sorgente.slice('https://'.length);
+const hostDi = (sorgente: string): string => sorgente.slice(sorgente.indexOf('://') + 3);
 const baseDi = (category: ConsentCategory): BaseTerzo => category === ConsentCategory.Technical ? 'legittimo-interesse' : 'consenso';
 
 /** Le direttive e gli host dichiarati da una voce (solo quelli ben formati). */
@@ -48,8 +48,10 @@ export function consentMapErrors(map: ConsentMapLike): string[] {
                     continue;
                 }
                 for (const s of sorgenti) {
-                    if (typeof s === 'string' && SORGENTE.test(s)) hosts.push(hostDi(s));
-                    else errori.push(`${where}.csp["${direttiva}"]: "${String(s)}" non valida. Solo "https://host" o "https://*.dominio", ` +
+                    if (typeof s === 'string' && s.startsWith('wss://') && direttiva !== 'connect-src') {
+                        errori.push(`${where}.csp["${direttiva}"]: "${s}" è un WebSocket, e va in "connect-src".`);
+                    } else if (typeof s === 'string' && SORGENTE.test(s)) hosts.push(hostDi(s));
+                    else errori.push(`${where}.csp["${direttiva}"]: "${String(s)}" non valida. Solo "https://host" o "https://*.dominio" (in connect-src anche "wss://host"), ` +
                         'in minuscolo, senza porta né percorso: niente parole chiave (\'self\', \'unsafe-inline\'…), schemi nudi (https:) o "*".');
                 }
             }

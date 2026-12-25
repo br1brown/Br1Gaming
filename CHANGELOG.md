@@ -2,6 +2,12 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### CSP: moduli verso un altro sito e WebSocket di terzi
+
+Una voce di `CONSENT_MAP` può dichiarare `csp: { 'form-action': ['https://pay.esempio.it'] }` e, in `connect-src`, una sorgente `wss://host`. Prima la CSP restava `form-action 'self'` senza modo di estenderla dal progetto (il messaggio dell'override rimandava a `CONSENT_MAP`, che rifiutava la direttiva): un modulo inviato alla pagina di un gateway di pagamento, una donazione o un accesso con SPID erano bloccati. Lo stesso per il WebSocket di una chat o di un servizio realtime, che `https://` non copre. Nella Privacy l'host compare con l'uso «invio di moduli» (`terziUso_moduli`).
+
+**Al merge:** niente da fare. Chi ha una terza lingua aggiunge `terziUso_moduli` al suo `basic.<lingua>.json`.
+
 ### Correzioni da una revisione dell'intero template
 
 - **`setup.mjs`, cerimonia:** falliva il proprio controllo i18n («NIENTE commit») e lasciava l'albero a metà, perché l'elenco delle chiavi da tenere negli `addon` era rimasto indietro rispetto alla pagina `che-faccio`. Ora tiene anche ogni chiave che quella pagina nomina.

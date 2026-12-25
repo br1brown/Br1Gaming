@@ -36,11 +36,14 @@ export type StorageMedium = 'cookie' | 'local' | 'session' | 'serviceWorker' | '
 export const CONSENT_CSP_DIRECTIVES = {
     'script-src': 'script', 'script-src-elem': 'script', 'style-src': 'stili', 'style-src-elem': 'stili', 'img-src': 'immagini',
     'font-src': 'caratteri', 'connect-src': 'dati', 'frame-src': 'incorporati', 'media-src': 'media',
+    // Un modulo che si invia a un altro sito: il pagamento su una pagina ospitata dal gateway, una donazione, un accesso con SPID.
+    'form-action': 'moduli',
 } as const;
 export type ConsentCspDirective = keyof typeof CONSENT_CSP_DIRECTIVES;
 
-/** Una sorgente CSP di un servizio di terzi: `https://host` o `https://*.dominio`, senza porta né percorso (lo controlla il build). */
-export type ConsentCspSource = `https://${string}`;
+/** Una sorgente CSP di un servizio di terzi: `https://host` o `https://*.dominio`, senza porta né percorso (lo controlla il build).
+ *  `wss://host` solo in `connect-src`, per un WebSocket (una chat, un servizio realtime): `https://` non lo copre. */
+export type ConsentCspSource = `https://${string}` | `wss://${string}`;
 
 /** Base di un trasferimento fuori dallo Spazio economico europeo: decisione di adeguatezza (art. 45 GDPR) o clausole contrattuali standard
  *  (art. 46). Per gli Stati Uniti l'adeguatezza vale solo per chi aderisce al Data Privacy Framework UE-USA: nel dubbio, clausole standard. */
