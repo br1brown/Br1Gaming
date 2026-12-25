@@ -7,6 +7,14 @@
     max-height: 92vh;
 }
 
+/* In una serie i comandi stanno sul bordo del riquadro: finché la foto non è arrivata non ha misura, e si ammasserebbero al centro. */
+.image-lightbox:has(.image-lightbox-nav) {
+    align-items: center;
+    justify-content: center;
+    min-width: min(20rem, 80vw);
+    min-height: 12rem;
+}
+
 .image-lightbox-img {
     max-width: 92vw;
     max-height: 92vh;
@@ -36,10 +44,9 @@
 /* Sempre dentro il bordo dell'immagine, mai fluttuante sopra: con poco spazio verticale
    (immagine verticale, finestra bassa) finirebbe tagliato fuori dal viewport. Misura = target di
    tocco del sistema (WCAG 2.5.5). */
-.image-lightbox-close {
+.image-lightbox-close,
+.image-lightbox-nav {
     position: absolute;
-    top: var(--space-2);
-    inset-inline-end: var(--space-2);
     width: var(--touchTarget);
     height: var(--touchTarget);
     display: flex;
@@ -54,21 +61,52 @@
     transition: background-color var(--movimentoMicro) ease;
 }
 
+.image-lightbox-close {
+    top: var(--space-2);
+    inset-inline-end: var(--space-2);
+}
+
+/* Le frecce di una serie: a metà altezza, dentro il bordo dell'immagine come la chiusura. */
+.image-lightbox-nav {
+    top: 50%;
+    transform: translateY(-50%);
+}
+.image-lightbox-nav--prev { left: var(--space-2); }
+.image-lightbox-nav--next { right: var(--space-2); }
+
+.image-lightbox-count {
+    position: absolute;
+    bottom: var(--space-2);
+    left: 50%;
+    transform: translateX(-50%);
+    margin: 0;
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--bs-border-radius-pill);
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: var(--fs-sm);
+    white-space: nowrap;
+}
+
 .image-lightbox-close:hover,
-.image-lightbox-close:focus-visible {
+.image-lightbox-close:focus-visible,
+.image-lightbox-nav:hover,
+.image-lightbox-nav:focus-visible {
     background: rgba(0, 0, 0, 0.75);
     outline: none;
 }
 
 /* Sopra una foto qualunque nessun colore singolo garantisce contrasto: anello a due toni (bianco
    dentro, nero fuori, tecnica WCAG C40), con lo spessore del token di focus condiviso. */
-.image-lightbox-close:focus-visible {
+.image-lightbox-close:focus-visible,
+.image-lightbox-nav:focus-visible {
     box-shadow: 0 0 0 var(--bs-focus-ring-width) #fff,
                 0 0 0 calc(var(--bs-focus-ring-width) * 2) #000;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .image-lightbox-close {
+    .image-lightbox-close,
+    .image-lightbox-nav {
         transition: none;
     }
 }

@@ -739,7 +739,7 @@ Ogni campo è facoltativo; il default è quello che vale senza design system. Og
 | :--- | :--- | :--- | :--- |
 | `tono.sito` | `'auto'` / `'light'` / `'dark'` / `'scelta'` | `'auto'`: segue l'OS | Il tono del sito: quello dell'OS, uno fisso, o scelto da chi legge (§«Tono») |
 | `tono.pannello` | `'light'` / `'dark'` / `'auto'` | `'light'`; `'auto'` con un tono fisso | Tono del pannello contenuti; `'auto'` = quello del sito |
-| `colori.tinta` | `'neutra'` / `'tenue'` / `'piena'` | `'neutra'` | Quanto le superfici prendono il colore del brand (§«Colori») |
+| `colori.tinta` | `'neutra'` / `'tenue'` / `'piena'`, o `{ chiaro, scuro }` | `'neutra'` | Quanto le superfici prendono il colore del brand (§«Colori») |
 | `colori.brand` | hex | `'#0d6efd'` (il blu di Bootstrap) | Il colore del brand: da qui nascono superfici, link, testo attenuato e il primary (salvo `colori.palette.primary`); tale e quale è il colore d'identità di QR, icone dell'app e `theme_color` del manifest, e il fondo dell'og:image con `og.fondo: 'brand'` |
 | `colori.sfondo` | hex | assente: dal brand | Tinta di sfondi e testo al posto del brand, contrasto garantito |
 | `colori.testo` | hex | assente: calcolato | Colore esatto di testo e titoli, senza correzione: il build avvisa sotto 4.5:1 |
@@ -814,7 +814,7 @@ Gli overlay CDK (menu contestuale, dropdown montati in `.cdk-overlay-container`)
 
 Il gruppo `colori` ha sei campi: `brand`, `tinta`, `sfondo`, `campioni`, `palette` e `testo`.
 
-**`colori.tinta`** decide quanto le superfici (sfondo, card, hover, muted, tertiary) si avvicinano al colore del brand: `'neutra'` (default) quasi bianco o quasi nero appena tinto, `'tenue'` a metà strada, `'piena'` la lucentezza del brand. Se il contenuto stia su un pannello o sulla superficie lo decide invece **`elevazione.pannello`**: è come il contenuto è disegnato sulla pagina, non un colore.
+**`colori.tinta`** decide quanto le superfici (sfondo, card, hover, muted, tertiary) si avvicinano al colore del brand: `'neutra'` (default) quasi bianco o quasi nero appena tinto, `'tenue'` a metà strada, `'piena'` la lucentezza del brand. Se il contenuto stia su un pannello o sulla superficie lo decide invece **`elevazione.pannello`**: è come il contenuto è disegnato sulla pagina, non un colore. Un brand scuro spesso regge la tinta in un tono solo (un bel fondo blu notte nel tono scuro, un grigio-azzurro carico in quello chiaro): lì la tinta si dà per tono, `tinta: { chiaro: 'neutra', scuro: 'tenue' }`, sempre con entrambi i toni, come `palette.primary`. La navbar segue la tinta del suo tono.
 
 | | `elevazione.pannello: 'foglio'` (default) | `elevazione.pannello: 'superficie'` |
 | :--- | :--- | :--- |
@@ -1327,7 +1327,7 @@ site.aspetto.tono.sito;             // 'auto' | 'light' | 'dark' | 'scelta'
 site.aspetto.tono.visibili;         // i toni che il sito mostra da sé (da tono.sito e dal tono del foglio): quelli che il build controlla
 site.aspetto.transizioni;           // tutto tranne movimento 'fermo'
 site.aspetto.pulsazione;            // 'assente' | 'lieve' | 'marcata' (da movimento)
-site.aspetto.colori.vividezza;      // 0 | 0.5 | 1 (da colori.tinta)
+site.aspetto.colori.vividezza;      // 0 | 0.5 | 1 (da colori.tinta), o { light, dark } con una tinta per tono
 // fuori da aspetto
 site.appName; site.version;
 site.colorTema;                     // deprecato: alias di site.aspetto.colori.brand, usa quello
@@ -1534,7 +1534,7 @@ Immagini responsive + hint moderni (per `<img>`): su ogni `<img appAsset>` la di
 <img appAsset="card" appAssetSizes="(min-width: 768px) 50vw, 100vw" alt="..." class="img-fluid">
 ```
 
-Non soltanto `<img>` e `<a>`: `appAsset` accetta i tag con `src` (`img`, `video`, `audio`, `source`, `iframe`, `embed`), mentre `appAssetHref` vale su `a` e `link` (utile per un `<link rel="preload">`). `appAssetWidth` ha senso per le immagini raster: il server lo ignora per video / PDF / SVG (restituisce lo stream originale), e lasciarlo non valorizzato su quei tag è sicuro.
+Non soltanto `<img>` e `<a>`: `appAsset` accetta i tag con `src` (`img`, `video`, `audio`, `source`, `iframe`; anche `embed`, che però la CSP di serie blocca con `object-src 'none'`: per un PDF o un documento si usa `iframe`), mentre `appAssetHref` vale su `a` e `link` (utile per un `<link rel="preload">`). `appAssetWidth` ha senso per le immagini raster: il server lo ignora per video / PDF / SVG (restituisce lo stream originale), e lasciarlo non valorizzato su quei tag è sicuro.
 
 ```html
 <video appAsset="intro" controls></video>
@@ -1549,6 +1549,36 @@ Lightbox su `<img appAsset>`: `[appAssetLightbox]="true"` mostra l'immagine ingr
 ```html
 <img appAsset="galleria-1" [appAssetWidth]="640" [appAssetLightbox]="true" alt="...">
 ```
+
+Più immagini da sfogliare: lo stesso `appLightboxGroup` su ognuna (vale per `appAsset` e per `appLightbox`). Il lightbox aperto da una mostra le frecce, risponde ai tasti ← e →, gira in tondo e dice la posizione («Immagine 2 di 5», annunciata a chi usa uno screen reader); l'ordine è quello della pagina, e alla chiusura il focus torna sull'immagine da cui si è partiti.
+
+```html
+@for (f of foto; track f.id) { <img [appAsset]="f.id" [appAssetWidth]="320" [appAssetLightbox]="true" appLightboxGroup="galleria" [alt]="f.descrizione"> }
+```
+
+#### Presentazione di foto (`app-slideshow`)
+
+Una serie di foto che si danno il cambio in dissolvenza. Riempie lo spazio dell'host: l'altezza la dà chi la ospita.
+
+```html
+<div class="ratio ratio-16x9"><app-slideshow [slides]="foto" [lightbox]="true" /></div>                 <!-- galleria: un click ingrandisce -->
+<app-slideshow class="position-absolute top-0 start-0 w-100 h-100" [slides]="foto" [controls]="false" [(paused)]="fermo" [priority]="true" />   <!-- dietro una hero -->
+```
+
+`foto` è un elenco di `{ image, alt }` (`SlideshowSlide`): `image` è un id di `mapping.json` o lo slug di un file caricato nel backend.
+
+| Input | Default | Cosa fa |
+| :--- | :--- | :--- |
+| `slides` | obbligatorio | le foto, nell'ordine, in tondo |
+| `intervalMs` / `fadeMs` | 5000 / 600 | tempo fra un cambio e l'altro, durata della dissolvenza |
+| `width` | 1600 | larghezza chiesta al server (una di `ALLOWED_WIDTHS`) |
+| `priority` | `false` | la prima foto è l'immagine principale sopra la piega: caricata subito, con precedenza |
+| `lightbox` | `false` | un click ingrandisce, e dal lightbox si sfoglia tutta la serie |
+| `controls` | `true` | il pulsante pausa/riprendi sulla foto |
+| `[(paused)]` | `false` | ferma, anche da fuori |
+
+Cosa garantisce: la prima foto è nell'HTML del server e delle altre si carica solo la successiva; con due o più foto c'è il pulsante di pausa (WCAG 2.2.2), e con «riduci movimento» parte ferma; un lettore di schermo sente solo la foto in vista; a lightbox aperto la presentazione è ferma, e alla chiusura riparte dalla foto a cui si è arrivati. Dietro una hero il testo copre le foto e il click non le raggiunge: l'ingrandimento si apre da un pulsante di chi la ospita, con `enlarge(pulsante)` (`<app-slideshow #foto … />`, `<button #apri type="button" aria-haspopup="dialog" (click)="foto.enlarge(apri)">`), senza bisogno di `[lightbox]`; il focus torna su quel pulsante. Con `[controls]="false"` il pulsante di pausa lo offre chi la ospita, legato a `[(paused)]`: senza, una presentazione che gira da sola non rispetta WCAG 2.2.2. Un testo sopra le foto vuole il suo velo (`velo-sfondo`). Chi apre il lightbox da codice (`ImageLightboxService.open(source, alt, trigger, { items, index })`) riceve una promessa con la posizione a cui si è chiuso.
+
 
 Per un'immagine non gestita da `AssetService` (es. un `Blob` locale, canvas/anteprima) usa `LightboxDirective` (`[appLightbox]`): l'opt-in è la presenza del `Blob`, niente flag booleano separato.
 
@@ -1697,6 +1727,25 @@ const html = MarkdownPipe.render('**Grassetto** e [link](https://example.com)');
 ```
 
 La usano `PolicyComponent` per le pagine legali e `app-markdown-editor` per l'anteprima (vedi «Editor Markdown»); vale in qualsiasi componente per contenuto rich text.
+
+Le caselle di una checklist (`- [x] fatto`) escono come ☑ e ☐: un `<input>` non passerebbe il sanitizer di `[innerHTML]`.
+
+### Pipe `localDate`, `localNumber`, `localCurrency`
+
+Date, numeri e prezzi nella lingua della pagina, da `LocalizationService.formatter` (`Intl`): `{{ articolo.data | localDate }}` → «25 dicembre 2026», `{{ 12345.6 | localNumber }}` → «12.345,6» (in italiano il punto delle migliaia parte da cinque cifre: 1234,5), `{{ prezzo | localCurrency: 'EUR' }}` → «12,50 €». Il secondo argomento sono le opzioni di `Intl` (`| localDate: { dateStyle: 'short' }`, `| localNumber: { style: 'percent' }`). Le pipe `date`, `number` e `currency` di Angular conoscono solo l'inglese finché non si registrano i dati di ogni lingua, e non seguono il cambio di lingua del sito: queste sì. `localDate` accetta `Date`, stringa ISO o millisecondi; di serie legge in UTC, giusto per una data senza ora, e per un istante con l'ora si dichiara il fuso (`{ dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Rome' }`). Un valore assente o non valido dà una stringa vuota.
+
+### Pipe `markdown` e `markdownNoId`
+
+`[innerHTML]="testo | markdown"` rende il Markdown e dà un `id` a ogni titolo: da solo il sanitizer di Angular li toglierebbe, e con `<base href="/">` un link `[vai](#orari)` porterebbe alla home.
+
+| Scrivi | Ottieni |
+| :--- | :--- |
+| `testo \| markdown` | un `id` su ogni titolo, anche nell'HTML del server (il titolo in forma di indirizzo, `-2`, `-3` ai doppi), e i link `#ancora` che puntano alla pagina corrente |
+| `testo \| markdown: 'faq'` | lo stesso, con il prefisso (`faq-orari`): per più testi nella stessa pagina |
+| `testo \| markdownNoId` | lo stesso HTML senza `id`: frammenti, anteprime accanto a un form |
+| `MarkdownPipe.headings(testo)` | i titoli per un indice, `{ id, text, level }`, con gli stessi `id` (secondo argomento: il prefisso) |
+
+`markdownNoId` serve dove un `id` farebbe danno: più frammenti nella stessa pagina avrebbero `id` doppi (l'Engine la usa per le pagine legali, composte da più parti), e un titolo «Email» prenderebbe l'`id` di un campo (l'anteprima dell'editor Markdown). La pulizia è la stessa di `[innerHTML]`, fatta prima di aggiungere gli `id` (solo lettere minuscole, cifre e trattini; `main-content` è riservato alla pagina). Lo scorrimento è quello del browser, sotto la navbar fissa come ogni altro. Non fa: navigazione senza ricarica per i link interni scritti nel testo, evidenziazione del codice, HTML scritto nel Markdown (resta tolto).
 
 Per una stringa con un link e un grassetto e nient'altro (es. un testo i18n in un componente montato a ogni pagina) c'è la pipe `markdownLite` (`MarkdownLitePipe`): riconosce soltanto `[testo](url)` e `**grassetto**`, con gli stessi controlli sui link, e fa l'escape del resto. Non porta `marked` nel bundle iniziale.
 
@@ -2062,7 +2111,7 @@ L'og:image esiste in SSR: i crawler non eseguono JavaScript e vedono la versione
 
 - **`{ id }`**: asset statico risolto da `mapping.json`, come ogni altro `appAsset`. Disponibile a build time.
 - **Per lingua**: `ogImage` della pagina è lo stesso in tutte le lingue. Senza immagine la card si genera dal titolo già tradotto; con un'immagine per lingua l'`id` si sceglie nel `contentLoader` (`ctx.lang`), e `soloSfondo` della pagina resta. Ricetta in `AGENTS.md`.
-- **`{ blobGuid }`**: contenuto caricato a runtime (upload via `BlobController`, il controller del progetto su `EngineBlobController`, e lo store `IBlobStore` del progetto; lo slug ha la forma di serie, 32 esadecimali più estensione) che porta la propria immagine di anteprima, senza registrare nulla in `mapping.json`. Il Node SSR risolve l'URL con la convenzione di default `blob/{guid}?webopt=true`; un figlio con un endpoint blob diverso la sovrascrive con `backend: { blobUrl: (guid: string) => string }` in `site.ts`: l'Engine non assume la forma dell'URL.
+- **`{ blobGuid }`**: contenuto caricato a runtime (upload via `BlobController`, il controller del progetto su `EngineBlobController`, e lo store `IBlobStore` del progetto; lo slug ha la forma di serie, 32 esadecimali più estensione) che porta la propria immagine di anteprima, senza registrare nulla in `mapping.json`. Il Node SSR risolve l'URL con la convenzione di default `blob/{guid}?webopt=true&size=1920` (la larghezza massima ammessa: senza `size` il backend si ferma a 768); un figlio con un endpoint blob diverso la sovrascrive con `backend: { blobUrl: (guid: string) => string }` in `site.ts`: l'Engine non assume la forma dell'URL.
 
 - **`og.soloFoto`** (design system, default `false`): `true` mostra la foto intatta, senza titolo né favicon, su tutto il sito; `ruoloPagina.<ruolo>.og.soloFoto` lo cambia per le pagine di un ruolo, `soloSfondo` per una pagina.
 - **`soloSfondo`** (accanto a `id` o `blobGuid`): `true` = immagine intatta, senza titolo né favicon; `false` = con titolo e favicon; omesso = vale `og.soloFoto` del ruolo della pagina, o del design system. Serve per il contenuto: un'immagine col testo già scritto. La pagina può andare in entrambe le direzioni. Conta solo un booleano: un altro valore (per esempio la stringa `"false"` arrivata da JSON) vale come omesso. Serve un'immagine (`id` o `blobGuid`): la card testuale non ha uno sfondo da mostrare. Con un `contentLoader`, l'`ogImage` del loader si fonde con quello statico della pagina (`mergeOgImage`): un'immagine del loader (`id` o `blobGuid` non vuoto) sostituisce quella statica, senza immagine nel loader (anche `id: undefined` o `''`) resta la statica, o la card generata se la pagina non ne ha, e `soloSfondo` è quello del loader se lo dichiara, altrimenti quello della pagina; un `ogImage` `false` del loader vale `false`, mentre `null` o `undefined` valgono «nessun valore» e resta quello della pagina. Es. `ogImage: { id: 'img4k', soloSfondo: true }`.
@@ -2105,8 +2154,18 @@ La traduzione vive in un punto (`structured-data.ts`): se schema.org cambia si t
 ### URL Canonico e `og:locale`
 
 Il canonical è costruito in modo stabile, per evitare contenuti duplicati e canonical divergenti fra HTML iniziale e idratazione:
-- query string e hash vengono rimossi;
+- l'hash viene rimosso, e così la query string, tranne i parametri che la pagina dichiara suoi (`canonicalQuery`, sotto);
 - in SSR l'origin è `FRONTEND_BASE_URL`, qualunque siano gli header del reverse proxy.
+
+**Un elenco a pagine (`info.canonicalQuery`).** Senza, `?pagina=2` dichiarerebbe come canonica la prima pagina, e un motore di ricerca non indicizzerebbe le altre. Il `contentLoader` dice quali parametri fanno parte dell'indirizzo:
+
+| Indirizzo aperto | `canonicalQuery` | Canonical |
+| :--- | :--- | :--- |
+| `/blog?pagina=2&utm_source=x` | assente | `/blog` |
+| `/blog?pagina=2&utm_source=x` | `['pagina']` | `/blog?pagina=2` |
+| `/blog?b=2&a=1` | `['a', 'b']` | `/blog?a=1&b=2` |
+
+Il valore è quello scritto nell'indirizzo, non controllato: si dichiara un parametro solo dopo averlo verificato (una pagina che non esiste risponde 404) e non per la prima pagina, che è già `/blog`. Gli `hreflang` e la sitemap restano senza query. Ricetta, insieme a `languages` e `head`: [AGENTS.md](../AGENTS.md).
 
 Lo stesso canonical alimenta `og:url`, il tag `rel="canonical"` e gli `@id`/`url` del grafo JSON-LD, e li tiene coerenti.
 
@@ -2244,7 +2303,7 @@ aggiornamento: {                   // vedi «Controllo Versione e Aggiornamenti�
     quandoDisponibile: (applica) => { /* … */ },
 },
 backend: {
-    blobUrl: (guid) => `blob/${guid}?webopt=true`,   // percorso delle immagini blob (og:image, icona, /cdn-cgi/asset) → vedi «`OgImageRef`»
+    blobUrl: (guid) => `blob/${guid}?webopt=true&size=1920`,   // percorso delle immagini blob (og:image, icona, /cdn-cgi/asset) → vedi «`OgImageRef`»
 },
 ```
 Il breadcrumb personalizzato non sta qui ma in `nav.ts`, con il resto della navigazione: `breadcrumb: (type, ctx) => …` accanto a `header` e `footer` (vedi «`app-breadcrumb`»).
@@ -3189,6 +3248,12 @@ Funzioni pure per i reactive forms, con i codici d'errore che `app-field-error` 
 | `emailPlausible` | `email` | `a@dominio.it` con estensione di almeno due lettere (più severo di `Validators.email`, che accetta `a@b`). |
 | `phone` | `phone` | Un solo numero (`isPhone` di `utils/validation.ts`: cifre e separatori, 6-15 cifre, niente lettere). Il prefisso e la normalizzazione di un Paese restano al progetto. |
 | `sameAs('altroCampo', { ignoreCase? })` | `sameAs` | Uguale a un altro campo dello stesso gruppo (conferma di email o password), messaggio sul campo di conferma. |
+| `codiceFiscale({ anchePersonaGiuridica? })` | `codiceFiscale` | Codice fiscale italiano scritto bene: 16 caratteri col carattere di controllo, omocodie comprese; con l'opzione anche le 11 cifre di un ente o una società. Non dice che è di chi lo scrive. |
+| `partitaIva` | `partitaIva` | Partita IVA italiana: 11 cifre con la cifra di controllo, `IT` davanti facoltativo. Non dice che esiste (quello lo sa il VIES). |
+| `iban` | `iban` | IBAN con le cifre di controllo giuste (mod 97), spazi ammessi. |
+| `date({ min?, max? })` | `date`, `dateMin`, `dateMax` | Una data `AAAA-MM-GG` che esiste (il valore di un `<input type="date">`), entro i limiti compresi: una data o `'today'` (il giorno di chi compila). Il messaggio scrive il limite nella lingua della pagina. |
+
+Le stesse regole senza un form: `isCodiceFiscale`, `isPartitaIva`, `isIban`, `isIsoDate` in `core/engine/utils/validation.ts`.
 
 **Una regola**: un campo **vuoto è valido** per tutti tranne `requiredTrimmed`. Un campo facoltativo si scrive `[integer()]`, uno obbligatorio `[requiredTrimmed, integer({ min: 1 })]`. `min`/`max` rendono la stessa forma di `Validators.min`/`max` (`{ min: { min, actual } }`): hanno già un testo.
 
@@ -3318,6 +3383,8 @@ dynamicParams: async (ctx) => {
 },
 ```
 
+**Un contenuto che non esiste in tutte le lingue.** Di serie ogni voce di `dynamicParams` entra in sitemap in tutte le lingue del sito. Una voce con `languages` (`{ slug, languages: ['it'] }`) entra solo con quelle, e i suoi `<xhtml:link>` nominano solo quelle (nessuno, se la lingua è una; `x-default` è la lingua di default o, se manca, la prima). Lo stesso elenco va in `info.languages` del `contentLoader`, che regola gli `hreflang` nell'`<head>` della pagina: i due posti dicono la stessa cosa a chi li riempie dallo stesso dato. L'indirizzo della lingua che manca resta una rotta valida: a rispondere 404 è il `contentLoader` (il backend non trova il contenuto in quella lingua).
+
 ### Icone del sito automatiche (`generate-icons.ts`)
 
 Un secondo script, `generate-icons.ts`, deriva **quattro** file da un asset, `favIcon` dichiarato in `mapping.json` (ridimensiona con `sharp`, dipendenza di produzione: un suo errore ferma il build, senza ripiegare su copie del favicon):
@@ -3379,7 +3446,7 @@ Il builder è `@angular/build:application` (`angular.json → architect.build.bu
 
 | Leva | Dove | Effetto |
 | :--- | :--- | :--- |
-| `budgets` (`configurations.production`) | `angular.json` | Soglia sul peso del bundle iniziale (`1200kB` warning, `1250kB` errore, uguali in tutti i figli, vedi sotto il perché di questi numeri) e per stile di componente (`6kB`/`10kB`). **`maximumError` è il gate anti-regressione**: fa fallire `ng build` (e la CI); `maximumWarning` stampa un avviso e il build riesce |
+| `budgets` (`configurations.production`) | `angular.json` | Soglia sul peso del bundle iniziale (`1200kB` warning, `1250kB` errore, uguali in tutti i figli, vedi sotto il perché di questi numeri) e per stile di componente (`8kB`/`10kB`). **`maximumError` è il gate anti-regressione**: fa fallire `ng build` (e la CI); `maximumWarning` stampa un avviso e il build riesce |
 | `allowedCommonJsDependencies` | `angular.json` | Whitelist delle dipendenze CommonJS (niente tree-shaking; fuori elenco, un avviso a ogni build). Qui va una libreria di terze parti che non spedisce ESM (`qrcode` c'è già per il template) |
 | `styles` / `scripts` | `angular.json` | CSS/JS globali caricati prima del bundle applicativo: Bootstrap compilato dall'Engine (`styles/engine/bootstrap.scss`), FontAwesome e SweetAlert2 da `node_modules` |
 | `assets` | `angular.json` | Glob di file copiati così come sono, fuori dal bundle JS |

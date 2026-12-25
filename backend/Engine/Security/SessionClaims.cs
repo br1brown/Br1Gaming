@@ -10,6 +10,11 @@ public static class SessionClaims
     /// <summary>Payload di sessione del progetto (JSON), vedi <see cref="SessionPayload"/>.</summary>
     public const string Session = "session";
 
+    /// <summary>Identificativo stabile dell'utente, scritto al login quando il payload implementa <see cref="ISessionSubject"/> e riportato
+    /// a ogni rinnovo: è la chiave della revoca (<see cref="SessionRevocation.SessionKey"/>) al posto del payload intero. Un token che
+    /// non lo ha ricade sul payload.</summary>
+    public const string Subject = "sessionSubject";
+
     /// <summary>Istante di emissione del token (secondi Unix).</summary>
     public const string LoginTime = "loginTime";
 

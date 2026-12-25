@@ -55,7 +55,9 @@ export function parseLooseInteger(text: unknown, options: Pick<LooseNumberOption
     const isNumber = (p: string): boolean => /^[~≈]?\d{1,9}\+?$/.test(p) || grouped.test(p.replace(/^[~≈]|\+$/g, ''));
     const numbers = parts.filter(isNumber);
     const others = parts.filter(p => !numbers.includes(p));
-    if (numbers.length !== 1 || !others.every(p => /^[\p{L}.,:;'’()-]+$/u.test(p))) return Number.NaN;
+    // Un trattino a sé fra le parole («- 5», «posti - 40») non è una parola: può essere un segno, e leggere 5 cambierebbe il numero
+    // in silenzio. Un intero qui è non negativo: «-5» e «- 5» non sono un numero, come «30-40».
+    if (numbers.length !== 1 || !others.every(p => /^[\p{L}.,:;'’()-]+$/u.test(p)) || others.some(p => /^[-−–—]+$/.test(p))) return Number.NaN;
     return Number(numbers[0].replace(/[~≈+.,]/g, ''));
 }
 

@@ -50,8 +50,9 @@ public sealed class EngineNotificationStreamController : EngineApiController
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(requestAborted, _lifetime.ApplicationStopping);
         var cancellationToken = stopping.Token;
 
-        var groupKey = await _groupResolver.ResolveAsync(HttpContext, await OptionalUserAsync());
-        var subscriber = _stream.Subscribe(groupKey);
+        var user = await OptionalUserAsync();
+        var groupKeys = await _groupResolver.ResolveGroupsAsync(HttpContext, user);
+        var subscriber = _stream.Subscribe(groupKeys);
 
         Response.Headers.ContentType = "text/event-stream";
         // no-transform: gzip bufferizzerebbe i frame SSE, il browser non li riceverebbe in tempo reale.
@@ -74,7 +75,7 @@ public sealed class EngineNotificationStreamController : EngineApiController
             var lastEventId = Request.Headers["Last-Event-ID"].FirstOrDefault();
             if (!string.IsNullOrEmpty(lastEventId))
             {
-                foreach (var missed in _stream.GetHistory(groupKey, lastEventId))
+                foreach (var missed in _stream.GetHistory(groupKeys, lastEventId))
                     await WriteFrameAsync("notification", JsonSerializer.Serialize(missed, Json), cancellationToken, missed.Id);
             }
 
@@ -88,19 +89,27 @@ public sealed class EngineNotificationStreamController : EngineApiController
                 using var beat = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 beat.CancelAfter(_heartbeat);
 
+                var hasMessages = true;
                 try
                 {
                     if (!await reader.WaitToReadAsync(beat.Token))
                         break; // canale completato (unsubscribe)
-
-                    while (reader.TryRead(out var message))
-                        await WriteFrameAsync("notification", JsonSerializer.Serialize(message, Json), cancellationToken, message.Id);
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
-                    // Timeout del solo heartbeat (non il client): manda un commento keep-alive.
-                    await Response.WriteAsync(": keep-alive\n\n", cancellationToken);
+                    hasMessages = false; // scaduto il solo heartbeat, non il client
                 }
+
+                // Prima di scrivere: dopo un logout, una revoca (un ban) o la scadenza del token lo stream si chiude senza consegnare ciò
+                // che è in coda, e il browser si ricollega con la sessione che ha in quel momento.
+                if (user is not null && !await SessionStillValidAsync(user, cancellationToken))
+                    break;
+
+                if (hasMessages)
+                    while (reader.TryRead(out var message))
+                        await WriteFrameAsync("notification", JsonSerializer.Serialize(message, Json), cancellationToken, message.Id);
+                else
+                    await Response.WriteAsync(": keep-alive\n\n", cancellationToken);
 
                 await Response.Body.FlushAsync(cancellationToken);
             }
@@ -115,12 +124,22 @@ public sealed class EngineNotificationStreamController : EngineApiController
         }
     }
 
+    /// <summary><c>false</c> quando il token con cui lo stream è stato aperto è scaduto o la sua sessione è stata revocata.</summary>
+    private async ValueTask<bool> SessionStillValidAsync(System.Security.Claims.ClaimsPrincipal user, CancellationToken ct)
+    {
+        var services = HttpContext.RequestServices;
+        var now = services.GetRequiredService<TimeProvider>().GetUtcNow();
+        if (SessionClaims.ReadUnix(user, System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Exp) is { } expires && now >= expires)
+            return false;
+        return !await SessionRevocation.IsRevokedAsync(services.GetService<LoginRevocation>(), services.GetService<ISessionRevocation>(), user, ct);
+    }
+
     /// <summary>Storico recente (broadcast + eventuale gruppo, mai le notifiche per-connessione) per popolare il campanellino al primo caricamento.</summary>
     [HttpGet("history")]
     public async Task<IActionResult> History()
     {
-        var groupKey = await _groupResolver.ResolveAsync(HttpContext, await OptionalUserAsync());
-        return Ok(_stream.GetHistory(groupKey));
+        var groupKeys = await _groupResolver.ResolveGroupsAsync(HttpContext, await OptionalUserAsync());
+        return Ok(_stream.GetHistory(groupKeys));
     }
 
     /// <summary>Scrive un frame SSE; con <paramref name="id"/> aggiunge il campo id: che il browser rimanda come Last-Event-ID alla riconnessione.</summary>

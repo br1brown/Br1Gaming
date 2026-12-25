@@ -2,6 +2,119 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Presentazione di foto (`app-slideshow`)
+
+Un componente dell'Engine per una serie di foto in dissolvenza, nato da due figli che l'avevano scritta a mano in due modi diversi (una galleria con l'ingrandimento, le foto dietro una hero). `<app-slideshow [slides]="foto" [lightbox]="true" />`, con `foto = [{ image, alt }]`. Dall'una prende i due strati (si carica solo la foto successiva), il pulsante di pausa sulla foto e l'ingrandimento; dall'altra la prima foto già nell'HTML del server, una descrizione per foto e la pausa comandata da fuori (`[(paused)]`, `[controls]="false"`). Il lightbox aperto da lì sfoglia tutta la serie, ferma la presentazione e alla chiusura la fa ripartire dalla foto a cui si è arrivati; dietro una hero, dove il testo copre le foto, lo apre un pulsante di chi la ospita con `enlarge(pulsante)`. Nel lightbox a serie la foto precedente e la successiva si scaricano in anticipo, e `ImageLightboxService.open` restituisce una promessa con la posizione finale (prima non restituiva niente). Testi `slideshowPausa`/`slideshowRiprendi` in `basic.<lang>.json`. Tabella in `frontend/README.md` «Presentazione di foto».
+
+`a11y-check.sh` riconosce l'anello di focus a due toni dei controlli sopra una foto: leggeva solo il primo, e su una pagina chiara lo dava per invisibile.
+
+**Al merge:** niente da fare. Un figlio con una presentazione scritta a mano può sostituirla; se ha già `slideshowPausa`/`slideshowRiprendi` in `addon.<lang>.json`, vincono i suoi testi.
+
+### Revoca delle sessioni nel database: `ForSubject` ora funziona
+
+`RevokeAsync(SessionRevocation.ForSubject(id))` chiude le sessioni di un altro utente (un ban, un cambio di ruolo). Con una revoca nel database (`CachedSessionRevocation`) non faceva niente e non dava errore. Ora vale come con il default in memoria, e una sessione da cui non si risale a un account dà `InvalidOperationException`.
+
+**Al merge:** niente da fare. Solo se `AccountKey` rende una chiave diversa dall'identificativo di `ISessionSubject` (un prefisso, un tenant), ridefinire anche `AccountKeyForSubject`.
+
+### Audit dal vivo: una pagina animata non lo fa più scadere
+
+`live-audit.mjs` e `a11y-checks.mjs` aspettavano la rete ferma come condizione per aprire la pagina: con un canvas pesante e senza scheda video (la CI) il segnale non arrivava, e dopo 30 secondi la pagina risultava «non misurata». Ora aspettano il caricamento, poi la rete ferma per 15 secondi al massimo.
+
+**Al merge:** niente da fare.
+
+### Lightbox di una serie: comandi al loro posto anche mentre la foto arriva
+
+Finché la foto non era scaricata il riquadro non aveva misura, e chiusura, frecce e contatore si sovrapponevano al centro. Ora una serie parte da un riquadro minimo; un'immagine singola resta com'era.
+
+**Al merge:** niente da fare.
+
+### Foto caricate: fino a 1920 px, non più ferme a 768
+
+`/cdn-cgi/asset` e le anteprime social chiedevano il blob al backend senza `size`, e il backend ripiegava su 768: lightbox e `app-slideshow` ricevevano una foto più piccola di quella chiesta. Ora la sorgente è a 1920. Le copie in cache si rigenerano da sole; la prima generazione di ogni foto pesa un po' di più.
+
+**Al merge:** chi ridefinisce `backend.blobUrl` in `site.ts` aggiunge `&size=1920` al proprio indirizzo, se l'endpoint lo accetta. Altrimenti niente da fare.
+
+### Copie AVIF: a 1920 px la prima generazione è da 4 a 7 volte più veloce
+
+`/cdn-cgi/asset` codifica in AVIF con `effort: 2` invece del 4 di serie. A 1920 px il peso resta quello, con una differenza di qualità minima; le copie piccole pesano circa il 20% in più. Le copie già in cache restano valide.
+
+**Al merge:** niente da fare.
+
+### Accessibilità: `a11y-check.sh` prova anche i popup SweetAlert
+
+I dialoghi di `NotificationService` (`success`, `alert`, `confirm`, `choose`, `prompt`) restavano fuori da ogni audit. Ora un pulsante con `aria-haspopup="dialog"` che ne apre uno lo fa provare come una modale: nome, comandi di chiusura, axe, focus visibile che non passa alla pagina dietro, Escape e focus di ritorno. Tutti i dialoghi si provano nei due temi, prima solo in chiaro. I pulsanti dei popup sono alti almeno 44px (erano 38).
+
+Il popup segue il tema in ogni parte, non solo nel titolo (che già riprendeva `font.stile.titoli`): interlinea del testo, angoli del popup e del campo, segnaposto, messaggio ed errore del campo. La libreria li scriveva fissi, e il segnaposto `#ccc` su un campo chiaro non si leggeva. Un testo che non va a capo (un'email, un nome di file) resta dentro il popup, più errori insieme vanno uno per riga, i pulsanti impilati sul telefono hanno uno spazio fra loro, la X non copre il titolo e, col testo al 200%, resta raggiungibile anche negli avvisi brevi.
+
+**Al merge:** aggiungere `aria-haspopup="dialog"` ai pulsanti che aprono un dialogo: lo dice anche a chi usa un lettore di schermo. Senza, non cambia niente.
+
+### Validatori italiani, pipe di formato, lightbox a serie, più gruppi di notifica
+
+- **Validatori** (`form-validators.ts`): `codiceFiscale()`, `partitaIva`, `iban`, `date({ min, max })`, coi messaggi di serie in `app-field-error`. Le regole da sole sono `isCodiceFiscale`, `isPartitaIva`, `isIsoDate` in `utils/validation.ts`. `isIban` ora controlla anche le cifre di controllo: prima passava qualunque sequenza con la forma giusta, e il QR di un bonifico si generava anche da un IBAN con un errore di battitura.
+- **Pipe** `localDate`, `localNumber`, `localCurrency`: date, numeri e prezzi nella lingua della pagina, senza iniettare il formatter in ogni componente.
+- **Lightbox a serie**: lo stesso `appLightboxGroup` su più immagini ingrandibili le fa sfogliare dal lightbox (frecce, tasti ← →, contatore annunciato). Senza l'attributo non cambia niente.
+- **Notifiche**: una connessione può stare in più gruppi (`INotificationGroupResolver.ResolveGroupsAsync`): l'utente, il suo ruolo, la sua sede. Prima un gruppo solo, e per notificare «tutti gli admin» e «questo utente» servivano due meccanismi. Dentro è il gruppo singolo ripetuto: `INotificationStream` ha solo un metodo in più, `Join(connectionId, groupKey)`.
+
+**Al merge:** un `INotificationGroupResolver` del progetto compila come prima; un `INotificationStream` del progetto (un backplane) deve aggiungere `Join`, e il build lo dice. Chi ha una terza lingua aggiunge al suo `basic.<lingua>.json` `fieldErrorCodiceFiscale`, `fieldErrorPartitaIva`, `fieldErrorIban`, `fieldErrorDate`, `fieldErrorDateMin`, `fieldErrorDateMax`, `lightboxPrecedente`, `lightboxSuccessiva`, `lightboxPosizione`. Un IBAN salvato con le cifre di controllo sbagliate non genera più il QR.
+
+### Design system: tinta per tono, frecce e interruttori nel tono giusto
+
+`colori.tinta` accetta anche `{ chiaro, scuro }`: un brand scuro che in `'tenue'` dà un buon fondo scuro ma un fondo chiaro troppo carico tiene la tinta in un tono solo (`tinta: { chiaro: 'neutra', scuro: 'tenue' }`). Prima la tinta era una per i due toni, e l'unica via era rinunciarvi in entrambi. Un valore solo vale come prima, senza differenze nel tema compilato.
+
+In un blocco col suo `data-bs-theme` dentro una pagina dell'altro tono (anche il pannello contenuti chiaro di serie, col dispositivo in scuro) la freccia di `.form-select`, il pallino dello switch spento e le frecce di `.accordion-button` restavano quelli della pagina: chiari su chiaro. Bootstrap li sceglie con `[data-bs-theme=dark] .form-select`, che prende anche i blocchi chiari annidati. Ora sono immagini del tono, come già spunte, radio e switch acceso, e vince il tono più vicino all'elemento. Fuori dagli annidamenti il CSS dà gli stessi colori di prima.
+
+**Al merge:** niente da fare. Chi legge `aspetto.colori.vividezza` in codice suo: con una tinta per tono è `{ light, dark }` e non un numero.
+
+### Pipe `markdown`: àncore sui titoli, e `markdownNoId`
+
+La pipe `markdown` ora dà un `id` a ogni titolo, già nell'HTML del server (da solo `[innerHTML]` li toglie), e fa puntare i link `[vai](#orari)` alla pagina corrente invece che alla home (`<base href="/">`). `testo | markdown: 'faq'` mette un prefisso agli `id`; `MarkdownPipe.headings(testo)` dà i titoli per un indice. Le caselle di `- [x] fatto` ora si vedono (☑ e ☐), prima il sanitizer le toglieva. La pipe nuova `markdownNoId` rende lo stesso HTML senza `id`: l'Engine la usa dove gli `id` farebbero danno (le pagine legali, composte da più frammenti, e l'anteprima dell'editor). Ricetta in `AGENTS.md`.
+
+**Al merge:** ogni `| markdown` del progetto ora mette `id` sui titoli. Dove una pagina rende più testi Markdown (titoli uguali darebbero `id` doppi, che Pa11y segnala) o ha un elemento con lo stesso `id` di un titolo, si passa a `| markdownNoId` (import `MarkdownNoIdPipe`) o si dà un prefisso (`| markdown: 'faq'`). In TypeScript la pipe ora restituisce un `SafeHtml` e non più una `string` (serve perché `[innerHTML]` tenga gli `id`): chi la usa in un template con `[innerHTML]` non cambia niente; chi ne concatenava il risultato passa a `MarkdownPipe.render(testo)`, che resta una stringa.
+
+### SEO dal `contentLoader`: `canonicalQuery`, `languages`, `head`
+
+Tre campi nuovi di `info`. `canonicalQuery: ['pagina']` tiene quel parametro nel canonical e in `og:url` (prima il canonical toglieva ogni query, e le pagine 2, 3… di un elenco dichiaravano tutte la prima). `languages: ['it']` limita gli `hreflang` alle lingue in cui il contenuto esiste (prima un articolo non tradotto dichiarava una versione inglese che rispondeva 404); lo stesso campo sulla voce di `dynamicParams` (`{ slug, languages: ['it'] }`) fa entrare il contenuto in sitemap solo con quelle lingue. `head` aggiunge tag all'`<head>` della pagina: il feed RSS, `og:audio`, `prev`/`next`; i `rel` ammessi sono un elenco chiuso e i meta dell'Engine (`robots`, `og:title`…) non si riscrivono, perché i valori possono arrivare dal backend. Senza questi campi non cambia niente.
+
+### CSP: moduli verso un altro sito e WebSocket di terzi
+
+Una voce di `CONSENT_MAP` può dichiarare `csp: { 'form-action': ['https://pay.esempio.it'] }` e, in `connect-src`, una sorgente `wss://host`. Prima la CSP restava `form-action 'self'` senza modo di estenderla dal progetto (il messaggio dell'override rimandava a `CONSENT_MAP`, che rifiutava la direttiva): un modulo inviato alla pagina di un gateway di pagamento, una donazione o un accesso con SPID erano bloccati. Lo stesso per il WebSocket di una chat o di un servizio realtime, che `https://` non copre. Nella Privacy l'host compare con l'uso «invio di moduli» (`terziUso_moduli`).
+
+**Al merge:** niente da fare. Chi ha una terza lingua aggiunge `terziUso_moduli` al suo `basic.<lingua>.json`.
+
+### Correzioni da una revisione dell'intero template
+
+- **`setup.mjs`, cerimonia:** falliva il proprio controllo i18n («NIENTE commit») e lasciava l'albero a metà, perché l'elenco delle chiavi da tenere negli `addon` era rimasto indietro rispetto alla pagina `che-faccio`. Ora tiene anche ogni chiave che quella pagina nomina.
+- **`setup.mjs`, rinomina:** un nome di progetto con le virgolette (`Bar "Da Gino"`) corrompeva `global-settings.json` alla rinomina successiva. Un argomento che comincia con `-` (`--help`) non battezza più il progetto con quel nome.
+- **Proxy `/api`:** con `Expect: 100-continue` (curl lo aggiunge a un corpo sopra 1 MB) la chiave API e gli `X-Forwarded-*` non venivano riscritti: l'upload rispondeva 403 e al backend arrivavano gli header scritti dal client.
+- **Sessione dietro HTTP Basic:** con un `Authorization` che non è `Bearer` (lo staging protetto da un reverse proxy) il cookie di sessione veniva ignorato e nessuno restava loggato.
+- **`sameAs`:** in un form precompilato la conferma restava valida anche con un valore diverso dall'altro campo, finché non veniva toccata. Una conferma vuota ora è valida, come per gli altri validatori (l'obbligo lo dà `requiredTrimmed`).
+- **`public-test.sh`:** lanciato nella cartella di un sito pubblicato riscriveva il file di configurazione della produzione e ne ricreava i container con l'indirizzo di test. Ora lo stack di test è un progetto Compose a sé (nome + `-pt`, file `.br1-settings.public-test.json`), `--down` lo spegne e un'opzione sconosciuta ferma lo script. In CI lo step «Butta giù» falliva sempre per `FRONTEND_PORT` mancante.
+
+- **`generate:statics`:** costruiva il sito con l'`environment.ts` del giro precedente. Dopo un cambio a `Features` i controlli che ne dipendono scattavano solo al secondo giro (UserContent senza Termini, login pubblico senza Cookie Policy), e spegnere il login togliendo insieme `shell.menuUtente` o `legal.cookie` fermava lo script a ogni giro. Ora allinea lingue, `Features` e prefisso delle API prima di caricare `site.ts`.
+
+- **Barra dei cookie riaperta:** la X valeva «Rifiuta tutto» anche su una barra riaperta dal pulsante flottante, e ritirava un consenso già dato. Ora lì chiude lasciando le scelte salvate, con la loro data e scadenza; alla prima visita resta il rifiuto.
+
+- **Release:** le istruzioni di ogni release (e `RELEASE.md`) copiavano l'esempio sopra `global-settings.local.json` senza condizione: seguite per un aggiornamento cancellavano i segreti del server. Ora la copia avviene solo se il file manca. Il bundle è archiviato con proprietario root, non con l'uid del runner.
+
+- **Revoca della sessione per utente:** la chiave della revoca era il payload di sessione intero, e il `SessionInfo` del template ci mette nome e ruoli. Dopo un cambio di nome o di ruolo, un token emesso prima sopravviveva a «esci dagli altri dispositivi» e a ogni altra revoca, e si rinnovava fino al tetto di durata. Un payload che implementa `ISessionSubject` dichiara l'identificativo stabile dell'utente: `AuthService.SignIn` lo scrive nel token e la revoca usa quello. `SessionRevocation.ForSubject(id)` chiude le sessioni di un altro utente (un ban, un cambio di ruolo).
+- **Stream delle notifiche dopo il logout:** lo stream aperto da un utente loggato restava nel suo gruppo dopo un logout, una revoca o la scadenza del token, e continuava a ricevere le notifiche private. Ora si chiude prima di consegnare la notifica successiva (al più tardi un heartbeat dopo) e il browser si ricollega con la sessione che ha.
+- **Contenuto non trovato: un 404 vero.** Quando il `contentLoader` di una pagina riceveva un 404, il server rispondeva 302 verso `/error/404`: per un motore di ricerca l'indirizzo esisteva, e da `/en/…` si arrivava alla pagina d'errore in italiano. Ora l'indirizzo chiesto risponde lui 404, con la pagina d'errore nella sua lingua. Ogni altro errore del backend nel loader (410, 500…) usciva come pagina vuota con status 200: ora è la pagina d'errore con quello status.
+- **Parametri di rotta nei link:** un valore con accenti o spazi (`[appPageParams]="{ slug: 'caffè latte' }"`) usciva codificato due volte e portava a un 404, anche nel menu, nel breadcrumb e nel cambio lingua.
+- **Titolo di SweetAlert:** finestre e avvisi brevi non seguivano `font.stile.titoli` (il CSS della libreria riportava il titolo a `text-transform: none` e peso 600). Ora ha lo stile e il peso degli altri titoli: in ogni sito passa dal peso 600 a quello dei titoli di Bootstrap.
+- **Controlli che dicevano OK a torto:** `i18n-check` non guardava le chiavi del DSL (campi `titleKey`/`descriptionKey`/`labelKey`/`durationKey`, titoli dei gruppi di menu, titolo e descrizione delle pagine nei file `*.pages.ts`): il sito mostrava la chiave nuda in un menu o nella Cookie Policy a controllo superato. `ruoli-check` ora ferma anche un `requiresRole: 'Admin'` scritto a mano che non è un valore di `Ruoli` (compilava, e a runtime dava 403 a tutti).
+- **Moduli:** il riepilogo degli errori elencava `app-segmented-control` e `app-markdown-editor` con un nome inventato («fe-1») e un link che non portava il focus da nessuna parte: ora prende il nome del gruppo o dell'etichetta e porta al controllo dentro. `parseLooseInteger` (e il validatore `integer`) leggeva «- 5» come 5, perdendo il segno in silenzio: ora non è un numero, come «-5» (un intero qui è non negativo).
+- **Budget degli stili:** lo stile della barra dei cookie dell'Engine superava da solo l'avviso di 6 kB a ogni build di ogni figlio; la soglia di avviso per stile di componente è 8 kB.
+- **Rotte che ne oscurano un'altra:** una rotta a soli parametri (`:sezione/:slug`) dichiarata prima di una pagina con lo stesso numero di segmenti se ne prende l'indirizzo: `/policy/privacy` e la mappa del sito rispondevano 404, e lo diceva solo `site-builder-check.sh`. Ora `generate:statics` (quindi `start` e `build`) si ferma e nomina la pagina oscurata e la rotta che la copre.
+- **Cookie di altri senza durata:** una voce cookie con `match: 'prefix'` o `rawName` e senza `durationKey` usciva nella Cookie Policy con «1 anno», che vale solo per i cookie scritti dal sito. Ora il build si ferma e chiede la durata vera.
+- **Riepilogo vuoto con un errore di gruppo:** `showFormErrors` rende un elenco vuoto quando l'errore è del gruppo (`form.errors`) e non di un campo, e chi compila non vedeva perché l'invio non partiva. In sviluppo la console lo dice e indica `[general]`.
+- **`appAsset` su `<iframe>` e `appAssetHref` su `<link>`:** documentati, ma su un `<iframe>` la direttiva fermava il disegno dell'intero componente (Angular rifiuta `fetchpriority` fra i binding di un iframe, e vuole un indirizzo dichiarato sicuro per `src`). Ora funzionano, in SSR e nel browser; `fetchpriority` resta sulle sole immagini.
+- **Link `policy:` scritti male:** `[testo](policy:cookie-policy)` o `(policy: cookie)` non fermavano il build e restavano nella pagina come link che il browser non sa aprire. Ora `generate:statics` li nomina.
+- **`frontend.hostname` con lo schema:** `https://dominio.it/` dava `FRONTEND_BASE_URL=https://https://dominio.it/` e un deploy riuscito con un sito che rifiutava il suo dominio. Ora il deploy si ferma e dice come scriverlo.
+- **Orario non valido in `OpeningHours`:** «25:00» finiva nel log come un errore di formato anonimo; ora il messaggio porta il valore e il formato atteso.
+- **Ricette corrette:** `[Authorize(Roles = …)]` su un `EngineApiController` risponde 403 a tutti (vuole anche `Policy = SecurityDefaults.RequireLoginPolicy`); due controller blob con lo stesso DTO ricevono lo stesso store. Le ricette con `notify.modal` e `ref` dichiarano il tipo (non compilavano); quella del webhook dice cosa cambia con un corpo `form-urlencoded`; una policy di rate limiting propria si registra nel blocco del progetto.
+
+**Al merge:** con più lingue, `i18n-check` può fermarsi su chiavi del DSL che mancavano già dai cataloghi: vanno aggiunte ad `addon.<lang>.json`. `Models/SessionInfo.cs` è del progetto: per avere la revoca per utente aggiungi `: ISessionSubject` e `string ISessionSubject.SessionSubject => UserId;` (o il tuo identificativo stabile). Senza, tutto resta com'era. I token emessi prima dell'aggiornamento non portano l'identificativo: una revoca chiesta con un token nuovo non li copre, fino alla loro scadenza. Chi spegneva lo stack di test a mano usa `bash scripts/test/public-test.sh --down`. Una voce cookie di `CONSENT_MAP` con `match: 'prefix'` o `rawName` vuole `durationKey`, o il build si ferma. Una rotta a soli parametri che copre un'altra pagina ferma il build: va dichiarata dopo, o con un primo segmento suo.
+
 ### Sotto la navbar lo stesso spazio, con o senza pannello
 
 Senza pannello il contenuto partiva a due respiri di `densita` dalla navbar, col pannello a uno: senza il bordo del foglio quello spazio si vedeva come un vuoto. Ora è un respiro in entrambi i casi (con `'normale'` 16px, 24 da md; prima, senza pannello, 32 e 48). Lati e fondo non cambiano, né le pagine col pannello, senza navbar, con un'apertura o a schermo intero. La misura è in `--corpoInizio`.

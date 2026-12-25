@@ -161,7 +161,7 @@
     }
 
     @if (item.type === 'consequence') {
-    <div class="border-start border-4 border-warning bg-body-tertiary rounded-end px-3 py-2 fst-italic" [innerHTML]="item.text | markdown"></div>
+    <div class="border-start border-4 border-warning bg-body-tertiary rounded-end px-3 py-2 fst-italic" [innerHTML]="item.text | markdownNoId"></div>
     }
 
     @if (item.type === 'ending') {
@@ -192,11 +192,11 @@
     @if (corrente) {
     <div aria-live="polite">
         @for (p of paragrafiVisibili(); track $index) {
-        <div class="story-par" [innerHTML]="p | markdown"></div>
+        <div class="story-par" [innerHTML]="p | markdownNoId"></div>
         }
     </div>
     } @else {
-    <div [innerHTML]="item.text | markdown"></div>
+    <div [innerHTML]="item.text | markdownNoId"></div>
     }
 </ng-template>
 

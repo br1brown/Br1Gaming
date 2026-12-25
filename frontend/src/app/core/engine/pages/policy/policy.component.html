@@ -6,7 +6,7 @@
         } @else {
         @if (parts(); as p) {
             @if (p.heading) {
-                <div [innerHTML]="p.heading | markdown"></div>
+                <div [innerHTML]="p.heading | markdownNoId"></div>
             }
             @if (p.dates.length) {
                 <p class="fst-italic text-body-secondary mb-4">
@@ -16,31 +16,31 @@
                 </p>
             }
             @if (p.summary) {
-                <div [innerHTML]="p.summary | markdown"></div>
+                <div [innerHTML]="p.summary | markdownNoId"></div>
             }
             @if (isCookiePolicy()) {
                 <!-- In cima, dopo la sintesi: chi apre la Cookie Policy trova subito la scelta. Al posto della barra, che qui non
                      compare (stessi controlli, prima e dopo aver risposto). -->
                 <app-cookie-banner [panelMode]="true" class="d-block my-5"></app-cookie-banner>
             }
-            <div [innerHTML]="p.intro | markdown"></div>
+            <div [innerHTML]="p.intro | markdownNoId"></div>
             @if (p.navigation) {
-                <div [innerHTML]="p.navigation | markdown"></div>
+                <div [innerHTML]="p.navigation | markdownNoId"></div>
             }
             @if (showCookieList() && !isMarkdownPage()) {
                 <ng-container *ngTemplateOutlet="cookieList" />
             }
             @for (section of p.sections; track $index) {
-                <div [innerHTML]="section | markdown"></div>
+                <div [innerHTML]="section | markdownNoId"></div>
             }
             @if (p.details) {
-                <div [innerHTML]="p.details | markdown"></div>
+                <div [innerHTML]="p.details | markdownNoId"></div>
             }
             @if (p.outro) {
-                <div [innerHTML]="p.outro | markdown"></div>
+                <div [innerHTML]="p.outro | markdownNoId"></div>
             }
             @if (p.closing) {
-                <div [innerHTML]="p.closing | markdown"></div>
+                <div [innerHTML]="p.closing | markdownNoId"></div>
             }
             <!-- Col Markdown sostitutivo il testo è tutto del progetto: l'elenco cookie lo segue. -->
             @if (showCookieList() && isMarkdownPage()) {
@@ -52,7 +52,7 @@
             <!-- Solo sulla Cookie Policy: guida alla gestione dei cookie dal browser dell'utente. -->
             <section class="mt-5">
                 <h2 class="fw-bold mb-3 h5">{{ 'titoloGestioneCookie' | translate }}</h2>
-                <div [innerHTML]="('introGestioneCookie' | translate) | markdown"></div>
+                <div [innerHTML]="('introGestioneCookie' | translate) | markdownNoId"></div>
                 <p class="mb-2 mt-3">{{ 'browserGestioneCookie' | translate }}</p>
                 <ul class="list-unstyled d-flex flex-column gap-2 mb-0">
                     @for (b of browserLinks(); track b.name) {
@@ -116,7 +116,7 @@
         }
         @case ('versione') {
             <p class="alert alert-secondary" role="note">{{ 'versioniPolicyArchiviata' | translate: formatDay(v.since) }}</p>
-            <div [innerHTML]="v.text | markdown"></div>
+            <div [innerHTML]="v.text | markdownNoId"></div>
         }
         @default {
             <h1>{{ pageTitle() }}</h1>

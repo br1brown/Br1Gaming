@@ -4,10 +4,11 @@ import { Meta, Title, type MetaDefinition } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { ContestoSito, PageType } from '../../../site';
 import { onNavigationEnd, mergeRouteParams, leafRoute } from '../routing';
-import { applyPathParams, pickLocaleText, CHROME_DATA_KEY, type OgImageRef, type RouteChrome } from '../siteBuilder';
+import { applyPathParams, pickLocaleText, CHROME_DATA_KEY, type HeadTag, type OgImageRef, type RouteChrome } from '../siteBuilder';
 import { encodePath } from './sitemap-xml';
 import { CdnCgi } from './asset.service';
 import { tryParseUrl } from '../utils/url-parse';
+import { isSafeLinkUrl } from '../utils/url-safety';
 import { normalizeLangTag, toOpenGraphLocale } from '../utils/lang-tag';
 import { TranslateService } from './translate.service';
 import { IdentityService } from './identity.service';
@@ -31,8 +32,24 @@ export interface PageMetaInput {
     structuredData?: StructuredDataInput | null;
     /** Se true, emette `<meta name="robots" content="noindex, nofollow">`. */
     noindex?: boolean | null;
+    /** Parametri di query che restano nel canonical e in `og:url` (`PageInfo.canonicalQuery`). */
+    canonicalQuery?: readonly string[] | null;
+    /** Lingue in cui il contenuto esiste, per gli `hreflang` (`PageInfo.languages`); assente = tutte. */
+    languages?: readonly string[] | null;
+    /** Tag in più per l'`<head>` (`PageInfo.head`). */
+    head?: readonly HeadTag[] | null;
     /** Per i testi dell'og:image: la pagina è la home, la sua lingua, e se il titolo l'ha messo il `contentLoader`. */
     og?: { home: boolean; lang: string; titleFromLoader: boolean };
+}
+
+/** I meta che scrive l'Engine, o che cambiano come il sito si indicizza e si comporta: `info.head` non li può riscrivere. */
+const META_RISERVATI = new RegExp('^(?:robots|\\w*bot(?:-\\w+)?|referrer|viewport|description|theme-color|color-scheme|format-detection'
+    + '|application-name|app-version|(?:apple-)?mobile-web-app-.+|og:(?:title|description|type|url|site_name|locale|updated_time|image)(?::.+)?'
+    + '|twitter:(?:title|description|card|site|image)(?::.+)?)$', 'i');
+
+/** `true` se il meta con questo `name` o `property` è dell'Engine (vedi {@link META_RISERVATI}). */
+export function isReservedMeta(nome: string): boolean {
+    return META_RISERVATI.test(nome.trim());
 }
 
 /** Titolo del tag `<title>` (riusato da og:title/twitter:title/og:image:alt): applica `configSEO.formatBrowserTitle` se dichiarato, altrimenti `"${pageTitle} | ${appName}"`. Funzione pura, testabile senza TestBed. */
@@ -98,6 +115,10 @@ export class PageMetaService {
         this.buildUpdatedTime = tag?.getAttribute('data-build') || tag?.content || null;
     }
 
+    /** I parametri di query della pagina corrente che restano nel canonical, e le lingue in cui il suo contenuto esiste. */
+    private canonicalQuery: readonly string[] = [];
+    private languages: readonly string[] | null = null;
+
     /** Titolo browser dell'ultima navigazione per annunci aria-live. */
     readonly announcedTitle = signal('');
 
@@ -107,6 +128,9 @@ export class PageMetaService {
     /** Applica metadati, Open Graph, Twitter card e structured data alla pagina corrente. */
     setPageMeta(input: PageMetaInput): void {
         const { title: pageTitle, description, imgId, ogType, updatedTime, structuredData, noindex } = input;
+        this.canonicalQuery = input.canonicalQuery ?? [];
+        this.languages = input.languages ?? null;
+        this.updateHeadTags(input.head ?? []);
 
         const { appName, configSEO: { formatBrowserTitle } } = ContestoSito.config;
         const browserTitle = resolveBrowserTitle(pageTitle, appName, formatBrowserTitle);
@@ -257,7 +281,7 @@ export class PageMetaService {
         // `og:updated_time` è del build, non marcato: la data si è già letta sopra.
         this.meta.removeTag('property="og:updated_time"');
         // Tutto ciò che descrive la pagina è marcato (vedi `pagina`): un elenco solo, lo stesso del filtro del server.
-        this.document.querySelectorAll('meta[data-statics="pagina"], link[rel="canonical"], link[rel="alternate"][hreflang], script[type="application/ld+json"][data-br1-jsonld]')
+        this.document.querySelectorAll('meta[data-statics="pagina"], link[rel="canonical"], link[rel="alternate"][hreflang], [data-br1-head], script[type="application/ld+json"][data-br1-jsonld]')
             .forEach(el => el.remove());
     }
 
@@ -316,7 +340,7 @@ export class PageMetaService {
     /** Aggiorna i tag `<link rel="alternate" hreflang="...">` e `x-default`. */
     private updateHreflangTags(origin: string): void {
         this.document
-            .querySelectorAll('link[rel="alternate"][hreflang]')
+            .querySelectorAll('link[rel="alternate"][hreflang]:not([data-br1-head])')
             .forEach(tag => tag.remove());
 
         const allLangs = this.translate.availableLangs();
@@ -336,11 +360,17 @@ export class PageMetaService {
             this.document.head.appendChild(link);
         };
 
-        for (const lang of allLangs) {
+        // Un contenuto che non esiste in ogni lingua (`languages` dal loader) dichiara solo le sue: un hreflang verso una traduzione
+        // che non c'è porta i motori di ricerca su un 404. Con una lingua sola non c'è niente da alternare. Stessa regola in sitemap.
+        const langs = this.languages ? allLangs.filter(l => this.languages!.includes(l)) : allLangs;
+        if (langs.length <= 1) return;
+        const predefinita = langs.includes(this.translate.defaultLang) ? this.translate.defaultLang : langs[0];
+
+        for (const lang of langs) {
             const path = ContestoSito.getPath(pageType, lang);
             if (path) addHreflang(lang, applyPathParams(path, params, 'PageMetaService.updateHreflangTags'));
         }
-        const defaultPath = ContestoSito.getPath(pageType, this.translate.defaultLang);
+        const defaultPath = ContestoSito.getPath(pageType, predefinita);
         if (defaultPath) addHreflang('x-default', applyPathParams(defaultPath, params, 'PageMetaService.updateHreflangTags'));
     }
 
@@ -389,7 +419,13 @@ export class PageMetaService {
         const configuredOrigin = this.frontendOrigin?.replace(/\/$/, '');
         const parsed = tryParseUrl(this.document.URL);
         if (!parsed) return configuredOrigin || '/';
-        parsed.search = '';
+        // Restano solo i parametri che la pagina dichiara parte del suo indirizzo (`canonicalQuery`), nel loro ordine.
+        const tenuti = new URLSearchParams();
+        for (const chiave of this.canonicalQuery) {
+            const valore = parsed.searchParams.get(chiave);
+            if (valore !== null && valore !== '') tenuti.set(chiave, valore);
+        }
+        parsed.search = tenuti.toString();
         parsed.hash = '';
         if (configuredOrigin) {
             const configured = tryParseUrl(configuredOrigin);
@@ -452,6 +488,49 @@ export class PageMetaService {
             })),
         };
     }
+
+    /** I tag in più dichiarati dalla pagina (`info.head`): tolti quelli della pagina precedente, scritti quelli validi. Portano
+     *  `data-statics="pagina"`, così una pagina d'errore non li eredita. */
+    private updateHeadTags(tags: readonly HeadTag[]): void {
+        this.document.head.querySelectorAll('[data-br1-head]').forEach(el => el.remove());
+        for (const tag of tags) {
+            const el = this.headElement(tag);
+            if (!el) { console.warn('[PageMeta] info.head: tag non ammesso, scartato.', tag); continue; }
+            el.setAttribute('data-br1-head', '');
+            el.setAttribute('data-statics', 'pagina');
+            this.document.head.appendChild(el);
+        }
+    }
+
+    private headElement(tag: HeadTag): HTMLElement | null {
+        const testo = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
+        if ('link' in tag && tag.link) {
+            const { rel, href, type, title, hreflang } = tag.link;
+            if (!testo(rel) || !PageMetaService.HEAD_LINK_REL.has(rel.toLowerCase()) || !testo(href)) return null;
+            // Un percorso del sito (`/feed.xml`) o un indirizzo http(s): mai `javascript:` o `data:`.
+            if (!(href.startsWith('/') && !href.startsWith('//')) && !(isSafeLinkUrl(href) && /^https?:/i.test(href))) return null;
+            const link = this.document.createElement('link');
+            link.rel = rel.toLowerCase();
+            link.href = href;
+            if (testo(type)) link.type = type;
+            if (testo(title)) link.title = title;
+            if (testo(hreflang)) link.setAttribute('hreflang', hreflang);
+            return link;
+        }
+        if ('meta' in tag && tag.meta) {
+            const { name, property, content } = tag.meta;
+            if (typeof content !== 'string' || testo(name) === testo(property)) return null;   // uno e uno solo fra name e property
+            if (isReservedMeta(testo(name) ? name : property!)) return null;
+            const meta = this.document.createElement('meta');
+            if (testo(name)) meta.setAttribute('name', name); else meta.setAttribute('property', property!);
+            meta.setAttribute('content', content);
+            return meta;
+        }
+        return null;
+    }
+
+    /** I `rel` che `info.head` può scrivere: collegamenti che descrivono, mai risorse che il browser carica ed esegue. */
+    private static readonly HEAD_LINK_REL = new Set(['alternate', 'prev', 'next', 'author', 'license', 'me', 'search', 'help']);
 
     /** Aggiorna o inserisce il tag `<link rel="canonical">` nel `<head>`. */
     private updateCanonical(url: string): void {

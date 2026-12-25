@@ -4,8 +4,16 @@ import type { AbstractControl, ValidationErrors } from '@angular/forms';
 import { EMPTY, scan, switchMap } from 'rxjs';
 import { TranslateService } from '../../services/translate.service';
 
-/** Chiave i18n di serie per ogni errore dei validatori di Angular; l'ultimo argomento è il parametro `{0}` del testo. */
-const DEFAULT_KEYS: Readonly<Record<string, { key: string; arg?: (e: unknown) => unknown }>> = {
+/** Una data `AAAA-MM-GG` come si legge nella lingua della pagina («25 dicembre 2026»); ciò che non è una data resta com'è. */
+function dataLeggibile(iso: unknown, lang: string): unknown {
+    if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+    try {
+        return new Intl.DateTimeFormat(lang, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
+    } catch { return iso; }
+}
+
+/** Chiave i18n di serie per ogni errore dei validatori di Angular e dell'Engine; `arg` dà il parametro `{0}` del testo. */
+const DEFAULT_KEYS: Readonly<Record<string, { key: string; arg?: (e: unknown, lang: string) => unknown }>> = {
     required: { key: 'campoObbligatorioErrore' },
     email: { key: 'fieldErrorEmail' },
     maxlength: { key: 'fieldErrorMaxLength', arg: e => (e as { requiredLength?: number } | null)?.requiredLength },
@@ -21,6 +29,12 @@ const DEFAULT_KEYS: Readonly<Record<string, { key: string; arg?: (e: unknown) =>
     latitude: { key: 'fieldErrorLatitude' },
     longitude: { key: 'fieldErrorLongitude' },
     coordinate: { key: 'fieldErrorCoordinate' },
+    codiceFiscale: { key: 'fieldErrorCodiceFiscale' },
+    partitaIva: { key: 'fieldErrorPartitaIva' },
+    iban: { key: 'fieldErrorIban' },
+    date: { key: 'fieldErrorDate' },
+    dateMin: { key: 'fieldErrorDateMin', arg: (e, lang) => dataLeggibile((e as { min?: string } | null)?.min, lang) },
+    dateMax: { key: 'fieldErrorDateMax', arg: (e, lang) => dataLeggibile((e as { max?: string } | null)?.max, lang) },
 };
 
 /** Messaggio d'errore sotto un campo toccato e non valido; l'`id` è quello di `aria-describedby` (direttiva `appFieldError`).
@@ -62,7 +76,7 @@ export class FieldErrorComponent {
             if (Object.hasOwn(custom, code) && typeof custom[code] === 'string') return this.translate.translate(custom[code], errors[code] === true ? '' : this.argOf(errors[code]));
         }
         for (const [code, def] of Object.entries(DEFAULT_KEYS)) {
-            if (errors[code] !== undefined) return this.translate.translate(def.key, def.arg?.(errors[code]) ?? '');
+            if (errors[code] !== undefined) return this.translate.translate(def.key, def.arg?.(errors[code], this.translate.currentLang()) ?? '');
         }
         return this.translate.translate('fieldErrorInvalid');
     });

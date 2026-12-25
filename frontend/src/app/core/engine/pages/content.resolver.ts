@@ -22,11 +22,12 @@ export const OFFLINE_ERROR_PATH = '/error/offline';
 /** Query param, su una pagina di {@link availabilityErrorPath}, con l'URL interno da ritentare. */
 export const RETRY_QUERY_PARAM = 'retry';
 
-/** Un errore di caricamento che diventa una pagina d'errore vera (redirect in `contentLoaderResolver`): un 404, o un problema di
- *  disponibilità del backend. Non un backend non configurato in SSR: lì la pagina esce senza contenuto. */
+/** Un errore di caricamento che diventa una pagina d'errore vera: una risposta d'errore del backend o un problema di disponibilità.
+ *  Senza, la pagina uscirebbe vuota con status 200 (soft-404). Non un 401, che gestisce l'interceptor, né un backend non
+ *  configurato in SSR: lì la pagina esce senza contenuto. */
 function isRedirectableLoadError(error: unknown): error is ApiError {
     return error instanceof ApiError && !(error instanceof SsrBackendUnconfiguredError)
-        && (error.status === 404 || isAvailabilityError(error.status));
+        && error.status !== 401 && (error.status >= 400 || isAvailabilityError(error.status));
 }
 
 const infoScartateGiaSegnalate = new Set<string>();
@@ -201,7 +202,9 @@ export const contentLoaderResolver = (pageType: PageType, lang: string): Resolve
         return contentResolver.loadResolved(pageType, lang, params, query)
             .catch(error => {
                 if (!isRedirectableLoadError(error)) throw error;
-                if (error.status === 404) return new RedirectCommand(router.parseUrl('/error/404'));
+                // Sul server questo redirect non esce come 302: `ssrRenderHandler` risponde all'indirizzo chiesto con lo status
+                // dell'errore (un 404 vero, un 410), e il browser arriva qui da sé all'avvio.
+                if (!isAvailabilityError(error.status)) return new RedirectCommand(router.parseUrl(`/error/${error.status}`));
                 // URL da ritentare in query string, non nello state di navigazione: in SSR il redirect
                 // è un 302 e lo state non esiste, e un reload della pagina d'errore lo perderebbe comunque.
                 const tree = router.createUrlTree([availabilityErrorPath(error.status, onServer)], { queryParams: { [RETRY_QUERY_PARAM]: state.url } });

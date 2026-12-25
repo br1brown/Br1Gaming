@@ -7,6 +7,7 @@
  *  primo e 503 al secondo. */
 
 import { ContestoSito } from '../../../site';
+import { ALLOWED_WIDTHS } from '../asset-config';
 import { backendFetch, isDefinitiveMissing } from './backend-fetch';
 import { BoundedTtlSet } from './bounded-memo';
 import { fileExists } from './fs-utils';
@@ -30,6 +31,9 @@ export function rememberMissingBlob(id: string): void {
     missingBlobs.remember(id);
 }
 
+/** Lato lungo chiesto al backend: il massimo ammesso. Senza `size` il backend ripiega su 768, e nessuna copia lo supererebbe. */
+const BLOB_SOURCE_SIZE = Math.max(...ALLOWED_WIDTHS);
+
 /** Un blob da chiedere al backend: l'indirizzo ottimizzato (`webopt=true`: i consumatori ridimensionano comunque, la
  *  piena risoluzione non serve) e, solo con la convenzione di serie, l'originale come ripiego (un formato che `webopt`
  *  non ricodifica). */
@@ -46,7 +50,7 @@ export function resolveBlobSource(id: string): BlobSource | null {
     const encoded = encodeURIComponent(id);
     return override
         ? { id, url: override(id), rawUrl: null }
-        : { id, url: `blob/${encoded}?webopt=true`, rawUrl: `blob/${encoded}` };
+        : { id, url: `blob/${encoded}?webopt=true&size=${BLOB_SOURCE_SIZE}`, rawUrl: `blob/${encoded}` };
 }
 
 /** Blob sparito fra il controllo della copia in cache e la sua generazione. */

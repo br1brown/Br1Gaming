@@ -3,7 +3,7 @@ import { Component, computed, effect, inject, input, signal } from '@angular/cor
 import { ShareService } from '../../core/engine/services/share.service';
 import { EmptyStateComponent } from '../../core/engine/components/empty-state/empty-state.component';
 import { DOCUMENT } from '@angular/common';
-import { MarkdownPipe } from '../../core/engine/pipes/markdown.pipe';
+import { MarkdownNoIdPipe } from '../../core/engine/pipes/markdown-no-id.pipe';
 import { TranslatePipe } from '../../core/engine/pipes/translate.pipe';
 import { PageDirective } from '../../core/engine/directives/page.directive';
 import { PageBaseComponent } from '../../core/engine/pages/page-base.component';
@@ -50,7 +50,7 @@ interface PiaciutoGroup {
  */
 @Component({
     selector: 'app-piaciuti',
-    imports: [EmptyStateComponent, PageDirective, MarkdownPipe, TranslatePipe],
+    imports: [EmptyStateComponent, PageDirective, MarkdownNoIdPipe, TranslatePipe],
     templateUrl: './piaciuti.component.html',
     styles: [`
         /* position: relative è richiesto da .stretched-link (Bootstrap) sul bottone "Leggi tutto":

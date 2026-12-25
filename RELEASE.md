@@ -86,8 +86,9 @@ Il tag è `vX.Y.Z` e nient'altro (`v1.2.3`; niente `v1.2`, `v1.2.3-rc1` o zeri i
 mkdir -p /srv/br1 && cd /srv/br1
 # scarica ed estrai il deploy bundle della release
 curl -fsSL https://github.com/<owner>/<repo>/releases/download/v1.2.3/deploy-bundle-1.2.3.tar.gz | tar xz
-# metti i segreti REALI di produzione (restano qui, mai su git)
-cp global-settings.local.example.json global-settings.local.json
+# metti i segreti REALI di produzione (restano qui, mai su git). Solo la prima volta: a un aggiornamento
+# il file c'è già, e copiarci sopra l'esempio cancellerebbe chiavi e password
+[ -f global-settings.local.json ] || cp global-settings.local.example.json global-settings.local.json
 $EDITOR global-settings.local.json     # frontend.hostname, frontend.hostingInfo, Security.*, Mail.*, ...
 # pubblica: pull da GHCR + preflight + swap
 ./deploy-release.sh
@@ -107,7 +108,8 @@ privata; oppure li scarichi sul tuo PC e li `scp` sulla VPS). Poi:
 ```bash
 cd /srv/br1
 tar xzf deploy-bundle-1.2.3.tar.gz
-cp global-settings.local.example.json global-settings.local.json && $EDITOR global-settings.local.json
+[ -f global-settings.local.json ] || cp global-settings.local.example.json global-settings.local.json   # solo la prima volta
+$EDITOR global-settings.local.json
 # i .tar.gz delle immagini sono qui accanto → docker load + preflight + swap (nessun pull)
 ./deploy-release.sh
 ```
@@ -155,7 +157,8 @@ echo "$GH_PAT" | gh auth login --with-token
 # scarica TUTTI gli asset della release (bundle + <svc>-image-*.tar.gz) nella cartella corrente
 gh release download v1.2.3 --repo <owner>/<repo>
 tar xzf deploy-bundle-1.2.3.tar.gz
-cp global-settings.local.example.json global-settings.local.json && $EDITOR global-settings.local.json
+[ -f global-settings.local.json ] || cp global-settings.local.example.json global-settings.local.json   # solo la prima volta
+$EDITOR global-settings.local.json
 ./deploy-release.sh            # trova i .tar.gz → docker load, nessun login
 ```
 

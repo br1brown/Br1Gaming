@@ -17,6 +17,10 @@ export interface SlugNode {
     children?: SlugNode[];
     /** Data di ultima modifica (YYYY-MM-DD) per la sitemap. */
     lastModified?: string;
+    /** Le lingue in cui questo contenuto esiste (`['it']` per un articolo non tradotto): in sitemap entra solo con quelle.
+     *  Assente = tutte le lingue del sito. Vale sul nodo dell'ultimo parametro; lo stesso elenco va in `info.languages` del
+     *  `contentLoader`, per gli `hreflang` della pagina. */
+    languages?: readonly string[];
 }
 
 /** Contesto passato a `LeafPageInput.dynamicParams`. */
@@ -39,6 +43,7 @@ export interface DynamicPageEntry {
 export interface FlattenedDynamicParams {
     params: Record<string, string>;
     lastModified?: string;
+    languages?: readonly string[];
 }
 
 const MAX_FLATTENED_ENTRIES = 50_000;
@@ -59,7 +64,7 @@ export function flattenDynamicParams(path: string, nodes: SlugNode[]): Flattened
                 if (node.children?.length && isDevMode()) {
                     console.warn(`[SiteBuilder] dynamicParams per "${path}": il nodo "${node.slug}" ha children oltre l'ultimo parametro della rotta (ne servono ${paramNames.length}) — ignorati.`);
                 }
-                results.push({ params: next, lastModified: node.lastModified });
+                results.push({ params: next, lastModified: node.lastModified, languages: node.languages });
             } else if (node.children?.length) {
                 walk(node.children, depth + 1, next);
             } else if (isDevMode()) {
@@ -92,4 +97,15 @@ export function applyPathParams(path: string, params: Record<string, string> | u
             return encodeURIComponent(value);
         })
         .join('/');
+}
+
+/** Un path interno già composto, come comandi per il Router. {@link applyPathParams} codifica i valori, e il Router lo rifarebbe
+ *  (`caffè` → `caff%25C3%25A8`, un 404): qui ogni segmento torna in chiaro, a sé, e può contenere anche uno `/`.
+ *  Un path che non parte da `/` (un URL esterno) resta com'è. */
+export function toRouterCommands(path: string): string[] {
+    if (!path.startsWith('/')) return [path];
+    const segments = path.split('/').filter(Boolean).map(segment => {
+        try { return decodeURIComponent(segment); } catch { return segment; }
+    });
+    return ['/', ...segments];
 }

@@ -127,10 +127,8 @@ function stripDemoBlocks(filePath, style, label) {
     });
 }
 
-// Chiavi addon.*.json ancora usate dopo l'eject: solo "che faccio" (tenuta viva, fuori menu) +
-// login-form (pezzo pronto ma non ricablato di default, resta sul disco). Tutto il resto — home
-// demo, Social, footer/nav della demo, impostazioni — sparisce con le pagine che lo usavano.
-// Aggiorna questa lista se che-faccio.component.html/ts cambia le chiavi che usa.
+// Chiavi addon.*.json ancora usate dopo l'eject: "che faccio" (tenuta viva, fuori menu) e login-form (resta sul disco, non cablato).
+// È la base: pruneAddonI18n tiene anche ogni chiave che i file di "che faccio" nominano al momento dell'eject.
 const CHE_FACCIO_ADDON_KEYS = [
     'cheFaccioNav',
     'sectionActions', 'sectionGenerators', 'sectionQr', 'sectionNotify', 'sectionSystem',
@@ -165,12 +163,21 @@ const CHE_FACCIO_ADDON_KEYS = [
  *  catalogo (mai copiati qui), solo le chiavi non più referenziate da nessun file superstite
  *  spariscono (home demo, Social, footer/nav demo, impostazioni). */
 function pruneAddonI18n(fe) {
+    // Il sorgente dei file superstiti che usano chiavi addon: una chiave che vi compare come parola intera resta.
+    const superstiti = ['che-faccio.component.ts', 'che-faccio.component.html']
+        .map(f => join(fe, 'app/pages/che-faccio', f))
+        .filter(f => existsSync(f))
+        .map(f => readFileSync(f, 'utf8'))
+        .join('\n');
+    const parole = new Set(superstiti.match(/[A-Za-z_$][\w$]*/g) ?? []);
+    const base = new Set(CHE_FACCIO_ADDON_KEYS);
     for (const lang of ['it', 'en']) {
         editFile(join(fe, `assets/i18n/addon.${lang}.json`), src => {
             const full = JSON.parse(src);
             const kept = {};
-            for (const key of CHE_FACCIO_ADDON_KEYS) {
-                if (key in full) kept[key] = full[key];
+            // Nell'ordine del catalogo: il diff dell'eject resta leggibile.
+            for (const key of Object.keys(full)) {
+                if (base.has(key) || parole.has(key)) kept[key] = full[key];
             }
             return JSON.stringify(kept, null, 2) + '\n';
         });
@@ -490,6 +497,11 @@ async function main() {
         console.error('Errore: nome non fornito.');
         process.exit(1);
     }
+    // Un'opzione (--help, -h) non è un nome: senza questo controllo battezzerebbe il progetto "--help".
+    if (rawName.startsWith('-')) {
+        console.error(`Errore: "${rawName}" non è un nome di progetto. Uso: node setup.mjs "Nome Progetto"`);
+        process.exit(1);
+    }
 
     let nome = battezzato ? currentName : '';
     const richiesto = rawName ? rawName.trim() : currentName;
@@ -543,7 +555,7 @@ function rinomina(displayName, { primoBattesimo }) {
     // ciò che usa (il backend non parte se una funzione accesa non ha la sua configurazione).
     editFile(join(ROOT, 'global-settings.json'), src => {
         // Sostituzione come funzione: un nome con `$&` o `$'` in una stringa di sostituzione corromperebbe il JSON.
-        const out = src.replace(/("name"\s*:\s*)"[^"]*"/, (_, key) => key + JSON.stringify(displayName));
+        const out = src.replace(/("name"\s*:\s*)"(?:[^"\\]|\\.)*"/, (_, key) => key + JSON.stringify(displayName));
         return primoBattesimo
             ? out.replace(/("Features"\s*:\s*)\{[^}]*\}/, '$1{ "Login": false, "PublicLogin": false, "Mail": false, "ErrorReporting": false, "Forms": false, "UserContent": false }')
             : out;
@@ -553,7 +565,7 @@ function rinomina(displayName, { primoBattesimo }) {
     // Il primo "name" di ciascun file, qualunque sia (all'inizio "app", poi lo slug di un nome precedente).
     // Non tocco i path di build interni (dist/app): non sono il nome del prodotto.
     for (const file of ['frontend/package.json', 'frontend/ngsw-config.json']) {
-        editFile(join(ROOT, file), src => src.replace(/("name"\s*:\s*)"[^"]*"/, (_, key) => `${key}"${slugName}"`));
+        editFile(join(ROOT, file), src => src.replace(/("name"\s*:\s*)"(?:[^"\\]|\\.)*"/, (_, key) => `${key}"${slugName}"`));
     }
 
     // ── 4. Rinomina la .sln (App.sln, o quella di un nome precedente) ────

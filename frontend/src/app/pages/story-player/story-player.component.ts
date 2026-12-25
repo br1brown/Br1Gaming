@@ -7,7 +7,7 @@ import { StoryPlayerFacade } from '../../core/services/story-player.facade';
 import { ApiError } from '../../core/engine/services/base-api.service';
 import { StorySummary } from '../../core/dto/story.dto';
 import { TranslatePipe } from '../../core/engine/pipes/translate.pipe';
-import { MarkdownPipe } from '../../core/engine/pipes/markdown.pipe';
+import { MarkdownNoIdPipe } from '../../core/engine/pipes/markdown-no-id.pipe';
 import { BarraFondoDirective } from '../../core/engine/directives/bottom-bar.directive';
 import { ImgFallbackDirective } from '../../core/engine/directives/img-fallback.directive';
 import { PageBaseComponent } from '../../core/engine/pages/page-base.component';
@@ -18,7 +18,7 @@ import { ShareService, shareResultNotice } from '../../core/engine/services/shar
     selector: 'app-story-player',
     imports: [LoadingComponent,
         TranslatePipe,
-        MarkdownPipe,
+        MarkdownNoIdPipe,
         ImgFallbackDirective,
         NgTemplateOutlet,
         BarraFondoDirective,

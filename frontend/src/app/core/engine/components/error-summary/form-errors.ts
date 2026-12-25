@@ -1,3 +1,4 @@
+import { isDevMode } from '@angular/core';
 import type { AbstractControl } from '@angular/forms';
 import { nextPaint } from '../../utils/scroll';
 import { prefersReducedMotion } from '../../utils/breakpoints';
@@ -39,12 +40,18 @@ function messageOf(el: HTMLElement, doc: Document): string {
     return spaces(target?.textContent);
 }
 
+/** Ciò che prende il focus da tastiera: per trovare, dentro un campo composto, il controllo a cui portare il link del riepilogo. */
+const FOCUSABLE = 'input:not([type="hidden"]), select, textarea, button, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+/** Il campo dove si scrive, da preferire a un bottone che gli sta davanti (la barra di un editor). */
+const CAMPO = 'input:not([type="hidden"]), select, textarea, [contenteditable="true"]';
+
 /** I campi non validi dentro `root` (`aria-invalid="true"` o `.is-invalid`), in ordine di pagina, con id, nome e messaggio letti dal DOM.
  *  Salta campi disabilitati o nascosti e i radio dello stesso gruppo dopo il primo; un campo senza `id` ne riceve uno. */
 export function collectFieldErrors(root: ParentNode): FieldErrorItem[] {
     const doc = (root as Node).ownerDocument ?? (root as Document);
     const items: FieldErrorItem[] = [];
     const radioGroups = new Set<string>();
+    const visti = new Set<string>();
     for (const el of Array.from(root.querySelectorAll<HTMLElement>(INVALID))) {
         if ((el as HTMLInputElement).disabled || el.hidden || el.closest('[hidden], [aria-hidden="true"]')) continue;
         // Nascosto dal CSS (`.d-none`, un passo chiuso): non prende il focus, e un link del riepilogo non porterebbe da nessuna parte.
@@ -53,9 +60,15 @@ export function collectFieldErrors(root: ParentNode): FieldErrorItem[] {
             if (radioGroups.has(el.name)) continue;
             radioGroups.add(el.name);
         }
-        if (!el.id) el.id = `fe-${nextId++}`;
-        const label = labelOf(el, doc);
-        items.push({ id: el.id, label: label || el.id, message: messageOf(el, doc) });
+        // Un campo composto (`app-segmented-control`, `app-markdown-editor`: l'errore sta sull'host, che non prende il focus):
+        // il link del riepilogo porta al primo controllo dentro, e il nome si cerca anche lì e sul gruppo che lo contiene.
+        const target = el.matches(FOCUSABLE) ? el : el.querySelector<HTMLElement>(CAMPO) ?? el.querySelector<HTMLElement>(FOCUSABLE) ?? el;
+        if (!target.id) target.id = `fe-${nextId++}`;
+        if (visti.has(target.id)) continue;
+        visti.add(target.id);
+        const gruppo = target === el ? null : el.querySelector<HTMLElement>('[aria-labelledby], [aria-label]');
+        const label = labelOf(el, doc) || (target === el ? '' : labelOf(target, doc) || (gruppo ? labelOf(gruppo, doc) : ''));
+        items.push({ id: target.id, label: label || target.id, message: messageOf(el, doc) || (target === el ? '' : messageOf(target, doc)) });
     }
     return items;
 }
@@ -75,10 +88,17 @@ export function focusFirstInvalid(root: ParentNode): HTMLElement | null {
 }
 
 /** All'invio di un form non valido: tocca ogni campo, aspetta che i messaggi siano disegnati e rende l'elenco per `<app-error-summary>`.
- *  Con il form valido rende `[]`. */
+ *  Con il form valido rende `[]`. Lo rende anche con un errore del solo gruppo (`form.errors`): quel messaggio va in `[general]`. */
 export async function showFormErrors(form: AbstractControl, root: HTMLElement): Promise<FieldErrorItem[]> {
     if (form.valid) return [];
     form.markAllAsTouched();
     await nextPaint();
-    return collectFieldErrors(root);
+    const items = collectFieldErrors(root);
+    // Form non valido e nessun campo che lo mostra: l'errore è del gruppo (`form.errors`, un validatore su due campi insieme) o di
+    // un campo senza `appFieldError`. Il riepilogo resterebbe vuoto e chi compila non saprebbe perché l'invio non parte.
+    if (items.length === 0 && isDevMode()) {
+        console.warn('[showFormErrors] Il form non è valido ma nessun campo mostra un errore. Un errore del gruppo va detto con ' +
+            '<app-error-summary [general]="[messaggio]">; un campo va collegato con appFieldError.', form.errors);
+    }
+    return items;
 }

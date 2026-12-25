@@ -423,6 +423,45 @@ code {
     }
     #{$_display} { @include _font-stile(map.get($theme-font-stili, 'titoli')); }
 }
+// Il titolo di SweetAlert (finestre e avvisi brevi) è un h2, ma il CSS della libreria lo riporta a `text-transform: none` e
+// peso 600: qui riprende il peso dei titoli e lo stile di `font.stile.titoli`, come gli altri titoli del sito.
+.swal2-title {
+    font-weight: $headings-font-weight;
+    color: var(--bs-heading-color);
+    @if map.has-key($theme-font-stili, 'titoli') { @include _font-stile(map.get($theme-font-stili, 'titoli')); }
+}
+// Il resto del popup: gli angoli del tema, e i valori che la libreria scrive fissi (interlinea, peso 300, segnaposto #ccc,
+// rosso #f27474) riportati a quelli dei campi e dei messaggi del sito.
+[data-swal2-theme][data-swal2-theme] {   // il CSS della libreria si carica dopo: qui serve più specificità
+    --swal2-border-radius: #{$modal-content-border-radius};
+    --swal2-input-border-radius: #{$input-border-radius};
+}
+.swal2-html-container { line-height: $line-height-base; }
+.swal2-validation-message {
+    font-weight: $font-weight-base;
+    white-space: pre-line;   // più errori, uno per riga
+}
+// Testo che non va a capo da solo (un'email, un nome di file) o ingrandito al 200%: resta dentro il popup, coi suoi comandi.
+.swal2-popup, .swal2-toast .swal2-title { overflow-wrap: anywhere; }
+body.swal2-toast-shown .swal2-container[class] { width: 22.5rem; }   // i 360px della libreria, ma crescono col testo
+.swal2-container .swal2-actions .btn {
+    max-width: 100%;
+    white-space: normal;
+}
+.swal2-modal .swal2-actions { row-gap: var(--space-2); }
+.swal2-toast .swal2-actions .btn { overflow-wrap: break-word; }
+// Con la X, il titolo di una finestra le lascia il posto invece di finirle sotto.
+.swal2-modal .swal2-close[style*='flex'] ~ .swal2-title { padding-inline: calc(var(--touchTarget) + var(--space-2)); }
+.swal2-input, .swal2-textarea {
+    &::placeholder { color: $input-placeholder-color; }
+}
+.swal2-container .swal2-inputerror {
+    border-color: var(--bs-form-invalid-border-color) !important;
+    box-shadow: none !important;
+    &:focus { box-shadow: var(--swal2-input-focus-box-shadow) !important; }
+}
+.swal2-container .swal2-validation-message::before { background-color: var(--bs-danger); }
+.swal2-container .swal2-close:hover { color: var(--bs-emphasis-color); }
 @if map.has-key($theme-font-stili, 'mono') {
     // Gli elementi a cui il reboot di Bootstrap dà $font-family-code, più la sua utility .font-monospace.
     pre, code, kbd, samp, .font-monospace { @include _font-stile(map.get($theme-font-stili, 'mono')); }
@@ -467,7 +506,13 @@ code {
     @return escape-svg(url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' #{$svg}</svg>"));
 }
 
-@mixin tone-form-images($t) {
+// `$bootstrap`: freccia della select, pallino dello switch spento e frecce dell'accordion, già calcolate per questo tono. Bootstrap
+// le sceglie con `[data-bs-theme=dark] .form-select`, che prende anche un blocco chiaro dentro una pagina scura: come custom
+// property del tono, l'elemento le eredita dal `data-bs-theme` più vicino.
+@mixin tone-form-images($t, $bootstrap) {
+    @each $nome, $immagine in $bootstrap {
+        --tone-#{$nome}: #{escape-svg($immagine)};
+    }
     $on-primary: color-contrast(lib.required($t, 'primary'));
     $focus: lib.required($t, 'link');
     --tone-form-check-checked-bg-image: #{_svg("viewBox='0 0 20 20'><path fill='none' stroke='#{$on-primary}' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/>")};
@@ -550,7 +595,9 @@ code {
     color-scheme: #{$_polarity-lt};
     @include engine-tone-tokens($_lt);
     @include tone-browser-ui;
-    @include tone-form-images($_lt);
+    @include tone-form-images($_lt, (
+        'form-select-bg-img': $form-select-indicator, 'form-switch-bg': $form-switch-bg-image,
+        'accordion-btn-icon': $accordion-button-icon, 'accordion-btn-active-icon': $accordion-button-active-icon));
     @each $chiave, $toni in $theme-smoke {
         --tone-smoke-#{$chiave}: #{map.get($toni, 'light')};
     }
@@ -565,13 +612,25 @@ code {
     color-scheme: #{$_polarity-dk};
     @include engine-tone-tokens($_dk);
     @include tone-browser-ui;
-    @include tone-form-images($_dk);
+    @include tone-form-images($_dk, (
+        'form-select-bg-img': $form-select-indicator-dark, 'form-switch-bg': $form-switch-bg-image-dark,
+        'accordion-btn-icon': $accordion-button-icon-dark, 'accordion-btn-active-icon': $accordion-button-active-icon-dark));
     @each $chiave, $toni in $theme-smoke {
         --tone-smoke-#{$chiave}: #{map.get($toni, 'dark')};
     }
     @each $name, $tones in $_tone-colors {
         @include tone-color-vars($name, list.nth(lib.required($tones, 'dark'), 1), list.nth(lib.required($tones, 'dark'), 2));
     }
+}
+
+// Stessa specificità delle regole `[data-bs-theme=dark] …` di Bootstrap (color-mode), e dopo di loro (`:root` al posto
+// dell'attributo: vale anche senza `data-bs-theme` sulla pagina): vince il tono più vicino all'elemento, non il primo
+// antenato scuro. Vale per ogni annidamento, nei due versi.
+:root .form-select { --#{$prefix}form-select-bg-img: var(--tone-form-select-bg-img); }
+:root .form-switch .form-check-input:not(:checked):not(:focus) { --#{$prefix}form-switch-bg: var(--tone-form-switch-bg); }
+:root .accordion-button::after {
+    --#{$prefix}accordion-btn-icon: var(--tone-accordion-btn-icon);
+    --#{$prefix}accordion-btn-active-icon: var(--tone-accordion-btn-active-icon);
 }
 
 // Il velo (`.velo-sfondo`) dove c'è uno smoke: lo smoke scrive la sua chiave in `data-smoke` su `<html>` (`chiaveVelo`), e

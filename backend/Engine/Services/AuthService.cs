@@ -46,8 +46,14 @@ public class AuthService
     /// <summary>Login riuscito, dal payload di sessione e dai ruoli di dominio: nel token il claim <see cref="SessionClaims.Session"/> e un
     /// <see cref="ClaimTypes.Role"/> per ruolo, così <c>[Authorize(Roles = …)]</c> li vede e il rinnovo li riporta. Stesse regole di
     /// <see cref="SignIn(HttpResponse, IEnumerable{Claim})"/>.</summary>
-    public SessionState SignIn<TSession>(HttpResponse response, TSession session, IEnumerable<string> roles) =>
-        SignIn(response, roles.Select(role => new Claim(ClaimTypes.Role, role)).Prepend(SessionPayload.Claim(session)));
+    public SessionState SignIn<TSession>(HttpResponse response, TSession session, IEnumerable<string> roles)
+    {
+        var claims = roles.Select(role => new Claim(ClaimTypes.Role, role)).Prepend(SessionPayload.Claim(session));
+        // L'identificativo stabile dell'utente, se il payload lo dichiara: è la chiave della revoca (SessionRevocation.SessionKey).
+        if (session is ISessionSubject { SessionSubject: { Length: > 0 } subject })
+            claims = claims.Append(new Claim(SessionClaims.Subject, subject));
+        return SignIn(response, claims);
+    }
 
     /// <summary>Stato della sessione del token già validato, senza rinnovarlo: payload di sessione e scadenza del token.</summary>
     public static SessionState Describe(ClaimsPrincipal user)
@@ -89,6 +95,7 @@ public class AuthService
         var claims = user.Claims
             .Where(c => c.Type == SessionClaims.Session
                 || c.Type == SessionClaims.LoginId
+                || c.Type == SessionClaims.Subject
                 || (c.Type == ClaimTypes.Role && c.Value != SecurityDefaults.AuthenticatedRole))
             .Select(c => new Claim(c.Type, c.Value));
         return Issue(claims, start, minLoginTimeMs);

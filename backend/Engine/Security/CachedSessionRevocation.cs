@@ -37,6 +37,10 @@ public abstract class CachedSessionRevocation : ISessionRevocation
     /// non si risale a un account: il token è allora respinto (porta una sessione, ma non è di un account noto).</summary>
     protected abstract string? AccountKey(ClaimsPrincipal user);
 
+    /// <summary>La stessa chiave di <see cref="AccountKey"/>, dall'identificativo di <see cref="SessionRevocation.ForSubject"/> (un altro
+    /// utente, senza il suo token). Di serie è l'identificativo; si ridefinisce solo se <see cref="AccountKey"/> gli dà un'altra forma.</summary>
+    protected virtual string? AccountKeyForSubject(string subject) => subject;
+
     /// <summary>Legge dallo store lo stato dell'account; <c>null</c> se non esiste più (i suoi token sono respinti). Chiamato solo a cache
     /// mancante: il risultato resta in cache per <see cref="CacheDuration"/>.</summary>
     protected abstract Task<AccountSessionState?> LoadStateAsync(string accountKey, CancellationToken cancellationToken);
@@ -45,9 +49,20 @@ public abstract class CachedSessionRevocation : ISessionRevocation
     /// Un account inesistente non è un errore: nulla da scrivere.</summary>
     protected abstract Task SaveValidFromAsync(string accountKey, DateTimeOffset validFrom, CancellationToken cancellationToken);
 
-    /// <summary>"Esci da tutti i dispositivi" per l'account di <paramref name="user"/>.</summary>
-    public Task RevokeAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default) =>
-        AccountKey(user) is { } key ? RevokeAccountAsync(key, cancellationToken) : Task.CompletedTask;
+    /// <summary>"Esci da tutti i dispositivi" per l'account di <paramref name="user"/>, o di <see cref="SessionRevocation.ForSubject"/>.</summary>
+    /// <exception cref="InvalidOperationException">C'è una sessione ma nessun account a cui ricondurla: una revoca mancata non passa per riuscita.</exception>
+    public Task RevokeAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default)
+    {
+        // Nessun payload di sessione: niente da revocare (come il default dell'Engine).
+        if (SessionRevocation.SessionKey(user) is null) return Task.CompletedTask;
+        var subject = user.FindFirst(SessionClaims.Subject)?.Value;
+        var key = user.HasClaim(c => c.Type == SessionClaims.Session) || string.IsNullOrEmpty(subject)
+            ? AccountKey(user)
+            : AccountKeyForSubject(subject);
+        return key is null
+            ? throw new InvalidOperationException("Revoca non eseguita: dalla sessione non si risale a un account.")
+            : RevokeAccountAsync(key, cancellationToken);
+    }
 
     /// <summary>Fa cadere ogni sessione di <paramref name="accountKey"/> emessa fino ad adesso (cambio password, account disabilitato da un amministratore).</summary>
     public async Task RevokeAccountAsync(string accountKey, CancellationToken cancellationToken = default)

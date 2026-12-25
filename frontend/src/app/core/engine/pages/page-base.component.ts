@@ -85,6 +85,7 @@ export abstract class PageBaseComponent<T> {
                 updatedTime: this.pageUpdatedOn() ?? info.updatedOn ?? null,
                 structuredData,
                 noindex: info.noindex,
+                canonicalQuery: info.canonicalQuery, languages: info.languages, head: info.head,
                 og: { home: this.pageType() === ContestoSito.config.homePage, lang: this.lang(), titleFromLoader: resolved?.titleFromLoader ?? false },
             });
         });

@@ -32,8 +32,20 @@ public static class SessionRevocation
     /// entrambi. <c>null</c> senza payload: nulla da revocare.</summary>
     public static string? SessionKey(ClaimsPrincipal user)
     {
+        // Con un identificativo stabile (ISessionSubject) la chiave è l'utente, qualunque cosa dica il resto del payload.
+        var subject = user.FindFirst(SessionClaims.Subject)?.Value;
+        if (!string.IsNullOrEmpty(subject)) return $"session-revoked:subject:{subject}";
         var session = user.FindFirst(SessionClaims.Session)?.Value;
         return string.IsNullOrEmpty(session) ? null : $"session-revoked:{CanonicalPayload(session)}";
+    }
+
+    /// <summary>Un ALTRO utente, dal suo identificativo stabile, per chiuderne le sessioni (un ban, un cambio di ruolo):
+    /// <c>await revocation.RevokeAsync(SessionRevocation.ForSubject(id), ct)</c>. Vale per i token di un payload che implementa
+    /// <see cref="ISessionSubject"/>.</summary>
+    public static ClaimsPrincipal ForSubject(string subject)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(subject);
+        return new ClaimsPrincipal(new ClaimsIdentity([new Claim(SessionClaims.Subject, subject)]));
     }
 
     /// <summary>Forma canonica di un payload di sessione: proprietà in ordine ordinale a ogni livello, proprietà <c>null</c> tolte

@@ -67,7 +67,7 @@ export interface HostingInfo extends ServerInfo {
 }
 
 /** A cosa serve un servizio esterno, dalla direttiva CSP che lo ammette. */
-export type UsoTerzi = 'script' | 'stili' | 'immagini' | 'caratteri' | 'dati' | 'incorporati' | 'media';
+export type UsoTerzi = 'script' | 'stili' | 'immagini' | 'caratteri' | 'dati' | 'incorporati' | 'media' | 'moduli';
 export type PermessoDispositivo = 'geolocation' | 'camera' | 'microphone';
 
 const PERMESSI: readonly PermessoDispositivo[] = ['geolocation', 'camera', 'microphone'];

@@ -178,7 +178,7 @@ export interface SiteErrore {
 /** Il backend visto dal frontend (`backend` di `site.ts`). */
 export interface SiteBackend {
     /** Percorso backend per un'immagine blob dato il GUID (og:image, icona di brand, `/cdn-cgi/asset`). Default: la
-     *  convenzione di `EngineBlobController` (`blob/{guid}?webopt=true`); un endpoint blob diverso nel progetto cambia solo questo. */
+     *  convenzione di `EngineBlobController` (`blob/{guid}?webopt=true&size=1920`); un endpoint blob diverso nel progetto cambia solo questo. */
     blobUrl?: (guid: string) => string;
 }
 
@@ -577,6 +577,13 @@ export type ServerRenderEntry = {
     noindex: boolean;
 };
 
+/** Un tag in più nell'`<head>` di una pagina: il feed del blog, l'audio di un episodio, `prev`/`next` di un elenco. I valori possono
+ *  arrivare dal backend, quindi `rel` è un elenco chiuso e i meta dell'Engine (`robots`, `og:title`…) non si riscrivono: un tag non
+ *  ammesso è scartato con un avviso. Elenchi ed esempi: AGENTS.md, «SEO: canonical con la pagina». */
+export type HeadTag =
+    | { link: { rel: string; href: string; type?: string; title?: string; hreflang?: string } }
+    | { meta: { name?: string; property?: string; content: string } };
+
 /** Metadati di una singola pagina esposti da ContestoSito. */
 export type PageInfo = {
     /** Chiave i18n o testo del titolo. */
@@ -598,6 +605,16 @@ export type PageInfo = {
     /** Ultimo aggiornamento REALE del contenuto (ISO 8601), per `og:updated_time` e `dateModified` del JSON-LD.
      *  Lo porta solo l'`info` di un `contentLoader` (vedi {@link ContentLoaderInfo}); assente = data di build. */
     updatedOn?: string;
+    /** I parametri di query che fanno parte dell'indirizzo della pagina (`['pagina']` per un elenco a pagine): restano nel
+     *  canonical e in `og:url`, nell'ordine scritto qui. Ogni altro parametro (un filtro, un tracciamento) ne resta fuori, come
+     *  di serie. Lo porta l'`info` di un `contentLoader`. */
+    canonicalQuery?: readonly string[];
+    /** Le lingue in cui QUESTO contenuto esiste (`['it']` per un articolo non tradotto): gli `hreflang` dichiarano solo quelle.
+     *  Assente = tutte le lingue del sito. Lo porta l'`info` di un `contentLoader`; per la sitemap lo stesso elenco sta sulla
+     *  voce di `dynamicParams` (`SlugNode.languages`). */
+    languages?: readonly string[];
+    /** Tag in più per l'`<head>` di questa pagina, vedi {@link HeadTag}. Lo porta l'`info` di un `contentLoader`. */
+    head?: readonly HeadTag[];
     /** La pagina chiede il login (anche implicito in `requiresRole`): il menu la mostra solo a chi è loggato. */
     requiresAuth?: boolean;
     /** Ruoli della pagina (`requiresRole`), in elenco: il menu la mostra solo a chi ne ha uno. */

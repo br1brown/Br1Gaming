@@ -11,7 +11,7 @@ import { NavLinkComponent } from '../nav-link/nav-link.component';
 import { NavDropdownComponent } from '../nav-dropdown/nav-dropdown.component';
 import { NavPickerComponent, type NavPickerOption } from '../nav-picker/nav-picker.component';
 import { ContestoSito } from '../../../../site';
-import { applyPathParams } from '../../siteBuilder';
+import { applyPathParams, toRouterCommands } from '../../siteBuilder';
 import { sessionRoles } from '../../utils/session-roles';
 import { filterNavByAuth, isNavGroup, navLinkKey, NavLink } from '../../shell-nav';
 import { ShellNavService } from '../../services/shell-nav.service';
@@ -347,7 +347,7 @@ export class NavbarComponent {
         const target = applyPathParams(template, params, 'NavbarComponent.setLanguage');
         // La query e il frammento restano (un filtro, un'ancora): cambia la lingua, non quello che si stava guardando.
         const snapshot = this.router.routerState.snapshot.root;
-        void this.router.navigate([target], { queryParams: snapshot.queryParams, fragment: snapshot.fragment ?? undefined });
+        void this.router.navigate(toRouterCommands(target), { queryParams: snapshot.queryParams, fragment: snapshot.fragment ?? undefined });
         this.closeNavigation();
     }
 

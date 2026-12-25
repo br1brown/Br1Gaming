@@ -267,9 +267,12 @@ bash scripts/test/public-test.sh
 I comandi `docker compose` scritti a mano partono solo dopo aver caricato la configurazione, perché `docker-compose.yml` richiede `FRONTEND_PORT` e il frontend richiede le chiavi API del file effettivo (`BR1_SETTINGS_FILE`):
 
 ```bash
-source scripts/lib/br1-config.sh; br1_load_config
+source scripts/lib/br1-config.sh; br1_load_config ./.br1-settings.public-test.json
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME}-pt"
 docker compose -f docker-compose.yml -f docker-compose.public-test.yml up -d --build
 ```
+
+Il file di configurazione a parte e il suffisso `-pt` sono gli stessi dello script: lo stack di test è un progetto Compose suo, con i suoi container e volumi. Senza, nella cartella di un sito pubblicato lo stesso comando riscriverebbe il file effettivo della produzione e ne ricreerebbe i container con l'indirizzo di test. Per spegnerlo: `bash scripts/test/public-test.sh --down`.
 
 URL di test predefinito:
 
@@ -301,7 +304,8 @@ bash scripts/test/live-test.sh http://localhost:8088
 Per cambiare dominio/porta simulati senza toccare i file:
 
 ```bash
-source scripts/lib/br1-config.sh; br1_load_config   # FRONTEND_PORT e BR1_SETTINGS_FILE
+source scripts/lib/br1-config.sh; br1_load_config ./.br1-settings.public-test.json   # FRONTEND_PORT e BR1_SETTINGS_FILE
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME}-pt"
 PUBLIC_TEST_PORT=9090 \
 PUBLIC_TEST_BASE_URL=http://miosito.localhost:9090 \
 PUBLIC_TEST_ALLOWED_HOSTS=miosito.localhost \

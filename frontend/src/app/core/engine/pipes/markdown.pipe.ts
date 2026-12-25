@@ -1,6 +1,9 @@
-import { Pipe, PipeTransform } from '@angular/core';
+import { Pipe, PipeTransform, SecurityContext, inject } from '@angular/core';
+import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
+import { Router } from '@angular/router';
 import { Renderer, marked, type Tokens, type TokensList } from 'marked';
 import { isSafeLinkUrl, isSafeImageUrl } from '../utils/url-safety';
+import { addHeadingAnchors, type MarkdownHeading } from '../utils/markdown-anchors';
 
 /** Renderer sicuro: blocca l'HTML grezzo (renderer.html) e neutralizza gli URL non sicuri
  *  (javascript:, data:, vbscript:, protocol-relative…) nei link e nelle immagini. */
@@ -36,24 +39,47 @@ safeRenderer.blockquote = function (this: Renderer, token: Tokens.Blockquote): s
     return baseBlockquote(token).replace('<blockquote>', '<blockquote class="blockquote fs-6 border-start border-4 ps-3">');
 };
 
+// Le caselle di una lista di cose da fare (`- [x] fatto`): di serie sono `<input type="checkbox">`, che il sanitizer di Angular
+// toglie, e la lista arriverebbe senza dire cosa è fatto. Un carattere lo dice a tutti, anche a uno screen reader.
+safeRenderer.checkbox = ({ checked }: Tokens.Checkbox): string => (checked ? '☑ ' : '☐ ');
+
 const MARKDOWN_OPTIONS = {
     breaks: true,
     gfm: true,
     renderer: safeRenderer
 } as const;
 
-/** Converte Markdown in HTML sicuro (`marked`, GFM + breaks): `<div [innerHTML]="testo | markdown">`.
- *  HTML grezzo e URL pericolosi bloccati dal renderer custom sopra. Da TypeScript: `MarkdownPipe.render(value)`. */
-@Pipe({ name: 'markdown' })
+/** Markdown in HTML sicuro, con un `id` su ogni titolo e i link `#ancora` sulla pagina corrente: `<div [innerHTML]="testo | markdown">`.
+ *  `| markdown: 'faq'` mette un prefisso agli `id`; senza `id` c'è `markdownNoId`. Uso: frontend/README.md, «Pipe `markdown`».
+ *  `pure: false`: le àncore seguono l'indirizzo della pagina; il risultato resta in memoria finché niente cambia. */
+@Pipe({ name: 'markdown', pure: false })
 export class MarkdownPipe implements PipeTransform {
-    transform(value: string): string {
-        return MarkdownPipe.render(value);
+    private readonly sanitizer = inject(DomSanitizer);
+    private readonly router = inject(Router);
+    private ultimo: { value: string; idPrefix: string; path: string; html: SafeHtml } | null = null;
+
+    transform(value: string | null | undefined, idPrefix = ''): SafeHtml {
+        const testo = value ?? '';
+        const path = this.router.url.split('#')[0];
+        const u = this.ultimo;
+        if (u && u.value === testo && u.idPrefix === idPrefix && u.path === path) return u.html;
+        const pulito = this.sanitizer.sanitize(SecurityContext.HTML, MarkdownPipe.render(testo)) ?? '';
+        // Già ripulito: ciò che si aggiunge dopo sono `id` di sole lettere, cifre e trattini e il percorso della pagina.
+        const html = this.sanitizer.bypassSecurityTrustHtml(addHeadingAnchors(pulito, { path, idPrefix }).html);
+        this.ultimo = { value: testo, idPrefix, path, html };
+        return html;
     }
 
     /** Converte Markdown in HTML sicuro. Utilizzabile anche fuori dai template. */
     static render(value: string): string {
         if (!value) return '';
         return marked.parse(value, MARKDOWN_OPTIONS) as string;
+    }
+
+    /** I titoli del testo, nell'ordine, con lo stesso `id` che la pipe mette nell'HTML: per un indice della pagina
+     *  (`<a [routerLink]="[]" [fragment]="t.id">{{ t.text }}</a>`). */
+    static headings(value: string | null | undefined, idPrefix = ''): MarkdownHeading[] {
+        return addHeadingAnchors(MarkdownPipe.render(value ?? ''), { idPrefix }).headings;
     }
 
     /** Token del lexer con le STESSE opzioni di `render`: ciò che qui è un titolo, un grassetto o un
