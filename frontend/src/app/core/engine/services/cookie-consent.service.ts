@@ -364,6 +364,11 @@ export class CookieConsentService {
         this._responded.set(false);
     }
 
+    /** Chiude la barra riaperta senza una scelta: niente da salvare, e data e scadenza del consenso restano quelle di prima. */
+    closeUnchanged(): void {
+        this._responded.set(true);
+    }
+
     /** Salva la selezione granulare fatta dall'utente tramite i toggle del banner. */
     saveSelected(technicalOptional: boolean, analytics: boolean, profiling: boolean): void {
         this.applyChoice({ technicalOptional, analytics, profiling });

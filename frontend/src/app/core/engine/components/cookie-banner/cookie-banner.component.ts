@@ -272,12 +272,12 @@ export class CookieBannerComponent {
     private reopened = false;
 
     /** La X. Alla prima visita vale «Rifiuta tutto» (Linee guida cookie del Garante: chiudere mantiene i default). Su una
-     *  barra riaperta per guardare chiude e basta: le scelte restano quelle salvate, o la X ritirerebbe un consenso già dato. */
+     *  barra riaperta per guardare chiude e basta: scelte e data del consenso restano quelle salvate (gli switch ripartono da lì in `reopen`). */
     close(): void {
         if (!this.reopened) { this.reject(); return; }
-        const saved = this.savedConsent();
-        for (const { key } of this.optionalCategories) this.pending[key].set(saved[key]);
-        this.saveSelected();
+        this.reopened = false;
+        this.returnFocusAfterClose();
+        this.cookieConsent.closeUnchanged();
     }
 
     /** Alla chiusura della barra il focus, se era dentro, va al pulsante flottante che compare al suo posto: senza,

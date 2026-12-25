@@ -52,7 +52,7 @@ Una voce di `CONSENT_MAP` può dichiarare `csp: { 'form-action': ['https://pay.e
 
 - **`generate:statics`:** costruiva il sito con l'`environment.ts` del giro precedente. Dopo un cambio a `Features` i controlli che ne dipendono scattavano solo al secondo giro (UserContent senza Termini, login pubblico senza Cookie Policy), e spegnere il login togliendo insieme `shell.menuUtente` o `legal.cookie` fermava lo script a ogni giro. Ora allinea lingue, `Features` e prefisso delle API prima di caricare `site.ts`.
 
-- **Barra dei cookie riaperta:** la X valeva «Rifiuta tutto» anche su una barra riaperta dal pulsante flottante, e ritirava un consenso già dato. Ora lì chiude lasciando le scelte salvate; alla prima visita resta il rifiuto.
+- **Barra dei cookie riaperta:** la X valeva «Rifiuta tutto» anche su una barra riaperta dal pulsante flottante, e ritirava un consenso già dato. Ora lì chiude lasciando le scelte salvate, con la loro data e scadenza; alla prima visita resta il rifiuto.
 
 - **Release:** le istruzioni di ogni release (e `RELEASE.md`) copiavano l'esempio sopra `global-settings.local.json` senza condizione: seguite per un aggiornamento cancellavano i segreti del server. Ora la copia avviene solo se il file manca. Il bundle è archiviato con proprietario root, non con l'uid del runner.
 
