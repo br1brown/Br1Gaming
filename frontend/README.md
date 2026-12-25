@@ -1732,7 +1732,7 @@ Le caselle di una checklist (`- [x] fatto`) escono come ☑ e ☐: un `<input>` 
 
 ### Pipe `localDate`, `localNumber`, `localCurrency`
 
-Date, numeri e prezzi nella lingua della pagina, da `LocalizationService.formatter` (`Intl`): `{{ articolo.data | localDate }}` → «25 dicembre 2026», `{{ 1234.5 | localNumber }}` → «1.234,5», `{{ prezzo | localCurrency: 'EUR' }}` → «12,50 €». Il secondo argomento sono le opzioni di `Intl` (`| localDate: { dateStyle: 'short' }`, `| localNumber: { style: 'percent' }`). Le pipe `date`, `number` e `currency` di Angular conoscono solo l'inglese finché non si registrano i dati di ogni lingua, e non seguono il cambio di lingua del sito: queste sì. `localDate` accetta `Date`, stringa ISO o millisecondi; di serie legge in UTC, giusto per una data senza ora, e per un istante con l'ora si dichiara il fuso (`{ dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Rome' }`). Un valore assente o non valido dà una stringa vuota.
+Date, numeri e prezzi nella lingua della pagina, da `LocalizationService.formatter` (`Intl`): `{{ articolo.data | localDate }}` → «25 dicembre 2026», `{{ 12345.6 | localNumber }}` → «12.345,6» (in italiano il punto delle migliaia parte da cinque cifre: 1234,5), `{{ prezzo | localCurrency: 'EUR' }}` → «12,50 €». Il secondo argomento sono le opzioni di `Intl` (`| localDate: { dateStyle: 'short' }`, `| localNumber: { style: 'percent' }`). Le pipe `date`, `number` e `currency` di Angular conoscono solo l'inglese finché non si registrano i dati di ogni lingua, e non seguono il cambio di lingua del sito: queste sì. `localDate` accetta `Date`, stringa ISO o millisecondi; di serie legge in UTC, giusto per una data senza ora, e per un istante con l'ora si dichiara il fuso (`{ dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Rome' }`). Un valore assente o non valido dà una stringa vuota.
 
 ### Pipe `markdown` e `markdownNoId`
 
@@ -2154,8 +2154,18 @@ La traduzione vive in un punto (`structured-data.ts`): se schema.org cambia si t
 ### URL Canonico e `og:locale`
 
 Il canonical è costruito in modo stabile, per evitare contenuti duplicati e canonical divergenti fra HTML iniziale e idratazione:
-- query string e hash vengono rimossi;
+- l'hash viene rimosso, e così la query string, tranne i parametri che la pagina dichiara suoi (`canonicalQuery`, sotto);
 - in SSR l'origin è `FRONTEND_BASE_URL`, qualunque siano gli header del reverse proxy.
+
+**Un elenco a pagine (`info.canonicalQuery`).** Senza, `?pagina=2` dichiarerebbe come canonica la prima pagina, e un motore di ricerca non indicizzerebbe le altre. Il `contentLoader` dice quali parametri fanno parte dell'indirizzo:
+
+| Indirizzo aperto | `canonicalQuery` | Canonical |
+| :--- | :--- | :--- |
+| `/blog?pagina=2&utm_source=x` | assente | `/blog` |
+| `/blog?pagina=2&utm_source=x` | `['pagina']` | `/blog?pagina=2` |
+| `/blog?b=2&a=1` | `['a', 'b']` | `/blog?a=1&b=2` |
+
+Il valore è quello scritto nell'indirizzo, non controllato: si dichiara un parametro solo dopo averlo verificato (una pagina che non esiste risponde 404) e non per la prima pagina, che è già `/blog`. Gli `hreflang` e la sitemap restano senza query. Ricetta, insieme a `languages` e `head`: [AGENTS.md](../AGENTS.md).
 
 Lo stesso canonical alimenta `og:url`, il tag `rel="canonical"` e gli `@id`/`url` del grafo JSON-LD, e li tiene coerenti.
 

@@ -23,7 +23,7 @@ export class LocalDatePipe implements PipeTransform {
     }
 }
 
-/** `{{ 1234.5 | localNumber }}` → «1.234,5» / «1,234.5», nella lingua della pagina. Opzioni di `Intl.NumberFormat`:
+/** `{{ 12345.6 | localNumber }}` → «12.345,6» / «12,345.6», nella lingua della pagina. Opzioni di `Intl.NumberFormat`:
  *  `| localNumber: { maximumFractionDigits: 0 }`, `{ style: 'percent' }`, `{ style: 'unit', unit: 'kilometer' }`.
  *  Valore assente o non numerico = stringa vuota. */
 @Pipe({ name: 'localNumber', pure: false })

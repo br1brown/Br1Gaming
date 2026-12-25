@@ -4,7 +4,6 @@ import type { AbstractControl, ValidationErrors } from '@angular/forms';
 import { EMPTY, scan, switchMap } from 'rxjs';
 import { TranslateService } from '../../services/translate.service';
 
-/** Chiave i18n di serie per ogni errore dei validatori di Angular; l'ultimo argomento è il parametro `{0}` del testo. */
 /** Una data `AAAA-MM-GG` come si legge nella lingua della pagina («25 dicembre 2026»); ciò che non è una data resta com'è. */
 function dataLeggibile(iso: unknown, lang: string): unknown {
     if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
@@ -13,6 +12,7 @@ function dataLeggibile(iso: unknown, lang: string): unknown {
     } catch { return iso; }
 }
 
+/** Chiave i18n di serie per ogni errore dei validatori di Angular e dell'Engine; `arg` dà il parametro `{0}` del testo. */
 const DEFAULT_KEYS: Readonly<Record<string, { key: string; arg?: (e: unknown, lang: string) => unknown }>> = {
     required: { key: 'campoObbligatorioErrore' },
     email: { key: 'fieldErrorEmail' },
