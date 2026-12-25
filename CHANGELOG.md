@@ -28,6 +28,12 @@ Finché la foto non era scaricata il riquadro non aveva misura, e chiusura, frec
 
 **Al merge:** niente da fare.
 
+### Foto caricate: fino a 1920 px, non più ferme a 768
+
+`/cdn-cgi/asset` e le anteprime social chiedevano il blob al backend senza `size`, e il backend ripiegava su 768: lightbox e `app-slideshow` ricevevano una foto più piccola di quella chiesta. Ora la sorgente è a 1920. Le copie in cache si rigenerano da sole; la prima generazione di ogni foto pesa un po' di più.
+
+**Al merge:** chi ridefinisce `backend.blobUrl` in `site.ts` aggiunge `&size=1920` al proprio indirizzo, se l'endpoint lo accetta. Altrimenti niente da fare.
+
 ### Accessibilità: `a11y-check.sh` prova anche i popup SweetAlert
 
 I dialoghi di `NotificationService` (`success`, `alert`, `confirm`, `choose`, `prompt`) restavano fuori da ogni audit. Ora un pulsante con `aria-haspopup="dialog"` che ne apre uno lo fa provare come una modale: nome, comandi di chiusura, axe, focus visibile che non passa alla pagina dietro, Escape e focus di ritorno. Tutti i dialoghi si provano nei due temi, prima solo in chiaro. I pulsanti dei popup sono alti almeno 44px (erano 38).

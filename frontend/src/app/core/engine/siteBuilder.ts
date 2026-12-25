@@ -178,7 +178,7 @@ export interface SiteErrore {
 /** Il backend visto dal frontend (`backend` di `site.ts`). */
 export interface SiteBackend {
     /** Percorso backend per un'immagine blob dato il GUID (og:image, icona di brand, `/cdn-cgi/asset`). Default: la
-     *  convenzione di `EngineBlobController` (`blob/{guid}?webopt=true`); un endpoint blob diverso nel progetto cambia solo questo. */
+     *  convenzione di `EngineBlobController` (`blob/{guid}?webopt=true&size=1920`); un endpoint blob diverso nel progetto cambia solo questo. */
     blobUrl?: (guid: string) => string;
 }
 
