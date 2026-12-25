@@ -2,6 +2,12 @@
 
 Cosa cambia nel template tra una versione e l'altra. Per un figlio: cosa aspettarsi al merge dal template.
 
+### Presentazione di foto (`app-slideshow`)
+
+Un componente dell'Engine per una serie di foto in dissolvenza, nato da due figli che l'avevano scritta a mano in due modi diversi (una galleria con l'ingrandimento, le foto dietro una hero). `<app-slideshow [slides]="foto" [lightbox]="true" />`, con `foto = [{ image, alt }]`. Dall'una prende i due strati (si carica solo la foto successiva), il pulsante di pausa sulla foto e l'ingrandimento; dall'altra la prima foto già nell'HTML del server, una descrizione per foto e la pausa comandata da fuori (`[(paused)]`, `[controls]="false"`). Il lightbox aperto da lì sfoglia tutta la serie, ferma la presentazione e alla chiusura la fa ripartire dalla foto a cui si è arrivati. Nel lightbox a serie la foto precedente e la successiva si scaricano in anticipo, e `ImageLightboxService.open` restituisce una promessa con la posizione finale (prima non restituiva niente). Testi `slideshowPausa`/`slideshowRiprendi` in `basic.<lang>.json`. Tabella in `frontend/README.md` «Presentazione di foto».
+
+**Al merge:** niente da fare. Un figlio con una presentazione scritta a mano può sostituirla; se ha già `slideshowPausa`/`slideshowRiprendi` in `addon.<lang>.json`, vincono i suoi testi.
+
 ### Validatori italiani, pipe di formato, lightbox a serie, più gruppi di notifica
 
 - **Validatori** (`form-validators.ts`): `codiceFiscale()`, `partitaIva`, `iban`, `date({ min, max })`, coi messaggi di serie in `app-field-error`. Le regole da sole sono `isCodiceFiscale`, `isPartitaIva`, `isIsoDate` in `utils/validation.ts`. `isIban` ora controlla anche le cifre di controllo: prima passava qualunque sequenza con la forma giusta, e il QR di un bonifico si generava anche da un IBAN con un errore di battitura.

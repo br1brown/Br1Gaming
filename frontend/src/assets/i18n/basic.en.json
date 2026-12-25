@@ -411,6 +411,8 @@
   "lightboxPrecedente": "Previous image",
   "lightboxSuccessiva": "Next image",
   "lightboxPosizione": "Image {0} of {1}",
+  "slideshowPausa": "Pause the photos",
+  "slideshowRiprendi": "Resume the photos",
   "tornaInCimaNav": "Back to top",
   "apreNuovaSchedaNav": "opens in new tab",
   "toggleNav": "Toggle navigation",

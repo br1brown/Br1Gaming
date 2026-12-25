@@ -411,6 +411,8 @@
   "lightboxPrecedente": "Immagine precedente",
   "lightboxSuccessiva": "Immagine successiva",
   "lightboxPosizione": "Immagine {0} di {1}",
+  "slideshowPausa": "Metti in pausa le foto",
+  "slideshowRiprendi": "Fai ripartire le foto",
   "tornaInCimaNav": "Torna in cima",
   "apreNuovaSchedaNav": "si apre in una nuova scheda",
   "toggleNav": "Apri/chiudi navigazione",

@@ -82,7 +82,7 @@ export abstract class LightboxActivatable {
         if (!source) return;
         event?.preventDefault();
         const { ImageLightboxService } = await import('../services/image-lightbox.service');
-        this.injector.get(ImageLightboxService).open(source, this.altText(), this.hostEl, this.series());
+        void this.injector.get(ImageLightboxService).open(source, this.altText(), this.hostEl, this.series());
     }
 
     /** Le immagini della stessa serie ancora apribili, nell'ordine della pagina, e la posizione di questa. */

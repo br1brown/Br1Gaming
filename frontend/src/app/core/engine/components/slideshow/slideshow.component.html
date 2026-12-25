@@ -1,0 +1,27 @@
+<div class="slideshow">
+    @if (layerA(); as a) {
+        <!-- Con il lightbox il nome lo porta il bottone qui sotto, e le foto sono decorative; senza, parla solo la foto in vista. -->
+        <img appImgFallback [src]="a.src" decoding="async" class="slideshow__layer"
+             [attr.loading]="priority() ? 'eager' : 'lazy'" [attr.fetchpriority]="priority() ? 'high' : null"
+             [class.slideshow__layer--active]="active() === 'a'"
+             [alt]="lightbox() || active() !== 'a' ? '' : a.alt" [attr.aria-hidden]="lightbox() || active() !== 'a' ? 'true' : null">
+    }
+    @if (layerB(); as b) {
+        <img appImgFallback [src]="b.src" decoding="async" loading="lazy" class="slideshow__layer"
+             [class.slideshow__layer--active]="active() === 'b'"
+             [alt]="lightbox() || active() !== 'b' ? '' : b.alt" [attr.aria-hidden]="lightbox() || active() !== 'b' ? 'true' : null">
+    }
+    @if (lightbox() && current(); as slide) {
+        <button #zoom type="button" class="slideshow__zoom" aria-haspopup="dialog"
+                [attr.aria-label]="slide.alt || ('lightboxIngrandisci' | translate)" (click)="enlarge()">
+            <i class="fa-solid fa-magnifying-glass-plus slideshow__zoom-icon" aria-hidden="true"></i>
+        </button>
+    }
+    @if (controls() && cycles()) {
+        <!-- Dopo il bottone di zoom nel DOM: gli sta sopra senza z-index, e da tastiera viene subito dopo. -->
+        <button type="button" class="slideshow__pause" [attr.aria-label]="(paused() ? 'slideshowRiprendi' : 'slideshowPausa') | translate"
+                (click)="paused.set(!paused())">
+            <i class="fa-solid" [class.fa-play]="paused()" [class.fa-pause]="!paused()" aria-hidden="true"></i>
+        </button>
+    }
+</div>

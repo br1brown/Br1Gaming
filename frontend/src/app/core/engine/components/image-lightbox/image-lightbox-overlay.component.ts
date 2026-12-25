@@ -32,6 +32,8 @@ export class ImageLightboxOverlayComponent {
     /** La posizione di `source` in `items`. */
     readonly startIndex = input(0);
     readonly closeRequested = output<void>();
+    /** La nuova posizione nella serie, a ogni passo. */
+    readonly positionChange = output<number>();
 
     /** Posizione nella serie; `null` finché chi guarda non si è mosso (vale `startIndex`). */
     private readonly moved = signal<number | null>(null);
@@ -46,7 +48,9 @@ export class ImageLightboxOverlayComponent {
         if (n < 2) return;
         event?.preventDefault();
         this.broken.set(false);
-        this.moved.set((this.index() + delta + n) % n);
+        const next = (this.index() + delta + n) % n;
+        this.moved.set(next);
+        this.positionChange.emit(next);
     }
 
     /** Blob URL di una sorgente `blob`: lo crea e lo rilascia l'effect del costruttore. */
@@ -74,6 +78,15 @@ export class ImageLightboxOverlayComponent {
             const { rawUrl, angularUrl } = untracked(() => this.asset.getUrlFromBlob(s.blob));
             this.blobSrc.set(angularUrl);
             onCleanup(() => this.asset.revoke(rawUrl));
+        });
+        // In una serie, la foto successiva e la precedente si scaricano mentre si guarda questa: la freccia non aspetta la rete.
+        effect(() => {
+            const n = this.total();
+            if (n < 2) return;
+            for (const i of new Set([(this.index() + 1) % n, (this.index() - 1 + n) % n])) {
+                const s = this.items()[i]?.source;
+                if (s && 'assetId' in s) new Image().src = this.asset.getUrl(s.assetId, ALLOWED_WIDTHS[ALLOWED_WIDTHS.length - 1]);
+            }
         });
     }
 }

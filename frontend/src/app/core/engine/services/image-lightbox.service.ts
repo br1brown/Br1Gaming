@@ -11,9 +11,12 @@ export class ImageLightboxService {
     private readonly translate = inject(TranslateService);
     private current: ModalRef<ImageLightboxOverlayComponent> | null = null;
 
-    /** `series`: le immagini dello stesso gruppo e la posizione di questa, per le frecce avanti e indietro. */
-    open(source: LightboxSource, alt: string, returnFocusTo: HTMLElement, series?: { items: readonly LightboxItem[]; index: number }): void {
+    /** `series`: le immagini dello stesso gruppo e la posizione di questa, per le frecce avanti e indietro.
+     *  La promessa si chiude col lightbox e dà la posizione a cui si è arrivati nella serie (quella di partenza, senza serie):
+     *  chi mostra la stessa serie in pagina (una presentazione) la riprende da lì. */
+    open(source: LightboxSource, alt: string, returnFocusTo: HTMLElement, series?: { items: readonly LightboxItem[]; index: number }): Promise<number> {
         this.close();
+        let position = series?.index ?? 0;
         const ref = this.notify.modal(ImageLightboxOverlayComponent, {
             returnFocusTo,
             inputs: { source, alt, ...(series && series.items.length > 1 ? { items: series.items, startIndex: series.index } : {}) },
@@ -22,8 +25,12 @@ export class ImageLightboxService {
             ariaLabel: alt || this.translate.translate('immagineIngranditaNav'),
         });
         ref.instance?.closeRequested.subscribe(() => void ref.close());
+        ref.instance?.positionChange.subscribe(i => { position = i; });
         this.current = ref;
-        void ref.afterClosed.then(() => { if (this.current === ref) this.current = null; });
+        return ref.afterClosed.then(() => {
+            if (this.current === ref) this.current = null;
+            return position;
+        });
     }
 
     close(): void {

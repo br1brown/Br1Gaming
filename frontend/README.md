@@ -1556,6 +1556,30 @@ Più immagini da sfogliare: lo stesso `appLightboxGroup` su ognuna (vale per `ap
 @for (f of foto; track f.id) { <img [appAsset]="f.id" [appAssetWidth]="320" [appAssetLightbox]="true" appLightboxGroup="galleria" [alt]="f.descrizione"> }
 ```
 
+#### Presentazione di foto (`app-slideshow`)
+
+Una serie di foto che si danno il cambio in dissolvenza. Riempie lo spazio dell'host: l'altezza la dà chi la ospita.
+
+```html
+<div class="ratio ratio-16x9"><app-slideshow [slides]="foto" [lightbox]="true" /></div>                 <!-- galleria: un click ingrandisce -->
+<app-slideshow class="position-absolute top-0 start-0 w-100 h-100" [slides]="foto" [controls]="false" [(paused)]="fermo" [priority]="true" />   <!-- dietro una hero -->
+```
+
+`foto` è un elenco di `{ image, alt }` (`SlideshowSlide`): `image` è un id di `mapping.json` o lo slug di un file caricato nel backend.
+
+| Input | Default | Cosa fa |
+| :--- | :--- | :--- |
+| `slides` | obbligatorio | le foto, nell'ordine, in tondo |
+| `intervalMs` / `fadeMs` | 5000 / 600 | tempo fra un cambio e l'altro, durata della dissolvenza |
+| `width` | 1600 | larghezza chiesta al server (una di `ALLOWED_WIDTHS`) |
+| `priority` | `false` | la prima foto è l'immagine principale sopra la piega: caricata subito, con precedenza |
+| `lightbox` | `false` | un click ingrandisce, e dal lightbox si sfoglia tutta la serie |
+| `controls` | `true` | il pulsante pausa/riprendi sulla foto |
+| `[(paused)]` | `false` | ferma, anche da fuori |
+
+Cosa garantisce: la prima foto è nell'HTML del server e delle altre si carica solo la successiva; con due o più foto c'è il pulsante di pausa (WCAG 2.2.2), e con «riduci movimento» parte ferma; un lettore di schermo sente solo la foto in vista; a lightbox aperto la presentazione è ferma, e alla chiusura riparte dalla foto a cui si è arrivati. Con `[controls]="false"` il pulsante di pausa lo offre chi la ospita, legato a `[(paused)]`: senza, una presentazione che gira da sola non rispetta WCAG 2.2.2. Un testo sopra le foto vuole il suo velo (`velo-sfondo`). Chi apre il lightbox da codice (`ImageLightboxService.open(source, alt, trigger, { items, index })`) riceve una promessa con la posizione a cui si è chiuso.
+
+
 Per un'immagine non gestita da `AssetService` (es. un `Blob` locale, canvas/anteprima) usa `LightboxDirective` (`[appLightbox]`): l'opt-in è la presenza del `Blob`, niente flag booleano separato.
 
 ```html

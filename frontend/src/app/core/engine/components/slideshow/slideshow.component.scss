@@ -1,0 +1,93 @@
+/* L'altezza la dà chi ospita la presentazione (una `ratio`, un'altezza fissa, `position-absolute` dietro una hero):
+   le foto riempiono l'host. */
+.slideshow {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+.slideshow__layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+    transition: opacity var(--slideshow-fade, 600ms) ease-in-out;
+}
+
+.slideshow__layer--active {
+    opacity: 1;
+}
+
+.slideshow__zoom {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: zoom-in;
+}
+
+.slideshow__zoom-icon {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: var(--iconSize-lg);
+    color: #fff;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+    opacity: 0;
+    transition: opacity var(--movimentoMicro) ease;
+    pointer-events: none;
+}
+
+.slideshow__zoom:hover .slideshow__zoom-icon,
+.slideshow__zoom:focus-visible .slideshow__zoom-icon {
+    opacity: 1;
+}
+
+/* Sopra una foto qualunque: fondo scuro semitrasparente e glifo bianco, come i pulsanti del lightbox, non i colori del tema. */
+.slideshow__pause {
+    position: absolute;
+    bottom: var(--space-2);
+    inset-inline-end: var(--space-2);
+    width: var(--touchTarget);
+    height: var(--touchTarget);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    cursor: pointer;
+    transition: background-color var(--movimentoMicro) ease;
+}
+
+.slideshow__pause:hover,
+.slideshow__pause:focus-visible {
+    background: rgba(0, 0, 0, 0.75);
+}
+
+/* Anello a due toni (WCAG C40): nessun colore singolo ha contrasto su ogni foto. */
+.slideshow__zoom:focus-visible,
+.slideshow__pause:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 var(--bs-focus-ring-width) #fff, inset 0 0 0 calc(var(--bs-focus-ring-width) * 2) #000;
+}
+
+.slideshow__pause:focus-visible {
+    box-shadow: 0 0 0 var(--bs-focus-ring-width) #fff, 0 0 0 calc(var(--bs-focus-ring-width) * 2) #000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .slideshow__layer,
+    .slideshow__zoom-icon,
+    .slideshow__pause {
+        transition: none;
+    }
+}
