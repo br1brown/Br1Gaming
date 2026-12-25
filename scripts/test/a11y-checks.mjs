@@ -70,13 +70,17 @@ function measureFocus() {
     const cs = getComputedStyle(a);
     const around = bgAt(a.parentElement || a);
     const candidates = [];
+    let twoTone = 0;
     const outline = parse(cs.outlineColor);
     if (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2 && outline) candidates.push(blend(outline, around));
     // Un'ombra di almeno 2px sull'elemento o, per i campi avvolti (un editor), su un suo antenato vicino.
     for (let el = a, depth = 0; el && depth < 3; el = el.parentElement, depth++) {
-        const s = /(rgba?\([^)]*\)|color\([^)]*\))\s+\S+\s+\S+\s+\S+\s+(\S+)/.exec(getComputedStyle(el).boxShadow);
-        const c = s && parseFloat(s[2]) >= 2 ? parse(s[1]) : null;
-        if (c) candidates.push(blend(c, around));
+        const rings = [...getComputedStyle(el).boxShadow.matchAll(/(rgba?\([^)]*\)|color\([^)]*\))\s+\S+\s+\S+\s+\S+\s+([\d.-]+)px/g)]
+            .map((s) => ({ c: parse(s[1]), spread: parseFloat(s[2]) })).filter((r) => r.c && r.spread >= 2);
+        if (rings[0]) candidates.push(blend(rings[0].c, around));
+        // Anello a due toni (WCAG C40), per i controlli sopra una foto: fra due toni a contrasto R, su qualunque fondo uno dei due ha almeno √R.
+        const [inner, outer] = rings;
+        if (outer && inner.c.a === 1 && outer.c.a === 1 && outer.spread - inner.spread >= 2) twoTone = Math.max(twoTone, Math.sqrt(ratio(inner.c.rgb, outer.c.rgb)));
         // Il riquadro che avvolge il campo (un editor) e al focus cambia il bordo: conta il suo bordo contro il fondo dietro di lui.
         const wrap = getComputedStyle(el);
         if (el !== a && el.matches(':focus-within') && parseFloat(wrap.borderTopWidth) >= 1) {
@@ -89,7 +93,7 @@ function measureFocus() {
         const bc = parse(cs.borderColor);
         if (bc && parseFloat(cs.borderTopWidth) >= 1) candidates.push(blend(bc, around));
     }
-    const best = candidates.length ? Math.max(...candidates.map((c) => ratio(c, around))) : 0;   // (il bordo di un riquadro è già fuso col suo fondo)
+    const best = Math.max(twoTone, ...candidates.map((c) => ratio(c, around)));   // (il bordo di un riquadro è già fuso col suo fondo)
     const label = `${a.tagName.toLowerCase()}${a.id ? '#' + a.id : ''} "${(a.textContent || a.getAttribute('aria-label') || '').trim().slice(0, 24)}"`;
     return { label, best, type: a.getAttribute('type') };
 }
