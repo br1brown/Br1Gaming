@@ -12,7 +12,7 @@
     </span>
 } @else {
     <a [class]="cssClass()"
-       [routerLink]="link().path"
+       [routerLink]="routerCommands(link().path)"
        [queryParams]="link().queryParams ?? null"
        (click)="onClick()">
         {{ link().testo ? link().label : (link().label | translate) }}

@@ -6,6 +6,7 @@ import { PageMetaService } from '../../services/page-meta.service';
 import { TranslateService } from '../../services/translate.service';
 import { BreadcrumbService, type BreadcrumbItem } from '../../services/breadcrumb';
 import { ContestoSito } from '../../../../site';
+import { toRouterCommands } from '../../dynamic-params';
 
 /** Voce visualizzata dal template: stessa forma per una voce vera del trail e per il segnaposto di
  *  troncamento (`ellipsis: true`, `label`/`path` inutilizzati) — niente unione discriminata, il
@@ -31,6 +32,8 @@ export class BreadcrumbComponent {
 
     /** Visibilità decisa dallo shell: `breadcrumb.show` del design system, spento dal ruolo della pagina se lo chiede. */
     readonly show = input<boolean>(false);
+    /** Il path di una voce come comandi del Router: i parametri già codificati non si codificano due volte. */
+    protected readonly routerCommands = toRouterCommands;
 
     readonly items = computed<BreadcrumbItem[]>(() => {
         const type = this.pageMeta.currentPageType();

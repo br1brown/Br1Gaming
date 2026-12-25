@@ -5,6 +5,7 @@ import { TranslatePipe } from '../../pipes/translate.pipe';
 import { NavLink } from '../../shell-nav';
 import { NuovaSchedaDirective } from '../../directives/new-tab.directive';
 import { isNavLeafActive } from './nav-active';
+import { toRouterCommands } from '../../dynamic-params';
 
 /** Atomo presentazionale per il singolo link di navigazione, con i tre rami: esterno (`<a href
  *  appNuovaScheda>`), rotta corrente (`<span aria-current="page">`, non
@@ -20,6 +21,8 @@ export class NavLinkComponent {
     private readonly isPathActive = injectIsPathActive();
 
     readonly link = input.required<NavLink>();
+    /** Il path della voce come comandi del Router: i parametri già codificati non si codificano due volte. */
+    protected readonly routerCommands = toRouterCommands;
     readonly cssClass = input<string>('');
     readonly activeCssClass = input<string>('');
 

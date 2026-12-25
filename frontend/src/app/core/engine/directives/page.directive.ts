@@ -1,7 +1,7 @@
 import { computed, Directive, effect, inject, input, isDevMode } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ContestoSito, PageType } from '../../../site';
-import { applyPathParams } from '../siteBuilder';
+import { applyPathParams, toRouterCommands } from '../siteBuilder';
 import { TranslateService } from '../services/translate.service';
 import { injectNewTabHint } from './new-tab.directive';
 
@@ -55,7 +55,7 @@ export class PageDirective {
                 this.routerLink.target = this.target() ?? '_blank';
                 return;
             }
-            this.routerLink.routerLink = applyPathParams(page.path, this.appPageParams(), `[appPage]="${String(page.type)}"`);
+            this.routerLink.routerLink = toRouterCommands(applyPathParams(page.path, this.appPageParams(), `[appPage]="${String(page.type)}"`));
             this.routerLink.queryParams = this.appPageQueryParams() ?? null;
             this.routerLink.target = this.target();
         });

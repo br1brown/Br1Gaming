@@ -15,6 +15,18 @@ import { ensureLegalVersionsWatch } from '../legal-identity';
  *  filtrato) e cookie (a parte: l'iterazione di `Headers` ne dà una voce per cookie, e `setHeader` terrebbe l'ultima). */
 const OWN_HEADERS = new Set(['cache-control', 'content-security-policy', 'content-length', 'set-cookie']);
 
+/** Il percorso (con query) di un redirect di Angular verso una pagina d'errore dello stesso sito, `/error/<4xx|5xx>`; `null` per
+ *  ogni altra risposta. */
+function errorRedirectTarget(rendered: globalThis.Response): string | null {
+    if (rendered.status < 300 || rendered.status >= 400) return null;
+    const location = rendered.headers.get('location');
+    if (!location) return null;
+    let url: URL;
+    try { url = new URL(location, 'http://localhost'); } catch { return null; }
+    const code = /^\/error\/(\d{3})$/.exec(url.pathname)?.[1];
+    return code && Number(code) >= 400 && Number(code) <= 599 ? url.pathname + url.search : null;
+}
+
 /** Catch-all: rendering delle pagine tramite Angular SSR. Lo status lo decide il server (`classifyPagePath`), la CSP porta
  *  un nonce per risposta (in produzione; in sviluppo `devMode`, 'unsafe-inline'), e una pagina d'errore esce con l'`<head>`
  *  filtrato e fuori dall'indice. */
@@ -26,13 +38,26 @@ export function ssrRenderHandler(angularApp: AngularNodeAppEngine, devMode: bool
 
         try {
             const context: SsrRequestContext = { nonce: nonce ?? undefined, clientIp: request.ip };
-            const renderedResponse = await angularApp.handle(request, context);
+            let renderedResponse = await angularApp.handle(request, context);
             if (!renderedResponse) { next(); return; }
 
-            // Un redirect di Angular (es. `/error` → `error/500`) esce com'è: forzarne lo status lo renderebbe una pagina
+            // Una pagina il cui contenuto non c'è (il loader ha avuto un 404, un 410, un 503) rimanda a `/error/<codice>`.
+            // Quel redirect non esce: l'indirizzo chiesto risponde lui con lo status dell'errore e la pagina d'errore, come
+            // un percorso sconosciuto. Un 302 verso una pagina 404 è per un motore di ricerca un indirizzo che esiste.
+            let page = classifyPagePath(request.path);
+            const errorPath = page.status === null ? errorRedirectTarget(renderedResponse) : null;
+            if (errorPath) {
+                const errorRequest = Object.create(request, { url: { value: errorPath }, originalUrl: { value: errorPath } }) as Request;
+                const errorResponse = await angularApp.handle(errorRequest, context);
+                if (errorResponse && errorResponse.status < 300) {
+                    renderedResponse = errorResponse;
+                    page = classifyPagePath(errorPath.split('?')[0]);
+                }
+            }
+
+            // Un altro redirect di Angular (es. `/error` → `error/500`) esce com'è: forzarne lo status lo renderebbe una pagina
             // d'errore senza corpo né `Location` seguito.
             const isRedirect = renderedResponse.status >= 300 && renderedResponse.status < 400;
-            const page = classifyPagePath(request.path);
             const seoStatus = isRedirect ? null : page.status;
             response.status(seoStatus ?? renderedResponse.status);
             // 503 = "adesso no, riprova": Retry-After è l'indicazione che crawler e client si aspettano

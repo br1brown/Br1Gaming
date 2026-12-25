@@ -6,7 +6,7 @@
                     @if (item.ellipsis) {
                         <span class="app-breadcrumb__ellipsis" aria-hidden="true">...</span>
                     } @else if (item.path && !last) {
-                        <a [routerLink]="item.path" class="app-breadcrumb__link" [class.is-home]="first" [attr.title]="first ? item.label : null">
+                        <a [routerLink]="routerCommands(item.path)" class="app-breadcrumb__link" [class.is-home]="first" [attr.title]="first ? item.label : null">
                             @if (first) {
                                 <i class="fa-solid fa-house" aria-hidden="true"></i>
                                 <span class="visually-hidden">{{ item.label }}</span>
