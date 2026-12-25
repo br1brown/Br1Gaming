@@ -51,8 +51,8 @@ public sealed class EngineNotificationStreamController : EngineApiController
         var cancellationToken = stopping.Token;
 
         var user = await OptionalUserAsync();
-        var groupKey = await _groupResolver.ResolveAsync(HttpContext, user);
-        var subscriber = _stream.Subscribe(groupKey);
+        var groupKeys = await _groupResolver.ResolveGroupsAsync(HttpContext, user);
+        var subscriber = _stream.Subscribe(groupKeys);
 
         Response.Headers.ContentType = "text/event-stream";
         // no-transform: gzip bufferizzerebbe i frame SSE, il browser non li riceverebbe in tempo reale.
@@ -75,7 +75,7 @@ public sealed class EngineNotificationStreamController : EngineApiController
             var lastEventId = Request.Headers["Last-Event-ID"].FirstOrDefault();
             if (!string.IsNullOrEmpty(lastEventId))
             {
-                foreach (var missed in _stream.GetHistory(groupKey, lastEventId))
+                foreach (var missed in _stream.GetHistory(groupKeys, lastEventId))
                     await WriteFrameAsync("notification", JsonSerializer.Serialize(missed, Json), cancellationToken, missed.Id);
             }
 
@@ -137,8 +137,8 @@ public sealed class EngineNotificationStreamController : EngineApiController
     [HttpGet("history")]
     public async Task<IActionResult> History()
     {
-        var groupKey = await _groupResolver.ResolveAsync(HttpContext, await OptionalUserAsync());
-        return Ok(_stream.GetHistory(groupKey));
+        var groupKeys = await _groupResolver.ResolveGroupsAsync(HttpContext, await OptionalUserAsync());
+        return Ok(_stream.GetHistory(groupKeys));
     }
 
     /// <summary>Scrive un frame SSE; con <paramref name="id"/> aggiunge il campo id: che il browser rimanda come Last-Event-ID alla riconnessione.</summary>

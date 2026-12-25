@@ -199,7 +199,7 @@ Notifications.Publish(
 ```
 Ricetta rapida: [AGENTS.md](../AGENTS.md#pubblicare-una-notifica-realtime).
 
-- **EventSource ed Header**: `EventSource` non invia l'header `Authorization`. Il gruppo di una connessione lo decide `INotificationGroupResolver` dalla richiesta dello stream: il default (`NullNotificationGroupResolver`) non assegna gruppi, e il targeting per utente o tenant passa da un resolver del progetto. Un gruppo per utente va in `ResolveAsync(HttpContext, ClaimsPrincipal? user)`, che riceve l'utente del token già validato (o `null`), e `Resolve` resta `null`: lì il token non è validato, e un cookie o un JWT decodificato a mano si falsifica. Mai un token in querystring, che finisce nei log degli accessi.
+- **EventSource ed Header**: `EventSource` non invia l'header `Authorization`. Il gruppo di una connessione lo decide `INotificationGroupResolver` dalla richiesta dello stream: il default (`NullNotificationGroupResolver`) non assegna gruppi, e il targeting per utente o tenant passa da un resolver del progetto. Un gruppo per utente va in `ResolveAsync(HttpContext, ClaimsPrincipal? user)`, che riceve l'utente del token già validato (o `null`), e `Resolve` resta `null`: lì il token non è validato, e un cookie o un JWT decodificato a mano si falsifica. Una connessione in più gruppi (l'utente, il suo ruolo, la sua sede) ridefinisce invece `ResolveGroupsAsync`, che restituisce l'elenco: riceve ciò che è pubblicato a uno qualunque, e lo storico li copre tutti (ricetta in [AGENTS.md](../AGENTS.md#pubblicare-una-notifica-realtime)). Mai un token in querystring, che finisce nei log degli accessi.
 - **Nessuna risposta da SSE**: SSE è monodirezionale. Per l'interattività, invia un normale POST.
 - **Implementazione (Scala)**: il registro è in-memory. Per bilanciare su più istanze, sostituisci `INotificationStream` con un backplane (es. Redis).
 
@@ -209,6 +209,7 @@ Ricetta rapida: [AGENTS.md](../AGENTS.md#pubblicare-una-notifica-realtime).
 | `IsReachable` | `bool IsReachable(NotificationTarget target)` | `true` se esiste almeno una connessione viva che il target raggiungerebbe. |
 | `ConnectionCount` | `int ConnectionCount { get; }` | Numero di connessioni attive. |
 | `GetHistory` | `IReadOnlyList<NotificationMessage> GetHistory(string? groupKey, string? afterId = null)` | Storico recuperabile (broadcast + eventuale gruppo). Con `afterId` restituisce i messaggi successivi (replay da `Last-Event-ID`). |
+| `Subscribe` / `GetHistory` con più gruppi | `Subscribe(IReadOnlyList<string> groupKeys)`, `GetHistory(IReadOnlyList<string> groupKeys, string? afterId = null)` | Le varianti che l'endpoint SSE chiama. Hanno un'implementazione di serie nell'interfaccia (solo il primo gruppo): un `INotificationStream` scritto prima compila e funziona, e per i gruppi multipli le ridefinisce. |
 | `Subscribe` / `Unsubscribe` | `NotificationSubscriber Subscribe(string? groupKey)` / `void Unsubscribe(string connectionId)` | Ciclo di vita di una connessione: li usa l'endpoint SSE dell'Engine, mai il codice di dominio. |
 
 > Contratto per chi reimplementa `INotificationStream` (es. backplane Redis): la firma è facile da
