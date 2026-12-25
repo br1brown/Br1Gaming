@@ -92,11 +92,12 @@ export class SlideshowComponent {
         this.swapTimer = setTimeout(() => { this.swapTimer = null; shown.set((target + 1) % n); }, this.fadeMs());
     }
 
-    protected async enlarge(): Promise<void> {
+    /** Ingrandisce la foto in vista, con tutta la serie da sfogliare. Lo chiama anche chi ospita la presentazione da un pulsante suo
+     *  (`trigger`, a cui torna il focus), dove un testo copre le foto: `<app-slideshow #foto />` e `(click)="foto.enlarge(pulsante)"`. */
+    async enlarge(trigger: HTMLElement | undefined = this.zoomButton()?.nativeElement): Promise<void> {
         const slides = this.slides();
         const index = this.currentIndex();
         const slide = slides[index];
-        const trigger = this.zoomButton()?.nativeElement;
         if (!slide || !trigger) return;
         // Import dinamico, come le direttive del lightbox: fuori dal bundle iniziale di chi non ingrandisce niente.
         const { ImageLightboxService } = await import('../../services/image-lightbox.service');
