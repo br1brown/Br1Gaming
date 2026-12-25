@@ -1710,10 +1710,18 @@ Le caselle di una checklist (`- [x] fatto`) escono come ☑ e ☐: un `<input>` 
 
 Date, numeri e prezzi nella lingua della pagina, da `LocalizationService.formatter` (`Intl`): `{{ articolo.data | localDate }}` → «25 dicembre 2026», `{{ 1234.5 | localNumber }}` → «1.234,5», `{{ prezzo | localCurrency: 'EUR' }}` → «12,50 €». Il secondo argomento sono le opzioni di `Intl` (`| localDate: { dateStyle: 'short' }`, `| localNumber: { style: 'percent' }`). Le pipe `date`, `number` e `currency` di Angular conoscono solo l'inglese finché non si registrano i dati di ogni lingua, e non seguono il cambio di lingua del sito: queste sì. `localDate` accetta `Date`, stringa ISO o millisecondi; di serie legge in UTC, giusto per una data senza ora, e per un istante con l'ora si dichiara il fuso (`{ dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Rome' }`). Un valore assente o non valido dà una stringa vuota.
 
+### Pipe `markdown` e `markdownNoId`
 
+`[innerHTML]="testo | markdown"` rende il Markdown e dà un `id` a ogni titolo: da solo il sanitizer di Angular li toglierebbe, e con `<base href="/">` un link `[vai](#orari)` porterebbe alla home.
 
+| Scrivi | Ottieni |
 | :--- | :--- |
+| `testo \| markdown` | un `id` su ogni titolo, anche nell'HTML del server (il titolo in forma di indirizzo, `-2`, `-3` ai doppi), e i link `#ancora` che puntano alla pagina corrente |
+| `testo \| markdown: 'faq'` | lo stesso, con il prefisso (`faq-orari`): per più testi nella stessa pagina |
+| `testo \| markdownNoId` | lo stesso HTML senza `id`: frammenti, anteprime accanto a un form |
+| `MarkdownPipe.headings(testo)` | i titoli per un indice, `{ id, text, level }`, con gli stessi `id` (secondo argomento: il prefisso) |
 
+`markdownNoId` serve dove un `id` farebbe danno: più frammenti nella stessa pagina avrebbero `id` doppi (l'Engine la usa per le pagine legali, composte da più parti), e un titolo «Email» prenderebbe l'`id` di un campo (l'anteprima dell'editor Markdown). La pulizia è la stessa di `[innerHTML]`, fatta prima di aggiungere gli `id` (solo lettere minuscole, cifre e trattini; `main-content` è riservato alla pagina). Lo scorrimento è quello del browser, sotto la navbar fissa come ogni altro. Non fa: navigazione senza ricarica per i link interni scritti nel testo, evidenziazione del codice, HTML scritto nel Markdown (resta tolto).
 
 Per una stringa con un link e un grassetto e nient'altro (es. un testo i18n in un componente montato a ogni pagina) c'è la pipe `markdownLite` (`MarkdownLitePipe`): riconosce soltanto `[testo](url)` e `**grassetto**`, con gli stessi controlli sui link, e fa l'escape del resto. Non porta `marked` nel bundle iniziale.
 

@@ -1,6 +1,6 @@
 import { Component, ElementRef, computed, forwardRef, inject, input, signal, viewChild } from '@angular/core';
 import { NG_VALUE_ACCESSOR, type ControlValueAccessor } from '@angular/forms';
-import { MarkdownPipe } from '../../pipes/markdown.pipe';
+import { MarkdownNoIdPipe } from '../../pipes/markdown-no-id.pipe';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { TranslateService } from '../../services/translate.service';
 import { injectUniqueId } from '../../services/unique-id.service';
@@ -73,7 +73,7 @@ function typingKind(event: InputEvent): TypingKind | null {
 /** Campo di form Markdown (`[(ngModel)]`/`formControlName`): colori, barra e anteprima vengono da `MarkdownPipe`. */
 @Component({
     selector: 'app-markdown-editor',
-    imports: [MarkdownPipe, TranslatePipe],
+    imports: [MarkdownNoIdPipe, TranslatePipe],
     templateUrl: './markdown-editor.component.html',
     styleUrl: './markdown-editor.component.scss',
     providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => MarkdownEditorComponent), multi: true }],

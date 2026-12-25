@@ -47,7 +47,7 @@
              [attr.aria-label]="'mdEditorPreview' | translate"
              [style.--md-rows]="rows()">
             @if (value().trim()) {
-                <div [innerHTML]="value() | markdown"></div>
+                <div [innerHTML]="value() | markdownNoId"></div>
             } @else {
                 <p class="text-body-secondary mb-0">{{ 'mdEditorEmptyPreview' | translate }}</p>
             }

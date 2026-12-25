@@ -4,7 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { LocationStrategy, NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { catchError, firstValueFrom, of } from 'rxjs';
-import { MarkdownPipe } from '../../pipes/markdown.pipe';
+import { MarkdownNoIdPipe } from '../../pipes/markdown-no-id.pipe';
 import { PageBaseComponent } from '../../pages/page-base.component';
 import { CookieConsentService } from '../../services/cookie-consent.service';
 import { ConsentCategory } from '../../services/cookie/cookie-type';
@@ -28,7 +28,7 @@ import { TranslatePipe } from '../../pipes/translate.pipe';
 
 @Component({
     selector: 'app-policy',
-    imports: [MarkdownPipe, TranslatePipe, NgComponentOutlet, NgTemplateOutlet, CookieBannerComponent, NuovaSchedaDirective],
+    imports: [MarkdownNoIdPipe, TranslatePipe, NgComponentOutlet, NgTemplateOutlet, CookieBannerComponent, NuovaSchedaDirective],
     templateUrl: './policy.component.html',
     host: { '(click)': 'onTextClick($event)' },
     // Gruppi collassabili via <details> nativo (niente JS: il progetto bundle solo il CSS di

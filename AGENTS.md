@@ -740,6 +740,34 @@ otherSEO: { structuredData: { kind: 'faq', questions: [{ question: 'Come?', answ
 // della risoluzione; un cambio della sola query sulla stessa pagina non rilancia il loader).
 ```
 
+#### SEO: canonical con la pagina, lingue di un contenuto, tag in più nell'`<head>`
+Tre campi di `info` nel `contentLoader`, accanto a titolo e descrizione. Di serie il canonical toglie ogni parametro di query, gli `hreflang` nominano tutte le lingue del sito e l'`<head>` ha solo i tag dell'Engine.
+```typescript
+contentLoader: withApi(async ({ lang, query }, api) => {
+  const elenco = await api.getArticoli(lang, Number(query['pagina'] ?? 1));
+  return { content: elenco, info: {
+    canonicalQuery: ['pagina'],          // `?pagina=2` resta nel canonical e in og:url; `?utm_source=…` e i filtri no
+    head: [
+      { link: { rel: 'alternate', type: 'application/rss+xml', href: '/api/feed.xml', title: 'Feed' } },
+      { meta: { property: 'og:audio', content: elenco.audio } },
+    ],
+  } };
+})
+```
+`head` accetta `link` con `rel` fra `alternate`, `prev`, `next`, `author`, `license`, `me`, `search`, `help` (e `href` `http(s)` o un percorso del sito) e `meta` con `name` o `property`: il resto (uno `stylesheet`, un `http-equiv`) è scartato con un avviso, perché i valori possono arrivare dal backend. I tag spariscono al cambio pagina e una pagina d'errore non li eredita.
+
+#### Markdown come contenuto di una pagina (articolo, guida, scheda)
+`[innerHTML]="testo | markdown"` rende il testo e rende raggiungibili i suoi titoli: mai un `id` aggiunto a mano, perché il sanitizer di Angular li toglie, e con `<base href="/">` un `[vai](#orari)` porterebbe alla home.
+```html
+<article [innerHTML]="articolo.testo | markdown" class="ultimo-a-filo"></article>
+<nav aria-label="Indice"><ul>@for (t of indice; track t.id) { <li><a [routerLink]="[]" [fragment]="t.id">{{ t.text }}</a></li> }</ul></nav>
+<p [innerHTML]="scheda.nota | markdownNoId"></p>   <!-- un frammento, un'anteprima accanto a un form: lo stesso HTML, senza id -->
+```
+```typescript
+protected readonly indice = MarkdownPipe.headings(articolo.testo);   // { id, text, level }, gli stessi id che la pipe mette nell'HTML
+```
+Ogni titolo ha un `id` (il titolo in forma di indirizzo, `orari-di-apertura`, con `-2` ai doppi), già nell'HTML del server: `[testo](#orari)` e un indirizzo condiviso con `#orari` arrivano al titolo. Più testi nella stessa pagina con titoli uguali: `| markdown: 'faq'` mette il prefisso (`faq-orari`), e lo stesso a `MarkdownPipe.headings(testo, 'faq')`; dove gli `id` non servono (più frammenti nella pagina, un titolo «Email» accanto a un campo `id="email"`) c'è `markdownNoId` (`MarkdownNoIdPipe`). Una lista `- [x] fatto` mostra ☑ e ☐. Un link a una pagina del sito scritto nel Markdown (`[contatti](/contatti)`) è un link normale: la pagina si ricarica. L'HTML scritto nel Markdown resta tolto.
+
 #### Overlay/modali custom (mai `position: fixed` a mano)
 Un pannello fixed con z-index alto dentro un componente finisce comunque dentro lo stacking context di `main#main-content` (z-index: 1 apposta per stare sopra sfondo/effetti) e rischia di finire sotto la navbar o i suoi dropdown. Passa sempre da CDK Overlay (Escape, backdrop e focus trap di CDK; per un pannello che fa da dialog `cdkTrapFocus` + `role="dialog" aria-modal="true"`, anche se un dialog è quasi sempre una `notify.modal`, sotto, come il lightbox) (già importato, monta in `.cdk-overlay-container`, `z-index: var(--z-cdk-overlay)` in `_a11y.scss`) — vedi `ContextMenuDirective` come riferimento. Per una modale che ospita un componente: `notify.modal(componente | ng-template, { returnFocusTo, inputs, canClose, escape, dialogClass, bare, title, actions, key, owner })` (con `title` l'intestazione e la X di chiusura, con `actions` i pulsanti del piè — `{ label, icon?, action?, closes?, variant?, disabled? }` come una voce di menu contestuale — le disegna il servizio: tutte le modali sono uguali, il contenuto è il solo corpo e non scrive né `.modal-header` né `.modal-footer`; `key` = una sola istanza, `owner` = si chiude col componente che l'ha aperta, `afterClosed` dice come si è chiusa) (`NotificationService`, sotto c'è la Modal di Bootstrap: focus trap, Escape, backdrop, scroll). Tutto ciò che è dialogico passa da `NotificationService`, il chiamante non sa la libreria: messaggi e domande (`confirm`/`choose`/`prompt`, SweetAlert, un popup alla volta) e modali di contenuto (`modal`, che può a sua volta chiamare `confirm` o `toast`). Come contenitore del pannello usa una `.card`: sfondo `--tone-surface-bg` e bordo dal tema, niente colori da scrivere. Il `.cdk-overlay-container` sta fuori dal pannello contenuti: l'overlay prende il tono della pagina, anche se parte da un pannello di tono diverso.
 

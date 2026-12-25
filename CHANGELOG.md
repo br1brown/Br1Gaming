@@ -19,7 +19,11 @@ In un blocco col suo `data-bs-theme` dentro una pagina dell'altro tono (anche il
 
 **Al merge:** niente da fare. Chi legge `aspetto.colori.vividezza` in codice suo: con una tinta per tono è `{ light, dark }` e non un numero.
 
+### Pipe `markdown`: àncore sui titoli, e `markdownNoId`
 
+La pipe `markdown` ora dà un `id` a ogni titolo, già nell'HTML del server (da solo `[innerHTML]` li toglie), e fa puntare i link `[vai](#orari)` alla pagina corrente invece che alla home (`<base href="/">`). `testo | markdown: 'faq'` mette un prefisso agli `id`; `MarkdownPipe.headings(testo)` dà i titoli per un indice. Le caselle di `- [x] fatto` ora si vedono (☑ e ☐), prima il sanitizer le toglieva. La pipe nuova `markdownNoId` rende lo stesso HTML senza `id`: l'Engine la usa dove gli `id` farebbero danno (le pagine legali, composte da più frammenti, e l'anteprima dell'editor). Ricetta in `AGENTS.md`.
+
+**Al merge:** ogni `| markdown` del progetto ora mette `id` sui titoli. Dove una pagina rende più testi Markdown (titoli uguali darebbero `id` doppi, che Pa11y segnala) o ha un elemento con lo stesso `id` di un titolo, si passa a `| markdownNoId` (import `MarkdownNoIdPipe`) o si dà un prefisso (`| markdown: 'faq'`). In TypeScript la pipe ora restituisce un `SafeHtml` e non più una `string` (serve perché `[innerHTML]` tenga gli `id`): chi la usa in un template con `[innerHTML]` non cambia niente; chi ne concatenava il risultato passa a `MarkdownPipe.render(testo)`, che resta una stringa.
 
 
 
